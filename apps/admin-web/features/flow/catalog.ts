@@ -28,7 +28,7 @@ const FLOWS: Entry[] = [
   },
   {
     id: "f2",
-    title: "Speed-to-lead",
+    title: "Fast reply",
     kind: "flow",
     sector: "Marketing",
     iconKey: "zap",
@@ -48,7 +48,7 @@ const FLOWS: Entry[] = [
   },
   {
     id: "f4",
-    title: "Qualification",
+    title: "Qualify lead",
     kind: "flow",
     sector: "Sales",
     iconKey: "gauge",
@@ -87,7 +87,7 @@ const FLOWS: Entry[] = [
   },
   {
     id: "f8",
-    title: "Quote delivery",
+    title: "Send quote",
     kind: "flow",
     sector: "Sales",
     iconKey: "send",
@@ -105,7 +105,7 @@ const FLOWS: Entry[] = [
   },
   {
     id: "f10",
-    title: "Job and invoice",
+    title: "Invoicing",
     kind: "flow",
     sector: "Finance",
     iconKey: "receipt",
@@ -134,7 +134,7 @@ const FLOWS: Entry[] = [
   },
   {
     id: "f13",
-    title: "Recall and win-back",
+    title: "Win-back",
     kind: "flow",
     sector: "Customer Service",
     iconKey: "refresh",
@@ -143,7 +143,7 @@ const FLOWS: Entry[] = [
   },
   {
     id: "f14",
-    title: "Referral loop",
+    title: "Referrals",
     kind: "flow",
     sector: "Marketing",
     iconKey: "share",
@@ -152,7 +152,7 @@ const FLOWS: Entry[] = [
   },
   {
     id: "f15",
-    title: "Marketing loop",
+    title: "Campaigns",
     kind: "flow",
     sector: "Marketing",
     iconKey: "megaphone",
@@ -161,7 +161,7 @@ const FLOWS: Entry[] = [
   },
   {
     id: "f16",
-    title: "Finance back office",
+    title: "Back office",
     kind: "flow",
     sector: "Finance",
     iconKey: "landmark",
@@ -179,7 +179,7 @@ const FLOWS: Entry[] = [
   },
   {
     id: "f18",
-    title: "Tenant onboarding",
+    title: "Onboarding",
     kind: "flow",
     sector: "Operations",
     iconKey: "building",
@@ -197,7 +197,7 @@ const FLOWS: Entry[] = [
   },
   {
     id: "f20",
-    title: "Data deletion",
+    title: "Data rights",
     kind: "flow",
     sector: "Customer Service",
     iconKey: "eraser",
@@ -216,7 +216,7 @@ const FLOWS: Entry[] = [
   },
   {
     id: "f22",
-    title: "Human escalation",
+    title: "Human help",
     kind: "flow",
     sector: "Operations",
     iconKey: "lifebuoy",
@@ -226,7 +226,7 @@ const FLOWS: Entry[] = [
   },
   {
     id: "f23",
-    title: "Error and dead-letter",
+    title: "Error retry",
     kind: "flow",
     sector: "Operations",
     iconKey: "octagon",
@@ -245,7 +245,7 @@ const FLOWS: Entry[] = [
 ];
 
 /** Order across the agent lane, following the journey. */
-const AGENTS: { id: string; title: string; iconKey: string; sector: Sector; description: string }[] = [
+const AGENTS: { id: string; title: string; short?: string; iconKey: string; sector: Sector; description: string }[] = [
   { id: "agent-intake", title: "Intake", iconKey: "bot", sector: "Marketing", description: "Captures the lead and confirms each slot." },
   {
     id: "agent-followup",
@@ -257,11 +257,19 @@ const AGENTS: { id: string; title: string; iconKey: string; sector: Sector; desc
   {
     id: "agent-voice",
     title: "Voice receptionist",
+    short: "Voice",
     iconKey: "mic",
     sector: "Customer Service",
     description: "Speaks. Delegates decisions. No database.",
   },
-  { id: "agent-qualification", title: "Qualification", iconKey: "bot", sector: "Sales", description: "Scores 0–100 from named factors." },
+  {
+    id: "agent-qualification",
+    title: "Qualification",
+    short: "Qualify",
+    iconKey: "bot",
+    sector: "Sales",
+    description: "Scores 0–100 from named factors.",
+  },
   {
     id: "agent-scheduling",
     title: "Scheduling",
@@ -269,7 +277,7 @@ const AGENTS: { id: string; title: string; iconKey: string; sector: Sector; desc
     sector: "Operations",
     description: "Holds a slot under the database constraint.",
   },
-  { id: "agent-summary", title: "Manager summary", iconKey: "bot", sector: "Finance", description: "Ten-line digest." },
+  { id: "agent-summary", title: "Manager summary", short: "Summary", iconKey: "bot", sector: "Finance", description: "Ten-line digest." },
   { id: "agent-quoting", title: "Quoting", iconKey: "bot", sector: "Sales", description: "Picks SKU and quantity. The server prices." },
   { id: "agent-payments", title: "Payments", iconKey: "bot", sector: "Finance", description: "Links and invoices. No card numbers." },
   { id: "agent-reviews", title: "Reviews", iconKey: "bot", sector: "Customer Service", description: "Private rating first." },
@@ -323,6 +331,8 @@ const HANDOFFS: [source: string, target: string, label: string][] = [
 ];
 
 const AGENT_COLUMNS = 7;
+/** Agents alternate between two sub-rows so each one can be a full-width card. */
+const AGENT_STAGGER = 0.48;
 
 function flowNode(entry: Entry): FlowNode {
   const label = entry.kind === "data" ? "Data" : entry.id.toUpperCase();
@@ -344,6 +354,7 @@ function agentNode(agent: (typeof AGENTS)[number], index: number): FlowNode {
   return {
     id: agent.id,
     title: agent.title,
+    shortTitle: agent.short,
     subtitle: `Agent · ${agent.sector}`,
     kind: "agent",
     sector: agent.sector,
@@ -351,7 +362,7 @@ function agentNode(agent: (typeof AGENTS)[number], index: number): FlowNode {
     description: agent.description,
     ownerAgentId: null,
     col: (index * AGENT_COLUMNS) / (AGENTS.length - 1),
-    row: ROW.agents,
+    row: index % 2 === 0 ? ROW.agents - AGENT_STAGGER : ROW.agents,
   };
 }
 

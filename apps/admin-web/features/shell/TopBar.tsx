@@ -1,0 +1,55 @@
+"use client";
+
+import * as Menu from "@radix-ui/react-dropdown-menu";
+import { LogOut, Search } from "lucide-react";
+import { NotificationsMenu } from "./NotificationsMenu";
+import { TenantSwitcher } from "./TenantSwitcher";
+import { useSession } from "./session-context";
+
+export function TopBar({ onOpenPalette }: { onOpenPalette: () => void }) {
+  const { session, signOut } = useSession();
+  const initials = session.userName
+    .split(" ")
+    .map((part) => part[0])
+    .slice(0, 2)
+    .join("");
+
+  return (
+    <header className="glass sticky top-0 z-30 flex items-center gap-3 border-x-0 border-t-0 px-4 py-2.5 md:px-6">
+      <TenantSwitcher />
+      <button
+        type="button"
+        onClick={onOpenPalette}
+        className="ml-auto flex min-w-0 max-w-sm flex-1 items-center gap-2 rounded-2xl border border-line bg-white/[0.03] px-3 py-1.5 text-left text-sm text-muted transition-colors duration-200 hover:bg-white/[0.07]"
+      >
+        <Search size={14} aria-hidden />
+        <span className="flex-1 truncate">Search or jump to…</span>
+        <kbd className="rounded-lg border border-line px-1.5 py-0.5 text-[10px]">⌘K</kbd>
+      </button>
+      <NotificationsMenu />
+      <Menu.Root>
+        <Menu.Trigger
+          aria-label={`Account menu for ${session.userName}`}
+          className="grid h-9 w-9 place-items-center rounded-2xl bg-gradient-to-br from-indigo-500 to-teal-400 text-xs font-bold text-[#050813]"
+        >
+          {initials}
+        </Menu.Trigger>
+        <Menu.Portal>
+          <Menu.Content align="end" sideOffset={8} className="glass z-50 min-w-[200px] rounded-2xl bg-[var(--card)] p-1.5 shadow-2xl">
+            <div className="px-2.5 py-2">
+              <p className="text-sm font-medium">{session.userName}</p>
+              <p className="text-xs capitalize text-muted">{session.role}</p>
+            </div>
+            <Menu.Separator className="my-1 h-px bg-line" />
+            <Menu.Item
+              onSelect={signOut}
+              className="flex cursor-pointer items-center gap-2 rounded-xl px-2.5 py-2 text-sm outline-none data-[highlighted]:bg-white/10"
+            >
+              <LogOut size={14} aria-hidden /> Sign out
+            </Menu.Item>
+          </Menu.Content>
+        </Menu.Portal>
+      </Menu.Root>
+    </header>
+  );
+}

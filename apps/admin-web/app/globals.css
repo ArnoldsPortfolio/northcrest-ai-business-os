@@ -60,12 +60,12 @@ body {
   --glow: 0;
   --accent: #818cf8;
   --glow-color: 129 140 248;
-  width: 168px;
-  height: 62px;
+  width: 156px;
+  height: 58px;
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 0 11px;
+  gap: 8px;
+  padding: 0 10px;
   border-radius: 16px;
   border: 1px solid color-mix(in srgb, var(--accent) 38%, transparent);
   background: linear-gradient(160deg, rgba(20, 29, 54, 0.96), rgba(10, 15, 32, 0.96));
@@ -87,17 +87,17 @@ body {
   outline-offset: 2px;
 }
 .flow-card[data-kind="agent"] {
-  width: 140px;
+  width: 150px;
   height: 52px;
   border-radius: 26px;
 }
 .flow-icon {
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   flex: none;
-  border-radius: 10px;
+  border-radius: 9px;
   color: #0a0f20;
   background: var(--accent);
 }
@@ -110,7 +110,7 @@ body {
   text-overflow: ellipsis;
 }
 .flow-sub {
-  font-size: 10px;
+  font-size: 10.5px;
   color: #8b97b3;
   white-space: nowrap;
   overflow: hidden;
@@ -129,4 +129,15 @@ body {
   border-radius: 50%;
   background: #0a0f20;
   border: 2px solid var(--accent);
+}
+
+.flow-card[data-glow="teal"] {
+  --glow-color: 45 212 191;
+}
+.flow-card[data-status="attention"] {
+  --glow-color: 251 191 36;
+}
+.flow-card[data-status="error"] {
+  --glow-color: 248 113 113;
+  border-color: rgba(248, 113, 113, 0.7);
 }

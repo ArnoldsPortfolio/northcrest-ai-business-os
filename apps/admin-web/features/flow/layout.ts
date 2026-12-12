@@ -1,6 +1,6 @@
 import type { FlowNode, FlowNodeKind } from "./types";
 
-export const COL_W = 3.3;
+export const COL_W = 2.85;
 export const ROW_H = 2.0;
 /** DOM pixels per world unit at 100% zoom. Cards are drawn in CSS pixels and sized in world units from this. */
 export const NOMINAL_PX_PER_UNIT = 66;
@@ -10,9 +10,9 @@ export type Bounds = { minX: number; maxX: number; minZ: number; maxZ: number };
 export type Port = Vec2 & { nx: number; nz: number };
 
 const CARD_PX: Record<FlowNodeKind, { w: number; h: number }> = {
-  flow: { w: 168, h: 62 },
-  agent: { w: 140, h: 52 },
-  data: { w: 168, h: 62 },
+  flow: { w: 156, h: 58 },
+  agent: { w: 150, h: 52 },
+  data: { w: 156, h: 58 },
 };
 
 export function nodeSize(kind: FlowNodeKind): { w: number; h: number } {
@@ -24,7 +24,8 @@ export function worldPosition(node: Pick<FlowNode, "col" | "row">): Vec2 {
   return { x: node.col * COL_W, z: node.row * ROW_H };
 }
 
-export function graphBounds(nodes: FlowNode[], margin = { x: 1.6, z: 0.9 }): Bounds {
+/** `left` adds extra room on the left edge for the lane labels. */
+export function graphBounds(nodes: FlowNode[], margin: { x: number; z: number; left?: number } = { x: 0.7, z: 0.8, left: 1.9 }): Bounds {
   const start: Bounds = {
     minX: Number.POSITIVE_INFINITY,
     maxX: Number.NEGATIVE_INFINITY,
@@ -35,7 +36,7 @@ export function graphBounds(nodes: FlowNode[], margin = { x: 1.6, z: 0.9 }): Bou
     const at = worldPosition(node);
     const size = nodeSize(node.kind);
     return {
-      minX: Math.min(box.minX, at.x - size.w / 2 - margin.x),
+      minX: Math.min(box.minX, at.x - size.w / 2 - margin.x - (margin.left ?? 0)),
       maxX: Math.max(box.maxX, at.x + size.w / 2 + margin.x),
       minZ: Math.min(box.minZ, at.z - size.h / 2 - margin.z),
       maxZ: Math.max(box.maxZ, at.z + size.h / 2 + margin.z),

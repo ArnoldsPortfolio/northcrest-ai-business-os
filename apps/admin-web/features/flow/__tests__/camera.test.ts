@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   FLAT_ELEVATION,
+  ISO_AZIMUTH,
   ISO_ELEVATION,
   MAX_ZOOM,
   MIN_ZOOM,
@@ -37,7 +38,7 @@ describe("camera model", () => {
     expect(poseFor(0, 1)).toEqual({ elevation: FLAT_ELEVATION, azimuth: 0 });
     const iso = poseFor(1, 0);
     expect(iso.elevation).toBeCloseTo(ISO_ELEVATION);
-    expect(iso.azimuth).toBeCloseTo(Math.PI / 4);
+    expect(iso.azimuth).toBeCloseTo(ISO_AZIMUTH);
     const [x, y, z] = cameraOffset(poseFor(0, 0), 10);
     expect(x).toBeCloseTo(0);
     expect(z).toBeCloseTo(0);

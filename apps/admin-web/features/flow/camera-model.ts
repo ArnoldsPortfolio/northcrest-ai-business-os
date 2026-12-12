@@ -1,8 +1,9 @@
 import { type Bounds, NOMINAL_PX_PER_UNIT, type Vec2 } from "./layout";
 
-export const ISO_ELEVATION = Math.atan(1 / Math.SQRT2);
+/** A dimetric take on isometric: steep enough to read the cards, turned less than 45° so the rows stay wide. */
+export const ISO_ELEVATION = (40 * Math.PI) / 180;
 export const FLAT_ELEVATION = Math.PI / 2;
-export const ISO_AZIMUTH = Math.PI / 4;
+export const ISO_AZIMUTH = (34 * Math.PI) / 180;
 export const MIN_ZOOM = 12;
 export const MAX_ZOOM = 260;
 
@@ -57,7 +58,7 @@ export function screenAxes(pose: Pose): { right: Vec2; forward: Vec2 } {
 }
 
 /** Largest zoom (pixels per world unit) at which every corner of the bounds is on screen. */
-export function fitZoom(bounds: Bounds, viewport: Viewport, pose: Pose, padding = 48): number {
+export function fitZoom(bounds: Bounds, viewport: Viewport, pose: Pose, padding = 28): number {
   const { right, forward } = screenAxes(pose);
   const corners: Vec2[] = [
     { x: bounds.minX, z: bounds.minZ },

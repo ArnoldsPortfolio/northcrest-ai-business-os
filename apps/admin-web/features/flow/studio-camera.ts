@@ -49,8 +49,11 @@ export class StudioCamera {
   private target: Vec2;
   private targetGoal: Vec2;
   private viewport: Viewport | null = null;
+  /** While true the zoom and centre keep tracking the fit as the tilt changes. Any manual zoom or pan turns it off. */
+  private autoFit = true;
   private listeners = new Set<() => void>();
   private snap: CameraSnapshot;
+  private lastFrame: CameraFrame | null = null;
 
   constructor(private readonly bounds: Bounds) {
     this.target = boundsCenter(bounds);
@@ -61,7 +64,7 @@ export class StudioCamera {
   setViewport(viewport: Viewport): void {
     const first = this.viewport === null;
     this.viewport = viewport;
-    this.fit(first);
+    if (first) this.fit(true);
     this.publish();
   }
 
@@ -101,6 +104,7 @@ export class StudioCamera {
   }
 
   pan(dx: number, dy: number): void {
+    this.autoFit = false;
     const axes = screenAxes(poseFor(this.tilt, this.yaw));
     const sin = Math.max(0.35, Math.sin(poseFor(this.tilt, this.yaw).elevation));
     this.targetGoal = {
@@ -114,11 +118,13 @@ export class StudioCamera {
   }
 
   zoomBy(factor: number): void {
+    this.autoFit = false;
     this.zoomGoal = clamp(this.zoomGoal * factor, MIN_ZOOM, MAX_ZOOM);
   }
 
   fit(immediate = false): void {
     if (!this.viewport) return;
+    this.autoFit = true;
     this.zoomGoal = fitZoom(this.bounds, this.viewport, poseFor(this.tiltGoal(), this.yawGoal));
     this.targetGoal = boundsCenter(this.bounds);
     if (!immediate) return;
@@ -146,12 +152,25 @@ export class StudioCamera {
   /** Advances the easing by dt seconds and returns where the camera should be. */
   step(dt: number): CameraFrame {
     const step = Math.min(dt, 0.1);
+    this.trackFit();
     this.tilt = damp(this.tilt, this.tiltGoal(), EASE, step);
     this.yaw = damp(this.yaw, this.yawGoal, EASE, step);
     this.zoom = damp(this.zoom, this.zoomGoal, EASE, step);
     this.target = { x: damp(this.target.x, this.targetGoal.x, EASE, step), z: damp(this.target.z, this.targetGoal.z, EASE, step) };
     this.publish();
-    return this.frame();
+    this.lastFrame = this.frame();
+    return this.lastFrame;
+  }
+
+  private trackFit(): void {
+    if (!this.autoFit || !this.viewport) return;
+    this.zoomGoal = fitZoom(this.bounds, this.viewport, poseFor(this.tilt, this.yaw));
+    this.targetGoal = boundsCenter(this.bounds);
+  }
+
+  /** The frame computed by the latest step. Scene parts read this so they all agree within one render. */
+  latest(): CameraFrame {
+    return this.lastFrame ?? this.frame();
   }
 
   frame(): CameraFrame {

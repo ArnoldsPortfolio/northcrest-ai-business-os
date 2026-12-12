@@ -6,6 +6,8 @@ export type FlowNodeKind = "flow" | "agent" | "data";
 export type FlowNode = {
   id: string;
   title: string;
+  /** Shorter label for the card face when the full title does not fit. */
+  shortTitle?: string;
   subtitle: string;
   kind: FlowNodeKind;
   sector: Sector;
