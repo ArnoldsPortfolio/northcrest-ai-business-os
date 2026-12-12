@@ -515,6 +515,9 @@ Seed data, when the build starts, uses fictional companies and people (for examp
 | Agents | Owner, dispatcher | Recent agent actions and the escalation queue with the SLA clock and a way to take or close the task. |
 | Onboarding | Platform admin, owner | Wizard for F18: tenant, isolation test, profile, mock number, adapter tests, knowledge, pack, test call, test text, sign-off. |
 | Settings | Owner | Hours, service area, quiet hours, catalog, approval threshold, margin floor, rate limits, vertical pack, consent and disclosure placeholders, users. |
+| Flow Studio | Owner, dispatcher | 2D and 3D map of agents, flows, and data edges. Orbit, pan, zoom, and a detail panel. |
+| Agent metrics | Owner | Status, tasks, success and error rates, latency, cost, tokens, handoffs, escalations, last activity. Mocked behind the metrics read model until real telemetry is wired. |
+| Fleet activity | Owner, dispatcher | Recent updates grouped by Marketing, Sales, Operations, Finance, and Customer Service, with an engineer or agent on each line. |
 
 Technicians get a narrower desk: their jobs, the checklist, and time. The nav hides quotes and settings, and the API refuses those routes anyway.
 
@@ -560,7 +563,7 @@ Every table below except the pure platform functions carries `tenant_id`, a fore
 | `channel_keys` | Form keys and webhook key ids, secret hash |
 | `business_hours` | Weekly open hours |
 | `service_areas` | Postal codes the tenant serves |
-| `catalog_items` | SKU, price cents, cost cents, quantity bounds |
+| `catalog_items` | SKU, `numeric(14,2)` price and cost, quantity bounds, full-text vector |
 | `technicians` | Skills, areas, hours, active flag |
 | `contacts` | Name, phone, email. Unique external id per tenant |
 | `leads` | Source, campaign, status, score, tier. Unique `(tenant_id, external_id)` |
@@ -568,16 +571,16 @@ Every table below except the pure platform functions carries `tenant_id`, a fore
 | `messages` | Direction, channel, body |
 | `appointments` | Technician, start, end, status. Exclusion constraint against overlaps |
 | `jobs` | Status, priority, assignment |
-| `quotes` | Status, total cents, margin, review flag |
+| `quotes` | Status, `total_amount numeric(14,2)`, margin, review flag |
 | `quote_lines` | SKU, quantity, unit price and cost copied at price time |
-| `invoices` | Total, balance, due date, status |
+| `invoices` | `total_amount` and `balance_amount` as numeric, due date, status |
 | `payments` | Amount, status, provider reference. No card number |
 | `reviews` | Private rating, public link, recovery status |
 | `consent_records` | Channel, granted or not, proof reference, time |
 | `escalation_tasks` | Reason, target, priority, SLA due time, status |
 | `outbox` | Topic, payload, idempotency key, status, attempts, available time |
 | `scheduled_work` | Kind, run time, payload, idempotency key, status |
-| `events` | Append-only name and id-only payload |
+| `events`, `messages`, `metric_samples` | Partitioned by month on `created_at`, with a default partition. Events stay id-only in the payload. |
 | `audit_log` | Actor, action, subject id. No contact columns |
 | `knowledge_articles` | Tenant FAQ and notes used to build the snapshot |
 | `deletion_requests` | Kind, status, clock start, due time |
@@ -585,6 +588,8 @@ Every table below except the pure platform functions carries `tenant_id`, a fore
 | `agent_activity` | Flow, node, short summary for the agents screen |
 | `tenant_rate_windows` | Bucket, window start, hit count |
 | `checkpoints` | LangGraph interrupt cursor, written by the checkpointer |
+
+`knowledge_articles`, `deletion_requests`, `referral_codes`, and `business_hours` are still specified for later revisions. Revision 0001 holds the operational tables above.
 
 Config JSON on the tenant, merged over the vertical pack, holds quiet hours, score thresholds, margin floor, approval threshold, deposit rule, write-off limit, rate limits, emergency keywords, and whether the referral program is on. Those are data. Changing them is not a deploy.
 
@@ -597,7 +602,8 @@ The business snapshot compiled at session start is hours, services, staff, servi
 - Rate-limit windows are per tenant and per bucket (lead ingest, outbound SMS, simulator, delegate calls).
 - Connection pools stay small and go through the Neon pooler.
 - The in-process snapshot cache is keyed by tenant id and expires quickly so a settings change shows up on the next call.
-- `events` is not partitioned on day one. The ADR names the trigger to revisit: when Neon metrics show the table dominating storage or autovacuum.
+- `events`, `messages`, and `metric_samples` are already partitioned by month ([ADR 0013](../adr/0013-postgres-system-of-record.md)). Add the next month's partition in an Alembic revision. The default partition keeps inserts working if that revision is late.
+- Neon is the database host. AWS RDS or Aurora is the same migrations and a different URL.
 - The voice gateway is stateless aside from the live socket, so extra call capacity later is another gateway instance in front of the same API. That is a scale path, not a domain split.
 
 ### 10.4 Deletion and personal data
@@ -696,7 +702,7 @@ The clocks drawn on the flows (60-second first reply, T-24h reminder, 14-day quo
 
 The running budget is about $100–$300 a month.
 
-- Vercel for the desk, Railway for the API, the worker, and the voice gateway, and a small Neon database fit that band while vendors are mocked.
+- A small Neon database plus one budget VM (or a few Railway services) running the compose file fits that band while vendors are mocked. See [ADR 0011](../adr/0011-budget-vms-aws-later.md).
 - The expensive meters later are voice minutes, SMS, and model tokens. v1 spends none of those unless Arnold puts in a key.
 - The speed-to-lead path does not call a model, which keeps a lead burst from a token spike.
 - Per-tenant rate limits and a configurable cap on simulator and, later, real outbound volume are how one tenant cannot run up the whole bill.
@@ -711,12 +717,11 @@ Not deployed. Not provisioned. No live project ids in this pull request.
 
 When a later change does deploy, the intended layout is:
 
-- `admin-web` on Vercel.
-- `api` and `worker` on Railway, same repository, `0.0.0.0:$PORT`.
-- `voice-gateway` on Railway, without a database URL.
-- Neon Postgres, pooler for the app, direct connection for migrations.
-- Secrets in the host secret stores.
-- Health checks on `/health`.
+- One budget VM or a few Railway services running `docker-compose.yml`: API, worker, voice gateway, desk, and one container per agent.
+- Neon Postgres, pooler for the app, direct connection for Alembic. RDS or Aurora later is a URL change ([ADR 0013](../adr/0013-postgres-system-of-record.md)).
+- AWS ECS, EC2, or Firecracker only as a replacement `AgentRuntime` ([ADR 0012](../adr/0012-agent-runtime-port.md)).
+- Secrets in the host environment. Health checks on `/health`.
+- The prepared notes are in [infra/deploy/README.md](../../infra/deploy/README.md). Nothing is deployed from this branch.
 
 The filesystem on those hosts is ephemeral. Durable blobs go through `StoragePort`.
 
@@ -751,8 +756,12 @@ This design copies no third-party source. When the build starts, MIT, Apache-2.0
 | [0006](../adr/0006-server-side-catalog-pricing.md) | Server prices quotes; agent picks SKU and quantity |
 | [0007](../adr/0007-postgres-outbox-no-redis.md) | Postgres queues; no Redis in v1 |
 | [0008](../adr/0008-conversation-state-and-checkpoints.md) | Tables win; checkpoints resume interrupts |
-| [0009](../adr/0009-hosting-targets-not-deployed.md) | Vercel, Railway, Neon; do not deploy yet |
+| [0009](../adr/0009-hosting-targets-not-deployed.md) | Earlier host note. Superseded for the default path by 0011 |
 | [0010](../adr/0010-staff-sessions-and-roles.md) | Staff sessions and four roles |
+| [0011](../adr/0011-budget-vms-aws-later.md) | Budget VMs now, AWS as a later adapter |
+| [0012](../adr/0012-agent-runtime-port.md) | One container per agent behind a port |
+| [0013](../adr/0013-postgres-system-of-record.md) | Alembic, numeric money, RLS, search, partitions |
+| [0014](../adr/0014-accepted-safe-defaults.md) | Recording off, quiet hours, mock phone, hidden technician money, legal placeholders |
 
 ## 21. Agent governing documents
 
@@ -770,17 +779,13 @@ This design copies no third-party source. When the build starts, MIT, Apache-2.0
 
 ## 22. Open questions for Arnold
 
-These change the design or the words a customer hears. Defaults below are proposals, labeled as such, and they stay editable tenant config.
+The safe defaults are now config, recorded in [ADR 0014](../adr/0014-accepted-safe-defaults.md): recording off, quiet hours 21:00–08:00, mocked telephony with zero spend, technicians do not see invoice totals, and legal sentences stay marked placeholders.
 
-1. **Legal wording.** Please supply, or have counsel supply, the sentences listed in section 15. Until then recording stays off and those sentences are not shown to customers.
-2. **Quiet hours.** Proposed operational window: 21:00–08:00 in the tenant's timezone, configurable. Confirm or replace. This is not a legal opinion.
-3. **Uptime SLA.** 24/7 answering is the expectation. What downtime is acceptable, and is there a contractual number?
-4. **Metric targets.** Which numbers define "working" for speed-to-lead, missed calls, and jobs booked?
-5. **Spend caps.** Before any real voice or SMS vendor is connected, what monthly minute cap and SMS cap should a tenant have?
-6. **Demo money settings.** Proposed seed-only values, not a pricing policy: margin floor 25 percent, owner approval over $500, deposit $100, write-off under $75. Confirm or replace before any real customer is quoted.
-7. **Deletion clock.** The flow map uses 30 days and a 24-hour acknowledgement. Does counsel accept those timers?
-8. **Technician visibility.** Proposed: technicians see their jobs and not invoice totals or quote margins. Confirm.
-9. **Languages.** v1 home-services pack is English. Should Spanish be a pack in v1 or later? The playbook already says what to do when the caller is not speaking the pack's language.
-10. **First real vendors, later.** When mocks are replaced, which telephony vendor (Twilio or Telnyx) and which calendar (Google or Cal.com)? Not needed for the build.
-11. **Recording default.** Proposed: off until disclosure text exists. Confirm.
-12. **Platform-admin access.** Proposed: an admin can onboard a tenant and cannot browse other tenants' customer threads. Confirm before any North Crest staff tool is wider than that.
+Still open, because they change a contract or a language pack:
+
+1. Formal uptime numbers.
+2. Numeric targets for speed-to-lead, missed calls, and jobs booked.
+3. Whether counsel accepts the 30-day deletion clock.
+4. Spanish (or another language) in v1 or later.
+5. Which real telephony vendor and calendar to add when mocks are replaced.
+6. Whether a North Crest platform admin should ever browse another tenant's customers. The build does not allow that.

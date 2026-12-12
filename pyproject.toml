@@ -1,0 +1,65 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "northcrest-ai-business-os"
+version = "0.1.0"
+description = "North Crest AI Business OS"
+requires-python = ">=3.12"
+dependencies = [
+  "alembic>=1.14",
+  "fastapi>=0.115",
+  "httpx>=0.27",
+  "langgraph>=0.2.60",
+  "psycopg[binary]>=3.2",
+  "pydantic>=2.9",
+  "pyyaml>=6",
+  "sqlalchemy>=2.0",
+  "uvicorn>=0.32",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.3", "ruff>=0.8", "pyright>=1.1.390"]
+
+[tool.setuptools.packages.find]
+where = [
+  "packages/contracts",
+  "packages/core-domain",
+  "packages/tenancy",
+  "packages/ports",
+  "packages/adapters",
+  "packages/db",
+  "packages/agents",
+  "packages/verticals",
+  "packages/observability",
+  "packages/evals",
+  "apps/api",
+  "apps/brain",
+  "apps/worker",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 132
+target-version = "py312"
+src = ["packages", "apps", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "C90"]
+ignore = ["B008"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 8
+
+[tool.ruff.lint.per-file-ignores]
+"packages/db/northcrest_db/schema.sql" = ["ALL"]
+"tests/**" = ["C901"]
+"packages/agents/northcrest_agents/catalog.py" = ["E501"]
+
+[tool.pyright]
+include = ["packages", "apps/api", "apps/brain", "apps/worker", "tests"]
+typeCheckingMode = "basic"
+pythonVersion = "3.12"

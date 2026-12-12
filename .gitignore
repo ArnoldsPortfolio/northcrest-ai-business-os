@@ -1,0 +1,17 @@
+.venv/
+*.egg-info/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.pyright/
+.env
+.env.local
+node_modules/
+.next/
+dist/
+coverage/
+*.tsbuildinfo
+.DS_Store
+apps/admin-web/.next/

@@ -1,14 +1,41 @@
 # North Crest AI Business OS
 
-Multi-tenant operating system for home-services companies. Agents run the customer journey and the back office.
+Multi-tenant desk for home-services companies. Agents run the journey. Postgres is the system of record.
 
-**Status: design review.** Application code waits until Arnold Morales approves the design in the open pull request.
+Nothing here is deployed.
 
-Read these in order:
+## Run locally
 
-1. [Business requirements](docs/BUSINESS_REQUIREMENTS_RECORD.md)
-2. [Architecture](docs/architecture/ARCHITECTURE.md) — system design, C4 models, data, security, and open questions
-3. [Agent rules](docs/agents/README.md) — how agents behave, hand off, and get graded
-4. [ADRs](docs/architecture/ARCHITECTURE.md#20-architecture-decision-records) — decisions that would be expensive to undo
+Postgres, the API, the worker, the voice gateway, the desk, and one container per agent:
 
-The repository execution map (`MERMAID.md`) is generated from real code after the build starts. The prompt for that map is [MERMAID_ARCHITECTURE_PROMPT.md](MERMAID_ARCHITECTURE_PROMPT.md).
+```bash
+docker compose up --build
+```
+
+Open http://localhost:3000 and sign in as `jordan.hale@summitpeak.example` / `summit-peak-demo`. That password is local demo data only.
+
+If you already have Postgres on the host with the roles in `.env.example`:
+
+```bash
+pip install -e '.[dev]'
+./scripts/dev.sh
+```
+
+`scripts/dev.sh` migrates, seeds, and starts the API and the Next.js desk. The agent containers are the compose path.
+
+## Checks
+
+```bash
+ruff check packages apps tests
+pytest
+cd apps/admin-web && npm run typecheck
+```
+
+## Design
+
+- [Architecture](docs/architecture/ARCHITECTURE.md)
+- [Data model ADR](docs/adr/0013-postgres-system-of-record.md)
+- [Budget VMs, AWS later](docs/adr/0011-budget-vms-aws-later.md)
+- [Agent runtime](docs/adr/0012-agent-runtime-port.md)
+- [Deploy notes (do not run them yet)](infra/deploy/README.md)
+- [Execution map](MERMAID.md)

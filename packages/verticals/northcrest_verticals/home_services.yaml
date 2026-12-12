@@ -1,0 +1,36 @@
+vertical: home_services
+timezone: America/Los_Angeles
+quiet_hours:
+  start: "21:00"
+  end: "08:00"
+recording_enabled: false
+disclosure: "[PLACEHOLDER — Arnold Morales or counsel must supply this wording before it is shown to a customer. This is not legal text.]"
+score_tiers:
+  a: 70
+  b: 40
+quote:
+  margin_floor_bps: 2500
+  approval_threshold_cents: 50000
+  deposit_cents: 10000
+write_off_limit_cents: 7500
+rate_limits:
+  lead_ingest_per_minute: 120
+  sms_per_minute: 60
+  simulator_per_minute: 30
+vendor_spend_cents: 0
+telephony: mock
+technicians_see_invoice_totals: false
+emergency_keywords:
+  - gas leak
+  - gas smell
+  - carbon monoxide
+  - sparking
+  - fire
+  - sewage
+  - flooding
+service_zips:
+  - "89101"
+  - "89102"
+  - "89109"
+  - "89117"
+referral_program: true

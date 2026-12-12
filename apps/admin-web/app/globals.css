@@ -1,0 +1,31 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --paper: #f3eee4;
+  --ink: #1c1915;
+  --copper: #c4622d;
+  --pine: #1e4a3a;
+  --line: #e3d9cc;
+  --card: #fffaf3;
+}
+
+.dark {
+  --paper: #131511;
+  --ink: #f4efe6;
+  --copper: #e08b5a;
+  --pine: #9fcbb0;
+  --line: #2a2e28;
+  --card: #1c1f1a;
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: Outfit, sans-serif;
+}
+
+.display {
+  font-family: Fraunces, serif;
+}

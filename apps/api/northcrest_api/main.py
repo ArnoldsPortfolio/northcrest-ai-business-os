@@ -1,0 +1,225 @@
+"""Staff API. Tenant id is taken from the session cookie only."""
+
+from decimal import Decimal
+from uuid import uuid4
+
+import psycopg
+from fastapi import FastAPI, HTTPException, Request, Response
+from northcrest_adapters.factory import build_runtime
+from northcrest_adapters.hosting import hosting_from_env
+from northcrest_agents.lead_graph import build_lead_graph, score_lead
+from northcrest_agents.studio import studio_payload
+from northcrest_core.visibility import redact_money
+from northcrest_db.passwords import verify_password
+from northcrest_db.repositories import (
+    ContactRepository,
+    DeskRepository,
+    EventRepository,
+    LeadRepository,
+    MessageRepository,
+)
+from northcrest_db.session import tenant_connection
+from northcrest_tenancy.binding import bind_staff, reject_body_tenant
+from psycopg.rows import dict_row
+from pydantic import BaseModel
+
+from northcrest_api.auth import issue_token, load_settings, read_token
+from northcrest_api.serialize import jsonable
+
+app = FastAPI(title="North Crest AI Business OS")
+SETTINGS = None
+LEAD_GRAPH = build_lead_graph()
+
+
+class LoginBody(BaseModel):
+    email: str
+    password: str
+
+
+class LeadBody(BaseModel):
+    name: str
+    phone: str
+    email: str = ""
+    problem: str
+    postal_code: str = "89101"
+    budget_amount: str = "200.00"
+    timeline: str = "this_week"
+
+
+def settings():
+    global SETTINGS
+    if SETTINGS is None:
+        SETTINGS = load_settings()
+    return SETTINGS
+
+
+def current_user(request: Request):
+    token = request.cookies.get("nc_session", "")
+    trusted = read_token(token, settings().session_secret)
+    if trusted is None:
+        raise HTTPException(status_code=401, detail="Sign in required")
+    return trusted
+
+
+@app.get("/health")
+def health() -> dict:
+    return {"ok": True, "hosting": hosting_from_env(settings().hosting).describe()}
+
+
+@app.post("/v1/session/login")
+def login(body: LoginBody, response: Response) -> dict:
+    with psycopg.connect(settings().database_url, row_factory=dict_row) as conn:
+        row = conn.execute("SELECT * FROM app_authenticate(%s)", (body.email,)).fetchone()
+    if row is None or not verify_password(body.password, row["password_hash"]):
+        raise HTTPException(status_code=401, detail="Unknown email or password")
+    trusted = bind_staff(
+        tenant_id=str(row["tenant_id"]),
+        user_id=str(row["user_id"]),
+        role=row["role"],
+        full_name=row["full_name"],
+    )
+    token = issue_token(trusted, settings().session_secret)
+    response.set_cookie("nc_session", token, httponly=True, samesite="lax", path="/")
+    return {"full_name": trusted.full_name, "role": trusted.role}
+
+
+@app.post("/v1/session/logout")
+def logout(response: Response) -> dict:
+    response.delete_cookie("nc_session", path="/")
+    return {"ok": True}
+
+
+@app.get("/v1/me")
+def me(request: Request) -> dict:
+    user = current_user(request)
+    return {"full_name": user.full_name, "role": user.role, "tenant_id": user.tenant_id}
+
+
+@app.get("/v1/dashboard")
+def dashboard(request: Request) -> dict:
+    user = current_user(request)
+    with tenant_connection(settings().database_url, user.tenant_id) as conn:
+        desk = DeskRepository(conn)
+        payload = {
+            "counts": desk.counts(),
+            "metrics": desk.metrics(),
+            "activity": desk.activity(),
+            "leads": desk.leads(),
+        }
+    return jsonable(payload)
+
+
+@app.get("/v1/studio")
+def studio(request: Request) -> dict:
+    current_user(request)
+    return studio_payload()
+
+
+@app.get("/v1/search")
+def search(request: Request, q: str) -> dict:
+    user = current_user(request)
+    with tenant_connection(settings().database_url, user.tenant_id) as conn:
+        found = DeskRepository(conn).search(q)
+    return jsonable(found)
+
+
+@app.get("/v1/jobs")
+def jobs(request: Request) -> dict:
+    return _desk_list(request, "jobs")
+
+
+@app.get("/v1/quotes")
+def quotes(request: Request) -> dict:
+    return _desk_list(request, "quotes")
+
+
+@app.get("/v1/invoices")
+def invoices(request: Request) -> dict:
+    user = current_user(request)
+    with tenant_connection(settings().database_url, user.tenant_id) as conn:
+        rows = [redact_money(row, user.role) for row in DeskRepository(conn).invoices()]
+    return jsonable({"items": rows})
+
+
+@app.get("/v1/appointments")
+def appointments(request: Request) -> dict:
+    return _desk_list(request, "appointments")
+
+
+@app.get("/v1/reviews")
+def reviews(request: Request) -> dict:
+    return _desk_list(request, "reviews")
+
+
+@app.get("/v1/escalations")
+def escalations(request: Request) -> dict:
+    return _desk_list(request, "escalations")
+
+
+@app.get("/v1/settings")
+def get_settings(request: Request) -> dict:
+    user = current_user(request)
+    with tenant_connection(settings().database_url, user.tenant_id) as conn:
+        row = DeskRepository(conn).settings()
+    return jsonable(row)
+
+
+@app.post("/v1/simulator/leads")
+def simulate_lead(body: LeadBody, request: Request) -> dict:
+    user = current_user(request)
+    tenant_id = reject_body_tenant(body.model_dump(), user)
+    state = {
+        "tenant_id": tenant_id,
+        "name": body.name,
+        "phone": body.phone,
+        "email": body.email,
+        "problem_description": body.problem,
+        "postal_code": body.postal_code,
+        "source": "simulator",
+        "timeline": body.timeline,
+        "budget_cents": int(Decimal(body.budget_amount) * 100),
+        "decision_maker": True,
+        "urgency": "standard",
+        "tier_a_min": 70,
+        "tier_b_min": 40,
+    }
+    runtime = build_runtime().execute("intake")
+    traced = LEAD_GRAPH.invoke(state)
+    scored = score_lead(traced)
+    external_id = f"sim-{uuid4()}"
+    with tenant_connection(settings().database_url, tenant_id) as conn:
+        contact = ContactRepository(conn).insert(body.name, body.phone, body.email, external_id)
+        lead = LeadRepository(conn).insert(
+            contact["id"],
+            "simulator",
+            "inbox",
+            body.problem,
+            body.postal_code,
+            external_id,
+            Decimal(body.budget_amount),
+        )
+        LeadRepository(conn).save_score(lead["id"], scored["lead_score"], scored["tier"], scored["score_reasons"])
+        MessageRepository(conn).insert(
+            f"Hi {body.name}, Summit Peak received your request about {body.problem}.",
+            "outbound",
+            "sms",
+            False,
+            "",
+        )
+        EventRepository(conn).insert("lead.created", {"lead_id": str(lead["id"]), "tier": scored["tier"]})
+    return jsonable(
+        {
+            "lead_id": lead["id"],
+            "tier": scored["tier"],
+            "score": scored["lead_score"],
+            "trace": traced.get("trace"),
+            "runtime": runtime,
+        }
+    )
+
+
+def _desk_list(request: Request, name: str) -> dict:
+    user = current_user(request)
+    with tenant_connection(settings().database_url, user.tenant_id) as conn:
+        rows = getattr(DeskRepository(conn), name)()
+    return jsonable({"items": rows})

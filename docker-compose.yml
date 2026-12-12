@@ -1,0 +1,177 @@
+# Local topology. Not a deployment. Postgres is the system of record.
+# Each specialist is its own container so a later AWS adapter can replace the runtime.
+
+x-agent: &agent
+  build:
+    context: .
+    dockerfile: infra/docker/Dockerfile.api
+  command: ["python", "-m", "northcrest_agents.serve"]
+  environment: &agent-env
+    PORT: "8080"
+    HOSTING_TARGET: budget_vm
+    AGENT_RUNTIME: in_process
+  depends_on:
+    api:
+      condition: service_started
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: northcrest
+      POSTGRES_PASSWORD: northcrest
+      POSTGRES_DB: northcrest
+    ports:
+      - "5432:5432"
+    volumes:
+      - northcrest_pg:/var/lib/postgresql/data
+      - ./infra/docker/init-roles.sql:/docker-entrypoint-initdb.d/01-roles.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U northcrest"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  migrate:
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile.api
+    environment:
+      DATABASE_URL_MIGRATE: postgresql://northcrest:northcrest@postgres:5432/northcrest
+      DEMO_PASSWORD: summit-peak-demo
+    command: ["sh", "-c", "python -m northcrest_db.migrate && python -m northcrest_db.seed"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile.api
+    environment:
+      NORTHCREST_ENV: local
+      SESSION_SECRET: local-dev-only-change-me
+      DEMO_PASSWORD: summit-peak-demo
+      HOSTING_TARGET: budget_vm
+      AGENT_RUNTIME: http
+      AGENT_URL_INTAKE: http://agent-intake:8080
+      AGENT_URL_QUALIFICATION: http://agent-qualification:8080
+      AGENT_URL_SCHEDULING: http://agent-scheduling:8080
+      AGENT_URL_QUOTING: http://agent-quoting:8080
+      DATABASE_URL: postgresql://northcrest_app:northcrest_app@postgres:5432/northcrest
+      DATABASE_URL_MIGRATE: postgresql://northcrest:northcrest@postgres:5432/northcrest
+      PORT: "8000"
+    ports:
+      - "8000:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile.api
+    command: ["python", "-m", "northcrest_worker.main"]
+    environment:
+      DATABASE_URL_WORKER: postgresql://northcrest_worker:northcrest_worker@postgres:5432/northcrest
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  voice-gateway:
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile.voice
+    environment:
+      PORT: "8090"
+      BRAIN_URL: http://api:8000
+    ports:
+      - "8090:8090"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile.web
+    environment:
+      API_URL: http://api:8000
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  agent-supervisor:
+    <<: *agent
+    environment:
+      <<: *agent-env
+      AGENT_KEY: supervisor
+  agent-intake:
+    <<: *agent
+    environment:
+      <<: *agent-env
+      AGENT_KEY: intake
+  agent-qualification:
+    <<: *agent
+    environment:
+      <<: *agent-env
+      AGENT_KEY: qualification
+  agent-scheduling:
+    <<: *agent
+    environment:
+      <<: *agent-env
+      AGENT_KEY: scheduling
+  agent-quoting:
+    <<: *agent
+    environment:
+      <<: *agent-env
+      AGENT_KEY: quoting
+  agent-follow-up:
+    <<: *agent
+    environment:
+      <<: *agent-env
+      AGENT_KEY: follow_up
+  agent-crm-sync:
+    <<: *agent
+    environment:
+      <<: *agent-env
+      AGENT_KEY: crm_sync
+  agent-payments:
+    <<: *agent
+    environment:
+      <<: *agent-env
+      AGENT_KEY: payments
+  agent-reviews:
+    <<: *agent
+    environment:
+      <<: *agent-env
+      AGENT_KEY: reviews
+  agent-escalation:
+    <<: *agent
+    environment:
+      <<: *agent-env
+      AGENT_KEY: escalation
+  agent-manager-summary:
+    <<: *agent
+    environment:
+      <<: *agent-env
+      AGENT_KEY: manager_summary
+  agent-campaign:
+    <<: *agent
+    environment:
+      <<: *agent-env
+      AGENT_KEY: campaign
+  agent-hr:
+    <<: *agent
+    environment:
+      <<: *agent-env
+      AGENT_KEY: hr
+
+volumes:
+  northcrest_pg:
