@@ -283,7 +283,7 @@ class DeskRepository:
     def activity(self) -> list[dict]:
         return self._rows(
             """
-            SELECT sector, actor_kind, actor_name, summary, status, created_at
+            SELECT id, sector, actor_kind, actor_name, summary, status, created_at
             FROM agent_activity
             WHERE deleted_at IS NULL
             ORDER BY created_at DESC

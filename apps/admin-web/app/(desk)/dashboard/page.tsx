@@ -20,6 +20,7 @@ type Metric = {
 };
 
 type Activity = {
+  id: string;
   sector: string;
   actor_kind: string;
   actor_name: string;
@@ -97,9 +98,9 @@ export default function DashboardPage() {
                 <p className="mb-2 text-xs text-pine">{attention ? "Needs a look" : "Quiet"}</p>
                 <ul className="space-y-2 text-xs">
                   {items.slice(0, 4).map((row) => (
-                    <li key={`${row.actor_name}-${row.summary}`}>
-                      <span className="opacity-60">{row.actor_kind === "engineer" ? row.actor_name : row.actor_name}</span>
-                      <span className="mt-1 block">{row.summary}</span>
+                    <li key={row.id}>
+                      <span className="opacity-60">{row.actor_name}</span>
+                      <span className="mt-1 block break-words">{row.summary}</span>
                     </li>
                   ))}
                   {items.length === 0 ? <li className="opacity-60">No updates yet.</li> : null}
