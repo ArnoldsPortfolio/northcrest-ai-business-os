@@ -1,0 +1,791 @@
+# North Crest AI Business OS — architecture
+
+Status: **proposed design, waiting for Arnold Morales to review.** No application code is in this repository yet. Nothing is deployed.
+
+This document is the design he can read from top to bottom. Decisions that would be expensive to undo are ADRs in [docs/adr](../adr). How agents behave is in [docs/agents](../agents/README.md). The requirements record is [docs/BUSINESS_REQUIREMENTS_RECORD.md](../BUSINESS_REQUIREMENTS_RECORD.md).
+
+The repository execution map (`MERMAID.md`) is not in this pull request on purpose. That map has to be traced from real files. Writing it now would invent paths. The prompt that will generate it lives at [MERMAID_ARCHITECTURE_PROMPT.md](../../MERMAID_ARCHITECTURE_PROMPT.md). `AGENTS.md` says to add the map in the same change as the code.
+
+## 1. System overview and goals
+
+North Crest Ventures sells a multi-tenant "business in a box" to home-services companies. The software answers the phone and the web lead, qualifies the job, books a technician, prices a quote from the company's own catalog, takes a deposit, runs the job, collects the invoice, asks for a review, and keeps the back office moving. Staff stay in control of money, safety, and anything the agent is not allowed to decide.
+
+A successful v1, about two weeks after this design is approved, is a polished core:
+
+- The 23 P0 capabilities work against mock adapters, with no paid vendor keys.
+- Flows F1 through F14 run end to end on those mocks.
+- The staff UI covers the owner desk: dashboard, live inbox, pipeline, dispatch, invoices, reviews, agent activity and escalations, onboarding, and settings.
+- A second tenant with the same phone numbers cannot read the first tenant's rows.
+
+The design still covers F15–F23, the phase-2 campaign and HR agents, and the P1 features, so the core does not block them. The first build does not try to finish every later flow before the core is solid.
+
+The product keeps its own database. It does not read or write any other CRM.
+
+### What "good" looks like in the design
+
+- One modular monolith, plus a thin voice process that never touches the database.
+- Tenant id comes from the staff session or from a trusted channel fact. Isolation is enforced in Postgres.
+- Agents call ports. Mocks implement the ports. Telephony and SMS are mock-only in v1, shaped so Twilio or Telnyx can be added later.
+- Prices, scores, consent, and double-booking rules live in domain code. A model may draft words. It does not get to invent a price or pick a tenant.
+- Legal sentences for consent, recording, quiet hours, fees, and deletion are placeholders until Arnold or his counsel supplies them.
+
+## 2. Requirements summary
+
+Confirmed by Arnold on 2026-12-12. The full record is [docs/BUSINESS_REQUIREMENTS_RECORD.md](../BUSINESS_REQUIREMENTS_RECORD.md).
+
+| Topic | Confirmed answer |
+|---|---|
+| Goal | Multi-tenant SaaS. Agents run the home-services journey and the back office. |
+| People | Caller, owner, dispatcher, technician, North Crest platform admin. |
+| Workflows | F1–F23. |
+| Must-have | 23 P0 features. P1 and P2 can wait. |
+| First slice | P0, F1–F14 end to end, full UI, plus the consent, escalation, and error gates those flows already use. |
+| Phone and SMS | Mock. Port shaped for Twilio or Telnyx later. No real vendor adapter now. |
+| Other vendors | OpenAI, calendar, Stripe, and email behind ports. Mocks for local development. |
+| Data | Customer personal data, recordings when enabled, payment references. No raw card numbers. |
+| Legal text | Not written. Placeholders only. |
+| Scale | 100 or more tenants in v1. |
+| Uptime | 24/7 answering is expected. Formal SLA not set. |
+| Budget and hosts | About $100–$300 a month. Vercel, Railway, Neon. Do not deploy in this work. |
+| Timeline | Usable v1 in about two weeks after design approval. Core over breadth. |
+| Metrics | Calls answered, missed calls, speed-to-lead, jobs booked, quotes, collections, response time. Targets not set. |
+| Maintainer | Arnold Morales, with coding agents. |
+
+Coding rules he set: object-oriented design, idiomatic Python and TypeScript, one responsibility per function, high modularity, low coupling, explicit ports, about two levels of nesting, tenant id from the session only, no secrets in git.
+
+## 3. C4 level 1 — system context
+
+The system is one product. People and outside systems sit around it. Databases, processes, and classes are not on this diagram.
+
+```mermaid
+C4Context
+    title Level 1 System Context — North Crest AI Business OS
+
+    Person(caller, "Caller or customer", "Phones, texts, or sends a web lead")
+    Person(owner, "Business owner", "Approves quotes, sets policy, reads the digest")
+    Person(dispatcher, "Dispatcher", "Works the inbox, pipeline, and dispatch board")
+    Person(technician, "Technician", "Runs the assigned job")
+    Person(admin, "North Crest platform admin", "Onboards a tenant and checks isolation")
+
+    System(os, "North Crest AI Business OS", "Runs the customer journey and back office for many home-services companies")
+
+    System_Ext(phone, "Telephony and SMS", "Mocked in v1. Port shaped for Twilio or Telnyx later")
+    System_Ext(openai, "OpenAI", "Realtime voice and optional drafting. Mocked when no key is set")
+    System_Ext(calendar, "Calendar", "Mocked in v1. Port shaped for Google Calendar or Cal.com later")
+    System_Ext(stripe, "Stripe", "Mocked in v1. Deposit and invoice links later")
+    System_Ext(email, "Email provider", "Mocked in v1")
+
+    Rel(caller, phone, "Calls and texts")
+    Rel(phone, os, "Inbound call, SMS, delivery status")
+    Rel(os, phone, "Replies, reminders, transfers")
+    Rel(owner, os, "Approves, configures, reads reports")
+    Rel(dispatcher, os, "Dispatches and handles escalations")
+    Rel(technician, os, "Updates the job")
+    Rel(admin, os, "Onboards a tenant")
+    Rel(os, openai, "Voice session and optional drafting")
+    Rel(os, calendar, "Holds and bookings")
+    Rel(os, stripe, "Payment links and results")
+    Rel(os, email, "Mail when SMS is not allowed")
+```
+
+Checklist: the system is one box; every person in the requirements is on the diagram; every external system Arnold named is on the diagram; each line says what moves; no databases or classes appear here.
+
+## 4. C4 level 2 — containers
+
+One deployable UI, one API process that contains the brain, one worker, one voice gateway, and one database. That is the modular monolith from [ADR 0001](../adr/0001-modular-monolith.md) and the hosts from [ADR 0009](../adr/0009-hosting-targets-not-deployed.md).
+
+```mermaid
+C4Container
+    title Level 2 Containers — North Crest AI Business OS
+
+    Person(caller, "Caller or customer", "Phones or texts")
+    Person(staff, "Staff", "Owner, dispatcher, technician, or platform admin")
+
+    System_Boundary(os, "North Crest AI Business OS") {
+        Container(web, "Staff desk", "Next.js on Vercel", "Dashboard, inbox, pipeline, dispatch, money, reviews, agents, onboarding, settings")
+        Container(voice, "Voice gateway", "TypeScript on Railway", "Chat-supervisor realtime session. Speaks and listens. Delegates decisions. No database")
+        Container(api, "API and brain", "Python FastAPI and LangGraph on Railway", "Sessions, webhooks, supervisor, flows F1 to F23, ports")
+        Container(worker, "Worker", "Python on Railway", "Outbox delivery, reminders, chases, dead-letter")
+        ContainerDb(db, "Primary database", "Neon Postgres", "Tenants, journey data, outbox, events, checkpoints, row-level security")
+    }
+
+    System_Ext(phone, "Telephony and SMS mock", "Simulated calls and texts in v1")
+    System_Ext(openai, "OpenAI", "Used only when a key is configured")
+    System_Ext(vendors, "Calendar, Stripe, email", "Mock adapters in v1")
+
+    Rel(staff, web, "Uses in the browser")
+    Rel(web, api, "HTTPS JSON, staff session cookie")
+    Rel(caller, phone, "Calls or texts")
+    Rel(phone, voice, "Audio and inbound SMS events")
+    Rel(voice, phone, "Speech, gather, transfer, SMS send")
+    Rel(voice, api, "HTTPS delegate request and result")
+    Rel(api, db, "SQL in a transaction with tenant set")
+    Rel(worker, db, "Claims outbox and scheduled work")
+    Rel(api, openai, "Optional model drafting")
+    Rel(voice, openai, "Optional realtime session")
+    Rel(worker, vendors, "Delivers through ports")
+    Rel(api, vendors, "Reads availability and prices through ports")
+```
+
+The voice gateway is its own process because it is TypeScript and because it is forbidden to hold a database URL. The API and the worker share Python packages. They are two processes so a slow reminder run does not block a phone turn.
+
+There is no Redis. Queues are tables. See [ADR 0007](../adr/0007-postgres-outbox-no-redis.md).
+
+## 5. C4 level 3 — components inside the API and brain
+
+Dependencies point downward: HTTP, then the journey runner, then domain services and ports, then repositories. Adapters sit at the edge and are passed in. Graph code does not construct them.
+
+```mermaid
+C4Component
+    title Level 3 Components — API and brain
+
+    Container_Boundary(api, "API and brain") {
+        Component(routes, "HTTP routes", "FastAPI", "Auth, validation, mapping. No SQL and no flow rules")
+        Component(session, "Staff session", "Module", "Cookie, password check, role")
+        Component(tenancy, "Tenancy", "Module", "The only place that sets app.tenant_id")
+        Component(hooks, "Webhook verification", "Module", "Signature, timestamp, key lookup")
+        Component(runner, "Supervisor", "LangGraph", "Re-enters each turn, guards, routes, interrupts")
+        Component(flows, "Flow subgraphs F1 to F23", "LangGraph", "One action per node, pure decisions, explicit handoffs")
+        Component(domain, "Core domain", "Module", "Score, price, book, consent, quiet hours, rate limit, loop guard")
+        Component(ports, "Ports", "Protocols", "Calendar, SMS, telephony, payments, and the rest")
+        Component(adapters, "Mock adapters", "Module", "In-memory or database-backed fakes. Wired here only")
+        Component(repos, "Repositories", "Module", "One aggregate each. Tenant from the session setting")
+        Component(outbox, "Outbox publisher", "Module", "Writes the side effect in the same transaction")
+    }
+
+    Container(voice, "Voice gateway", "TypeScript", "Collect, confirm, delegate")
+    Container(worker, "Worker", "Python", "Delivers outbox and scheduled work")
+    ContainerDb(db, "Neon Postgres", "Postgres", "RLS, exclusion constraint, queues")
+
+    Rel(voice, routes, "Delegate HTTPS")
+    Rel(routes, session, "Requires a session on staff routes")
+    Rel(routes, tenancy, "Asks tenancy to bind the tenant")
+    Rel(routes, hooks, "Verifies webhooks before bind")
+    Rel(routes, runner, "Starts or resumes a turn")
+    Rel(runner, flows, "Invokes the active subgraph")
+    Rel(flows, domain, "Applies rules")
+    Rel(flows, ports, "Calls a port")
+    Rel(ports, adapters, "Implemented by the mock wired at startup")
+    Rel(adapters, repos, "Persist through repositories")
+    Rel(repos, db, "SQL")
+    Rel(flows, outbox, "Enqueue in the same transaction")
+    Rel(outbox, db, "Insert outbox row")
+    Rel(worker, db, "Claim and deliver")
+```
+
+The staff desk is a client of the routes. It is not a component inside the API.
+
+## 6. C4 level 4 — code for the two paths that must not be wrong
+
+These names are the classes the build will create. They are not a claim that the files already exist.
+
+### Booking hold
+
+A double booking has to fail in the database, not in a hopeful check.
+
+```mermaid
+classDiagram
+    direction TB
+    class OfferSlots {
+        +run(state) GraphUpdate
+    }
+    class HoldSlot {
+        +run(state) GraphUpdate
+    }
+    class SlotGuard {
+        +hold(command) HoldResult
+    }
+    class CalendarPort {
+        <<protocol>>
+        +offerNearest(query) SlotList
+        +hold(command) HoldResult
+        +release(command) void
+    }
+    class AppointmentRepository {
+        +insertHold(command) Appointment
+    }
+    class OutboxPublisher {
+        +write(event, transaction) void
+    }
+    OfferSlots --> CalendarPort : asks for three slots
+    HoldSlot --> SlotGuard : one hold command
+    SlotGuard --> CalendarPort : hold
+    CalendarPort --> AppointmentRepository : insert inside the transaction
+    AppointmentRepository --> OutboxPublisher : calendar write follows the hold
+```
+
+`AppointmentRepository.insertHold` inserts with `tenant_id` from the database session. Postgres rejects an overlap with a GiST exclusion constraint on tenant, technician, and time range. `HoldSlot` then either creates the job or releases the hold and asks for new slots. The route functions that choose those branches do not call the port.
+
+### Quote price
+
+The model may choose a SKU and a quantity. The server computes money.
+
+```mermaid
+classDiagram
+    direction TB
+    class DraftQuoteLines {
+        +run(state) GraphUpdate
+    }
+    class QuotePricer {
+        +price(command) PricedQuote
+    }
+    class CatalogPort {
+        <<protocol>>
+        +lookup(sku) CatalogItem
+    }
+    class ApprovalGate {
+        +decide(priced, policy) Approval
+    }
+    class QuoteRepository {
+        +save(priced) Quote
+    }
+    DraftQuoteLines --> QuotePricer : sku and qty only
+    QuotePricer --> CatalogPort : lookup unit price and cost
+    QuotePricer --> ApprovalGate : margin and total
+    DraftQuoteLines --> QuoteRepository : persist the priced quote
+```
+
+`ApprovalGate` returns "send", "owner review", or "repair". The graph interrupts for the owner. The voice gateway reads the stored total when it speaks. See [ADR 0006](../adr/0006-server-side-catalog-pricing.md).
+
+## 7. Monorepo layout and package boundaries
+
+One repository. Feature packages, ports, and adapters. Names match the product language. There is no `utils`, `helpers`, `managers`, or `misc`.
+
+```text
+apps/
+  voice-gateway/     TypeScript. Realtime chat supervisor. No database.
+  brain/             Python. Supervisor and subgraph registration.
+  api/               Python FastAPI. Composition root. Staff routes and webhooks.
+  worker/            Python. Outbox and scheduler entry point.
+  admin-web/         Next.js App Router. Staff desk.
+packages/
+  contracts/         Schemas shared by Python and, as JSON Schema, by the voice gateway.
+  core-domain/       LeadScorer, QuotePricer, SlotGuard, ConsentGate, QuietHours, LoopGuard, RateLimit.
+  tenancy/           Session binding. The only package that sets the tenant.
+  db/                Schema, migrations, RLS, repositories.
+  ports/             Protocol per outside capability.
+  adapters/          Mock adapters now. Vendor adapters later, same protocols.
+  agents/            Supervisor, flow subgraphs, node classes. Imports ports, never adapters.
+  verticals/         Home-services pack: YAML config, prompts, tool list. Other verticals are packs, not new graphs.
+  observability/     Trace ids, cost counters, redaction.
+  evals/             Replay scenarios and the conversation rubric runner.
+infra/               Host notes and later config. No live resources from this design.
+docs/                This design, ADRs, agent rules.
+```
+
+### Who may import whom
+
+| From | May import | May not import |
+|---|---|---|
+| `agents` | `contracts`, `core-domain`, `ports`, `observability` | `adapters`, `db`, FastAPI, a vendor SDK |
+| `core-domain` | `contracts` | ports' adapters, HTTP, SQL |
+| `ports` | `contracts` | adapters |
+| `adapters` | `ports`, `contracts`, `db` | `agents` |
+| `api` | all of the above, as the composition root | — |
+| `worker` | `adapters`, `db`, `ports`, `agents` (to resume a flow) | the voice gateway |
+| `voice-gateway` | HTTP client and the shared JSON schema | `db`, Python packages, adapter internals |
+| `admin-web` | its own UI and the API | the database, LangGraph |
+
+Side effects that leave a module go through the outbox. The publisher writes the row in the same transaction as the state change. The worker is idempotent.
+
+`tenancy` is the only code that executes the equivalent of `set_config('app.tenant_id', ..., true)`. Repositories do not take a tenant id from a caller argument. They use the session setting.
+
+### How the coding rules show up in the build
+
+Arnold's standards were written against a TypeScript service layout. This repo maps them as follows, without loosening the rules.
+
+- One business capability per package. Other code enters through the package's public module.
+- Direction is routes, then a runner or service, then a repository. A route file does not contain SQL or pricing rules. A repository does not decide policy. A service does not import FastAPI.
+- Construction happens in the API and worker entry points. A node receives the ports it needs. It does not create a client as a hidden global.
+- A function does one thing. The default shape is a small method that takes one command object, for example `price(command: PriceQuote)`. Guard clauses keep nesting to about two levels.
+- SQL, schema, config tables, tests, and React components may be longer than other functions. They still have one responsibility.
+- Python: ruff for format and lint, with a complexity budget that flags tangled functions. Type checking with pyright. Idiomatic types, `Protocol` for ports, classes for adapters, pricers, and repositories.
+- TypeScript: Biome, strict `tsc`. The desk and the voice gateway stay in TypeScript.
+- Names: packages and files in kebab-case on disk; Python modules in snake_case; functions as verbs; tables in snake_case plural; money columns end in `_cents`; events are dotted past tense (`quote.approved`); routes are plural under `/v1`.
+- Status strings are lower snake case and match a database check. Adding a status is a migration and a type together.
+- Tests are part of the change that adds the behavior. See section 14.
+- Commits use Conventional Commits. No secrets, no live webhook signatures, no real personal data in fixtures.
+- Public response shapes live in `packages/contracts` so the desk and the brain share one definition.
+
+## 8. Backend design
+
+### 8.1 Runtime picture
+
+```mermaid
+sequenceDiagram
+    participant Caller
+    participant Voice as Voice gateway
+    participant API as API and brain
+    participant DB as Postgres
+    participant Work as Worker
+
+    Caller->>Voice: Speech or a simulated utterance
+    Voice->>Voice: Collect one detail and read it back
+    Voice->>API: Delegate structured question
+    API->>DB: Set tenant, load snapshot, lock thread
+    API->>API: Supervisor START, then one subgraph
+    API->>DB: Domain rows, conversation state, outbox
+    API-->>Voice: Structured result
+    Voice-->>Caller: Speaks the result
+    Work->>DB: Claim due outbox or scheduled work
+    Work->>API: Resume a flow when a timer fires
+```
+
+A text lead skips the voice gateway. The webhook hits the API, the API verifies the signature, resolves the tenant from the key id, stores the lead, enqueues the reply, and returns. The worker sends the first reply. That path does not call a model.
+
+### 8.2 Supervisor
+
+The supervisor is the only graph that knows about more than one flow.
+
+On every turn it starts at `START` with the checkpointed thread:
+
+1. Bind the trusted tenant. Overwrite any tenant id already sitting on the state.
+2. Load the business snapshot if this thread does not have one yet.
+3. Run `LoopGuard`. Counters are step, tool call, mutation, clarification, and retry. Budgets come from tenant config, with product defaults that are high enough for a full journey and low enough to stop a cycle.
+4. If the guard trips, enter F23.
+5. If `handoff_state` is human, do not let an agent speak. Enter F22 if a task does not exist yet, otherwise stop.
+6. Route on the explicit handoff command, else on `active_agent`.
+7. Invoke that subgraph. When it returns, either pause (human interrupt or waiting on the customer), follow the handoff, or finish.
+
+`CompleteOrEscalate` is how a specialist gives the supervisor its thread back: a structured result plus either "done" or "escalate" with a reason. The supervisor decides the next graph.
+
+Handoff command, produced by code, not parsed out of a paragraph:
+
+| Field | Meaning |
+|---|---|
+| `flow_id` | Target graph name, such as `f5_booking_and_scheduling` |
+| `reason` | Short stable code, such as `tier_a` or `emergency` |
+| `active_agent` | The specialist who should own the next turn |
+
+There is no edge from a node in F4 to a node in F5. F4 ends on a handoff node. The supervisor enters F5 at that flow's first node.
+
+### 8.3 Subgraph rules
+
+Each flow is one compiled subgraph named as in the build specification.
+
+- An action node does one thing, calls only its named port, and returns a state update.
+- A decision is a pure function `route_<flow>_<node>(state) -> label`. Every label has a test.
+- A terminal writes `workflow_status` and an event.
+- A human-owned step creates an inbox task through `NotifyPort` and interrupts. The graph resumes when that person decides.
+- Any outbound SMS, email, or call goes through the consent gate (F19 / `ConsentPort`) first. The send ports call the gate themselves so a forgotten node cannot skip it.
+- Customer-facing failures also hand off to F22. Tool failures hand off to F23.
+
+Node ids from the flow specification are frozen. The build uses those ids so the map and the graph stay the same thing.
+
+### 8.4 Flows F1–F23
+
+Twenty-three graphs, 118 decision points. The first implementation slice runs F1–F14 for real, and includes F19, F22, and F23 because the core journey already hands off to them. F15–F17 are specified here and built after the core. F18 (tenant onboarding), F20, and F21 are in the design; they land as soon as the core is solid, and the UI for onboarding and the digest is part of the desk even if some later branches are still thin.
+
+**F1 Lead capture and routing** — `f1_lead_capture_and_routing`. Every source becomes one tenant-scoped lead. Resolve the tenant from the number, form key, or webhook secret. Unknown tenant: reject, log, alert, stop. Duplicate open lead: merge a note and re-score in F4. Otherwise create the contact and lead idempotently on `external_id`. A live call continues at F3. SMS consent on file continues at F2 by text. Missing SMS consent flags email-only and continues at F2 by email.
+
+**F2 Speed-to-lead** — `f2_speed_to_lead_text_and_email_leads`. Acknowledge in the request, send the first reply from the worker, target under 60 seconds, no model call on the request path. After hours uses the after-hours template and a callback at next open. Emergency keywords jump to F22. A failed send retries with backoff and then email, still through the consent gate. A reply goes to F4. Silence starts a 24-hour nurture timer, then a nudge, and after three touches the lead is cold and handed to F13.
+
+**F3 Inbound call** — `f3_inbound_call_handling_voice`. The voice gateway resolves the tenant from the dialed number and loads the snapshot via the brain. Unknown number: a short polite end, then hang up. After hours: the after-hours script, then the greeting. The greeting includes the recording disclosure only when counsel has supplied it (section 15). A human request goes to F22. The agent captures one slot at a time and confirms it. Emergency urgency goes to F9. Outside the service area: decline and offer the referral list. An existing booking requires verification (two facts, two tries) before F5. A new request goes to F4.
+
+**F4 Qualification and scoring** — `f4_qualification_and_scoring`. `LeadScorer` scores 0–100 from named factors: timeline, budget, readiness, contact quality, and referral. Thresholds default to tier A at 70 and tier B at 40, and they are tenant config. Outside the service area: decline. Missing key slots: at most two follow-up questions. Tier A alerts the closer and holds a priority path into F5. Tier B books through F5 as standard. Tier C gets an info pack and F13.
+
+**F5 Booking and scheduling** — `f5_booking_and_scheduling`. Offer three nearest slots by skill, area, and window. Hold the chosen slot under the database constraint. A conflict releases the hold and offers again. The appointment and job card are created, and the calendar write goes through the outbox. Three failed calendar writes go to F23. Confirmation goes to F6.
+
+**F6 Reminders and no-show** — `f6_reminders_and_no_show`. Schedule T-24h and T-2h. A reply of confirm sends prep notes and hands off to F9. Reschedule returns to F5. Cancel frees the slot and hands off to F13. No reply by T-2h triggers a nudge. Still silent: flag at risk until T+15m, then no-show and a rebook offer. A fee for no-show is not invented; the message uses the placeholder until policy text exists.
+
+**F7 Quote build and approval** — `f7_quote_build_and_approval`. Incomplete notes: ask once for what is missing. Draft lines are SKU and quantity. The server prices them. Unknown SKU or quantity out of bounds: repair once, then the owner. Margin under the floor: needs review. Total over the approval threshold: interrupt for the owner. Approved quotes become a proposal and hand off to F8. A rejection records the reason and hands off to F13.
+
+**F8 Quote delivery, acceptance, deposit** — `f8_quote_delivery_acceptance_deposit`. Send the link on the preferred channel with a 14-day expiry, after consent. Chases at 48 hours, day 5, and day 9. Acceptance captures e-sign and the terms acknowledgement. The terms text is a placeholder until counsel supplies it. A required deposit is a payment link through `PaymentsPort`. Three payment failures go to F22. Paid (or no deposit required) creates the job and hands off to F9. An objection either revises in F7, if it stays inside the floor, or closes lost.
+
+**F9 Job dispatch** — `f9_job_dispatch_and_scheduling`. Create the job card and check materials. Missing parts: the ops manager orders them and the job waits. Match a technician by skill, area, and availability. No match: widen the window or offer overtime or a subcontractor. An emergency preempts the lowest-priority slot and notifies the displaced customer. Book the visit and send the ETA. If the technician is more than 15 minutes late, tell the customer and offer a new time through F5.
+
+**F10 Job completion and invoice** — `f10_job_completion_and_invoice`. Checklist, photos, and sign-off. Extra work becomes a change order from the catalog and needs the customer's yes. The invoice credits the deposit. The server computes tax from tenant config. A balance due goes to F11. Paid in full goes to F12.
+
+**F11 Payment and collections** — `f11_payment_and_collections_dunning`. Record a successful payment and go to F12. A declined card retries on day 1, 3, and 5. Then reminders on day 3 and day 7, and a final notice on day 14. A dispute goes to F22. Above the write-off limit, the owner chooses collections or a plan. A small balance can be written off by the owner. The agent does not write off money by itself.
+
+**F12 Review request and recovery** — `f12_review_request_and_recovery`. Private rating first. Consent still applies; with no SMS consent the ask goes by email if email is allowed. A rating of 4 or 5 gets the public review link. Below 4, the owner is alerted for a private recovery call within 4 hours. A low rating is never sent to a public site. Recovery then either closes or escalates to F22. A happy customer goes to F14.
+
+**F13 Upsell, maintenance, recall, win-back** — `f13_upsell_maintenance_plan_recall_and_win_b`. If the service is plan-eligible, offer the plan. Acceptance creates the visit schedule and the recurring bill. A daily recall scan re-checks consent and sends three slots, or pauses the plan after three failed attempts. Win-back from a lost quote or a cancel lands here too. No plan: hand off to F14.
+
+**F14 Referral loop** — `f14_referral_loop`. If the tenant's referral program is on, ask the happy customer for a referral. A shared referral creates a lead with a referrer code and re-enters F1. When that job is paid, a reward is issued only if the referrer is eligible (not the same person, not a duplicate). Reward copy that states legal terms waits for counsel; the mechanism can record a credit.
+
+**F15 Marketing campaign loop** — `f15_marketing_campaign_loop`. Phase 2. The owner picks the offer and the budget cap. The campaign agent drafts assets. Nothing launches until the owner approves. A cap or a cost-per-lead limit pauses the spend. A weekly review joins spend, leads, bookings, and revenue. New leads still enter through F1.
+
+**F16 Finance back office** — `f16_finance_back_office_books_payroll_tax_re`. Phase 2 for the full loop; the design is fixed now. Three lanes: reconcile books, preview payroll, and remind on filing dates. Agents prepare. A person submits payroll and files. Nothing is filed or paid without a human yes. Variance over 10 percent waits for the owner. Failures go to F22 or F23.
+
+**F17 HR** — `f17_hr_hiring_onboarding_training_roster`. Phase 2. The HR agent drafts the post and the checklist. A person decides who to hire. Background-check consent is a placeholder until counsel supplies it. A passed 30-day review adds skills, areas, and hours to the roster that F9 already reads.
+
+**F18 Tenant onboarding** — `f18_it_onboard_a_new_client_business_tenant`. Create the tenant and the owner user. Apply RLS and run the isolation test. A failure blocks go-live. Import profile, services, hours, area, and price book. Provision a mock number or record a forwarded number. Connect mock adapters and require their connection tests. Load knowledge and the vertical pack. A test call and a test text must pass. The owner signs off, and the go-live flag flips.
+
+**F19 Consent, quiet hours, recording** — `f19_legal_and_compliance_consent_quiet_hours`. Every outbound SMS, email, or call enters this gate. No consent: block and log. Inside quiet hours: defer to the next allowed window. On the do-not-contact list: block. Voice: play the recording disclosure if one is configured; if the caller objects, stop recording and continue or transfer. Inbound STOP, UNSUBSCRIBE, or a do-not-contact request turns that channel off immediately, cancels queued sends, and confirms once. A deletion ask hands off to F20. Customer-facing legal sentences are the placeholders in section 15.
+
+**F20 Data deletion or export** — `f20_legal_and_compliance_data_deletion_or_ex`. Log the request, start the clock, acknowledge within 24 hours. Verify identity first. A legal hold or a tax hold keeps the records the hold requires and deletes the rest; the basis is stored. Export is a secure link with a 7-day expiry. Deletion removes rows and files, redacts traces, and tombstones ids. The audit entry has no personal data. The 30-day clock is the clock drawn on the flow map; counsel still has to confirm it. The acknowledgement sentence is a placeholder.
+
+**F21 Owner digest** — `f21_owner_daily_and_weekly_reporting`. Nightly at 18:00 tenant local time, and Monday at 07:00. Collect the counts and the exceptions. An urgent exception alerts the owner and a backup. No acknowledgement in 30 minutes escalates to F22. Otherwise write a 10-line digest: wins, risks, and the next three actions. Deliver through the channels the owner has verified. A reply that approves or declines a pending decision is applied by the supervisor and logged.
+
+**F22 Human escalation** — `f22_human_escalation_and_handoff`. Any flow can hand off here. Set `handoff_state` so agents stop speaking. Write a context summary. Emergency or safety: priority 1 and the safety behavior in the agent playbook. A live call looks up the on-call rota and attempts a warm transfer with a short whisper. If nobody answers, take a message and open a callback task with an SLA clock. A text or web thread opens an inbox task and tells the customer a person will reply. Details are in [HANDOFF_AND_ESCALATION.md](../agents/HANDOFF_AND_ESCALATION.md).
+
+**F23 Error, retry, dead-letter** — `f23_error_handling_retry_and_dead_letter`. Classify timeout, 4xx, 5xx, auth, or quota. Retryable errors back off 2s, 8s, and 30s on the same idempotency key, up to three times. Auth or config errors mark the adapter unhealthy and ask the tenant to reconnect. A validation error asks for a corrected input and returns to the calling flow. After three failures the job is dead-lettered and the customer hears a safe fallback. Booking, payment, and emergency failures also open F22.
+
+### 8.5 Graph state
+
+One state object per thread. The supervisor may add trusted fields. Specialists return updates. Reducers append traces, messages, and decision history. Everything else is last-write-wins.
+
+- **Identity.** `tenant_id` (trusted, immutable for the thread), `thread_id`, channel, channel account, source, campaign, external id, locale, call id.
+- **Contact.** Contact id, phone, email, name, whether the caller is verified, how, and whether they are returning.
+- **Conversation.** Messages, `active_agent`, intent, summary, last decision, decision history.
+- **Intake slots.** Service type, problem, urgency (`emergency`, `standard`, `routine`), location, service-area result, preferred window, access notes, photo refs.
+- **Qualification.** Score 0–100, tier, named reasons, budget in cents, timeline, decision-maker flag.
+- **Scheduling.** Options, proposed appointment, appointment id, status, technician candidates, conflict flag.
+- **Quote.** Draft lines (sku and qty), priced total, margin, flags, status, deposit link.
+- **Follow-up.** Plan, next touch, cadence, consent flags per channel.
+- **Money and CRM.** CRM id, sync status, invoice id, payment status.
+- **Control.** Approval status, human-review flag, escalation reason and target, `handoff_state` (`ai` or `human`), handoff command.
+- **Guards.** Step, tool, mutation, clarification, and retry counters, budgets, validation errors, error code, failed step, retryable flag, workflow status.
+- **Telemetry.** Durations, model name, cost in cents, trace id.
+
+Specialist outputs are validated against a schema in `packages/contracts` before the supervisor accepts the handoff. A paragraph is not a handoff.
+
+### 8.6 OpenAI Agents SDK and voice
+
+The voice gateway owns the live audio.
+
+- It greets, discloses recording only when a real disclosure is configured, and collects name, phone, address, problem, and time one at a time.
+- It reads each detail back and waits for a yes.
+- Keypad digits are the fallback for numbers.
+- A consequential step is a delegate call: service area, emergency, booking change, price, payment, or "they asked for a person."
+- The brain returns a structured result. The gateway speaks that result and does not add a price, a time, or a promise the result did not contain.
+- Barge-in, transfer, and DTMF are gateway behaviors. The brain is told the outcome.
+- The browser gets a short-lived session token from the API. The OpenAI key, when one exists, stays on the server.
+
+The published JavaScript SDK (`RealtimeAgent`, chat-supervisor pattern) is the implementation when a key is present. The published Python SDK sits behind `ModelPort` for optional drafting. The home-services journey does not require a model to score, price, book, or decide consent.
+
+### 8.7 Checkpoints, queues, retries
+
+[ADR 0008](../adr/0008-conversation-state-and-checkpoints.md): relational tables are the business source of truth. The conversation row stores supervisor state. The LangGraph Postgres checkpointer stores the interrupt cursor. If they disagree, the row and the event log win.
+
+[ADR 0007](../adr/0007-postgres-outbox-no-redis.md): `outbox` and `scheduled_work` are the queues. Claims use `SKIP LOCKED` with a per-tenant cap. Retries share an idempotency key. Three failures dead-letter. Customer-impacting dead letters also escalate.
+
+F23 is the policy. The ports return a typed error (`timeout`, `rate_limited`, `unavailable`, `unauthorized`, `invalid`) so the classifier does not scrape exception text.
+
+## 9. Frontend design
+
+The staff desk is a Next.js App Router application in `apps/admin-web`, styled with Tailwind and shadcn/ui. It is an operations tool for people running a trades company. It should feel calm, dense, and specific. It should not look like a generic chat product.
+
+### 9.1 App structure
+
+```text
+app/(sign-in)/login
+app/(desk)/layout          shell: nav, tenant, role, theme
+app/(desk)/dashboard
+app/(desk)/inbox
+app/(desk)/pipeline
+app/(desk)/dispatch
+app/(desk)/invoices
+app/(desk)/reviews
+app/(desk)/agents
+app/(desk)/onboarding
+app/(desk)/settings
+```
+
+The browser talks to the Next.js app. Server-side route handlers proxy to the Python API so the session cookie stays on one origin. The desk does not contain scoring, pricing, or consent rules. If a screen needs a decision, it calls the API.
+
+### 9.2 Visual language
+
+Proposed tokens, all in one theme file so they can change without a redesign:
+
+- Light: warm paper background `#F3EEE4`, ink `#1C1915`, copper accent `#C4622D`, pine `#1E4A3A`, hairline `#E3D9CC`.
+- Dark: ink background `#131511`, warm text `#F4EFE6`, copper `#E08B5A`, pine `#9FCBB0`.
+- Display and big numbers: Fraunces. UI text: Outfit.
+- Hairline borders, little or no shadow, generous type, compact data.
+- shadcn/ui primitives (button, dialog, sheet, tabs, dropdown, form, toast) restyled with these tokens.
+- A theme toggle persists on the device. Both themes are designed, not an inverted afterthought.
+- The layout is a left rail on a wide screen and a top bar plus stacked content on a phone. Dispatch scrolls sideways on small screens. Kanban columns stack.
+
+Empty states say what is missing and the one next action. Loading states are skeletons shaped like the final screen. Errors name what failed and offer a retry. They do not dump a stack trace.
+
+Seed data, when the build starts, uses fictional companies and people (for example a Las Vegas HVAC and plumbing company and a second plumbing company for the isolation demo).
+
+### 9.3 Screens
+
+| Screen | Who | What they do |
+|---|---|---|
+| Login | All staff | Email and password. The tenant comes from the user, not a dropdown of other companies. |
+| Dashboard | Owner, dispatcher | Today's calls, speed-to-lead, jobs booked, open quotes, money outstanding, urgent escalations, and the latest digest. |
+| Inbox | Dispatcher, owner | Live threads for calls and texts. Buttons to simulate an inbound call or SMS against the mock. A thread shows the customer side, the agent side, and a marker when the brain was asked to decide. |
+| Pipeline | Dispatcher, owner | Kanban of jobs and quotes: new, qualified, quoted, awaiting approval, scheduled, in progress, paid, lost. Moving a card calls the API. |
+| Dispatch | Dispatcher | Day board by technician and time. Holds, bookings, and late flags. |
+| Invoices | Owner, dispatcher | Balances, the collections ladder (day 3, 7, 14), and a mock "record payment" for local development. |
+| Reviews | Owner | Private ratings, public-link status, and the recovery queue. Low ratings are visually distinct and are not marked public. |
+| Agents | Owner, dispatcher | Recent agent actions and the escalation queue with the SLA clock and a way to take or close the task. |
+| Onboarding | Platform admin, owner | Wizard for F18: tenant, isolation test, profile, mock number, adapter tests, knowledge, pack, test call, test text, sign-off. |
+| Settings | Owner | Hours, service area, quiet hours, catalog, approval threshold, margin floor, rate limits, vertical pack, consent and disclosure placeholders, users. |
+| Flow Studio | Owner, dispatcher | 2D and 3D map of agents, flows, and data edges. Orbit, pan, zoom, and a detail panel. |
+| Agent metrics | Owner | Status, tasks, success and error rates, latency, cost, tokens, handoffs, escalations, last activity. Mocked behind the metrics read model until real telemetry is wired. |
+| Fleet activity | Owner, dispatcher | Recent updates grouped by Marketing, Sales, Operations, Finance, and Customer Service, with an engineer or agent on each line. |
+
+Technicians get a narrower desk: their jobs, the checklist, and time. The nav hides quotes and settings, and the API refuses those routes anyway.
+
+The inbox simulator is a first-class v1 feature. It is how Arnold demos the journey without Twilio or Telnyx. It requires a staff session and is rate-limited per tenant.
+
+## 10. Data model and multi-tenancy
+
+[ADR 0002](../adr/0002-shared-postgres-for-100-tenants.md) is the decision. This section is the shape.
+
+### 10.1 Tenant binding
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant API
+    participant Tenancy
+    participant DB
+
+    Client->>API: Request. Cookie or webhook key id. Body may contain a tenant id.
+    API->>API: Ignore tenant id on the body
+    API->>Tenancy: Bind from session user or channel key
+    Tenancy->>DB: Lookup trusted row
+    alt no match
+        Tenancy-->>API: Unknown
+        API-->>Client: Reject. No agent runs.
+    else match
+        Tenancy->>DB: set_config app.tenant_id for this transaction
+        API->>DB: Queries with RLS
+    end
+```
+
+Staff requests use the session. Inbound phone uses the dialed number. Webhooks use the key id after the HMAC and timestamp check. The agent never selects a tenant.
+
+### 10.2 Tables
+
+Every table below except the pure platform functions carries `tenant_id`, a foreign key to `tenants`, an index that leads with `tenant_id`, and a forced row-level security policy. `tenants` itself is readable only for the session's own id.
+
+| Table | Holds |
+|---|---|
+| `tenants` | Name, timezone, vertical pack, config JSON, go-live flag |
+| `users` | Staff identity, role, password hash |
+| `phone_numbers` | Dialed numbers that resolve a tenant |
+| `channel_keys` | Form keys and webhook key ids, secret hash |
+| `business_hours` | Weekly open hours |
+| `service_areas` | Postal codes the tenant serves |
+| `catalog_items` | SKU, `numeric(14,2)` price and cost, quantity bounds, full-text vector |
+| `technicians` | Skills, areas, hours, active flag |
+| `contacts` | Name, phone, email. Unique external id per tenant |
+| `leads` | Source, campaign, status, score, tier. Unique `(tenant_id, external_id)` |
+| `conversations` | Thread, channel, workflow status, active flow, graph state |
+| `messages` | Direction, channel, body |
+| `appointments` | Technician, start, end, status. Exclusion constraint against overlaps |
+| `jobs` | Status, priority, assignment |
+| `quotes` | Status, `total_amount numeric(14,2)`, margin, review flag |
+| `quote_lines` | SKU, quantity, unit price and cost copied at price time |
+| `invoices` | `total_amount` and `balance_amount` as numeric, due date, status |
+| `payments` | Amount, status, provider reference. No card number |
+| `reviews` | Private rating, public link, recovery status |
+| `consent_records` | Channel, granted or not, proof reference, time |
+| `escalation_tasks` | Reason, target, priority, SLA due time, status |
+| `outbox` | Topic, payload, idempotency key, status, attempts, available time |
+| `scheduled_work` | Kind, run time, payload, idempotency key, status |
+| `events`, `messages`, `metric_samples` | Partitioned by month on `created_at`, with a default partition. Events stay id-only in the payload. |
+| `audit_log` | Actor, action, subject id. No contact columns |
+| `knowledge_articles` | Tenant FAQ and notes used to build the snapshot |
+| `deletion_requests` | Kind, status, clock start, due time |
+| `referral_codes` | Referrer contact and code |
+| `agent_activity` | Flow, node, short summary for the agents screen |
+| `tenant_rate_windows` | Bucket, window start, hit count |
+| `checkpoints` | LangGraph interrupt cursor, written by the checkpointer |
+
+`knowledge_articles`, `deletion_requests`, `referral_codes`, and `business_hours` are still specified for later revisions. Revision 0001 holds the operational tables above.
+
+Config JSON on the tenant, merged over the vertical pack, holds quiet hours, score thresholds, margin floor, approval threshold, deposit rule, write-off limit, rate limits, emergency keywords, and whether the referral program is on. Those are data. Changing them is not a deploy.
+
+The business snapshot compiled at session start is hours, services, staff, service area, policies, and the FAQ the agent is allowed to say. The agent does not query the catalog mid-sentence for a fact that belongs in the snapshot. Pricing still goes through `QuotePricer` at quote time so a stale snapshot cannot invent a price; the pricer reads the catalog row.
+
+### 10.3 Scale behavior at 100+ tenants
+
+- Indexes and the exclusion constraint keep the hot screens and the hold path honest as rows grow.
+- The worker's per-tenant claim cap keeps one noisy tenant from taking the whole batch.
+- Rate-limit windows are per tenant and per bucket (lead ingest, outbound SMS, simulator, delegate calls).
+- Connection pools stay small and go through the Neon pooler.
+- The in-process snapshot cache is keyed by tenant id and expires quickly so a settings change shows up on the next call.
+- `events`, `messages`, and `metric_samples` are already partitioned by month ([ADR 0013](../adr/0013-postgres-system-of-record.md)). Add the next month's partition in an Alembic revision. The default partition keeps inserts working if that revision is late.
+- Neon is the database host. AWS RDS or Aurora is the same migrations and a different URL.
+- The voice gateway is stateless aside from the live socket, so extra call capacity later is another gateway instance in front of the same API. That is a scale path, not a domain split.
+
+### 10.4 Deletion and personal data
+
+F20 is the only deletion path. Event and audit payloads are designed so they still mean something after contact fields are removed: ids, statuses, and reasons. Recordings and proposal files go through `StoragePort`. The local mock may keep bytes in the database; the port treats them as blobs so a later object store does not rewrite the flows.
+
+## 11. Integrations
+
+All of these are ports. v1 implements the mock column. Agents cannot tell which column is wired, except that adapter health is visible in settings.
+
+| Port | v1 mock | Later adapter the port allows |
+|---|---|---|
+| Telephony | Simulated calls, utterances, transfer, hangup, driven from the inbox and tests | Twilio or Telnyx |
+| SMS | Simulated inbound and outbound, delivery failure | Twilio or Telnyx |
+| Email | Recorded messages | A transactional email provider |
+| Calendar | Slots, holds, conflicts | Google Calendar or Cal.com |
+| Payments | Links, success, decline | Stripe |
+| Accounting | Recorded journal intents | The bookkeeper's system |
+| Knowledge | Snapshot articles and a missed-question list | Crawl and hybrid search (P1) |
+| The rest (`Crm`, `Field`, `Catalog`, `Doc`, `Notify`, `Scheduler`, `Geo`, `Review`, `Ads`, `Social`, `Analytics`, `ATS`, `Audit`, `Storage`, `Trace`, `Consent`, `Payroll`) | In-memory or Postgres fakes that record every call | The real system, one at a time |
+
+`CrmPort` in v1 is the product's own tables. There is no second CRM to sync. The port exists so a future field-service CRM can be added without rewriting F1.
+
+Webhook verification is HMAC of the timestamp plus the raw body, with a clock skew window. The test uses the raw bytes. A rewritten JSON body is not a valid test.
+
+Consent sits in front of Telephony, SMS, and Email. The mock records a blocked send as a result, not as a thrown surprise.
+
+## 12. Security, auth, and roles
+
+[ADR 0005](../adr/0005-tenant-from-trusted-session.md) and [ADR 0010](../adr/0010-staff-sessions-and-roles.md).
+
+- Staff passwords are hashed. Sessions are httpOnly cookies. The desk proxy keeps the cookie first-party.
+- Roles are owner, dispatcher, technician, and platform admin. The API checks the role on every route.
+- Callers are not staff users. Changing a booking requires two verification facts and two tries, then a person if that fails.
+- Webhooks are signed. Replay outside the timestamp window fails.
+- Logs and events are redacted. Phone numbers in logs are masked. Prompts and traces do not store secrets or raw payment data.
+- The OpenAI key and the session secret are environment variables. `.env.example` names them. The repo does not hold values.
+- Recording stays off until a disclosure string is configured. The placeholder is not a disclosure.
+- Platform admins create tenants through an audited function. They do not browse every tenant's inbox in v1.
+- Prompt injection in a customer message, a webhook, or a knowledge article is untrusted data. It cannot change the tenant, the role, the price, or the constitution. See the agent playbook.
+
+## 13. Observability
+
+- Every turn has a trace id. Spans carry tenant id, thread id, flow, and node. They do not carry message bodies.
+- Cost counters per tenant: model cents, mock "sends", and later real SMS and voice minutes. The dashboard can show the tenant their own counts.
+- The worker exports outbox age, dead-letter count, and claim lag.
+- Adapter health is a flag the tenant can see in settings when an auth error pauses a port.
+- Replay datasets for the eval package are scripted fixtures, not production transcripts, until there is a redaction story Arnold has accepted.
+- Logs go to the host's log drain later. Locally they go to stdout as structured lines.
+
+If we cannot see why a call failed to book, we cannot run a 24/7 answering product. The trace, the event row, and the escalation task are the three places an operator looks.
+
+## 14. Testing strategy
+
+Tests land with the behavior, once Arnold approves the build. The design of the suite:
+
+| Layer | What it proves |
+|---|---|
+| Unit | `LeadScorer`, `QuotePricer`, `ConsentGate`, quiet hours, webhook HMAC, rate limit, `LoopGuard`, and every decision label on every flow |
+| Contract | Each port's mock satisfies the contract a future vendor adapter must satisfy |
+| Flow replay | One scripted journey per flow for the happy path and for one failure or escalation branch, using mocks |
+| Integration | Two tenants, same phone and same name, zero cross reads. Concurrent holds, one winner. Outbox idempotency. Webhook on raw bytes. Tenant id in the body ignored |
+| Consent | No outbound SMS, email, or call without a gate pass. STOP stops all queued sends |
+| Quote safety | Unknown SKU blocked. Server price matches the catalog. Over-threshold quote waits for the owner |
+| Authorization | A technician token cannot approve a quote or read another role's data |
+| Desk | Sign-in, simulated SMS in the inbox, quote approval, dispatch renders the seeded day |
+| Conversation rubric | The grader in [EVALUATION.md](../agents/EVALUATION.md) |
+
+Python: pytest, ruff, pyright. TypeScript: Biome and `tsc`. CI runs them. CI has no paid keys. Postgres in CI is the integration target.
+
+A status-machine test lists illegal edges and expects a refusal. A money test uses cent integers. A tenant test always seeds two tenants.
+
+## 15. Compliance placeholders
+
+These strings are not policy. They must not be shown to a customer as if they were. The settings screen shows them as unset, with the marker below. Recording stays disabled while the disclosure is unset. Outbound copy that would need a legal sentence is blocked or replaced with a plain operational line that does not claim a right, a fee, or a law.
+
+Standard marker, used wherever a sentence is missing:
+
+> [PLACEHOLDER — Arnold Morales or counsel must supply this wording before it is shown to a customer. This is not legal text.]
+
+Slots that use the marker:
+
+- Recording disclosure
+- SMS and email consent language
+- Quiet-hours explanation to a customer
+- Terms acknowledgement on a quote
+- No-show or cancellation fee language
+- Deposit terms
+- Deletion and export acknowledgement
+- Background-check consent for hiring
+- Referral reward terms
+
+The clocks drawn on the flows (60-second first reply, T-24h reminder, 14-day quote expiry, 30-minute urgent ack, 24-hour deletion ack, 30-day deletion clock) are product timers from the flow map. Counsel still confirms which of them are legal deadlines. Until then they are operational targets, not legal claims.
+
+## 16. Cost
+
+The running budget is about $100–$300 a month.
+
+- A small Neon database plus one budget VM (or a few Railway services) running the compose file fits that band while vendors are mocked. See [ADR 0011](../adr/0011-budget-vms-aws-later.md).
+- The expensive meters later are voice minutes, SMS, and model tokens. v1 spends none of those unless Arnold puts in a key.
+- The speed-to-lead path does not call a model, which keeps a lead burst from a token spike.
+- Per-tenant rate limits and a configurable cap on simulator and, later, real outbound volume are how one tenant cannot run up the whole bill.
+- Recording stays off until disclosure exists, which also avoids storing audio nobody can yet explain.
+- No Redis and no per-tenant database keeps the floor of the bill predictable.
+
+Before a real telephony vendor is turned on, Arnold should set a monthly minute and SMS cap per tenant. That number is an open question, not a default hidden in code.
+
+## 17. Deployment targets
+
+Not deployed. Not provisioned. No live project ids in this pull request.
+
+When a later change does deploy, the intended layout is:
+
+- One budget VM or a few Railway services running `docker-compose.yml`: API, worker, voice gateway, desk, and one container per agent.
+- Neon Postgres, pooler for the app, direct connection for Alembic. RDS or Aurora later is a URL change ([ADR 0013](../adr/0013-postgres-system-of-record.md)).
+- AWS ECS, EC2, or Firecracker only as a replacement `AgentRuntime` ([ADR 0012](../adr/0012-agent-runtime-port.md)).
+- Secrets in the host environment. Health checks on `/health`.
+- The prepared notes are in [infra/deploy/README.md](../../infra/deploy/README.md). Nothing is deployed from this branch.
+
+The filesystem on those hosts is ephemeral. Durable blobs go through `StoragePort`.
+
+## 18. What the first build includes, after approval
+
+In order, once Arnold says the design is accepted:
+
+1. Monorepo skeleton, contracts, tenancy, database with RLS and the isolation test, ports and mocks, CI.
+2. Supervisor, guards, human interrupt, F1, F2, F4, and onboarding enough to create a tenant.
+3. F5–F8, including the no-double-booking constraint, server-side pricing, and the outbox.
+4. The staff desk, all screens in section 9, on mocks and seed data.
+5. F3 against the mock voice gateway, F9–F14, with F19, F22, and F23 already in the path.
+6. F18's wizard completed, then F20 and F21. F15–F17 stay specified and unwired until the core is in daily use.
+
+Each slice keeps the tests in section 14 green for the flows it touches. Breadth waits.
+
+Home services is the only vertical pack in that build. Other industries are additional YAML packs later. They do not get new graphs.
+
+## 19. Licensing
+
+This design copies no third-party source. When the build starts, MIT, Apache-2.0, and BSD code may be reused only with the copyright header kept and an entry in `THIRD_PARTY_NOTICES.md` (repository, URL, license, files, commit). GPL, AGPL, and unlicensed material stays clean-room: behavior from the written feature description, not from those files. Published LangGraph and OpenAI Agents SDK packages are dependencies, pinned, not copied into the tree.
+
+## 20. Architecture decision records
+
+| ADR | Decision |
+|---|---|
+| [0001](../adr/0001-modular-monolith.md) | Modular monolith, thin voice edge |
+| [0002](../adr/0002-shared-postgres-for-100-tenants.md) | One Postgres database, RLS, shaped for 100+ tenants |
+| [0003](../adr/0003-ports-and-mock-telephony.md) | Ports and mocks; telephony and SMS mocked |
+| [0004](../adr/0004-langgraph-brain-and-voice-gateway.md) | LangGraph brain, OpenAI Agents SDK voice |
+| [0005](../adr/0005-tenant-from-trusted-session.md) | Tenant id only from a trusted fact |
+| [0006](../adr/0006-server-side-catalog-pricing.md) | Server prices quotes; agent picks SKU and quantity |
+| [0007](../adr/0007-postgres-outbox-no-redis.md) | Postgres queues; no Redis in v1 |
+| [0008](../adr/0008-conversation-state-and-checkpoints.md) | Tables win; checkpoints resume interrupts |
+| [0009](../adr/0009-hosting-targets-not-deployed.md) | Earlier host note. Superseded for the default path by 0011 |
+| [0010](../adr/0010-staff-sessions-and-roles.md) | Staff sessions and four roles |
+| [0011](../adr/0011-budget-vms-aws-later.md) | Budget VMs now, AWS as a later adapter |
+| [0012](../adr/0012-agent-runtime-port.md) | One container per agent behind a port |
+| [0013](../adr/0013-postgres-system-of-record.md) | Alembic, numeric money, RLS, search, partitions |
+| [0014](../adr/0014-accepted-safe-defaults.md) | Recording off, quiet hours, mock phone, hidden technician money, legal placeholders |
+
+## 21. Agent governing documents
+
+| Document | Governs |
+|---|---|
+| [Constitution](../agents/CONSTITUTION.md) | Priorities and hard limits for every agent |
+| [Charters](../agents/charters/supervisor.md) | One file per agent and for human roles |
+| [Communication](../agents/COMMUNICATION.md) | Customer voice, SMS, email, and internal messages |
+| [Handoff and escalation](../agents/HANDOFF_AND_ESCALATION.md) | When a person takes over, and the clocks |
+| [Conditional behavior](../agents/CONDITIONAL_BEHAVIOR.md) | What to do under the awkward conditions |
+| [Guardrails](../agents/GUARDRAILS.md) | Safety checks before a side effect |
+| [Errors and retries](../agents/ERRORS_AND_RETRIES.md) | Failure, backoff, fallback |
+| [Memory and context](../agents/MEMORY_AND_CONTEXT.md) | What may be remembered, and for how long |
+| [Evaluation](../agents/EVALUATION.md) | How a conversation is graded |
+
+## 22. Open questions for Arnold
+
+The safe defaults are now config, recorded in [ADR 0014](../adr/0014-accepted-safe-defaults.md): recording off, quiet hours 21:00–08:00, mocked telephony with zero spend, technicians do not see invoice totals, and legal sentences stay marked placeholders.
+
+Still open, because they change a contract or a language pack:
+
+1. Formal uptime numbers.
+2. Numeric targets for speed-to-lead, missed calls, and jobs booked.
+3. Whether counsel accepts the 30-day deletion clock.
+4. Spanish (or another language) in v1 or later.
+5. Which real telephony vendor and calendar to add when mocks are replaced.
+6. Whether a North Crest platform admin should ever browse another tenant's customers. The build does not allow that.

@@ -1,0 +1,2 @@
+-- Superseded by Alembic revision 0001 (alembic/versions/0001_initial.sql).
+-- Do not apply this file. Run: alembic upgrade head
