@@ -22,7 +22,7 @@ function NavGroup({ title, items, pathname }: { title: string; items: NavItem[];
                 className={cn(
                   "group flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition-colors duration-200",
                   active
-                    ? "bg-ink/10 text-ink shadow-[inset_0_0_0_1px_rgba(129,140,248,0.35)]"
+                    ? "bg-ink/10 text-ink shadow-[inset_0_1px_3px_rgb(0_0_0/0.35),inset_0_0_0_1px_rgb(var(--fg)/0.18)]"
                     : "text-muted hover:bg-ink/5 hover:text-ink",
                 )}
               >
@@ -44,7 +44,7 @@ function NavGroup({ title, items, pathname }: { title: string; items: NavItem[];
 export function Sidebar() {
   const pathname = usePathname();
   return (
-    <aside className="glass hidden w-60 shrink-0 flex-col border-y-0 border-l-0 px-3 py-4 md:flex md:min-h-screen">
+    <aside className="glass hidden w-60 shadow-[8px_0_32px_-12px_rgb(0_0_0/0.45)] shrink-0 flex-col border-y-0 border-l-0 px-3 py-4 md:flex md:min-h-screen">
       <Link href="/dashboard" className="flex items-center gap-2.5 px-3 pb-2">
         <span className="grid h-8 w-8 place-items-center rounded-xl bg-ink text-paper">
           <Hexagon size={16} strokeWidth={2.6} aria-hidden />

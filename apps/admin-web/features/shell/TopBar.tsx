@@ -16,7 +16,7 @@ export function TopBar({ onOpenPalette }: { onOpenPalette: () => void }) {
     .join("");
 
   return (
-    <header className="glass sticky top-0 z-30 flex items-center gap-3 border-x-0 border-t-0 px-4 py-2.5 md:px-6">
+    <header className="glass sticky top-0 z-30 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.45)] flex items-center gap-3 border-x-0 border-t-0 px-4 py-2.5 md:px-6">
       <TenantSwitcher />
       <button
         type="button"
@@ -32,7 +32,7 @@ export function TopBar({ onOpenPalette }: { onOpenPalette: () => void }) {
       <Menu.Root>
         <Menu.Trigger
           aria-label={`Account menu for ${session.userName}`}
-          className="grid h-9 w-9 place-items-center rounded-2xl bg-ink text-xs font-bold text-paper"
+          className="grid h-9 w-9 place-items-center rounded-2xl bg-ink text-xs font-bold text-paper shadow-[inset_0_1px_0_rgb(var(--bg)/0.35),0_4px_10px_rgb(0_0_0/0.4)]"
         >
           {initials}
         </Menu.Trigger>

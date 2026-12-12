@@ -7,7 +7,7 @@ import { Sparkline } from "./Sparkline";
 export function KpiCard({ kpi }: { kpi: Kpi }) {
   const view = toKpiView(kpi);
   return (
-    <Card className="flex flex-col gap-2 hover:border-ink/30">
+    <Card className="flex flex-col gap-2 raised-hover hover:border-ink/30">
       <div className="flex items-center justify-between gap-2">
         <p className="text-xs text-muted">{view.label}</p>
         {view.deltaLabel ? <Badge tone={view.tone === "neutral" ? "neutral" : view.tone}>{view.deltaLabel}</Badge> : null}
