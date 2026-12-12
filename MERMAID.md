@@ -51,6 +51,22 @@ flowchart TD
 
 The body `tenant_id` is ignored. `reject_body_tenant` keeps the session tenant. Confirmed by `test_simulated_lead_ignores_body_tenant`.
 
+## Runtime: desk reads
+
+```mermaid
+flowchart TD
+  page["Command Center, Agents, Fleets, Engineers"] --> ports["lib/create-ports.ts"]
+  ports --> api["API adapters"]
+  ports --> mock["Mock adapters (NEXT_PUBLIC_DESK_ADAPTER=mock)"]
+  api --> proxy["apps/admin-web/app/api/backend/[...path]/route.ts"]
+  proxy --> dash["GET /v1/dashboard"]
+  proxy --> me["GET /v1/me and GET /v1/settings"]
+  dash --> repo["DeskRepository.metrics and activity"]
+  repo --> pg[("agent_metrics, agent_activity")]
+```
+
+The desk adds no endpoints. The tenant comes from the session cookie on the proxy; the ports take no tenant argument.
+
 ## Agent containers
 
 ```mermaid
@@ -87,11 +103,12 @@ flowchart TD
 | `packages/core-domain/northcrest_core/quoting.py` | Catalog pricing |
 | `packages/core-domain/northcrest_core/consent.py` | Consent and quiet hours |
 | `packages/agents/northcrest_agents/lead_graph.py` | LangGraph lead capture |
-| `packages/agents/northcrest_agents/studio.py` | Flow Studio graph |
+| `packages/agents/northcrest_agents/studio.py` | Studio graph payload (backend only; the desk no longer uses it) |
 | `packages/agents/northcrest_agents/serve.py` | Per-agent HTTP process |
 | `apps/api/northcrest_api/main.py` | HTTP API |
-| `apps/admin-web/app/(desk)/dashboard/page.tsx` | Metrics and fleet feed |
-| `apps/admin-web/app/(desk)/studio/page.tsx` | 2D and 3D studio |
+| `apps/admin-web/app/(desk)/dashboard/page.tsx` | Command Center: KPIs, task volume, agent table, fleet and engineer feeds |
+| `apps/admin-web/app/(desk)/agents/page.tsx`, `fleets/page.tsx`, `engineers/page.tsx` | Agents, Fleets, Engineers |
+| `apps/admin-web/lib/create-ports.ts` | Chooses API or mock adapters for the three ports |
 | `docker-compose.yml` | Local multi-container run |
 | `docs/adr/0013-postgres-system-of-record.md` | Data decision |
 

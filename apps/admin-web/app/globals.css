@@ -2,30 +2,108 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Black and white only. Channels are space-separated RGB so Tailwind opacity modifiers work. */
 :root {
-  --paper: #f3eee4;
-  --ink: #1c1915;
-  --copper: #c4622d;
-  --pine: #1e4a3a;
-  --line: #e3d9cc;
-  --card: #fffaf3;
+  --bg: 255 255 255;
+  --fg: 10 10 10;
+  --muted: 102 102 102;
+  --card-rgb: 247 247 247;
+  --paper: rgb(var(--bg));
+  --ink: rgb(var(--fg));
+  --line: rgb(var(--fg) / 0.14);
+  --card: rgb(var(--card-rgb));
+  --glass: rgb(var(--bg) / 0.8);
+  --copper: rgb(var(--fg));
+  --pine: rgb(var(--fg));
+  --hi: 255 255 255;
+  --shade: 0 0 0;
+  --shadow-a: 0.06;
+  --shadow-b: 0.12;
+  color-scheme: light;
 }
 
 .dark {
-  --paper: #131511;
-  --ink: #f4efe6;
-  --copper: #e08b5a;
-  --pine: #9fcbb0;
-  --line: #2a2e28;
-  --card: #1c1f1a;
+  --bg: 8 8 8;
+  --fg: 245 245 245;
+  --muted: 150 150 150;
+  --card-rgb: 20 20 20;
+  --hi: 255 255 255;
+  --shadow-a: 0.5;
+  --shadow-b: 0.7;
+  color-scheme: dark;
+}
+
+html {
+  background: var(--paper);
+}
+
+/* Ambient depth: a soft spotlight from the top, fading to the base. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(900px 500px at 70% -10%, rgb(var(--fg) / 0.07), transparent 70%),
+    radial-gradient(700px 400px at 0% 100%, rgb(var(--fg) / 0.04), transparent 70%);
 }
 
 body {
   background: var(--paper);
   color: var(--ink);
-  font-family: Outfit, sans-serif;
+  font-family: Outfit, ui-sans-serif, system-ui, sans-serif;
 }
 
 .display {
-  font-family: Fraunces, serif;
+  font-family: Outfit, ui-sans-serif, system-ui, sans-serif;
+  font-weight: 640;
+  letter-spacing: -0.01em;
+}
+
+.glass {
+  background: var(--glass);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(14px);
+}
+
+/* Elevation: layered shadow + lit top edge + faint gradient, like paper stacked above the page. */
+.raised {
+  background: linear-gradient(180deg, rgb(var(--card-rgb)) 0%, rgb(var(--card-rgb) / 0.82) 100%);
+  border: 1px solid var(--line);
+  box-shadow:
+    inset 0 1px 0 rgb(var(--hi) / 0.09),
+    0 1px 2px rgb(var(--shade) / var(--shadow-a)),
+    0 8px 24px -8px rgb(var(--shade) / var(--shadow-a)),
+    0 24px 48px -24px rgb(var(--shade) / var(--shadow-b));
+  transition: transform 200ms ease, box-shadow 200ms ease;
+}
+
+.raised-hover:hover {
+  transform: translateY(-3px);
+  box-shadow:
+    inset 0 1px 0 rgb(var(--hi) / 0.12),
+    0 2px 4px rgb(var(--shade) / var(--shadow-a)),
+    0 16px 32px -8px rgb(var(--shade) / var(--shadow-b)),
+    0 36px 64px -24px rgb(var(--shade) / var(--shadow-b));
+}
+
+/* Inset wells (tab bars, rows) sit below the surface. */
+.sunken {
+  background: rgb(var(--shade) / 0.18);
+  box-shadow: inset 0 2px 4px rgb(var(--shade) / var(--shadow-a));
+}
+:root:not(.dark) .sunken {
+  background: rgb(var(--fg) / 0.05);
+}
+
+*:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
 }

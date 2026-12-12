@@ -1,0 +1,30 @@
+import { ApiFleetAdapter } from "@/features/fleet/adapters/api-fleet-adapter";
+import { MockFleetAdapter } from "@/features/fleet/adapters/mock-fleet-adapter";
+import type { FleetFeedPort } from "@/features/fleet/ports";
+import { ApiMetricsAdapter } from "@/features/metrics/adapters/api-metrics-adapter";
+import { MockMetricsAdapter } from "@/features/metrics/adapters/mock-metrics-adapter";
+import type { MetricsPort } from "@/features/metrics/ports";
+import { ApiSessionAdapter } from "@/features/session/adapters/api-session-adapter";
+import { MockSessionAdapter } from "@/features/session/adapters/mock-session-adapter";
+import type { SessionPort } from "@/features/session/ports";
+import { DashboardSource } from "@/features/shared/dashboard-source";
+export type Ports = { session: SessionPort; metrics: MetricsPort; fleet: FleetFeedPort; mock: boolean };
+
+/** NEXT_PUBLIC_DESK_ADAPTER=mock serves seeded fictional data with no API. Anything else talks to the API. */
+export function createPorts(mode: string | undefined): Ports {
+  if (mode === "mock") {
+    return {
+      session: new MockSessionAdapter(),
+      metrics: new MockMetricsAdapter(),
+      fleet: new MockFleetAdapter(),
+      mock: true,
+    };
+  }
+  const source = new DashboardSource();
+  return {
+    session: new ApiSessionAdapter(),
+    metrics: new ApiMetricsAdapter(source),
+    fleet: new ApiFleetAdapter(source),
+    mock: false,
+  };
+}

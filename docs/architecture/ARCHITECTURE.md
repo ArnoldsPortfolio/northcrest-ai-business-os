@@ -472,13 +472,15 @@ The staff desk is a Next.js App Router application in `apps/admin-web`, styled w
 ```text
 app/(sign-in)/login
 app/(desk)/layout          shell: nav, tenant, role, theme
-app/(desk)/dashboard
+app/(desk)/dashboard       Command Center
+app/(desk)/agents
+app/(desk)/fleets
+app/(desk)/engineers
 app/(desk)/inbox
 app/(desk)/pipeline
 app/(desk)/dispatch
 app/(desk)/invoices
 app/(desk)/reviews
-app/(desk)/agents
 app/(desk)/onboarding
 app/(desk)/settings
 ```
@@ -487,26 +489,24 @@ The browser talks to the Next.js app. Server-side route handlers proxy to the Py
 
 ### 9.2 Visual language
 
-Proposed tokens, all in one theme file so they can change without a redesign:
+The desk is black and white only, in a light and a dark theme. A toggle in the top bar switches them and the choice persists on the device; dark is the default. Status never relies on color: badges use outline, dashed, and solid fills plus a word. This replaces the earlier warm-paper and copper proposal and the short-lived indigo and teal pass.
 
-- Light: warm paper background `#F3EEE4`, ink `#1C1915`, copper accent `#C4622D`, pine `#1E4A3A`, hairline `#E3D9CC`.
-- Dark: ink background `#131511`, warm text `#F4EFE6`, copper `#E08B5A`, pine `#9FCBB0`.
-- Display and big numbers: Fraunces. UI text: Outfit.
-- Hairline borders, little or no shadow, generous type, compact data.
-- shadcn/ui primitives (button, dialog, sheet, tabs, dropdown, form, toast) restyled with these tokens.
-- A theme toggle persists on the device. Both themes are designed, not an inverted afterthought.
-- The layout is a left rail on a wide screen and a top bar plus stacked content on a phone. Dispatch scrolls sideways on small screens. Kanban columns stack.
+- One token pair, `--bg` and `--fg` (plus `--muted` and `--card-rgb`), defined in `app/globals.css` and mapped in `tailwind.config.ts`. Dark: near-black `#080808` with `#F5F5F5` ink. Light: white with `#0A0A0A` ink.
+- Legacy names `paper`, `ink`, `copper`, `pine`, `card`, and `line` map onto the same pair, so screens that have not been rebuilt inherit both themes.
+- Outfit for text and numbers. shadcn-style primitives (button, card, badge, sheet, tabs, dialog, dropdown, popover) live under `components/ui`. `rounded-2xl`, glassy surfaces, 150–250 ms transitions, and `prefers-reduced-motion` turns them off.
+- Charts use the ink and muted tokens, not hues.
+- A left rail with a top bar on a wide screen. On a phone the rail becomes a scrolling nav row.
 
 Empty states say what is missing and the one next action. Loading states are skeletons shaped like the final screen. Errors name what failed and offer a retry. They do not dump a stack trace.
 
-Seed data, when the build starts, uses fictional companies and people (for example a Las Vegas HVAC and plumbing company and a second plumbing company for the isolation demo).
+Seed data and mock adapters use fictional companies and people only.
 
 ### 9.3 Screens
 
 | Screen | Who | What they do |
 |---|---|---|
 | Login | All staff | Email and password. The tenant comes from the user, not a dropdown of other companies. |
-| Dashboard | Owner, dispatcher | Today's calls, speed-to-lead, jobs booked, open quotes, money outstanding, urgent escalations, and the latest digest. |
+| Dashboard (Command Center) | Owner, dispatcher | Today's calls, speed-to-lead, jobs booked, open quotes, money outstanding, urgent escalations, and the latest digest. |
 | Inbox | Dispatcher, owner | Live threads for calls and texts. Buttons to simulate an inbound call or SMS against the mock. A thread shows the customer side, the agent side, and a marker when the brain was asked to decide. |
 | Pipeline | Dispatcher, owner | Kanban of jobs and quotes: new, qualified, quoted, awaiting approval, scheduled, in progress, paid, lost. Moving a card calls the API. |
 | Dispatch | Dispatcher | Day board by technician and time. Holds, bookings, and late flags. |
@@ -515,13 +515,30 @@ Seed data, when the build starts, uses fictional companies and people (for examp
 | Agents | Owner, dispatcher | Recent agent actions and the escalation queue with the SLA clock and a way to take or close the task. |
 | Onboarding | Platform admin, owner | Wizard for F18: tenant, isolation test, profile, mock number, adapter tests, knowledge, pack, test call, test text, sign-off. |
 | Settings | Owner | Hours, service area, quiet hours, catalog, approval threshold, margin floor, rate limits, vertical pack, consent and disclosure placeholders, users. |
-| Flow Studio | Owner, dispatcher | 2D and 3D map of agents, flows, and data edges. Orbit, pan, zoom, and a detail panel. |
 | Agent metrics | Owner | Status, tasks, success and error rates, latency, cost, tokens, handoffs, escalations, last activity. Mocked behind the metrics read model until real telemetry is wired. |
 | Fleet activity | Owner, dispatcher | Recent updates grouped by Marketing, Sales, Operations, Finance, and Customer Service, with an engineer or agent on each line. |
 
 Technicians get a narrower desk: their jobs, the checklist, and time. The nav hides quotes and settings, and the API refuses those routes anyway.
 
 The inbox simulator is a first-class v1 feature. It is how Arnold demos the journey without Twilio or Telnyx. It requires a staff session and is rate-limited per tenant.
+
+### 9.4 Desk code structure
+
+`apps/admin-web` is organized by feature: `features/metrics`, `features/fleet`, `features/session`, `features/shell`, `features/shared`. Each holds its types, a port, adapters, pure view models, and components.
+
+The screens never call `fetch`. They call two typed read ports and a session port:
+
+| Port | Reads | API adapter source | Mock adapter |
+|---|---|---|---|
+| `MetricsPort` | KPIs with sparklines, task volume (24h, 7d, 30d), per-agent metrics and detail | `GET /v1/dashboard` | seeded series |
+| `FleetFeedPort` | Fleet updates by sector and engineer updates | `GET /v1/dashboard` (`agent_activity` rows) | seeded rows |
+| `SessionPort` | The user and the tenants of this session | `GET /v1/me`, `GET /v1/settings` | two fictional tenants |
+
+`NEXT_PUBLIC_DESK_ADAPTER=mock` swaps in the seeded adapters. Anything else uses the API. The desk adds no endpoints and changes no backend logic. The API has no history the desk can read, so the API `MetricsPort` returns empty sparklines and buckets the latest 80 activity rows for the volume chart.
+
+**Tenant rule.** The tenant is the session cookie on the proxy. Ports take no tenant argument. The tenant switcher lists only `SessionPort.getSession().tenants`, and `selectTenant` rejects an id outside that list. The API binds one tenant per session, so against the API the switcher is a label. Nothing reads a tenant from the URL, local storage, or a form field.
+
+The 3D Flow Studio that an earlier branch built was removed by request. `GET /v1/studio` and `studio.py` remain in the backend, unused by the desk.
 
 ## 10. Data model and multi-tenancy
 
