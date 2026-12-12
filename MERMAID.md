@@ -1,6 +1,6 @@
 # Repository execution map
 
-Generated from the files in this branch. Paths below are the ones that exist. Flows F5–F23 are specified in the architecture and drawn in Flow Studio. The compiled LangGraph in code today is the lead-capture graph in `packages/agents/northcrest_agents/lead_graph.py`. The other specialist containers boot and answer `/run`. They do not yet own their full subgraphs.
+Generated from the files in this branch. F1–F23 are compiled in `packages/agents/northcrest_agents/catalog.py` and run by `supervisor.py`. The desk writes one activity row and one metric sample per hop.
 
 ## Static dependencies
 
@@ -101,4 +101,4 @@ When a route, table, or agent container is added, update this file and `docs/arc
 
 ## Coverage limits
 
-Specialist subgraphs F5–F23 are in the studio map and the architecture. They are not each a compiled `StateGraph` yet. The lead graph, repositories, RLS, and the desk are the paths exercised by tests.
+`tests/test_flows.py` compiles all 23 graphs and checks every decision label. Journey tests cover F2, F4, F5, F7, F19, F22, F23, and a chained run from F1. Phase-2 flows F15–F17 compile and route. They are not the inbox's default path.

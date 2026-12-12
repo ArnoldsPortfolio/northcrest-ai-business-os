@@ -72,6 +72,8 @@ def test_simulated_lead_ignores_body_tenant(client: TestClient) -> None:
             """
         ).fetchone()
     assert row["slug"] == "summit-peak"
+    activity = client.get("/v1/dashboard").json()["activity"]
+    assert any("f4_qualification_and_scoring" in item["summary"] for item in activity)
 
 
 def test_studio_requires_session(client: TestClient) -> None:

@@ -7,14 +7,16 @@ import psycopg
 from fastapi import FastAPI, HTTPException, Request, Response
 from northcrest_adapters.factory import build_runtime
 from northcrest_adapters.hosting import hosting_from_env
-from northcrest_agents.lead_graph import build_lead_graph, score_lead
+from northcrest_agents.catalog import F1
 from northcrest_agents.studio import studio_payload
+from northcrest_agents.supervisor import JourneyRunner
 from northcrest_core.visibility import redact_money
 from northcrest_db.passwords import verify_password
 from northcrest_db.repositories import (
     ContactRepository,
     DeskRepository,
     EventRepository,
+    GraphEventRepository,
     LeadRepository,
     MessageRepository,
 )
@@ -28,7 +30,7 @@ from northcrest_api.serialize import jsonable
 
 app = FastAPI(title="North Crest AI Business OS")
 SETTINGS = None
-LEAD_GRAPH = build_lead_graph()
+RUNNER = JourneyRunner()
 
 
 class LoginBody(BaseModel):
@@ -182,10 +184,11 @@ def simulate_lead(body: LeadBody, request: Request) -> dict:
         "urgency": "standard",
         "tier_a_min": 70,
         "tier_b_min": 40,
+        "sms_consent": True,
+        "lead_replied": True,
     }
     runtime = build_runtime().execute("intake")
-    traced = LEAD_GRAPH.invoke(state)
-    scored = score_lead(traced)
+    traced, events = RUNNER.run(state, start=F1)
     external_id = f"sim-{uuid4()}"
     with tenant_connection(settings().database_url, tenant_id) as conn:
         contact = ContactRepository(conn).insert(body.name, body.phone, body.email, external_id)
@@ -198,7 +201,15 @@ def simulate_lead(body: LeadBody, request: Request) -> dict:
             external_id,
             Decimal(body.budget_amount),
         )
-        LeadRepository(conn).save_score(lead["id"], scored["lead_score"], scored["tier"], scored["score_reasons"])
+        LeadRepository(conn).save_score(
+            lead["id"],
+            int(traced.get("lead_score") or 0),
+            str(traced.get("tier") or "C"),
+            list(traced.get("score_reasons") or []),
+        )
+        recorder = GraphEventRepository(conn)
+        for event in events:
+            recorder.record(event)
         MessageRepository(conn).insert(
             f"Hi {body.name}, Summit Peak received your request about {body.problem}.",
             "outbound",
@@ -206,12 +217,12 @@ def simulate_lead(body: LeadBody, request: Request) -> dict:
             False,
             "",
         )
-        EventRepository(conn).insert("lead.created", {"lead_id": str(lead["id"]), "tier": scored["tier"]})
+        EventRepository(conn).insert("lead.created", {"lead_id": str(lead["id"]), "tier": traced.get("tier")})
     return jsonable(
         {
             "lead_id": lead["id"],
-            "tier": scored["tier"],
-            "score": scored["lead_score"],
+            "tier": traced.get("tier"),
+            "score": traced.get("lead_score"),
             "trace": traced.get("trace"),
             "runtime": runtime,
         }

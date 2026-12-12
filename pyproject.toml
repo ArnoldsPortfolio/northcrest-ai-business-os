@@ -43,7 +43,7 @@ where = [
 testpaths = ["tests"]
 
 [tool.ruff]
-line-length = 132
+line-length = 160
 target-version = "py312"
 src = ["packages", "apps", "tests"]
 

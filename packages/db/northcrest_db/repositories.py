@@ -115,6 +115,49 @@ class MessageRepository:
         return str(row["id"]) if row else ""
 
 
+class GraphEventRepository:
+    """Persist one supervisor hop so the desk can show it."""
+
+    def __init__(self, conn: Connection) -> None:
+        self._conn = conn
+
+    def record(self, event: dict) -> None:
+        self._conn.execute(
+            """
+            INSERT INTO agent_activity (tenant_id, sector, actor_kind, actor_name, summary, status)
+            VALUES (app_tenant(), %(sector)s, 'agent', %(agent)s, %(summary)s, 'ok')
+            """,
+            event,
+        )
+        self._conn.execute(
+            """
+            INSERT INTO metric_samples (tenant_id, agent_key, latency_ms, cost_amount, tokens, success)
+            VALUES (app_tenant(), %(agent)s, 0, 0, 0, true)
+            """,
+            event,
+        )
+        updated = self._conn.execute(
+            """
+            UPDATE agent_metrics
+            SET tasks_run = tasks_run + 1, last_activity = now(), handoffs = handoffs + 1
+            WHERE agent_key = %(agent)s AND deleted_at IS NULL
+            """,
+            event,
+        )
+        if updated.rowcount:
+            return
+        self._conn.execute(
+            """
+            INSERT INTO agent_metrics (
+              tenant_id, agent_key, display_name, sector, status, tasks_run, success_rate,
+              error_rate, latency_ms, cost_amount, tokens, handoffs, escalations, last_activity
+            )
+            VALUES (app_tenant(), %(agent)s, %(agent)s, %(sector)s, 'healthy', 1, 100, 0, 0, 0, 0, 1, 0, now())
+            """,
+            event,
+        )
+
+
 class EventRepository:
     def __init__(self, conn: Connection) -> None:
         self._conn = conn

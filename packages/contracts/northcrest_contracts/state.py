@@ -2,7 +2,7 @@
 
 from typing import Annotated, Any, TypedDict
 
-from northcrest_contracts.reducers import append_list
+from northcrest_contracts.reducers import append_list, merge_dict
 
 
 class GraphState(TypedDict, total=False):
@@ -74,11 +74,13 @@ class GraphState(TypedDict, total=False):
     mutation_count: int
     clarification_count: int
     retry_count: int
+    payment_attempts: int
     max_steps: int
     error_code: str
     retryable: bool
     scripted_replies: list[str]
     customer_utterance: str
+    flags: Annotated[dict[str, Any], merge_dict]
     messages: Annotated[list[dict[str, str]], append_list]
     trace: Annotated[list[str], append_list]
     decision_history: Annotated[list[str], append_list]
