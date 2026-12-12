@@ -23,12 +23,18 @@ pip install -e '.[dev]'
 
 `scripts/dev.sh` migrates, seeds, and starts the API and the Next.js desk. The agent containers are the compose path.
 
+To try the desk with seeded fictional data and no API or database:
+
+```bash
+cd apps/admin-web && npm install && NEXT_PUBLIC_DESK_ADAPTER=mock npm run dev
+```
+
 ## Checks
 
 ```bash
 ruff check packages apps tests
 pytest
-cd apps/admin-web && npm run typecheck
+cd apps/admin-web && npm run typecheck && npm run lint && npm test
 ```
 
 ## Design

@@ -60,7 +60,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
               <Command.Input
                 autoFocus
                 placeholder="Jump to a page, agent, or flow…"
-                className="h-12 flex-1 bg-transparent text-sm outline-none placeholder:text-muted"
+                className="h-12 flex-1 bg-transparent text-sm outline-none focus-visible:outline-none placeholder:text-muted"
               />
             </div>
             <Command.List className="max-h-[360px] overflow-y-auto p-2">

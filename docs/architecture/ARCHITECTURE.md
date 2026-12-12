@@ -472,13 +472,16 @@ The staff desk is a Next.js App Router application in `apps/admin-web`, styled w
 ```text
 app/(sign-in)/login
 app/(desk)/layout          shell: nav, tenant, role, theme
-app/(desk)/dashboard
+app/(desk)/dashboard       Command Center
+app/(desk)/studio          Flow Studio
+app/(desk)/agents
+app/(desk)/fleets
+app/(desk)/engineers
 app/(desk)/inbox
 app/(desk)/pipeline
 app/(desk)/dispatch
 app/(desk)/invoices
 app/(desk)/reviews
-app/(desk)/agents
 app/(desk)/onboarding
 app/(desk)/settings
 ```
@@ -487,26 +490,24 @@ The browser talks to the Next.js app. Server-side route handlers proxy to the Py
 
 ### 9.2 Visual language
 
-Proposed tokens, all in one theme file so they can change without a redesign:
+The desk is dark first: a near-black navy ground, glassy cards, indigo and teal accents, `rounded-2xl`, and 150–250 ms transitions. This replaces the earlier warm-paper and copper proposal. The tokens live in one place (`app/globals.css` and `tailwind.config.ts`) so they can change without a redesign. The legacy names `paper`, `copper`, `pine`, `card`, and `line` are remapped onto the new palette so the screens that have not been rebuilt yet inherit the theme.
 
-- Light: warm paper background `#F3EEE4`, ink `#1C1915`, copper accent `#C4622D`, pine `#1E4A3A`, hairline `#E3D9CC`.
-- Dark: ink background `#131511`, warm text `#F4EFE6`, copper `#E08B5A`, pine `#9FCBB0`.
-- Display and big numbers: Fraunces. UI text: Outfit.
-- Hairline borders, little or no shadow, generous type, compact data.
-- shadcn/ui primitives (button, dialog, sheet, tabs, dropdown, form, toast) restyled with these tokens.
-- A theme toggle persists on the device. Both themes are designed, not an inverted afterthought.
-- The layout is a left rail on a wide screen and a top bar plus stacked content on a phone. Dispatch scrolls sideways on small screens. Kanban columns stack.
+- Background `#060913`, ink `#E6EBF5`, muted `#8B97B3`, hairline `rgba(148,163,184,0.16)`.
+- Accents: indigo `#818CF8` and teal `#2DD4BF`. Warning amber `#FBBF24`. Error red `#F87171`.
+- Sector colors, shared by Flow Studio, fleets, and tables: Marketing pink, Sales indigo, Operations teal, Finance amber, Customer Service sky (`features/shared/sectors.ts`).
+- UI text and numbers: Outfit. shadcn-style primitives (button, card, badge, sheet, tabs, dialog, dropdown, popover) are written under `components/ui` and styled with these tokens.
+- Layout: a left rail with a top bar on a wide screen. On a phone the rail becomes a scrolling nav row. `prefers-reduced-motion` turns transitions off.
 
 Empty states say what is missing and the one next action. Loading states are skeletons shaped like the final screen. Errors name what failed and offer a retry. They do not dump a stack trace.
 
-Seed data, when the build starts, uses fictional companies and people (for example a Las Vegas HVAC and plumbing company and a second plumbing company for the isolation demo).
+Seed data and mock adapters use fictional companies and people only.
 
 ### 9.3 Screens
 
 | Screen | Who | What they do |
 |---|---|---|
 | Login | All staff | Email and password. The tenant comes from the user, not a dropdown of other companies. |
-| Dashboard | Owner, dispatcher | Today's calls, speed-to-lead, jobs booked, open quotes, money outstanding, urgent escalations, and the latest digest. |
+| Dashboard (Command Center) | Owner, dispatcher | Today's calls, speed-to-lead, jobs booked, open quotes, money outstanding, urgent escalations, and the latest digest. |
 | Inbox | Dispatcher, owner | Live threads for calls and texts. Buttons to simulate an inbound call or SMS against the mock. A thread shows the customer side, the agent side, and a marker when the brain was asked to decide. |
 | Pipeline | Dispatcher, owner | Kanban of jobs and quotes: new, qualified, quoted, awaiting approval, scheduled, in progress, paid, lost. Moving a card calls the API. |
 | Dispatch | Dispatcher | Day board by technician and time. Holds, bookings, and late flags. |
@@ -515,13 +516,48 @@ Seed data, when the build starts, uses fictional companies and people (for examp
 | Agents | Owner, dispatcher | Recent agent actions and the escalation queue with the SLA clock and a way to take or close the task. |
 | Onboarding | Platform admin, owner | Wizard for F18: tenant, isolation test, profile, mock number, adapter tests, knowledge, pack, test call, test text, sign-off. |
 | Settings | Owner | Hours, service area, quiet hours, catalog, approval threshold, margin floor, rate limits, vertical pack, consent and disclosure placeholders, users. |
-| Flow Studio | Owner, dispatcher | 2D and 3D map of agents, flows, and data edges. Orbit, pan, zoom, and a detail panel. |
+| Flow Studio | Owner, dispatcher | 3D map of F1–F23 and the agents, built from n8n-style cards. The cursor tilts the camera between isometric and flat. Nodes and edges glow from live `agent_activity`. A side panel shows owner, inputs, outputs, recent runs, and errors. |
 | Agent metrics | Owner | Status, tasks, success and error rates, latency, cost, tokens, handoffs, escalations, last activity. Mocked behind the metrics read model until real telemetry is wired. |
 | Fleet activity | Owner, dispatcher | Recent updates grouped by Marketing, Sales, Operations, Finance, and Customer Service, with an engineer or agent on each line. |
 
 Technicians get a narrower desk: their jobs, the checklist, and time. The nav hides quotes and settings, and the API refuses those routes anyway.
 
 The inbox simulator is a first-class v1 feature. It is how Arnold demos the journey without Twilio or Telnyx. It requires a staff session and is rate-limited per tenant.
+
+### 9.4 Desk code structure and Flow Studio
+
+`apps/admin-web` is organized by feature, not by layer: `features/metrics`, `features/fleet`, `features/flow`, `features/session`, `features/shell`, `features/shared`. Each feature holds its types, a port, adapters, pure view models, and its components.
+
+The screens never call `fetch`. They call three typed read ports and a session port:
+
+| Port | Reads | API adapter source | Mock adapter |
+|---|---|---|---|
+| `MetricsPort` | KPIs with sparklines, task volume (24h, 7d, 30d), per-agent metrics and detail | `GET /v1/dashboard` | seeded series |
+| `FleetFeedPort` | Fleet updates by sector and engineer updates | `GET /v1/dashboard` (`agent_activity` rows) | seeded rows |
+| `FlowGraphPort` | The graph, live pulses, and per-node activity | `GET /v1/studio` and `GET /v1/dashboard` | seeded beats |
+| `SessionPort` | The user and the tenants of this session | `GET /v1/me`, `GET /v1/settings` | two fictional tenants |
+
+`NEXT_PUBLIC_DESK_ADAPTER=mock` swaps in the seeded adapters. Anything else uses the API. The desk adds no endpoints and changes no backend logic. The API has no history table the desk can read, so the API `MetricsPort` returns empty sparklines and buckets the latest 80 activity rows for the volume chart. A later read model over `metric_samples` fills both without a screen change.
+
+**Tenant rule.** The tenant is the session cookie on the proxy. Ports take no tenant argument. The tenant switcher lists only `SessionPort.getSession().tenants`, and `selectTenant` rejects an id that is not in that list. The API binds one tenant per session and has no switch endpoint, so against the API the switcher is a label. Nothing reads a tenant from the URL, local storage, or a form field.
+
+**Flow Studio.**
+
+- The frozen ids F1–F23 live in `features/flow/catalog.ts` with the ten agents and Postgres. Edges are the handoffs written in section 8.4. `GET /v1/studio` overlays descriptions and any extra edges, because its payload does not yet list every flow.
+- Nodes are DOM cards (drei `Html`) laid on slabs in a react-three-fiber orthographic scene over a glowing grid. In a top-down camera they are a normal 2D graph.
+- `StudioCamera` is a DOM-free state machine. Cursor height maps to tilt between isometric (top of the canvas) and flat (bottom). The stage lift, slab depth, and yaw fade as tilt goes to zero. Drag orbits or pans, the wheel zooms, and 2D/3D, reset, fit, a tilt slider, and a zoom percent are in the toolbar. Fit follows the tilt until the user zooms or pans.
+- **Activity glow.** `FlowGraphPort.getLivePulses()` is polled every 5 seconds. The API adapter maps `agent_activity` rows to the agent whose name matches and to the flows that agent owns. The newest row decides the status. Glow is 1 at the moment of activity and fades linearly to 0 over 90 seconds (`GLOW_FADE_MS`). Errors hold red for 5 minutes. An edge glows when either end is active, and its data dots speed up. Engineer rows never pulse a node.
+
+```mermaid
+flowchart LR
+  poll["useLivePulses (5 s)"] --> port["FlowGraphPort.getLivePulses"]
+  port --> dash["GET /v1/dashboard"]
+  dash --> rows["agent_activity rows"]
+  rows --> map["pulsesFromActivity"]
+  map --> store["PulseStore"]
+  store --> scene["cards, edges, halos, data dots"]
+  cursor["pointer"] --> cam["StudioCamera"] --> scene
+```
 
 ## 10. Data model and multi-tenancy
 
