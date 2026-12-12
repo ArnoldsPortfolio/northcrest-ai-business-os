@@ -13,8 +13,8 @@ export function EmptyState({ title, hint }: { title: string; hint: string }) {
 
 export function ErrorState({ what, onRetry }: { what: string; onRetry: () => void }) {
   return (
-    <div role="alert" className="flex flex-col items-center gap-3 rounded-2xl border border-danger/30 bg-danger/5 px-6 py-10 text-center">
-      <AlertTriangle size={20} className="text-danger" aria-hidden />
+    <div role="alert" className="flex flex-col items-center gap-3 rounded-2xl border border-ink/30 bg-ink/5 px-6 py-10 text-center">
+      <AlertTriangle size={20} className="text-ink" aria-hidden />
       <p className="text-sm font-medium">{what} could not load.</p>
       <p className="max-w-sm text-xs text-muted">The desk could not reach the API. Nothing was changed.</p>
       <Button variant="outline" size="sm" onClick={onRetry}>

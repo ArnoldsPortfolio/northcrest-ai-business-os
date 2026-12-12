@@ -2,14 +2,11 @@
 
 import { EmptyState } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
-import { nodeIdForAgentKey } from "@/features/flow/view-models";
 import { relativeTime } from "@/features/shared/time";
 import { usePorts } from "@/lib/ports";
 import { useResource } from "@/lib/use-resource";
-import Link from "next/link";
 import type { AgentDetail } from "../types";
 import { statusTone } from "../view-models";
 import { Sparkline } from "./Sparkline";
@@ -32,7 +29,7 @@ function DrawerBody({ agentKey }: { agentKey: string }) {
   if (detail.status === "loading") return <Skeleton className="h-64" />;
   if (detail.status === "error")
     return (
-      <p role="alert" className="text-sm text-danger">
+      <p role="alert" className="text-sm text-ink">
         This agent could not load.{" "}
         <button type="button" className="underline" onClick={detail.reload}>
           Try again
@@ -45,7 +42,7 @@ function DrawerBody({ agentKey }: { agentKey: string }) {
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl bg-white/[0.04] px-3 py-2">
+    <div className="rounded-xl bg-ink/[0.04] px-3 py-2">
       <dt className="text-[11px] text-muted">{label}</dt>
       <dd className="text-sm font-semibold tabular-nums">{value}</dd>
     </div>
@@ -86,7 +83,7 @@ function DetailView({ detail }: { detail: AgentDetail }) {
         ) : (
           <ul className="space-y-2">
             {recentRuns.map((run) => (
-              <li key={run.id} className="rounded-xl bg-white/[0.04] px-3 py-2 text-xs">
+              <li key={run.id} className="rounded-xl bg-ink/[0.04] px-3 py-2 text-xs">
                 <div className="flex items-center justify-between">
                   <Badge tone={run.status === "ok" ? "good" : run.status === "error" ? "bad" : "warn"}>{run.status}</Badge>
                   <span className="text-muted">{relativeTime(run.at, now)}</span>
@@ -97,9 +94,6 @@ function DetailView({ detail }: { detail: AgentDetail }) {
           </ul>
         )}
       </div>
-      <Button asChild variant="outline" size="sm" className="w-full">
-        <Link href={`/studio?node=${nodeIdForAgentKey(metric.agentKey)}`}>Show in Flow Studio</Link>
-      </Button>
     </div>
   );
 }

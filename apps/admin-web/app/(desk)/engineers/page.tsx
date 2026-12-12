@@ -6,7 +6,6 @@ import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EngineerFeed } from "@/features/fleet/components/EngineerFeed";
 import { summarizeEngineers } from "@/features/fleet/view-models";
-import { SECTOR_COLORS } from "@/features/shared/sectors";
 import { relativeTime } from "@/features/shared/time";
 import { usePorts } from "@/lib/ports";
 import { useResource } from "@/lib/use-resource";
@@ -30,7 +29,7 @@ export default function EngineersPage() {
           ) : (
             <ul className="space-y-2">
               {people.map((person) => (
-                <li key={person.name} className="rounded-xl bg-white/[0.03] px-3 py-2.5">
+                <li key={person.name} className="rounded-xl bg-ink/[0.03] px-3 py-2.5">
                   <div className="flex items-center justify-between text-sm">
                     <span className="font-medium">{person.name}</span>
                     <span className="text-xs text-muted">
@@ -40,11 +39,7 @@ export default function EngineersPage() {
                   <p className="mt-1 text-xs text-muted">{person.lastSummary}</p>
                   <div className="mt-2 flex gap-1.5">
                     {person.sectors.map((sector) => (
-                      <span
-                        key={sector}
-                        className="rounded-full px-2 py-0.5 text-[10px]"
-                        style={{ background: `${SECTOR_COLORS[sector]}22`, color: SECTOR_COLORS[sector] }}
-                      >
+                      <span key={sector} className="rounded-full border border-line px-2 py-0.5 text-[10px] text-muted">
                         {sector}
                       </span>
                     ))}

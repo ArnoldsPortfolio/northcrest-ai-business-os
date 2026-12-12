@@ -16,9 +16,9 @@ export function UpdateList({ updates, empty }: { updates: FleetUpdate[]; empty: 
         return (
           <li
             key={update.id}
-            className="flex gap-3 rounded-xl bg-white/[0.03] px-3 py-2.5 text-sm transition-colors duration-200 hover:bg-white/[0.06]"
+            className="flex gap-3 rounded-xl bg-ink/[0.03] px-3 py-2.5 text-sm transition-colors duration-200 hover:bg-ink/[0.06]"
           >
-            <Icon size={15} className="mt-0.5 shrink-0 text-indigo" aria-hidden />
+            <Icon size={15} className="mt-0.5 shrink-0 text-ink" aria-hidden />
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-x-2 text-xs">
                 <span className="font-medium">{update.actorName}</span>

@@ -22,7 +22,7 @@ export function SheetContent({ className, title, children, ...props }: React.Com
       >
         <div className="mb-4 flex items-start justify-between gap-3">
           <Dialog.Title className="text-lg font-semibold">{title}</Dialog.Title>
-          <Dialog.Close aria-label="Close" className="rounded-xl p-1.5 text-muted hover:bg-white/5 hover:text-ink">
+          <Dialog.Close aria-label="Close" className="rounded-xl p-1.5 text-muted hover:bg-ink/5 hover:text-ink">
             <X size={16} />
           </Dialog.Close>
         </div>

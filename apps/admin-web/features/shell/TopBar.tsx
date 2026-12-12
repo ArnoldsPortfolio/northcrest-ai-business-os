@@ -4,6 +4,7 @@ import * as Menu from "@radix-ui/react-dropdown-menu";
 import { LogOut, Search } from "lucide-react";
 import { NotificationsMenu } from "./NotificationsMenu";
 import { TenantSwitcher } from "./TenantSwitcher";
+import { ThemeToggle } from "./ThemeToggle";
 import { useSession } from "./session-context";
 
 export function TopBar({ onOpenPalette }: { onOpenPalette: () => void }) {
@@ -20,17 +21,18 @@ export function TopBar({ onOpenPalette }: { onOpenPalette: () => void }) {
       <button
         type="button"
         onClick={onOpenPalette}
-        className="ml-auto flex min-w-0 max-w-sm flex-1 items-center gap-2 rounded-2xl border border-line bg-white/[0.03] px-3 py-1.5 text-left text-sm text-muted transition-colors duration-200 hover:bg-white/[0.07]"
+        className="ml-auto flex min-w-0 max-w-sm flex-1 items-center gap-2 rounded-2xl border border-line bg-ink/[0.03] px-3 py-1.5 text-left text-sm text-muted transition-colors duration-200 hover:bg-ink/[0.07]"
       >
         <Search size={14} aria-hidden />
         <span className="flex-1 truncate">Search or jump to…</span>
         <kbd className="rounded-lg border border-line px-1.5 py-0.5 text-[10px]">⌘K</kbd>
       </button>
+      <ThemeToggle />
       <NotificationsMenu />
       <Menu.Root>
         <Menu.Trigger
           aria-label={`Account menu for ${session.userName}`}
-          className="grid h-9 w-9 place-items-center rounded-2xl bg-gradient-to-br from-indigo-500 to-teal-400 text-xs font-bold text-[#050813]"
+          className="grid h-9 w-9 place-items-center rounded-2xl from-indigo-500 to-teal-400 text-xs font-bold text-[#050813]"
         >
           {initials}
         </Menu.Trigger>
@@ -43,7 +45,7 @@ export function TopBar({ onOpenPalette }: { onOpenPalette: () => void }) {
             <Menu.Separator className="my-1 h-px bg-line" />
             <Menu.Item
               onSelect={signOut}
-              className="flex cursor-pointer items-center gap-2 rounded-xl px-2.5 py-2 text-sm outline-none data-[highlighted]:bg-white/10"
+              className="flex cursor-pointer items-center gap-2 rounded-xl px-2.5 py-2 text-sm outline-none data-[highlighted]:bg-ink/10"
             >
               <LogOut size={14} aria-hidden /> Sign out
             </Menu.Item>

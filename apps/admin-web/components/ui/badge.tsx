@@ -2,14 +2,15 @@ import { cn } from "@/lib/utils";
 import { type VariantProps, cva } from "class-variance-authority";
 import type * as React from "react";
 
+/** Monochrome: weight and fill carry the meaning, so it reads without color. */
 const badgeVariants = cva("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium", {
   variants: {
     tone: {
-      neutral: "bg-white/5 text-muted",
-      good: "bg-teal/15 text-teal",
-      warn: "bg-warn/15 text-warn",
-      bad: "bg-danger/15 text-danger",
-      info: "bg-indigo/15 text-indigo",
+      neutral: "bg-ink/5 text-muted",
+      good: "border border-ink/25 text-ink",
+      warn: "border border-dashed border-ink/50 bg-ink/5 text-ink",
+      bad: "bg-ink text-paper",
+      info: "bg-ink/10 text-ink",
     },
   },
   defaultVariants: { tone: "neutral" },

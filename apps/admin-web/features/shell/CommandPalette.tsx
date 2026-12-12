@@ -1,43 +1,26 @@
 "use client";
 
-import { buildCatalogGraph } from "@/features/flow/catalog";
-import { agentKeyFor } from "@/features/flow/view-models";
+import type { AgentMetric } from "@/features/metrics/types";
+import { usePorts } from "@/lib/ports";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Command } from "cmdk";
 import { Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { ALL_NAV } from "./nav";
-
-type Entry = { id: string; group: string; label: string; hint: string; href: string };
-
-export function buildEntries(): Entry[] {
-  const graph = buildCatalogGraph();
-  const pages = ALL_NAV.map((item) => ({ id: `page-${item.href}`, group: "Go to", label: item.label, hint: item.href, href: item.href }));
-  const flows = graph.nodes
-    .filter((node) => node.kind === "flow")
-    .map((node) => ({
-      id: `node-${node.id}`,
-      group: "Flows in Flow Studio",
-      label: `${node.id.toUpperCase()} ${node.title}`,
-      hint: node.sector,
-      href: `/studio?node=${node.id}`,
-    }));
-  const agents = graph.nodes
-    .filter((node) => node.kind === "agent")
-    .map((node) => ({
-      id: `agent-${node.id}`,
-      group: "Agents",
-      label: node.title,
-      hint: node.sector,
-      href: `/agents?agent=${agentKeyFor(node)}`,
-    }));
-  return [...pages, ...agents, ...flows];
-}
+import { buildEntries } from "./palette-entries";
 
 export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const router = useRouter();
-  const entries = useMemo(buildEntries, []);
+  const { metrics } = usePorts();
+  const [agents, setAgents] = useState<AgentMetric[]>([]);
+  useEffect(() => {
+    if (open)
+      metrics
+        .getAgentMetrics()
+        .then(setAgents)
+        .catch(() => setAgents([]));
+  }, [open, metrics]);
+  const entries = useMemo(() => buildEntries(agents), [agents]);
   const groups = useMemo(() => [...new Set(entries.map((entry) => entry.group))], [entries]);
 
   function go(href: string) {
@@ -59,12 +42,12 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
               <Search size={15} className="text-muted" aria-hidden />
               <Command.Input
                 autoFocus
-                placeholder="Jump to a page, agent, or flow…"
+                placeholder="Jump to a page or agent…"
                 className="h-12 flex-1 bg-transparent text-sm outline-none focus-visible:outline-none placeholder:text-muted"
               />
             </div>
             <Command.List className="max-h-[360px] overflow-y-auto p-2">
-              <Command.Empty className="px-3 py-8 text-center text-sm text-muted">Nothing matches. Try “F4” or “agents”.</Command.Empty>
+              <Command.Empty className="px-3 py-8 text-center text-sm text-muted">Nothing matches. Try “agents”.</Command.Empty>
               {groups.map((group) => (
                 <Command.Group
                   key={group}
@@ -78,7 +61,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
                         key={entry.id}
                         value={`${entry.label} ${entry.hint}`}
                         onSelect={() => go(entry.href)}
-                        className="flex cursor-pointer items-center justify-between rounded-xl px-3 py-2 text-sm data-[selected=true]:bg-copper/25"
+                        className="flex cursor-pointer items-center justify-between rounded-xl px-3 py-2 text-sm data-[selected=true]:bg-ink/10"
                       >
                         {entry.label}
                         <span className="text-xs text-muted">{entry.hint}</span>

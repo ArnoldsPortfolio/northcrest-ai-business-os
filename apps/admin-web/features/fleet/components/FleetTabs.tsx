@@ -2,7 +2,6 @@
 
 import { Card } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { SECTOR_COLORS } from "@/features/shared/sectors";
 import type { FleetUpdate } from "../types";
 import { groupBySector } from "../view-models";
 import { UpdateList } from "./UpdateList";
@@ -16,11 +15,7 @@ export function FleetTabs({ updates, limit = 6 }: { updates: FleetUpdate[]; limi
         <TabsList aria-label="Sector">
           {groups.map((group) => (
             <TabsTrigger key={group.sector} value={group.sector} className="flex items-center gap-1.5">
-              <span
-                className="h-1.5 w-1.5 rounded-full"
-                style={{ background: group.needsAttention ? "#fbbf24" : SECTOR_COLORS[group.sector] }}
-                aria-hidden
-              />
+              {group.needsAttention ? <span className="h-1.5 w-1.5 rounded-full bg-ink" role="img" aria-label="Needs a look" /> : null}
               {group.sector}
             </TabsTrigger>
           ))}

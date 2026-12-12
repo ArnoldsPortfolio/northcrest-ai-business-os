@@ -40,11 +40,11 @@ export function NotificationsMenu() {
     <Popover.Root>
       <Popover.Trigger
         aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
-        className="relative grid h-9 w-9 place-items-center rounded-2xl border border-line text-muted transition-colors duration-200 hover:bg-white/[0.08] hover:text-ink"
+        className="relative grid h-9 w-9 place-items-center rounded-2xl border border-line text-muted transition-colors duration-200 hover:bg-ink/[0.08] hover:text-ink"
       >
         <Bell size={16} aria-hidden />
         {unread > 0 ? (
-          <span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-danger px-1 text-[10px] font-bold text-white">
+          <span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-ink px-1 text-[10px] font-bold text-paper">
             {unread}
           </span>
         ) : null}
@@ -59,7 +59,7 @@ export function NotificationsMenu() {
             <h2 className="text-sm font-semibold">Notifications</h2>
             <button
               type="button"
-              className="text-xs text-indigo hover:underline disabled:text-muted"
+              className="text-xs text-ink hover:underline disabled:text-muted"
               disabled={unread === 0}
               onClick={markAllRead}
             >
@@ -67,7 +67,7 @@ export function NotificationsMenu() {
             </button>
           </div>
           {feed.status === "error" ? (
-            <p role="alert" className="py-6 text-center text-xs text-danger">
+            <p role="alert" className="py-6 text-center text-xs text-ink">
               Notifications could not load.
             </p>
           ) : null}
@@ -76,7 +76,7 @@ export function NotificationsMenu() {
           ) : null}
           <ul className="max-h-[360px] space-y-1.5 overflow-y-auto">
             {items.map((item) => (
-              <li key={item.id} className={cn("rounded-xl px-3 py-2 text-xs", read.has(item.id) ? "opacity-60" : "bg-white/[0.04]")}>
+              <li key={item.id} className={cn("rounded-xl px-3 py-2 text-xs", read.has(item.id) ? "opacity-60" : "bg-ink/[0.04]")}>
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-medium">{item.title}</span>
                   <Badge tone={item.tone}>{item.tone === "bad" ? "error" : "review"}</Badge>

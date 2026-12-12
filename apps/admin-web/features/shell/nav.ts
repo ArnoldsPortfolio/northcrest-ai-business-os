@@ -11,14 +11,12 @@ import {
   Sparkles,
   Star,
   UsersRound,
-  Workflow,
 } from "lucide-react";
 
 export type NavItem = { href: string; label: string; icon: LucideIcon };
 
 export const DESK_NAV: NavItem[] = [
   { href: "/dashboard", label: "Command Center", icon: LayoutDashboard },
-  { href: "/studio", label: "Flow Studio", icon: Workflow },
   { href: "/agents", label: "Agents", icon: Bot },
   { href: "/fleets", label: "Fleets", icon: Layers },
   { href: "/engineers", label: "Engineers", icon: UsersRound },

@@ -13,7 +13,7 @@ export function TenantSwitcher() {
   if (session.tenants.length < 2) {
     return (
       <div className="flex items-center gap-2 rounded-2xl border border-line px-3 py-1.5 text-sm">
-        <Building2 size={14} className="text-indigo" aria-hidden /> {label}
+        <Building2 size={14} className="text-ink" aria-hidden /> {label}
       </div>
     );
   }
@@ -21,9 +21,9 @@ export function TenantSwitcher() {
     <Menu.Root>
       <Menu.Trigger
         aria-label={`Company: ${label}. Switch company`}
-        className="flex items-center gap-2 rounded-2xl border border-line bg-white/[0.03] px-3 py-1.5 text-sm transition-colors duration-200 hover:bg-white/[0.08]"
+        className="flex items-center gap-2 rounded-2xl border border-line bg-ink/[0.03] px-3 py-1.5 text-sm transition-colors duration-200 hover:bg-ink/[0.08]"
       >
-        <Building2 size={14} className="text-indigo" aria-hidden />
+        <Building2 size={14} className="text-ink" aria-hidden />
         <span className="max-w-[200px] truncate">{label}</span>
         <ChevronsUpDown size={13} className="text-muted" aria-hidden />
       </Menu.Trigger>
@@ -34,10 +34,10 @@ export function TenantSwitcher() {
             <Menu.Item
               key={tenant.id}
               onSelect={() => switchTenant(tenant.id)}
-              className="flex cursor-pointer items-center justify-between gap-3 rounded-xl px-2.5 py-2 text-sm outline-none data-[highlighted]:bg-white/10"
+              className="flex cursor-pointer items-center justify-between gap-3 rounded-xl px-2.5 py-2 text-sm outline-none data-[highlighted]:bg-ink/10"
             >
               {tenant.name}
-              {tenant.id === session.activeTenantId ? <Check size={14} className="text-teal" aria-hidden /> : null}
+              {tenant.id === session.activeTenantId ? <Check size={14} className="text-ink" aria-hidden /> : null}
             </Menu.Item>
           ))}
         </Menu.Content>

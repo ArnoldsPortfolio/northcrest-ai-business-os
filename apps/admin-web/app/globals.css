@@ -2,20 +2,27 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Dark first. Legacy tokens (paper, copper, pine, card) are remapped so older desk pages inherit the theme. */
+/* Black and white only. Channels are space-separated RGB so Tailwind opacity modifiers work. */
 :root {
-  --paper: #060913;
-  --ink: #e6ebf5;
-  --muted: #8b97b3;
-  --copper: #6366f1;
-  --pine: #2dd4bf;
-  --line: rgba(148, 163, 184, 0.16);
-  --card: #0c1224;
-  --glass: rgba(14, 21, 40, 0.62);
-  --indigo: #818cf8;
-  --teal: #2dd4bf;
-  --danger: #f87171;
-  --warn: #fbbf24;
+  --bg: 255 255 255;
+  --fg: 10 10 10;
+  --muted: 102 102 102;
+  --card-rgb: 247 247 247;
+  --paper: rgb(var(--bg));
+  --ink: rgb(var(--fg));
+  --line: rgb(var(--fg) / 0.14);
+  --card: rgb(var(--card-rgb));
+  --glass: rgb(var(--bg) / 0.8);
+  --copper: rgb(var(--fg));
+  --pine: rgb(var(--fg));
+  color-scheme: light;
+}
+
+.dark {
+  --bg: 8 8 8;
+  --fg: 245 245 245;
+  --muted: 150 150 150;
+  --card-rgb: 20 20 20;
   color-scheme: dark;
 }
 
@@ -24,9 +31,7 @@ html {
 }
 
 body {
-  background: radial-gradient(1100px 600px at 12% -10%, rgba(99, 102, 241, 0.14), transparent 60%),
-    radial-gradient(900px 500px at 100% 0%, rgba(45, 212, 191, 0.08), transparent 55%), var(--paper);
-  background-attachment: fixed;
+  background: var(--paper);
   color: var(--ink);
   font-family: Outfit, ui-sans-serif, system-ui, sans-serif;
 }
@@ -44,7 +49,7 @@ body {
 }
 
 *:focus-visible {
-  outline: 2px solid var(--indigo);
+  outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
 
@@ -53,91 +58,4 @@ body {
     animation-duration: 0.001ms !important;
     transition-duration: 0.001ms !important;
   }
-}
-
-/* Flow Studio node cards live in 3D via drei Html; these classes style the DOM face. */
-.flow-card {
-  --glow: 0;
-  --accent: #818cf8;
-  --glow-color: 129 140 248;
-  width: 156px;
-  height: 58px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 10px;
-  border-radius: 16px;
-  border: 1px solid color-mix(in srgb, var(--accent) 38%, transparent);
-  background: linear-gradient(160deg, rgba(20, 29, 54, 0.96), rgba(10, 15, 32, 0.96));
-  color: #e6ebf5;
-  text-align: left;
-  cursor: pointer;
-  user-select: none;
-  box-shadow: 0 0 calc(var(--glow) * 26px) calc(var(--glow) * 4px) rgb(var(--glow-color) / calc(var(--glow) * 0.55)), inset 0 0 0 1px
-    rgba(255, 255, 255, 0.03);
-  transition: border-color 200ms ease, background 200ms ease;
-}
-.flow-card:hover,
-.flow-card[data-selected="true"] {
-  border-color: var(--accent);
-  background: linear-gradient(160deg, rgba(28, 40, 74, 0.98), rgba(12, 18, 38, 0.98));
-}
-.flow-card[data-selected="true"] {
-  outline: 2px solid color-mix(in srgb, var(--accent) 70%, white);
-  outline-offset: 2px;
-}
-.flow-card[data-kind="agent"] {
-  width: 150px;
-  height: 52px;
-  border-radius: 26px;
-}
-.flow-icon {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  flex: none;
-  border-radius: 9px;
-  color: #0a0f20;
-  background: var(--accent);
-}
-.flow-title {
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.15;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.flow-sub {
-  font-size: 10.5px;
-  color: #8b97b3;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.flow-text {
-  min-width: 0;
-  flex: 1;
-}
-.flow-port {
-  position: absolute;
-  top: 50%;
-  width: 9px;
-  height: 9px;
-  margin-top: -4.5px;
-  border-radius: 50%;
-  background: #0a0f20;
-  border: 2px solid var(--accent);
-}
-
-.flow-card[data-glow="teal"] {
-  --glow-color: 45 212 191;
-}
-.flow-card[data-status="attention"] {
-  --glow-color: 251 191 36;
-}
-.flow-card[data-status="error"] {
-  --glow-color: 248 113 113;
-  border-color: rgba(248, 113, 113, 0.7);
 }

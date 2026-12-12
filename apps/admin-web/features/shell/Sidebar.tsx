@@ -22,13 +22,13 @@ function NavGroup({ title, items, pathname }: { title: string; items: NavItem[];
                 className={cn(
                   "group flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition-colors duration-200",
                   active
-                    ? "bg-copper/20 text-ink shadow-[inset_0_0_0_1px_rgba(129,140,248,0.35)]"
-                    : "text-muted hover:bg-white/5 hover:text-ink",
+                    ? "bg-ink/10 text-ink shadow-[inset_0_0_0_1px_rgba(129,140,248,0.35)]"
+                    : "text-muted hover:bg-ink/5 hover:text-ink",
                 )}
               >
                 <Icon
                   size={16}
-                  className={cn("transition-colors duration-200", active ? "text-indigo" : "group-hover:text-indigo")}
+                  className={cn("transition-colors duration-200", active ? "text-ink" : "group-hover:text-ink")}
                   aria-hidden
                 />
                 {item.label}
@@ -46,7 +46,7 @@ export function Sidebar() {
   return (
     <aside className="glass hidden w-60 shrink-0 flex-col border-y-0 border-l-0 px-3 py-4 md:flex md:min-h-screen">
       <Link href="/dashboard" className="flex items-center gap-2.5 px-3 pb-2">
-        <span className="grid h-8 w-8 place-items-center rounded-xl bg-gradient-to-br from-indigo-500 to-teal-400 text-[#050813]">
+        <span className="grid h-8 w-8 place-items-center rounded-xl bg-ink text-paper">
           <Hexagon size={16} strokeWidth={2.6} aria-hidden />
         </span>
         <span>
@@ -73,7 +73,7 @@ export function MobileNav() {
           aria-current={isActive(pathname, item.href) ? "page" : undefined}
           className={cn(
             "whitespace-nowrap rounded-xl px-3 py-1.5 text-xs",
-            isActive(pathname, item.href) ? "bg-copper/25 text-ink" : "text-muted",
+            isActive(pathname, item.href) ? "bg-ink/10 text-ink" : "text-muted",
           )}
         >
           {item.label}

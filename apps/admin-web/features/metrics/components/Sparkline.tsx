@@ -3,7 +3,7 @@
 import { useId } from "react";
 import { Area, AreaChart, ResponsiveContainer } from "recharts";
 
-export function Sparkline({ values, color = "#818cf8", height = 36 }: { values: number[]; color?: string; height?: number }) {
+export function Sparkline({ values, color = "rgb(var(--fg))", height = 36 }: { values: number[]; color?: string; height?: number }) {
   const gradient = useId();
   const data = values.map((value, index) => ({ index, value }));
   return (

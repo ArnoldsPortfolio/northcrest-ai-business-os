@@ -59,22 +59,22 @@ function ChartBody({ volume }: { volume: ReturnType<typeof useResource<import(".
   return (
     <ResponsiveContainer width="100%" height="100%" minWidth={0}>
       <BarChart data={volume.data} margin={{ top: 8, right: 4, bottom: 0, left: -18 }}>
-        <CartesianGrid stroke="rgba(148,163,184,0.12)" vertical={false} />
+        <CartesianGrid stroke="var(--line)" vertical={false} />
         <XAxis
           dataKey="label"
           tickLine={false}
           axisLine={false}
-          tick={{ fill: "#8b97b3", fontSize: 11 }}
+          tick={{ fill: "rgb(var(--muted))", fontSize: 11 }}
           interval="preserveStartEnd"
           minTickGap={18}
         />
-        <YAxis tickLine={false} axisLine={false} tick={{ fill: "#8b97b3", fontSize: 11 }} />
+        <YAxis tickLine={false} axisLine={false} tick={{ fill: "rgb(var(--muted))", fontSize: 11 }} />
         <Tooltip
-          cursor={{ fill: "rgba(129,140,248,0.08)" }}
-          contentStyle={{ background: "#0c1224", border: "1px solid rgba(148,163,184,0.2)", borderRadius: 12, fontSize: 12 }}
+          cursor={{ fill: "var(--line)" }}
+          contentStyle={{ background: "var(--card)", border: "1px solid var(--line)", borderRadius: 12, fontSize: 12 }}
         />
-        <Bar dataKey="completed" name="Completed" stackId="a" fill="#6366f1" radius={[0, 0, 0, 0]} isAnimationActive={false} />
-        <Bar dataKey="failed" name="Failed" stackId="a" fill="#f87171" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+        <Bar dataKey="completed" name="Completed" stackId="a" fill="rgb(var(--fg))" radius={[0, 0, 0, 0]} isAnimationActive={false} />
+        <Bar dataKey="failed" name="Failed" stackId="a" fill="rgb(var(--muted))" radius={[4, 4, 0, 0]} isAnimationActive={false} />
       </BarChart>
     </ResponsiveContainer>
   );

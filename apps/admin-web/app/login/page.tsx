@@ -23,7 +23,7 @@ export default function LoginPage() {
 
   return (
     <div className="grid min-h-screen md:grid-cols-2">
-      <section className="hidden flex-col justify-between bg-pine p-12 text-[#f4efe6] md:flex">
+      <section className="hidden flex-col justify-between bg-ink p-12 text-paper md:flex">
         <p className="display text-5xl leading-tight">The operating desk for a home-services company.</p>
         <p className="max-w-md text-sm opacity-80">
           Local demo. Telephony is mocked. Recording stays off until counsel supplies a disclosure.
@@ -48,8 +48,8 @@ export default function LoginPage() {
             onChange={(event) => setPassword(event.target.value)}
           />
         </label>
-        {error ? <p className="text-sm text-copper">{error}</p> : null}
-        <button type="submit" className="rounded-full bg-copper px-4 py-2 text-white">
+        {error ? <p className="text-sm text-ink">{error}</p> : null}
+        <button type="submit" className="rounded-full bg-ink px-4 py-2 text-paper">
           Enter the desk
         </button>
       </form>

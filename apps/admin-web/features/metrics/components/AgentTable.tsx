@@ -2,7 +2,6 @@
 
 import { EmptyState } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
-import { SECTOR_COLORS } from "@/features/shared/sectors";
 import { relativeTime } from "@/features/shared/time";
 import { cn } from "@/lib/utils";
 import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react";
@@ -59,8 +58,8 @@ export function AgentTable({ rows, onOpen, activeKey }: Props) {
             <tr
               key={row.agentKey}
               className={cn(
-                "cursor-pointer border-t border-line transition-colors duration-200 hover:bg-white/[0.04]",
-                activeKey === row.agentKey && "bg-copper/10",
+                "cursor-pointer border-t border-line transition-colors duration-200 hover:bg-ink/[0.04]",
+                activeKey === row.agentKey && "bg-ink/10",
               )}
               onClick={() => onOpen(row.agentKey)}
             >
@@ -68,16 +67,13 @@ export function AgentTable({ rows, onOpen, activeKey }: Props) {
                 <button
                   type="button"
                   onClick={() => onOpen(row.agentKey)}
-                  className="rounded-lg text-left hover:text-indigo"
+                  className="rounded-lg text-left hover:text-ink"
                   aria-label={`Open details for ${row.displayName}`}
                 >
                   {row.displayName}
                 </button>
               </td>
-              <td className="px-3 py-2.5 text-muted">
-                <span className="mr-1.5 inline-block h-2 w-2 rounded-full" style={{ background: SECTOR_COLORS[row.sector] }} aria-hidden />
-                {row.sector}
-              </td>
+              <td className="px-3 py-2.5 text-muted">{row.sector}</td>
               <td className="px-3 py-2.5">
                 <Badge tone={statusTone(row.status)}>{row.status}</Badge>
               </td>

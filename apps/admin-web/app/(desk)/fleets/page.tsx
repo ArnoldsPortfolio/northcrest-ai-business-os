@@ -7,7 +7,7 @@ import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { UpdateList } from "@/features/fleet/components/UpdateList";
 import { groupBySector } from "@/features/fleet/view-models";
-import { SECTORS, SECTOR_COLORS } from "@/features/shared/sectors";
+import { SECTORS } from "@/features/shared/sectors";
 import { usePorts } from "@/lib/ports";
 import { useResource } from "@/lib/use-resource";
 import { Cable, TriangleAlert } from "lucide-react";
@@ -47,10 +47,7 @@ export default function FleetsPage() {
           return (
             <Card key={group.sector} className="flex flex-col gap-3">
               <div className="flex items-center justify-between">
-                <h2 className="flex items-center gap-2 text-sm font-semibold">
-                  <span className="h-2.5 w-2.5 rounded-full" style={{ background: SECTOR_COLORS[group.sector] }} aria-hidden />
-                  {group.sector}
-                </h2>
+                <h2 className="flex items-center gap-2 text-sm font-semibold">{group.sector}</h2>
                 <Badge tone={group.needsAttention ? "warn" : "good"}>
                   {group.needsAttention ? <TriangleAlert size={11} aria-hidden /> : <Cable size={11} aria-hidden />}
                   {group.needsAttention ? "Needs a look" : "Quiet"}
