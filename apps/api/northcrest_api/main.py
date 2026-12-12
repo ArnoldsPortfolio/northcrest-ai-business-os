@@ -25,10 +25,12 @@ from northcrest_tenancy.binding import bind_staff, reject_body_tenant
 from psycopg.rows import dict_row
 from pydantic import BaseModel
 
+from northcrest_api.assistant_routes import router as assistant_router
 from northcrest_api.auth import issue_token, load_settings, read_token
 from northcrest_api.serialize import jsonable
 
 app = FastAPI(title="North Crest AI Business OS")
+app.include_router(assistant_router)
 SETTINGS = None
 RUNNER = JourneyRunner()
 

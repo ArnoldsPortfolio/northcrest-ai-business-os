@@ -1,6 +1,7 @@
 "use client";
 
 import { Skeleton } from "@/components/ui/skeleton";
+import { AssistantHost } from "@/features/assistant/components/AssistantHost";
 import { CommandPalette, usePaletteState } from "@/features/shell/CommandPalette";
 import { MobileNav, Sidebar } from "@/features/shell/Sidebar";
 import { TopBar } from "@/features/shell/TopBar";
@@ -17,6 +18,7 @@ function ShellFrame({ children }: { children: React.ReactNode }) {
         <MobileNav />
         <main className="flex-1 p-4 pb-24 md:p-6 md:pb-6">{children}</main>
       </div>
+      <AssistantHost />
       <CommandPalette open={palette.open} onOpenChange={palette.setOpen} />
     </div>
   );

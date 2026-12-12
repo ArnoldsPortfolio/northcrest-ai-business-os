@@ -16,6 +16,7 @@ dependencies = [
   "pydantic>=2.9",
   "pyyaml>=6",
   "sqlalchemy>=2.0",
+  "openai==3.68.0",
   "uvicorn>=0.32",
 ]
 
@@ -31,6 +32,7 @@ where = [
   "packages/adapters",
   "packages/db",
   "packages/agents",
+  "packages/assistant",
   "packages/verticals",
   "packages/observability",
   "packages/evals",
@@ -41,6 +43,7 @@ where = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = [".", "tests"]
 
 [tool.ruff]
 line-length = 160

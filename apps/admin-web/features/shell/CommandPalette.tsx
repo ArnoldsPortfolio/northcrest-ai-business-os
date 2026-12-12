@@ -1,5 +1,6 @@
 "use client";
 
+import { canUseAssistant } from "@/features/assistant/access";
 import type { AgentMetric } from "@/features/metrics/types";
 import { usePorts } from "@/lib/ports";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -8,10 +9,12 @@ import { Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { buildEntries } from "./palette-entries";
+import { useSession } from "./session-context";
 
 export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const router = useRouter();
   const { metrics } = usePorts();
+  const { session } = useSession();
   const [agents, setAgents] = useState<AgentMetric[]>([]);
   useEffect(() => {
     if (open)
@@ -20,7 +23,11 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
         .then(setAgents)
         .catch(() => setAgents([]));
   }, [open, metrics]);
-  const entries = useMemo(() => buildEntries(agents), [agents]);
+  const entries = useMemo(() => {
+    const built = buildEntries(agents);
+    if (canUseAssistant(session.role)) return built;
+    return built.filter((entry) => entry.href !== "/assistant");
+  }, [agents, session.role]);
   const groups = useMemo(() => [...new Set(entries.map((entry) => entry.group))], [entries]);
 
   function go(href: string) {

@@ -14,6 +14,8 @@ docker compose up --build
 
 Open http://localhost:3000 and sign in as `jordan.hale@summitpeak.example` / `summit-peak-demo`. That password is local demo data only.
 
+The Personal Assistant Agent is on every desk page for the owner and the dispatcher, and at `/assistant`. Leave `OPENAI_API_KEY` empty to stay in mock mode. Replies then quote this tenant's fleet counts. Set `ASSISTANT_MODEL` (default `gpt-6-luna`) only on a host that holds the key. Do not deploy.
+
 If you already have Postgres on the host with the roles in `.env.example`:
 
 ```bash

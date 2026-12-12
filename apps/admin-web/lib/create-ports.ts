@@ -1,3 +1,6 @@
+import { ApiAssistantAdapter } from "@/features/assistant/adapters/api-assistant-adapter";
+import { MockAssistantAdapter } from "@/features/assistant/adapters/mock-assistant-adapter";
+import type { AssistantPort } from "@/features/assistant/ports";
 import { ApiFleetAdapter } from "@/features/fleet/adapters/api-fleet-adapter";
 import { MockFleetAdapter } from "@/features/fleet/adapters/mock-fleet-adapter";
 import type { FleetFeedPort } from "@/features/fleet/ports";
@@ -8,7 +11,13 @@ import { ApiSessionAdapter } from "@/features/session/adapters/api-session-adapt
 import { MockSessionAdapter } from "@/features/session/adapters/mock-session-adapter";
 import type { SessionPort } from "@/features/session/ports";
 import { DashboardSource } from "@/features/shared/dashboard-source";
-export type Ports = { session: SessionPort; metrics: MetricsPort; fleet: FleetFeedPort; mock: boolean };
+export type Ports = {
+  session: SessionPort;
+  metrics: MetricsPort;
+  fleet: FleetFeedPort;
+  assistant: AssistantPort;
+  mock: boolean;
+};
 
 /** NEXT_PUBLIC_DESK_ADAPTER=mock serves seeded fictional data with no API. Anything else talks to the API. */
 export function createPorts(mode: string | undefined): Ports {
@@ -17,6 +26,7 @@ export function createPorts(mode: string | undefined): Ports {
       session: new MockSessionAdapter(),
       metrics: new MockMetricsAdapter(),
       fleet: new MockFleetAdapter(),
+      assistant: new MockAssistantAdapter(),
       mock: true,
     };
   }
@@ -25,6 +35,7 @@ export function createPorts(mode: string | undefined): Ports {
     session: new ApiSessionAdapter(),
     metrics: new ApiMetricsAdapter(source),
     fleet: new ApiFleetAdapter(source),
+    assistant: new ApiAssistantAdapter(),
     mock: false,
   };
 }

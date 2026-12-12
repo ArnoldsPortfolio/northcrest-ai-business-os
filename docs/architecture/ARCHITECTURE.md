@@ -1,6 +1,8 @@
 # North Crest AI Business OS — architecture
 
-Status: **proposed design, waiting for Arnold Morales to review.** No application code is in this repository yet. Nothing is deployed.
+Status: **proposed design, waiting for Arnold Morales to review.** Nothing is deployed.
+
+The Personal Assistant Agent (phase 1) is in this branch. See [ADR 0015](../adr/0015-personal-assistant-agent.md). It is a desk chat for the owner and dispatcher. It is not one of F1–F23. Voice, memory learning, and the event-driven suggestion worker are later phases.
 
 This document is the design he can read from top to bottom. Decisions that would be expensive to undo are ADRs in [docs/adr](../adr). How agents behave is in [docs/agents](../agents/README.md). The requirements record is [docs/BUSINESS_REQUIREMENTS_RECORD.md](../BUSINESS_REQUIREMENTS_RECORD.md).
 
@@ -62,7 +64,7 @@ C4Context
     title Level 1 System Context — North Crest AI Business OS
 
     Person(caller, "Caller or customer", "Phones, texts, or sends a web lead")
-    Person(owner, "Business owner", "Approves quotes, sets policy, reads the digest")
+    Person(owner, "Business owner", "Approves quotes, sets policy, reads the digest, chats with the Personal Assistant Agent")
     Person(dispatcher, "Dispatcher", "Works the inbox, pipeline, and dispatch board")
     Person(technician, "Technician", "Runs the assigned job")
     Person(admin, "North Crest platform admin", "Onboards a tenant and checks isolation")
@@ -82,7 +84,7 @@ C4Context
     Rel(dispatcher, os, "Dispatches and handles escalations")
     Rel(technician, os, "Updates the job")
     Rel(admin, os, "Onboards a tenant")
-    Rel(os, openai, "Voice session and optional drafting")
+    Rel(os, openai, "Personal Assistant Agent model calls when a key is set")
     Rel(os, calendar, "Holds and bookings")
     Rel(os, stripe, "Payment links and results")
     Rel(os, email, "Mail when SMS is not allowed")
@@ -102,7 +104,7 @@ C4Container
     Person(staff, "Staff", "Owner, dispatcher, technician, or platform admin")
 
     System_Boundary(os, "North Crest AI Business OS") {
-        Container(web, "Staff desk", "Next.js on Vercel", "Dashboard, inbox, pipeline, dispatch, money, reviews, agents, onboarding, settings")
+        Container(web, "Staff desk", "Next.js on Vercel", "Dashboard, inbox, pipeline, dispatch, money, reviews, agents, Personal Assistant Agent, onboarding, settings")
         Container(voice, "Voice gateway", "TypeScript on Railway", "Chat-supervisor realtime session. Speaks and listens. Delegates decisions. No database")
         Container(api, "API and brain", "Python FastAPI and LangGraph on Railway", "Sessions, webhooks, supervisor, flows F1 to F23, ports")
         Container(worker, "Worker", "Python on Railway", "Outbox delivery, reminders, chases, dead-letter")
@@ -121,7 +123,7 @@ C4Container
     Rel(voice, api, "HTTPS delegate request and result")
     Rel(api, db, "SQL in a transaction with tenant set")
     Rel(worker, db, "Claims outbox and scheduled work")
-    Rel(api, openai, "Optional model drafting")
+    Rel(api, openai, "Personal Assistant Agent model calls when OPENAI_API_KEY is set")
     Rel(voice, openai, "Optional realtime session")
     Rel(worker, vendors, "Delivers through ports")
     Rel(api, vendors, "Reads availability and prices through ports")
@@ -151,6 +153,7 @@ C4Component
         Component(adapters, "Mock adapters", "Module", "In-memory or database-backed fakes. Wired here only")
         Component(repos, "Repositories", "Module", "One aggregate each. Tenant from the session setting")
         Component(outbox, "Outbox publisher", "Module", "Writes the side effect in the same transaction")
+        Component(assistant, "Personal Assistant Agent", "Python package", "One chat turn: fleet snapshot, model or mock, read-only tools, next steps. Not F1 to F23")
     }
 
     Container(voice, "Voice gateway", "TypeScript", "Collect, confirm, delegate")
@@ -168,6 +171,8 @@ C4Component
     Rel(ports, adapters, "Implemented by the mock wired at startup")
     Rel(adapters, repos, "Persist through repositories")
     Rel(repos, db, "SQL")
+    Rel(routes, assistant, "POST a chat turn")
+    Rel(assistant, ports, "ModelPort and FleetReadPort")
     Rel(flows, outbox, "Enqueue in the same transaction")
     Rel(outbox, db, "Insert outbox row")
     Rel(worker, db, "Claim and deliver")
@@ -247,6 +252,39 @@ classDiagram
 
 `ApprovalGate` returns "send", "owner review", or "repair". The graph interrupts for the owner. The voice gateway reads the stored total when it speaks. See [ADR 0006](../adr/0006-server-side-catalog-pricing.md).
 
+### Personal Assistant Agent turn
+
+The owner or a dispatcher sends one line. The tenant is already bound. The graph does not pick a tenant and does not write journey tables.
+
+```mermaid
+classDiagram
+    direction TB
+    class AssistantService {
+        +send(role, userId, threadId, text, modality) Turn
+    }
+    class AssistantGraph {
+        +invoke(state) TurnState
+    }
+    class ModelPort {
+        <<protocol>>
+        +respond(request) ModelReply
+    }
+    class FleetReadPort {
+        <<protocol>>
+        +counts() Counts
+        +listRecords(kind, limit) Records
+    }
+    class ChatNextSteps {
+        +propose(fleet, threadId) Suggestions
+    }
+    AssistantService --> AssistantGraph : one turn
+    AssistantGraph --> FleetReadPort : snapshot for this tenant
+    AssistantGraph --> ModelPort : mock or OpenAI
+    AssistantGraph --> ChatNextSteps : up to three next steps
+```
+
+`MockModelAdapter` is used when `OPENAI_API_KEY` is empty. Amounts in that reply are copied from the fleet snapshot. See [ADR 0015](../adr/0015-personal-assistant-agent.md).
+
 ## 7. Monorepo layout and package boundaries
 
 One repository. Feature packages, ports, and adapters. Names match the product language. There is no `utils`, `helpers`, `managers`, or `misc`.
@@ -266,6 +304,7 @@ packages/
   ports/             Protocol per outside capability.
   adapters/          Mock adapters now. Vendor adapters later, same protocols.
   agents/            Supervisor, flow subgraphs, node classes. Imports ports, never adapters.
+  assistant/         Personal Assistant Agent. Imports ports, never adapters. Not F1–F23.
   verticals/         Home-services pack: YAML config, prompts, tool list. Other verticals are packs, not new graphs.
   observability/     Trace ids, cost counters, redaction.
   evals/             Replay scenarios and the conversation rubric runner.
@@ -278,6 +317,7 @@ docs/                This design, ADRs, agent rules.
 | From | May import | May not import |
 |---|---|---|
 | `agents` | `contracts`, `core-domain`, `ports`, `observability` | `adapters`, `db`, FastAPI, a vendor SDK |
+| `assistant` | `core-domain`, `observability`, its own ports | `adapters`, `db`, FastAPI, the OpenAI SDK |
 | `core-domain` | `contracts` | ports' adapters, HTTP, SQL |
 | `ports` | `contracts` | adapters |
 | `adapters` | `ports`, `contracts`, `db` | `agents` |
@@ -483,6 +523,7 @@ app/(desk)/invoices
 app/(desk)/reviews
 app/(desk)/onboarding
 app/(desk)/settings
+app/(desk)/assistant    Personal Assistant Agent
 ```
 
 The browser talks to the Next.js app. Server-side route handlers proxy to the Python API so the session cookie stays on one origin. The desk does not contain scoring, pricing, or consent rules. If a screen needs a decision, it calls the API.
@@ -517,24 +558,26 @@ Seed data and mock adapters use fictional companies and people only.
 | Settings | Owner | Hours, service area, quiet hours, catalog, approval threshold, margin floor, rate limits, vertical pack, consent and disclosure placeholders, users. |
 | Agent metrics | Owner | Status, tasks, success and error rates, latency, cost, tokens, handoffs, escalations, last activity. Mocked behind the metrics read model until real telemetry is wired. |
 | Fleet activity | Owner, dispatcher | Recent updates grouped by Marketing, Sales, Operations, Finance, and Customer Service, with an engineer or agent on each line. |
+| Personal Assistant Agent | Owner, dispatcher | Chat on every desk page and on `/assistant`. Replies use this tenant's fleet counts and money. Next steps show the open quote, unpaid invoice, and escalation. Technicians and platform admins do not see it. |
 
-Technicians get a narrower desk: their jobs, the checklist, and time. The nav hides quotes and settings, and the API refuses those routes anyway.
+Technicians get a narrower desk: their jobs, the checklist, and time. The nav hides quotes, settings, and the Personal Assistant Agent, and the API refuses those routes anyway.
 
 The inbox simulator is a first-class v1 feature. It is how Arnold demos the journey without Twilio or Telnyx. It requires a staff session and is rate-limited per tenant.
 
 ### 9.4 Desk code structure
 
-`apps/admin-web` is organized by feature: `features/metrics`, `features/fleet`, `features/session`, `features/shell`, `features/shared`. Each holds its types, a port, adapters, pure view models, and components.
+`apps/admin-web` is organized by feature: `features/metrics`, `features/fleet`, `features/session`, `features/shell`, `features/shared`, `features/assistant`. Each holds its types, a port, adapters, pure view models, and components.
 
-The screens never call `fetch`. They call two typed read ports and a session port:
+The screens never call `fetch` directly except through a port adapter. Metrics, fleet, and session are read ports. The Personal Assistant Agent port also sends a chat turn:
 
 | Port | Reads | API adapter source | Mock adapter |
 |---|---|---|---|
 | `MetricsPort` | KPIs with sparklines, task volume (24h, 7d, 30d), per-agent metrics and detail | `GET /v1/dashboard` | seeded series |
 | `FleetFeedPort` | Fleet updates by sector and engineer updates | `GET /v1/dashboard` (`agent_activity` rows) | seeded rows |
 | `SessionPort` | The user and the tenants of this session | `GET /v1/me`, `GET /v1/settings` | two fictional tenants |
+| `AssistantPort` | Status, threads, one chat turn, open next steps | `/v1/assistant/...` | seeded Summit Peak thread |
 
-`NEXT_PUBLIC_DESK_ADAPTER=mock` swaps in the seeded adapters. Anything else uses the API. The desk adds no endpoints and changes no backend logic. The API has no history the desk can read, so the API `MetricsPort` returns empty sparklines and buckets the latest 80 activity rows for the volume chart.
+`NEXT_PUBLIC_DESK_ADAPTER=mock` swaps in the seeded adapters. Anything else uses the API. Metrics and fleet still add no endpoints of their own. The Personal Assistant Agent calls `/v1/assistant`. The API has no history the metrics screen can read, so the API `MetricsPort` returns empty sparklines and buckets the latest 80 activity rows for the volume chart.
 
 **Tenant rule.** The tenant is the session cookie on the proxy. Ports take no tenant argument. The tenant switcher lists only `SessionPort.getSession().tenants`, and `selectTenant` rejects an id outside that list. The API binds one tenant per session, so against the API the switcher is a label. Nothing reads a tenant from the URL, local storage, or a form field.
 
@@ -605,8 +648,12 @@ Every table below except the pure platform functions carries `tenant_id`, a fore
 | `agent_activity` | Flow, node, short summary for the agents screen |
 | `tenant_rate_windows` | Bucket, window start, hit count |
 | `checkpoints` | LangGraph interrupt cursor, written by the checkpointer |
+| `assistant_threads` | Personal Assistant Agent threads for one staff user. Revision 0003 |
+| `assistant_messages` | Owner, assistant, and tool lines. Partitioned by month. Audio is not stored |
+| `assistant_memories` | Learned preferences. The table exists; the learning loop is a later phase |
+| `assistant_suggestions` | Next steps from a chat turn. Approve and reject are a later phase |
 
-`knowledge_articles`, `deletion_requests`, `referral_codes`, and `business_hours` are still specified for later revisions. Revision 0001 holds the operational tables above.
+`knowledge_articles`, `deletion_requests`, `referral_codes`, and `business_hours` are still specified for later revisions. Revision 0001 holds the operational tables above. Revision 0003 adds the four Personal Assistant Agent tables.
 
 Config JSON on the tenant, merged over the vertical pack, holds quiet hours, score thresholds, margin floor, approval threshold, deposit rule, write-off limit, rate limits, emergency keywords, and whether the referral program is on. Those are data. Changing them is not a deploy.
 
@@ -641,6 +688,7 @@ All of these are ports. v1 implements the mock column. Agents cannot tell which 
 | Accounting | Recorded journal intents | The bookkeeper's system |
 | Knowledge | Snapshot articles and a missed-question list | Crawl and hybrid search (P1) |
 | The rest (`Crm`, `Field`, `Catalog`, `Doc`, `Notify`, `Scheduler`, `Geo`, `Review`, `Ads`, `Social`, `Analytics`, `ATS`, `Audit`, `Storage`, `Trace`, `Consent`, `Payroll`) | In-memory or Postgres fakes that record every call | The real system, one at a time |
+| `ModelPort` (Personal Assistant Agent) | `MockModelAdapter` when `OPENAI_API_KEY` is empty. Replies quote fleet rows | `OpenAIModelAdapter`, Responses API, model from `ASSISTANT_MODEL` (default `gpt-6-luna`) |
 
 `CrmPort` in v1 is the product's own tables. There is no second CRM to sync. The port exists so a future field-service CRM can be added without rewriting F1.
 
@@ -654,6 +702,7 @@ Consent sits in front of Telephony, SMS, and Email. The mock records a blocked s
 
 - Staff passwords are hashed. Sessions are httpOnly cookies. The desk proxy keeps the cookie first-party.
 - Roles are owner, dispatcher, technician, and platform admin. The API checks the role on every route.
+- The Personal Assistant Agent: owner and dispatcher may chat and read. The owner will decide suggestions and memory in a later phase. Technician and platform admin receive 403. See [ADR 0015](../adr/0015-personal-assistant-agent.md).
 - Callers are not staff users. Changing a booking requires two verification facts and two tries, then a person if that fails.
 - Webhooks are signed. Replay outside the timestamp window fails.
 - Logs and events are redacted. Phone numbers in logs are masked. Prompts and traces do not store secrets or raw payment data.
@@ -779,6 +828,7 @@ This design copies no third-party source. When the build starts, MIT, Apache-2.0
 | [0012](../adr/0012-agent-runtime-port.md) | One container per agent behind a port |
 | [0013](../adr/0013-postgres-system-of-record.md) | Alembic, numeric money, RLS, search, partitions |
 | [0014](../adr/0014-accepted-safe-defaults.md) | Recording off, quiet hours, mock phone, hidden technician money, legal placeholders |
+| [0015](../adr/0015-personal-assistant-agent.md) | Personal Assistant Agent: mock or `gpt-6-luna`, owner desk chat, read-only tools |
 
 ## 21. Agent governing documents
 
