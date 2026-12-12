@@ -16,16 +16,17 @@ export function TopBar({ onOpenPalette }: { onOpenPalette: () => void }) {
     .join("");
 
   return (
-    <header className="glass sticky top-0 z-30 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.45)] flex items-center gap-3 border-x-0 border-t-0 px-4 py-2.5 md:px-6">
+    <header className="glass sticky top-0 z-30 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.45)] flex items-center gap-2 border-x-0 sm:gap-3 border-t-0 px-4 py-2.5 md:px-6">
       <TenantSwitcher />
       <button
         type="button"
         onClick={onOpenPalette}
-        className="ml-auto flex min-w-0 max-w-sm flex-1 items-center gap-2 rounded-2xl border border-line bg-ink/[0.03] px-3 py-1.5 text-left text-sm text-muted transition-colors duration-200 hover:bg-ink/[0.07]"
+        aria-label="Search or jump to"
+        className="ml-auto flex h-9 w-9 shrink-0 items-center justify-center gap-2 rounded-2xl sm:h-auto sm:w-auto sm:min-w-0 sm:max-w-sm sm:flex-1 sm:justify-start sm:px-3 sm:py-1.5 border border-line bg-ink/[0.03] text-left text-sm text-muted transition-colors duration-200 hover:bg-ink/[0.07]"
       >
         <Search size={14} aria-hidden />
-        <span className="flex-1 truncate">Search or jump to…</span>
-        <kbd className="rounded-lg border border-line px-1.5 py-0.5 text-[10px]">⌘K</kbd>
+        <span className="hidden flex-1 truncate sm:block">Search or jump to…</span>
+        <kbd className="hidden rounded-lg sm:block border border-line px-1.5 py-0.5 text-[10px]">⌘K</kbd>
       </button>
       <ThemeToggle />
       <NotificationsMenu />

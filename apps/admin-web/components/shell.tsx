@@ -15,7 +15,7 @@ function ShellFrame({ children }: { children: React.ReactNode }) {
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar onOpenPalette={() => palette.setOpen(true)} />
         <MobileNav />
-        <main className="flex-1 p-4 md:p-6">{children}</main>
+        <main className="flex-1 p-4 pb-24 md:p-6 md:pb-6">{children}</main>
       </div>
       <CommandPalette open={palette.open} onOpenChange={palette.setOpen} />
     </div>

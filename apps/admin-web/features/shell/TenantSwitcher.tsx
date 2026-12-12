@@ -21,10 +21,10 @@ export function TenantSwitcher() {
     <Menu.Root>
       <Menu.Trigger
         aria-label={`Company: ${label}. Switch company`}
-        className="flex items-center gap-2 rounded-2xl border border-line bg-ink/[0.03] px-3 py-1.5 text-sm transition-colors duration-200 hover:bg-ink/[0.08]"
+        className="flex min-w-0 items-center gap-2 rounded-2xl border border-line bg-ink/[0.03] px-3 py-1.5 text-sm transition-colors duration-200 hover:bg-ink/[0.08]"
       >
         <Building2 size={14} className="text-ink" aria-hidden />
-        <span className="max-w-[200px] truncate">{label}</span>
+        <span className="max-w-[110px] truncate sm:max-w-[200px]">{label}</span>
         <ChevronsUpDown size={13} className="text-muted" aria-hidden />
       </Menu.Trigger>
       <Menu.Portal>

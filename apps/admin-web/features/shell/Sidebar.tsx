@@ -65,20 +65,27 @@ export function Sidebar() {
 export function MobileNav() {
   const pathname = usePathname();
   return (
-    <nav aria-label="Primary" className="flex gap-1 overflow-x-auto border-b border-line px-3 py-2 md:hidden">
-      {[...DESK_NAV, ...WORK_NAV].map((item) => (
-        <Link
-          key={item.href}
-          href={item.href}
-          aria-current={isActive(pathname, item.href) ? "page" : undefined}
-          className={cn(
-            "whitespace-nowrap rounded-xl px-3 py-1.5 text-xs",
-            isActive(pathname, item.href) ? "bg-ink/10 text-ink" : "text-muted",
-          )}
-        >
-          {item.label}
-        </Link>
-      ))}
+    <nav
+      aria-label="Primary"
+      className="glass fixed inset-x-0 bottom-0 z-40 flex justify-around border-x-0 border-b-0 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 shadow-[0_-8px_24px_-12px_rgb(0_0_0/0.45)] md:hidden"
+    >
+      {DESK_NAV.map((item) => {
+        const active = isActive(pathname, item.href);
+        return (
+          <Link
+            key={item.href}
+            href={item.href}
+            aria-current={active ? "page" : undefined}
+            className={cn(
+              "flex min-w-16 flex-col items-center gap-0.5 rounded-xl px-3 py-1.5 text-[10px] transition-all duration-200",
+              active ? "bg-ink/10 text-ink shadow-[inset_0_1px_3px_rgb(0_0_0/0.35)]" : "text-muted",
+            )}
+          >
+            <item.icon className="h-5 w-5" aria-hidden />
+            {item.label === "Command Center" ? "Home" : item.label}
+          </Link>
+        );
+      })}
     </nav>
   );
 }
