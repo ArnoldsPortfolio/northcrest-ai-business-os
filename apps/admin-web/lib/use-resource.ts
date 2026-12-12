@@ -20,6 +20,7 @@ export function useResource<T>(load: () => Promise<T>, key: string, intervalMs =
   const [stale, setStale] = useState(false);
   const [nonce, setNonce] = useState(0);
   const loader = useRef(load);
+  const lastKey = useRef(key);
   loader.current = load;
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: key and nonce are the intended triggers
@@ -37,7 +38,9 @@ export function useResource<T>(load: () => Promise<T>, key: string, intervalMs =
         setState((prev) => (prev.data ? prev : { status: "error", data: null, error: "This could not load." }));
       }
     };
-    setState((prev) => (prev.status === "error" ? { status: "loading", data: null, error: null } : prev));
+    const switched = lastKey.current !== key;
+    lastKey.current = key;
+    setState((prev) => (switched || prev.status === "error" ? { status: "loading", data: null, error: null } : prev));
     run();
     if (intervalMs <= 0)
       return () => {

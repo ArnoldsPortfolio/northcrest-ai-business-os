@@ -56,3 +56,8 @@ export function validateGraph(graph: FlowGraph): string[] {
   }
   return problems;
 }
+
+/** Inverse of agentKeyFor, so the Agents page can link back to the agent's node. */
+export function nodeIdForAgentKey(key: string): string {
+  return `agent-${key.replace("follow_up", "followup").replace("manager_summary", "summary")}`;
+}

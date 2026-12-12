@@ -14,7 +14,7 @@ import {
 import { buildCatalogGraph } from "../catalog";
 import { graphBounds } from "../layout";
 import { StudioCamera } from "../studio-camera";
-import { buildPanelView } from "../view-models";
+import { agentKeyFor, buildPanelView, nodeIdForAgentKey } from "../view-models";
 
 const graph = buildCatalogGraph();
 const bounds = graphBounds(graph.nodes);
@@ -135,6 +135,31 @@ describe("StudioCamera", () => {
     const after = settle(camera).target;
     expect(after.x).toBeGreaterThan(before.x);
     expect(after.z).toBeCloseTo(before.z);
+  });
+});
+
+describe("auto fit", () => {
+  it("re-fits as the view flattens until the user zooms, then stops", () => {
+    const camera = new StudioCamera(bounds);
+    camera.setViewport(viewport);
+    camera.pointerMoved(1);
+    const flat = settle(camera).zoom;
+    expect(flat).toBeCloseTo(fitZoom(bounds, viewport, poseFor(0, 0)), 0);
+    camera.zoomBy(2);
+    camera.pointerMoved(0);
+    const manual = settle(camera).zoom;
+    expect(manual).toBeCloseTo(flat * 2, 0);
+    camera.fit();
+    expect(settle(camera).zoom).toBeCloseTo(fitZoom(bounds, viewport, poseFor(1, 0)), 0);
+  });
+});
+
+describe("agent keys", () => {
+  it("round-trips between node ids and agent keys", () => {
+    for (const id of ["agent-intake", "agent-followup", "agent-summary", "agent-voice"]) {
+      const node = graph.nodes.find((candidate) => candidate.id === id);
+      expect(node && nodeIdForAgentKey(agentKeyFor(node))).toBe(id);
+    }
   });
 });
 
