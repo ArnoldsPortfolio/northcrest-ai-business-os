@@ -6,14 +6,16 @@ import { cn } from "@/lib/utils";
 import { useState } from "react";
 import { canUseAssistant } from "../access";
 import { useAssistantThread } from "../hooks/use-assistant-thread";
+import { useReplySpeaker } from "../hooks/use-reply-speaker";
 import { ChatColumn } from "./ChatColumn";
 import { NextStepsStrip } from "./NextStepsStrip";
 
 export function PersonalAssistantPage() {
-  const { assistant } = usePorts();
+  const { assistant, voice } = usePorts();
   const { session } = useSession();
   const allowed = canUseAssistant(session.role);
-  const thread = useAssistantThread(assistant, allowed);
+  const speaker = useReplySpeaker(voice);
+  const thread = useAssistantThread(assistant, allowed, speaker.playback);
   const [pane, setPane] = useState<"chat" | "next">("chat");
   if (!allowed) {
     return (
@@ -47,6 +49,7 @@ export function PersonalAssistantPage() {
             onSend={() => void thread.send()}
             showSteps={false}
             heading
+            speaker={{ enabled: speaker.enabled, onToggle: speaker.toggle }}
           />
         </div>
         <aside className={cn("raised h-fit rounded-2xl p-4", pane === "next" ? "block" : "hidden lg:block")}>

@@ -170,6 +170,12 @@ class AudioClip:
 
 
 @dataclass(frozen=True)
+class SynthesisRequest:
+    text: str
+    voice_id: str
+
+
+@dataclass(frozen=True)
 class Transcript:
     text: str
 

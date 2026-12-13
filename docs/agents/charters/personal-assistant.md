@@ -10,10 +10,11 @@ The Personal Assistant Agent talks with the business owner inside the desk. A di
 - May call read-only tools, at most six per turn. It does not send SMS or email, change a price, book, refund, or edit settings.
 - After the reply, shows up to three next steps taken from open work: a quote waiting for review, an invoice with a balance, an open escalation. Amounts come from those rows. Approving or rejecting a step is not available yet. Nothing in this phase contacts a customer.
 - Stores the transcript text. It does not store audio. Recording stays off.
+- Speaks an assistant reply with ElevenLabs when `ELEVENLABS_API_KEY` is set on the API host. The model comes from `ELEVENLABS_MODEL_ID` (default `eleven_multilingual_v2`). The voice comes from `ELEVENLABS_VOICE_ID` (default Hailey). An empty key reports voice unavailable, and the desk uses the browser's speech synthesis. The key is not sent to the browser. A character cap and a per-tenant rate limit protect the vendor account.
 
 ## Later, not this phase
 
-Memory, learning from approvals, the event worker, quiet-hour holds, push-to-talk, and the cost cap are specified and not wired.
+Memory, learning from approvals, the event worker, quiet-hour holds, push-to-talk capture, and the cost cap are specified and not wired. A voice picker is not on the screen yet. The catalog already rejects an id it does not list.
 
 ## Words
 

@@ -19,6 +19,7 @@ from northcrest_assistant.schemas import (
     StructuredRequest,
     Suggestion,
     SuggestionDecision,
+    SynthesisRequest,
     ThreadRecord,
     Transcript,
     VoiceChoice,
@@ -36,7 +37,15 @@ class SpeechToTextPort(Protocol):
 
 
 class TextToSpeechPort(Protocol):
+    """Declared for later push-to-talk capture. Desk replies use VoiceSynthesizer."""
+
     def speak(self, text: str, voice: VoiceChoice) -> AudioClip: ...
+
+
+class VoiceSynthesizer(Protocol):
+    """Speaks one assistant reply. The voice id is already in the catalog."""
+
+    def synthesize(self, request: SynthesisRequest) -> AudioClip: ...
 
 
 class RealtimeSessionPort(Protocol):

@@ -3,13 +3,22 @@
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import Response
 from northcrest_assistant.access import AssistantAccess
-from northcrest_assistant.errors import AssistantForbidden, AssistantNotFound, AssistantRejected
+from northcrest_assistant.errors import (
+    AssistantForbidden,
+    AssistantNotFound,
+    AssistantRejected,
+    VoiceLimited,
+    VoiceRejected,
+    VoiceUnavailable,
+    VoiceUpstreamError,
+)
 from northcrest_db.session import tenant_connection
 from northcrest_tenancy.binding import reject_body_tenant
 from pydantic import BaseModel
 
-from northcrest_api.assistant_wiring import build_assistant
+from northcrest_api.assistant_wiring import build_assistant, build_voice_binding
 from northcrest_api.serialize import jsonable
 
 router = APIRouter(prefix="/v1/assistant", tags=["assistant"])
@@ -23,6 +32,12 @@ class ThreadBody(BaseModel):
 class MessageBody(BaseModel):
     text: str
     modality: str = "text"
+    tenant_id: str | None = None
+
+
+class SpeakBody(BaseModel):
+    text: str
+    voice_id: str | None = None
     tenant_id: str | None = None
 
 
@@ -64,6 +79,26 @@ def list_suggestions(request: Request) -> dict:
     return _call(request, None, lambda service, user: service.suggestions(user.role))
 
 
+@router.get("/voice")
+def voice_status(request: Request) -> dict:
+    user, _database_url = _session(request)
+    _guard(user.role)
+    return build_voice_binding().describe()
+
+
+@router.post("/voice")
+def speak_reply(body: SpeakBody, request: Request) -> Response:
+    user, _database_url = _session(request)
+    _guard(user.role)
+    tenant_id = reject_body_tenant(body.model_dump(), user)
+    speech = build_voice_binding()
+    try:
+        clip = speech.speak(tenant_id, body.text, body.voice_id)
+    except (VoiceLimited, VoiceRejected, VoiceUnavailable, VoiceUpstreamError) as exc:
+        raise _speech_http(exc) from exc
+    return Response(content=clip.content, media_type=clip.media_type, headers={"cache-control": "no-store"})
+
+
 def _call(request: Request, body: dict | None, action) -> dict:
     user, database_url = _session(request)
     _guard(user.role)
@@ -103,3 +138,13 @@ def _thread_id(value: str) -> str:
         return str(UUID(value))
     except ValueError:
         raise HTTPException(status_code=404, detail="Thread not found") from None
+
+
+def _speech_http(exc: Exception) -> HTTPException:
+    if isinstance(exc, VoiceLimited):
+        return HTTPException(status_code=429, detail=str(exc))
+    if isinstance(exc, VoiceRejected):
+        return HTTPException(status_code=400, detail=str(exc))
+    if isinstance(exc, VoiceUnavailable):
+        return HTTPException(status_code=503, detail=str(exc))
+    return HTTPException(status_code=502, detail="Voice synthesis failed")

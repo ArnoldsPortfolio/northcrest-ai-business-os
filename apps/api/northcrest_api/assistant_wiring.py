@@ -1,17 +1,29 @@
-"""Composition root for the Personal Assistant Agent. This is the only place that builds the model client."""
+"""Composition root for the Personal Assistant Agent. This is the only place that builds the model and speech clients."""
 
 import os
 from dataclasses import dataclass
 
 from northcrest_adapters.assistant_store import AssistantSuggestionRepository, AssistantThreadStore
+from northcrest_adapters.elevenlabs_voice import ElevenLabsSynthesizer
 from northcrest_adapters.fleet_read import PostgresFleetRead
 from northcrest_adapters.mock_model import MockModelAdapter
 from northcrest_adapters.openai_model import OpenAIModelAdapter
 from northcrest_assistant.clock import SystemClock
 from northcrest_assistant.graph import AssistantGraph
-from northcrest_assistant.ports import ModelPort
+from northcrest_assistant.ports import ModelPort, VoiceSynthesizer
 from northcrest_assistant.service import AssistantService
+from northcrest_assistant.speech import ReplySpeech, UnavailableSynthesizer
 from northcrest_assistant.tools import ToolRunner
+from northcrest_assistant.voice_budget import VoiceAllowance, VoiceBudget
+from northcrest_assistant.voices import (
+    DEFAULT_MAX_CHARACTERS,
+    DEFAULT_MODEL_ID,
+    DEFAULT_RATE_LIMIT,
+    DEFAULT_WINDOW_SECONDS,
+    HAILEY_VOICE_ID,
+    VoiceCatalog,
+    voice_name,
+)
 from psycopg import Connection
 
 
@@ -30,6 +42,71 @@ def build_model_binding() -> ModelBinding:
     effort = os.environ.get("ASSISTANT_REASONING_EFFORT", "low").strip() or "low"
     port = OpenAIModelAdapter(model=model, api_key=key, reasoning_effort=effort)
     return ModelBinding(port=port, mode="live", model_name=model)
+
+
+_voice_budget: VoiceBudget | None = None
+
+
+def allowance_from_env() -> VoiceAllowance:
+    return VoiceAllowance(
+        max_characters=_int_env("ELEVENLABS_MAX_CHARACTERS", DEFAULT_MAX_CHARACTERS),
+        max_requests=_int_env("ELEVENLABS_RATE_LIMIT", DEFAULT_RATE_LIMIT),
+        window_seconds=DEFAULT_WINDOW_SECONDS,
+    )
+
+
+def shared_voice_budget() -> VoiceBudget:
+    global _voice_budget
+    if _voice_budget is None:
+        _voice_budget = VoiceBudget(allowance_from_env(), SystemClock())
+    return _voice_budget
+
+
+def reset_voice_budget(allowance: VoiceAllowance | None = None) -> VoiceBudget:
+    """Tests replace the process-local window. The desk process keeps one budget."""
+    global _voice_budget
+    _voice_budget = VoiceBudget(allowance or allowance_from_env(), SystemClock())
+    return _voice_budget
+
+
+def build_voice_binding() -> ReplySpeech:
+    key = _text_env("ELEVENLABS_API_KEY", "")
+    model_id = _text_env("ELEVENLABS_MODEL_ID", DEFAULT_MODEL_ID)
+    voice_id = _text_env("ELEVENLABS_VOICE_ID", HAILEY_VOICE_ID)
+    catalog = VoiceCatalog.one(voice_id, voice_name(voice_id))
+    synthesizer: VoiceSynthesizer = UnavailableSynthesizer()
+    available = False
+    if key:
+        synthesizer = ElevenLabsSynthesizer(api_key=key, model_id=model_id)
+        available = True
+    return ReplySpeech(
+        synthesizer=synthesizer,
+        catalog=catalog,
+        budget=shared_voice_budget(),
+        available=available,
+        model_id=model_id,
+    )
+
+
+def _text_env(name: str, default: str) -> str:
+    raw = os.environ.get(name)
+    if raw is None:
+        return default
+    cleaned = raw.strip()
+    return cleaned or default
+
+
+def _int_env(name: str, default: int) -> int:
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        return default
+    if value < 1:
+        return default
+    return value
 
 
 def build_assistant(conn: Connection, binding: ModelBinding | None = None) -> AssistantService:
