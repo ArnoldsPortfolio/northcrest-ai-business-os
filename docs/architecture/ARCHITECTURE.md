@@ -160,7 +160,7 @@ C4Component
         Component(outbox, "Outbox publisher", "Module", "Writes the side effect in the same transaction")
         Component(assistant, "Personal Assistant Agent", "Python package", "One chat turn: fleet snapshot, model or mock, read-only tools, next steps. Not F1 to F23")
         Component(dispatchcal, "Dispatch calendar", "Python package", "Technician jobs from appointments, team meetings, quarterly goals, tenant tab layout")
-        Component(governance, "Governance", "Python package", "Versioned policy, shared decisions, verifier, threat screen, retraction, lessons")
+        Component(governance, "Governance", "Python package", "Versioned policy from packaged docs/agents, shared decisions, verifier, threat screen, retraction, lessons")
         Component(speech, "Reply speech", "Module", "Voice catalog, character cap, per-tenant rate limit")
         Component(eleven, "ElevenLabsSynthesizer", "Adapter", "Streaming text-to-speech. The key stays on the API")
     }
@@ -391,7 +391,7 @@ Side effects that leave a module go through the outbox. The publisher writes the
 
 ### Self-governance
 
-Every agent uses `packages/governance`. The constitution, guardrails, conditional behavior, and each charter in `docs/agents` are loaded as version 1 of a tenant policy set. The owner adds SOPs and policies from Settings. An approved lesson appends a document and bumps the version. Agents cannot approve, and a proposed rule that would loosen consent, isolation, or safety is rejected.
+Every agent uses `packages/governance`. The constitution, guardrails, conditional behavior, and each charter in `docs/agents` are loaded as version 1 of a tenant policy set. Those files stay the source. The setuptools build copies them into `northcrest_governance` package data, because the API image runs `pip install .` and does not keep the repository tree. The loader reads that package data, then `NORTHCREST_DOCS_ROOT` when it points at a directory that contains `CONSTITUTION.md`, then `docs/agents` above the source file. If none of those exist, startup fails and names the three places. The API, the worker, and each agent container share `infra/docker/Dockerfile.api`. The voice gateway image is Node and does not load these files. The owner adds SOPs and policies from Settings. An approved lesson appends a document and bumps the version. Agents cannot approve, and a proposed rule that would loosen consent, isolation, or safety is rejected.
 
 `PolicyEngine` returns allow, require human approval, or deny, with a reason that names the document. Fleet action nodes call it through `DeterministicVerifier` before the handler runs. The Personal Assistant Agent puts the same documents in the system prompt, constitution first and its charter last, and runs the verifier before a tool. An optional model judge is a second call. It may tighten a pass into revise or block. It cannot overturn a block.
 
@@ -817,7 +817,7 @@ Tests land with the behavior, once Arnold approves the build. The design of the 
 | Desk | Sign-in, simulated SMS in the inbox, quote approval, dispatch renders the seeded day |
 | Conversation rubric | The grader in [EVALUATION.md](../agents/EVALUATION.md) |
 
-Python: pytest, ruff, pyright. TypeScript: Biome and `tsc`. CI runs them. CI has no paid keys. Postgres in CI is the integration target.
+Python: pytest, ruff, pyright. TypeScript: Biome and `tsc`. CI runs pytest and Vitest, builds the API image, and imports `northcrest_api.main` inside it. CI has no paid keys. Postgres in CI is the integration target.
 
 A status-machine test lists illegal edges and expects a refusal. A money test uses cent integers. A tenant test always seeds two tenants.
 
