@@ -33,6 +33,7 @@ where = [
   "packages/db",
   "packages/agents",
   "packages/assistant",
+  "packages/dispatch",
   "packages/verticals",
   "packages/observability",
   "packages/evals",

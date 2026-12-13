@@ -1,5 +1,5 @@
-import { RecordList } from "@/components/record-list";
+import { DispatchBoard } from "@/features/dispatch/components/DispatchBoard";
 
 export default function DispatchPage() {
-  return <RecordList title="Dispatch" path="/v1/appointments" empty="No visits on the board." />;
+  return <DispatchBoard />;
 }

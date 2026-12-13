@@ -9,11 +9,16 @@ flowchart LR
   web["apps/admin-web"] --> api["apps/api/northcrest_api/main.py"]
   api --> brain["packages/agents/northcrest_agents/lead_graph.py"]
   api --> assistant["packages/assistant/northcrest_assistant/service.py"]
+  api --> dispatch["packages/dispatch/northcrest_dispatch/service.py"]
   api --> repos["packages/db/northcrest_db/repositories.py"]
+  dispatch --> store["packages/db/northcrest_db/dispatch_store.py"]
+  store --> pg[("Postgres")]
   api --> tenancy["packages/tenancy/northcrest_tenancy/binding.py"]
   repos --> pg[("Postgres")]
   alembic["alembic/versions/0001_initial.sql"] --> pg
   alembic3["alembic/versions/0003_main_assistant.py"] --> pg
+  alembic4["alembic/versions/0004_listen_preference.py"] --> pg
+  alembic5["alembic/versions/0005_dispatch_calendar.py"] --> pg
   agents["packages/agents"] --> ports["packages/ports/northcrest_ports/protocols.py"]
   assistant --> aport["packages/assistant/northcrest_assistant/ports.py"]
   adapters["packages/adapters"] --> ports
@@ -72,6 +77,34 @@ flowchart TD
 ```
 
 The metrics and fleet screens add no endpoints. The tenant comes from the session cookie on the proxy; the ports take no tenant argument.
+
+## Runtime: dispatch calendar
+
+```mermaid
+flowchart TD
+  page["app/(desk)/dispatch/page.tsx"] --> board["features/dispatch/components/DispatchBoard.tsx"]
+  settings["app/(desk)/settings/page.tsx"] --> tabsUi["features/dispatch/components/CalendarTabsSetting.tsx"]
+  board --> port["features/dispatch/ports.ts DispatchPort"]
+  tabsUi --> port
+  port --> proxy["apps/admin-web/app/api/backend/[...path]/route.ts"]
+  proxy --> cal["GET /v1/dispatch/calendar"]
+  proxy --> tabs["GET and PUT /v1/dispatch/tabs"]
+  proxy --> meet["POST and PATCH /v1/dispatch/meetings"]
+  proxy --> goal["POST and PATCH /v1/dispatch/goals"]
+  cal --> routes["apps/api/northcrest_api/dispatch_routes.py"]
+  tabs --> routes
+  meet --> routes
+  goal --> routes
+  routes --> svc["packages/dispatch/northcrest_dispatch/service.py"]
+  svc --> db["packages/db/northcrest_db/dispatch_store.py"]
+  db --> appt[("appointments and jobs")]
+  db --> tables[("team_meetings and quarterly_goals")]
+  db --> cfg[("tenants.config.dispatch_calendar")]
+```
+
+`DispatchCalendar.board` reads the session role. A technician passes their user id into `DispatchCalendarStore.jobs`, which keeps rows where `technicians.user_id` matches. Owners and dispatchers pass no user filter. `reject_body_tenant` drops a body tenant id before a meeting or goal is written. `save_tabs` writes only the `dispatch_calendar` key. Confirmed by `tests/test_dispatch_calendar.py`, `tests/test_dispatch_api.py`, and `tests/test_dispatch_migration.py`.
+
+The grid is `features/dispatch/components/month-grid.tsx`, `week-grid.tsx`, and `day-agenda.tsx`. It does not call a calendar vendor.
 
 ## Runtime: Personal Assistant Agent chat
 
@@ -158,7 +191,7 @@ Confirmed as files. Not deployed. `HttpAgentRuntime` is the swap point for AWS l
 
 ```mermaid
 flowchart TD
-  rev["alembic 0001, 0002, and 0003"] --> tables["uuid keys, numeric money, deleted_at, tsvector"]
+  rev["alembic 0001 through 0005"] --> tables["uuid keys, numeric money, deleted_at, tsvector"]
   tables --> parts["events, messages, metric_samples RANGE partitions"]
   tables --> rls["RLS USING tenant_id = app_tenant"]
 ```
@@ -178,6 +211,13 @@ flowchart TD
 | `packages/agents/northcrest_agents/studio.py` | Studio graph payload (backend only; the desk no longer uses it) |
 | `packages/agents/northcrest_agents/serve.py` | Per-agent HTTP process |
 | `apps/api/northcrest_api/main.py` | HTTP API |
+| `apps/api/northcrest_api/dispatch_routes.py` | Dispatch calendar routes. Tenant from the session |
+| `packages/dispatch/northcrest_dispatch/service.py` | Jobs, meetings, goals, and the company tab layout |
+| `packages/db/northcrest_db/dispatch_store.py` | SQL for appointments, meetings, goals, and tenant config |
+| `alembic/versions/0004_listen_preference.py` | Per-user assistant listen preference. Forced RLS |
+| `alembic/versions/0005_dispatch_calendar.py` | Technician user link, meetings, goals, forced RLS |
+| `apps/admin-web/features/dispatch/` | Desk calendar port, grid, and settings control |
+| `docs/adr/0018-dispatch-calendar.md` | Dispatch calendar decision |
 | `apps/api/northcrest_api/assistant_routes.py` | Personal Assistant Agent routes. Tenant from the session |
 | `apps/api/northcrest_api/assistant_wiring.py` | Builds mock or OpenAI model, the assistant service, and the voice binding |
 | `packages/assistant/northcrest_assistant/speech.py` | Reply speech: catalog, budget, synthesize or unavailable |

@@ -9,6 +9,7 @@ The product's staff roles are owner, dispatcher, technician, and North Crest pla
 - Approves or rejects quotes over the threshold or under the margin floor. May edit quantities. The server re-prices after the edit.
 - Receives the digest and urgent alerts.
 - Sets hours, service area, catalog, thresholds, quiet hours, and users.
+- Sets which dispatch calendar tabs the company sees, their order, and which tab opens first. A dispatcher may save that same company layout.
 - Decides write-off versus collections when the balance is over the limit.
 - Takes the private recovery call when a rating is under 4.
 - Signs off go-live for their tenant.
@@ -16,7 +17,7 @@ The product's staff roles are owner, dispatcher, technician, and North Crest pla
 
 ## Dispatcher
 
-- Works the inbox, the pipeline, and the dispatch board.
+- Works the inbox, the pipeline, and the dispatch calendar: every technician's scheduled jobs, team meetings, and quarterly goals.
 - Handles escalations that are not reserved for the owner (payment disputes and write-offs stay with the owner).
 - Can reschedule through the same scheduling tools the agent uses, including the conflict constraint.
 - Can drive the mock call and mock SMS simulators.
@@ -24,7 +25,7 @@ The product's staff roles are owner, dispatcher, technician, and North Crest pla
 
 ## Technician
 
-- Sees assigned jobs, the checklist, photos, and time.
+- Sees their own scheduled jobs on the dispatch calendar, the checklist, photos, and time. Other technicians' visits stay off that board.
 - Can mark travel, arrival, and completion, and can flag extra work. Extra work becomes a change order. It is not an invoice line until the customer accepts.
 - Cannot read other technicians' customers, quote margins, or tenant settings.
 

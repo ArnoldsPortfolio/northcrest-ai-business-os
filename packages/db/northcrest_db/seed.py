@@ -1,6 +1,7 @@
 """Local demo data. Fictional people only. Idempotent on tenant slug."""
 
 import os
+from datetime import date
 from decimal import Decimal
 
 import psycopg
@@ -36,10 +37,10 @@ def seed(migrate_dsn: str, password: str) -> None:
         summit = _insert_tenant(conn, "summit-peak", "Summit Peak Home Services", _CONFIG)
         red = _insert_tenant(conn, "red-mesa", "Red Mesa Plumbing", _CONFIG)
         platform = _insert_tenant(conn, "north-crest", "North Crest Ventures", _CONFIG)
-        _staff(conn, summit, password)
+        riley = _staff(conn, summit, password)
         _staff_red(conn, red, password)
         _user(conn, platform, "devon.cho@northcrest.example", "Devon Cho", "platform_admin", password)
-        _pipeline(conn, summit)
+        _pipeline(conn, summit, riley)
         _pipeline_collision(conn, red)
         _metrics_and_activity(conn, summit)
 
@@ -63,28 +64,30 @@ def _insert_tenant(conn: psycopg.Connection, slug: str, name: str, config: dict)
     return str(row["id"])
 
 
-def _user(conn, tenant_id: str, email: str, name: str, role: str, password: str) -> None:
+def _user(conn, tenant_id: str, email: str, name: str, role: str, password: str) -> str:
     set_tenant(conn, tenant_id)
-    conn.execute(
+    row = conn.execute(
         """
         INSERT INTO users (tenant_id, email, full_name, role, password_hash)
         VALUES (app_tenant(), %s, %s, %s, %s)
+        RETURNING id
         """,
         (email, name, role, hash_password(password)),
-    )
+    ).fetchone()
+    return str(row["id"])
 
 
-def _staff(conn, tenant_id: str, password: str) -> None:
+def _staff(conn, tenant_id: str, password: str) -> str:
     _user(conn, tenant_id, "jordan.hale@summitpeak.example", "Jordan Hale", "owner", password)
     _user(conn, tenant_id, "casey.nguyen@summitpeak.example", "Casey Nguyen", "dispatcher", password)
-    _user(conn, tenant_id, "riley.brooks@summitpeak.example", "Riley Brooks", "technician", password)
+    return _user(conn, tenant_id, "riley.brooks@summitpeak.example", "Riley Brooks", "technician", password)
 
 
 def _staff_red(conn, tenant_id: str, password: str) -> None:
     _user(conn, tenant_id, "taylor.ortiz@redmesa.example", "Taylor Ortiz", "owner", password)
 
 
-def _pipeline(conn, tenant_id: str) -> None:
+def _pipeline(conn, tenant_id: str, riley_user_id: str) -> None:
     set_tenant(conn, tenant_id)
     contacts = ContactRepository(conn)
     leads = LeadRepository(conn)
@@ -93,11 +96,14 @@ def _pipeline(conn, tenant_id: str) -> None:
     parker = contacts.insert("Parker Singh", "7025550190", "parker.singh@example.com", "ext-parker")
     leads.insert(morgan["id"], "web", "summer-ac", "AC not cooling", "89101", "lead-morgan", Decimal("240.00"))
     leads.insert(avery["id"], "call", "emergency", "Water heater leaking", "89109", "lead-avery", Decimal("900.00"))
-    tech = _technician(conn, "Riley Brooks", ["hvac", "electrical"])
-    quinn = _technician(conn, "Quinn Alvarez", ["plumbing"])
-    _appointment(conn, morgan["id"], tech, "AC diagnostic", "booked")
-    _job(conn, morgan["id"], tech, "AC not cooling", "scheduled")
-    _job(conn, avery["id"], quinn, "Water heater", "quoted")
+    tech = _technician(conn, "Riley Brooks", ["hvac", "electrical"], riley_user_id)
+    quinn = _technician(conn, "Quinn Alvarez", ["plumbing"], None)
+    visit = _appointment(conn, morgan["id"], tech, "AC diagnostic", "booked", 2)
+    _job(conn, morgan["id"], tech, "AC not cooling", "scheduled", visit)
+    _job(conn, avery["id"], quinn, "Water heater", "quoted", None)
+    _appointment(conn, avery["id"], quinn, "Water heater look", "booked", 26)
+    _meeting(conn)
+    _goal(conn)
     _quote(conn, avery["id"], "Water heater replacement", Decimal("6800.00"), "needs_review", True)
     _quote(conn, morgan["id"], "AC diagnostic", Decimal("89.00"), "accepted", False)
     _invoice(conn, parker["id"], Decimal("420.00"), Decimal("420.00"), "day_7")
@@ -147,35 +153,71 @@ def _pipeline_collision(conn, tenant_id: str) -> None:
     )
 
 
-def _technician(conn, name: str, skills: list[str]) -> str:
+def _technician(conn, name: str, skills: list[str], user_id: str | None) -> str:
     row = conn.execute(
         """
-        INSERT INTO technicians (tenant_id, full_name, skills)
-        VALUES (app_tenant(), %s, %s)
+        INSERT INTO technicians (tenant_id, full_name, skills, user_id)
+        VALUES (app_tenant(), %s, %s, %s)
         RETURNING id
         """,
-        (name, skills),
+        (name, skills, user_id),
     ).fetchone()
     return str(row["id"])
 
 
-def _appointment(conn, contact_id: str, technician_id: str, title: str, status: str) -> None:
-    conn.execute(
+def _appointment(conn, contact_id: str, technician_id: str, title: str, status: str, start_hours: int) -> str:
+    row = conn.execute(
         """
         INSERT INTO appointments (tenant_id, contact_id, technician_id, starts_at, ends_at, status, title)
-        VALUES (app_tenant(), %s, %s, now() + interval '2 hours', now() + interval '3 hours', %s, %s)
+        VALUES (
+          app_tenant(), %s, %s,
+          now() + make_interval(hours => %s), now() + make_interval(hours => %s),
+          %s, %s
+        )
+        RETURNING id
         """,
-        (contact_id, technician_id, status, title),
+        (contact_id, technician_id, start_hours, start_hours + 2, status, title),
+    ).fetchone()
+    return str(row["id"])
+
+
+def _job(conn, contact_id: str, technician_id: str, title: str, status: str, appointment_id: str | None) -> None:
+    conn.execute(
+        """
+        INSERT INTO jobs (tenant_id, contact_id, technician_id, appointment_id, title, status, priority)
+        VALUES (app_tenant(), %s, %s, %s, %s, %s, 'standard')
+        """,
+        (contact_id, technician_id, appointment_id, title, status),
     )
 
 
-def _job(conn, contact_id: str, technician_id: str, title: str, status: str) -> None:
+def _meeting(conn) -> None:
     conn.execute(
         """
-        INSERT INTO jobs (tenant_id, contact_id, technician_id, title, status, priority)
-        VALUES (app_tenant(), %s, %s, %s, %s, 'standard')
+        INSERT INTO team_meetings (tenant_id, title, notes, location, starts_at, ends_at)
+        VALUES (
+          app_tenant(),
+          'Morning dispatch huddle',
+          'Walk the board before the first visit.',
+          'Shop office',
+          (date_trunc('day', now() AT TIME ZONE 'America/Los_Angeles') + interval '1 day' + time '08:00')
+            AT TIME ZONE 'America/Los_Angeles',
+          (date_trunc('day', now() AT TIME ZONE 'America/Los_Angeles') + interval '1 day' + time '08:30')
+            AT TIME ZONE 'America/Los_Angeles'
+        )
+        """
+    )
+
+
+def _goal(conn) -> None:
+    today = date.today()
+    quarter = (today.month - 1) // 3 + 1
+    conn.execute(
+        """
+        INSERT INTO quarterly_goals (tenant_id, title, detail, goal_year, quarter, status, progress)
+        VALUES (app_tenant(), %s, %s, %s, %s, 'on_track', 40)
         """,
-        (contact_id, technician_id, title, status),
+        ("Cut callback rate", "Fewer return visits after an AC diagnostic.", today.year, quarter),
     )
 
 

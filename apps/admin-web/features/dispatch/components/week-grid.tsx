@@ -1,0 +1,128 @@
+import { HOURS, HOUR_PX, placeTimed, sliceLabel, sliceOnDay } from "../place";
+import { civilLabel } from "../range";
+
+export function WeekMarks({ days, marksFor }: { days: string[]; marksFor: (day: string) => { id: string; label: string }[] }) {
+  return (
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
+      {days.map((day) => (
+        <div key={day} className="rounded-xl border border-line p-2">
+          <p className="text-xs text-muted">{civilLabel(day, { weekday: "short", day: "numeric" })}</p>
+          {marksFor(day).map((mark) => (
+            <p key={mark.id} className="mt-1 truncate text-xs">
+              {mark.label}
+            </p>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export type TimedEntry = {
+  id: string;
+  title: string;
+  startsAt: string;
+  endsAt: string;
+  meta: string;
+  onOpen: () => void;
+};
+
+export function WeekGrid({
+  days,
+  today,
+  timeZone,
+  entriesFor,
+}: {
+  days: string[];
+  today: string;
+  timeZone: string;
+  entriesFor: (day: string) => TimedEntry[];
+}) {
+  return (
+    <div className="overflow-x-auto">
+      <div className="min-w-[720px]">
+        <div className="grid grid-cols-[3.5rem_repeat(7,minmax(0,1fr))]">
+          <div />
+          {days.map((day) => (
+            <div
+              key={day}
+              className={`border-b border-line px-1 py-2 text-center text-xs ${day === today ? "font-semibold" : "text-muted"}`}
+            >
+              <div>{civilLabel(day, { weekday: "short" })}</div>
+              <div className="text-sm text-ink">{civilLabel(day, { day: "numeric" })}</div>
+            </div>
+          ))}
+          <HourRail />
+          {days.map((day) => (
+            <DayColumn key={day} day={day} entries={entriesFor(day)} timeZone={timeZone} />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function HourRail() {
+  return (
+    <div className="relative" style={{ height: HOURS.length * HOUR_PX }}>
+      {HOURS.map((hour, index) => (
+        <div key={hour} className="absolute right-1 text-[10px] text-muted" style={{ top: index * HOUR_PX - 6 }}>
+          {hourLabel(hour)}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function DayColumn({ day, entries, timeZone }: { day: string; entries: TimedEntry[]; timeZone: string }) {
+  const outside = entries.filter((entry) => {
+    const slice = sliceOnDay(entry.startsAt, entry.endsAt, day, timeZone);
+    return placeTimed(slice.start, slice.end).kind === "outside";
+  });
+  return (
+    <div className="relative border-l border-line" style={{ height: HOURS.length * HOUR_PX }}>
+      {HOURS.map((hour) => (
+        <div key={hour} className="border-b border-line/70" style={{ height: HOUR_PX }} />
+      ))}
+      {entries.map((entry, index) => (
+        <WeekBlock key={entry.id} day={day} entry={entry} index={index} timeZone={timeZone} />
+      ))}
+      {outside.length > 0 ? <p className="sr-only">{outside.map((entry) => entry.title).join(", ")} fall outside 7 AM to 7 PM.</p> : null}
+    </div>
+  );
+}
+
+function WeekBlock({ day, entry, index, timeZone }: { day: string; entry: TimedEntry; index: number; timeZone: string }) {
+  const slice = sliceOnDay(entry.startsAt, entry.endsAt, day, timeZone);
+  const placed = placeTimed(slice.start, slice.end);
+  if (placed.kind === "outside") {
+    return (
+      <button
+        type="button"
+        onClick={entry.onOpen}
+        className="absolute left-1 right-1 rounded-md border border-dashed border-ink/40 bg-[var(--card)] px-1 py-0.5 text-left text-[10px] leading-tight"
+        style={{ top: placed.side === "before" ? 0 : undefined, bottom: placed.side === "after" ? 0 : undefined }}
+      >
+        <span className="block truncate">{sliceLabel(entry.startsAt, entry.endsAt, day, timeZone)}</span>
+        <span className="block truncate">{entry.title}</span>
+      </button>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={entry.onOpen}
+      className="absolute overflow-hidden rounded-md border border-ink/40 bg-[var(--card)] px-1 py-0.5 text-left text-[10px] leading-tight hover:bg-ink/5 sm:text-xs"
+      style={{ top: placed.top, height: placed.height, left: 4 + index * 4, right: 4 }}
+    >
+      <span className="block truncate font-medium">{entry.title}</span>
+      <span className="block truncate text-muted">{entry.meta}</span>
+    </button>
+  );
+}
+
+function hourLabel(hour: number): string {
+  const suffix = hour < 12 ? "AM" : "PM";
+  const face = hour % 12 || 12;
+  return `${face} ${suffix}`;
+}
