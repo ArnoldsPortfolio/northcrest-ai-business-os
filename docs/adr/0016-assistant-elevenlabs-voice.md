@@ -21,7 +21,7 @@ Status: Accepted for this build. Not merged and not deployed.
 
 - A missing or failing vendor call does not block the chat. The reply text stays on screen, and the browser speaks it when ElevenLabs is unavailable.
 - The API key stays on the API process. The browser only receives audio bytes or a status document.
-- Push-to-talk capture, memory, and the suggestion worker remain later work. This ADR does not change F1–F23 or the voice gateway.
+- Push-to-talk capture is [ADR 0017](0017-assistant-listen.md). Memory and the suggestion worker remain later work. This ADR does not change F1–F23 or the voice gateway.
 
 ## Options considered
 

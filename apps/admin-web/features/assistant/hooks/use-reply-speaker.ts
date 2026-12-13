@@ -4,15 +4,37 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BrowserSpeech } from "../voice/browser-speech";
 import type { VoicePort } from "../voice/ports";
 import { ReplyPlayer } from "../voice/reply-player";
-import type { ReplyPlayback } from "../voice/types";
+import type { ActivitySink, ReplyPlayback } from "../voice/types";
 import { WebAudioClipEngine } from "../voice/web-audio-engine";
 
 export function useReplySpeaker(voice: VoicePort) {
   const playerRef = useRef<ReplyPlayer | null>(null);
+  const playbackLevel = useRef(0);
+  const speakingRef = useRef(false);
   const [enabled, setEnabled] = useState(true);
+  const [speaking, setSpeaking] = useState(false);
+  const activity = useRef<ActivitySink>({
+    speaking(level: number) {
+      playbackLevel.current = level;
+      if (speakingRef.current) return;
+      speakingRef.current = true;
+      setSpeaking(true);
+    },
+    idle() {
+      playbackLevel.current = 0;
+      if (!speakingRef.current) return;
+      speakingRef.current = false;
+      setSpeaking(false);
+    },
+  });
 
   if (playerRef.current === null) {
-    playerRef.current = new ReplyPlayer(voice, new BrowserSpeech(), new WebAudioClipEngine());
+    playerRef.current = new ReplyPlayer(
+      voice,
+      new BrowserSpeech(),
+      new WebAudioClipEngine(undefined, activity.current),
+      activity.current,
+    );
   }
 
   useEffect(() => () => playerRef.current?.stop(), []);
@@ -41,5 +63,5 @@ export function useReplySpeaker(voice: VoicePort) {
     setEnabled(next);
   }
 
-  return { enabled, toggle, playback, stop };
+  return { enabled, toggle, playback, stop, speaking, playbackLevel };
 }

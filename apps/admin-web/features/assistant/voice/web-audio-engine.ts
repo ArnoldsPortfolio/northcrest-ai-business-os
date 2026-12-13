@@ -1,4 +1,6 @@
+import { levelFromTimeDomain } from "../listen/levels";
 import { type GainParam, fadePoints, scheduleFade, scheduleStop } from "./fade";
+import type { ActivitySink } from "./types";
 
 export type ClipHandle = { stop: () => void };
 
@@ -33,7 +35,11 @@ export type AudioContextLike = {
 };
 
 export class WebAudioClipEngine implements ClipEngine {
-  constructor(private readonly contextFactory: () => AudioContextLike = browserAudioContext) {}
+  private readonly contextFactory: () => AudioContextLike;
+
+  constructor(contextFactory?: () => AudioContextLike, private readonly activity?: ActivitySink) {
+    this.contextFactory = contextFactory ?? browserAudioContext;
+  }
 
   async play(bytes: ArrayBuffer): Promise<ClipHandle> {
     const ctx = this.contextFactory();
@@ -43,14 +49,22 @@ export class WebAudioClipEngine implements ClipEngine {
     const gain = ctx.createGain();
     source.buffer = buffer;
     source.connect(gain);
-    gain.connect(ctx.destination);
+    const poll = connectActivity(ctx, gain, this.activity);
+    if (!poll) gain.connect(ctx.destination);
+    if (this.activity && !poll) this.activity.speaking(0);
     const start = ctx.currentTime;
     scheduleFade(gain.gain, start, fadePoints(buffer.duration));
     source.start(start);
     source.stop(start + buffer.duration);
-    source.onended = () => {
+    let closed = false;
+    const finish = () => {
+      if (closed) return;
+      closed = true;
+      poll?.cancel();
+      this.activity?.idle();
       void ctx.close();
     };
+    source.onended = finish;
     return {
       stop() {
         const end = scheduleStop(gain.gain, ctx.currentTime);
@@ -59,11 +73,41 @@ export class WebAudioClipEngine implements ClipEngine {
         } catch {
           // The buffer already reached its scheduled end.
         }
+        finish();
       },
     };
   }
 }
 
-function browserAudioContext(): AudioContextLike {
+type AnalyserLike = {
+  fftSize: number;
+  getByteTimeDomainData(buffer: Uint8Array): void;
+  connect(node: unknown): void;
+};
+
+function connectActivity(ctx: AudioContextLike, gain: GainLike, activity?: ActivitySink): { cancel: () => void } | null {
+  if (!activity) return null;
+  const factory = ctx as AudioContextLike & { createAnalyser?: () => AnalyserLike };
+  if (!factory.createAnalyser) return null;
+  const analyser = factory.createAnalyser();
+  analyser.fftSize = 256;
+  gain.connect(analyser);
+  analyser.connect(ctx.destination);
+  return pollLevel(analyser, activity);
+}
+
+function pollLevel(analyser: AnalyserLike, activity: ActivitySink): { cancel: () => void } {
+  const data = new Uint8Array(analyser.fftSize);
+  const handle = { frame: 0 };
+  const tick = () => {
+    analyser.getByteTimeDomainData(data);
+    activity.speaking(levelFromTimeDomain(data));
+    handle.frame = requestAnimationFrame(tick);
+  };
+  handle.frame = requestAnimationFrame(tick);
+  return { cancel: () => cancelAnimationFrame(handle.frame) };
+}
+
+export function browserAudioContext(): AudioContextLike {
   return new window.AudioContext() as unknown as AudioContextLike;
 }

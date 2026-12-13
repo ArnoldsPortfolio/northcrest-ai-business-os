@@ -17,11 +17,11 @@ export function visibleMessages(messages: AssistantMessage[]): AssistantMessage[
   return messages.filter((message) => message.role !== "tool");
 }
 
-export function appendTurn(detail: ThreadDetail, text: string, turn: TurnResult): ThreadDetail {
+export function appendTurn(detail: ThreadDetail, text: string, turn: TurnResult, modality: "text" | "voice" = "text"): ThreadDetail {
   const owner: AssistantMessage = {
     id: `local-${detail.messages.length + 1}`,
     role: "owner",
-    modality: "text",
+    modality,
     body: text,
     model: null,
   };

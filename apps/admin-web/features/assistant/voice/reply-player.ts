@@ -1,6 +1,6 @@
 import type { SpeechFallback } from "./browser-speech";
 import type { VoicePort } from "./ports";
-import type { VoiceStatus } from "./types";
+import type { ActivitySink, VoiceStatus } from "./types";
 import type { ClipEngine } from "./web-audio-engine";
 
 export type PlaybackEngine = "muted" | "browser" | "elevenlabs";
@@ -14,6 +14,7 @@ export class ReplyPlayer {
     private readonly voice: VoicePort,
     private readonly fallback: SpeechFallback,
     private readonly engine: ClipEngine,
+    private readonly activity?: ActivitySink,
   ) {}
 
   stop(): void {
@@ -21,6 +22,7 @@ export class ReplyPlayer {
     this.handle?.stop();
     this.handle = null;
     this.fallback.cancel();
+    this.activity?.idle();
   }
 
   setEnabled(enabled: boolean): void {
@@ -36,7 +38,7 @@ export class ReplyPlayer {
     const status = await this.readStatus();
     if (generation !== this.generation) return "muted";
     if (!status?.available) {
-      this.fallback.speak(cleaned);
+      this.speakInBrowser(cleaned);
       return "browser";
     }
     try {
@@ -46,9 +48,14 @@ export class ReplyPlayer {
       return "elevenlabs";
     } catch {
       if (generation !== this.generation) return "muted";
-      this.fallback.speak(cleaned);
+      this.speakInBrowser(cleaned);
       return "browser";
     }
+  }
+
+  private speakInBrowser(text: string): void {
+    this.activity?.speaking(0);
+    this.fallback.speak(text, () => this.activity?.idle());
   }
 
   private async readStatus(): Promise<VoiceStatus | null> {

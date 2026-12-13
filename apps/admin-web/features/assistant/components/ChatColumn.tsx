@@ -2,12 +2,15 @@
 
 import { ErrorState } from "@/components/states";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { ListenPhase } from "../listen/opening";
 import type { AssistantStatus, Suggestion, ThreadDetail } from "../types";
 import { Composer } from "./Composer";
+import { ListenButton } from "./ListenButton";
 import { MessageList } from "./MessageList";
 import { ModeBadge } from "./ModeBadge";
 import { NextStepsStrip } from "./NextStepsStrip";
 import { SpeakerToggle } from "./SpeakerToggle";
+import { VoicePhaser } from "./VoicePhaser";
 
 export function ChatColumn({
   detail,
@@ -22,6 +25,7 @@ export function ChatColumn({
   showSteps,
   heading,
   speaker,
+  listen,
 }: {
   detail: ThreadDetail | null;
   status: AssistantStatus | null;
@@ -35,6 +39,15 @@ export function ChatColumn({
   showSteps: boolean;
   heading: boolean;
   speaker?: { enabled: boolean; onToggle: () => void };
+  listen?: {
+    phase: ListenPhase;
+    speaking: boolean;
+    notice: string;
+    reducedMotion: boolean;
+    onToggle: () => void;
+    readBars: () => number[];
+    readLevel: () => number;
+  };
 }) {
   if (loading) return <Skeleton className="h-64" />;
   if (error && !detail) return <ErrorState what="The Personal Assistant Agent" onRetry={() => window.location.reload()} />;
@@ -49,10 +62,24 @@ export function ChatColumn({
           ) : null}
         </div>
         <div className="flex items-center gap-2">
+          {listen && (listen.speaking || listen.phase === "listening") ? (
+            <VoicePhaser
+              mode={listen.speaking ? "speaking" : "listening"}
+              readBars={listen.readBars}
+              readLevel={listen.readLevel}
+              reducedMotion={listen.reducedMotion}
+            />
+          ) : null}
+          {listen ? <ListenButton phase={listen.phase} onToggle={listen.onToggle} /> : null}
           {speaker ? <SpeakerToggle enabled={speaker.enabled} onToggle={speaker.onToggle} /> : null}
           <ModeBadge status={status} />
         </div>
       </div>
+      {listen?.notice ? (
+        <p aria-live="polite" className="text-xs text-muted">
+          {listen.notice}
+        </p>
+      ) : null}
       {error ? <p className="text-xs text-muted">{error}</p> : null}
       <div className="flex-1 space-y-4">
         <MessageList messages={detail?.messages ?? []} />

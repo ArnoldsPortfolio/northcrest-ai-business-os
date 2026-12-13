@@ -1,23 +1,15 @@
 "use client";
 
-import { useSession } from "@/features/shell/session-context";
-import { usePorts } from "@/lib/ports";
 import { cn } from "@/lib/utils";
 import { useState } from "react";
-import { canUseAssistant } from "../access";
-import { useAssistantThread } from "../hooks/use-assistant-thread";
-import { useReplySpeaker } from "../hooks/use-reply-speaker";
+import { listenControls, useAssistantRuntime } from "../runtime";
 import { ChatColumn } from "./ChatColumn";
 import { NextStepsStrip } from "./NextStepsStrip";
 
 export function PersonalAssistantPage() {
-  const { assistant, voice } = usePorts();
-  const { session } = useSession();
-  const allowed = canUseAssistant(session.role);
-  const speaker = useReplySpeaker(voice);
-  const thread = useAssistantThread(assistant, allowed, speaker.playback);
+  const runtime = useAssistantRuntime();
   const [pane, setPane] = useState<"chat" | "next">("chat");
-  if (!allowed) {
+  if (!runtime.allowed) {
     return (
       <div className="rounded-2xl border border-line p-6">
         <h1 className="display text-3xl">Personal Assistant Agent</h1>
@@ -25,6 +17,7 @@ export function PersonalAssistantPage() {
       </div>
     );
   }
+  const { thread, speaker } = runtime;
   return (
     <div>
       <div className="mb-4 flex gap-1 lg:hidden">
@@ -50,6 +43,7 @@ export function PersonalAssistantPage() {
             showSteps={false}
             heading
             speaker={{ enabled: speaker.enabled, onToggle: speaker.toggle }}
+            listen={listenControls(runtime)}
           />
         </div>
         <aside className={cn("raised h-fit rounded-2xl p-4", pane === "next" ? "block" : "hidden lg:block")}>

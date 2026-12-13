@@ -5,42 +5,61 @@ import { usePorts } from "@/lib/ports";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { canUseAssistant } from "../access";
+import { useAssistantRuntime } from "../runtime";
 import { AssistantLauncher } from "./AssistantLauncher";
 import { AssistantPanel } from "./AssistantPanel";
+import { ListenButton } from "./ListenButton";
+import { VoicePhaser } from "./VoicePhaser";
 
 export function AssistantHost() {
   const { assistant } = usePorts();
   const { session } = useSession();
   const pathname = usePathname();
-  const [open, setOpen] = useState(false);
+  const runtime = useAssistantRuntime();
   const [count, setCount] = useState(0);
   const allowed = canUseAssistant(session.role);
 
   useEffect(() => {
-    if (!allowed || open) return;
+    if (!allowed || runtime.panelOpen) return;
     assistant
       .status()
       .then((status) => setCount(status.openSuggestionCount))
       .catch(() => setCount(0));
-  }, [allowed, assistant, open]);
+  }, [allowed, assistant, runtime.panelOpen]);
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (!allowed) return;
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "j") {
         event.preventDefault();
-        setOpen(true);
+        runtime.setPanelOpen(true);
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [allowed]);
+  }, [allowed, runtime.setPanelOpen]);
 
   if (!allowed || pathname === "/assistant") return null;
+  const showPhaser = runtime.speaker.speaking || runtime.phase === "listening";
   return (
     <>
-      {open ? null : <AssistantLauncher count={count} onOpen={() => setOpen(true)} />}
-      <AssistantPanel open={open} onOpenChange={setOpen} />
+      {runtime.panelOpen ? null : (
+        <div className="fixed bottom-24 right-20 z-[45] flex items-center gap-2 md:bottom-6">
+          {showPhaser ? (
+            <div className="rounded-2xl border border-line bg-paper px-3 py-2">
+              <VoicePhaser
+                mode={runtime.speaker.speaking ? "speaking" : "listening"}
+                readBars={runtime.readBars}
+                readLevel={runtime.readLevel}
+                reducedMotion={runtime.reducedMotion}
+              />
+            </div>
+          ) : null}
+          <ListenButton phase={runtime.phase} onToggle={runtime.toggleListen} />
+        </div>
+      )}
+      {runtime.panelOpen ? null : <AssistantLauncher count={count} onOpen={() => runtime.setPanelOpen(true)} />}
+      <AssistantPanel open={runtime.panelOpen} onOpenChange={runtime.setPanelOpen} />
     </>
   );
 }

@@ -6,10 +6,12 @@ from dataclasses import dataclass
 from northcrest_adapters.assistant_store import AssistantSuggestionRepository, AssistantThreadStore
 from northcrest_adapters.elevenlabs_voice import ElevenLabsSynthesizer
 from northcrest_adapters.fleet_read import PostgresFleetRead
+from northcrest_adapters.listen_preference import PostgresListenPreference
 from northcrest_adapters.mock_model import MockModelAdapter
 from northcrest_adapters.openai_model import OpenAIModelAdapter
 from northcrest_assistant.clock import SystemClock
 from northcrest_assistant.graph import AssistantGraph
+from northcrest_assistant.listen_preference import ListenPreferenceService
 from northcrest_assistant.ports import ModelPort, VoiceSynthesizer
 from northcrest_assistant.service import AssistantService
 from northcrest_assistant.speech import ReplySpeech, UnavailableSynthesizer
@@ -107,6 +109,10 @@ def _int_env(name: str, default: int) -> int:
     if value < 1:
         return default
     return value
+
+
+def build_listen_preference(conn: Connection) -> ListenPreferenceService:
+    return ListenPreferenceService(PostgresListenPreference(conn))
 
 
 def build_assistant(conn: Connection, binding: ModelBinding | None = None) -> AssistantService:

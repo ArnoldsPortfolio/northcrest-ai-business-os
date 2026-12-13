@@ -18,7 +18,7 @@ from northcrest_db.session import tenant_connection
 from northcrest_tenancy.binding import reject_body_tenant
 from pydantic import BaseModel
 
-from northcrest_api.assistant_wiring import build_assistant, build_voice_binding
+from northcrest_api.assistant_wiring import build_assistant, build_listen_preference, build_voice_binding
 from northcrest_api.serialize import jsonable
 
 router = APIRouter(prefix="/v1/assistant", tags=["assistant"])
@@ -38,6 +38,11 @@ class MessageBody(BaseModel):
 class SpeakBody(BaseModel):
     text: str
     voice_id: str | None = None
+    tenant_id: str | None = None
+
+
+class ListenBody(BaseModel):
+    auto_activate: bool
     tenant_id: str | None = None
 
 
@@ -79,6 +84,21 @@ def list_suggestions(request: Request) -> dict:
     return _call(request, None, lambda service, user: service.suggestions(user.role))
 
 
+@router.get("/listen")
+def read_listen(request: Request) -> dict:
+    return _preference(request, None, lambda service, user: service.read(user.role, user.user_id))
+
+
+@router.put("/listen")
+def save_listen(body: ListenBody, request: Request) -> dict:
+    payload = body.model_dump()
+    return _preference(
+        request,
+        payload,
+        lambda service, user: service.save(user.role, user.user_id, body.auto_activate),
+    )
+
+
 @router.get("/voice")
 def voice_status(request: Request) -> dict:
     user, _database_url = _session(request)
@@ -117,6 +137,19 @@ def _call(request: Request, body: dict | None, action) -> dict:
     if not isinstance(payload, dict):
         raise HTTPException(status_code=500, detail="The Personal Assistant Agent returned an unexpected response")
     return payload
+
+
+def _preference(request: Request, body: dict | None, action) -> dict:
+    user, database_url = _session(request)
+    _guard(user.role)
+    if body is not None:
+        reject_body_tenant(body, user)
+    try:
+        with tenant_connection(database_url, user.tenant_id) as conn:
+            result = action(build_listen_preference(conn), user)
+    except AssistantForbidden as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    return result
 
 
 def _session(request: Request):

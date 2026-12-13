@@ -1,20 +1,19 @@
 "use client";
 
 import { Sheet, SheetContent } from "@/components/ui/sheet";
-import { usePorts } from "@/lib/ports";
 import Link from "next/link";
 import { useEffect } from "react";
-import { useAssistantThread } from "../hooks/use-assistant-thread";
-import { useReplySpeaker } from "../hooks/use-reply-speaker";
+import { listenControls, useAssistantRuntime } from "../runtime";
 import { ChatColumn } from "./ChatColumn";
 
 export function AssistantPanel({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const { assistant, voice } = usePorts();
-  const speaker = useReplySpeaker(voice);
-  const thread = useAssistantThread(assistant, open, speaker.playback);
+  const runtime = useAssistantRuntime();
+  const stop = runtime.speaker.stop;
   useEffect(() => {
-    if (!open) speaker.stop();
-  }, [open, speaker.stop]);
+    if (!open) stop();
+  }, [open, stop]);
+  if (!runtime.allowed) return null;
+  const { thread, speaker } = runtime;
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent title="Personal Assistant Agent" className="flex w-full max-w-md flex-col">
@@ -34,6 +33,7 @@ export function AssistantPanel({ open, onOpenChange }: { open: boolean; onOpenCh
           showSteps
           heading={false}
           speaker={{ enabled: speaker.enabled, onToggle: speaker.toggle }}
+          listen={listenControls(runtime)}
         />
       </SheetContent>
     </Sheet>
