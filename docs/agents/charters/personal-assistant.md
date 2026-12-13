@@ -11,6 +11,7 @@ The Personal Assistant Agent talks with the business owner inside the desk. A di
 - After the reply, shows up to three next steps taken from open work: a quote waiting for review, an invoice with a balance, an open escalation. Amounts come from those rows. Approving or rejecting a step is not available yet. Nothing in this phase contacts a customer.
 - Stores the transcript text. It does not store audio. Recording stays off.
 - Speaks an assistant reply with ElevenLabs when `ELEVENLABS_API_KEY` is set on the API host. The model comes from `ELEVENLABS_MODEL_ID` (default `eleven_multilingual_v2`). The voice comes from `ELEVENLABS_VOICE_ID` (default Hailey). An empty key reports voice unavailable, and the desk uses the browser's speech synthesis. The key is not sent to the browser. A character cap and a per-tenant rate limit protect the vendor account.
+- Listens when the owner or dispatcher presses Listen, or when that user has turned on "Auto-activate assistant when the app opens". The transcript is a normal chat turn. The browser's speech recognition is the voice-in path. A missing recognizer or a blocked microphone is shown, not hidden. Audio is not stored.
 
 ## Later, not this phase
 

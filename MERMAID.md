@@ -119,6 +119,26 @@ flowchart TD
 
 `GET /v1/assistant/voice` and `POST /v1/assistant/voice` both go through the byte proxy. An empty `ELEVENLABS_API_KEY` makes `ReplySpeech.available` false and `speak` raises `VoiceUnavailable` before `ElevenLabsSynthesizer` is constructed. The POST then returns 503 `Voice unavailable`, and `ReplyPlayer` calls `BrowserSpeech`. A set key uses `ELEVENLABS_MODEL_ID` (default `eleven_multilingual_v2`) and the single catalog voice (`ELEVENLABS_VOICE_ID`, default Hailey `VrUPKj92idNr4XrmO032`). The tenant id is the session tenant. A body `tenant_id` is ignored. Audio is not written to Postgres. The API key is not in the JSON or the audio response. Confirmed by `tests/test_elevenlabs_voice.py`, `tests/test_assistant_voice_api.py`, `apps/admin-web/features/assistant/__tests__/player.test.ts`, and `apps/admin-web/features/desk-proxy/__tests__/forward.test.ts`. The voice gateway does not call ElevenLabs.
 
+## Runtime: listen, auto-activate, and the phaser
+
+```mermaid
+flowchart TD
+  button["features/assistant/components/ListenButton.tsx"] --> runtime["features/assistant/runtime.tsx"]
+  setting["features/assistant/components/AutoActivateSetting.tsx"] --> pref["features/assistant/listen/api-listen-adapter.ts"]
+  pref --> proxy["apps/admin-web/features/desk-proxy/forward.ts"]
+  proxy --> route["apps/api/northcrest_api/assistant_routes.py PUT /v1/assistant/listen"]
+  route --> svc["packages/assistant/northcrest_assistant/listen_preference.py"]
+  svc --> repo["packages/adapters/northcrest_adapters/listen_preference.py"]
+  repo --> pg[("assistant_listen_preferences")]
+  runtime --> session["features/assistant/listen/listen-session.ts"]
+  session --> mic["features/assistant/listen/mic-meter.ts"]
+  session --> speech["features/assistant/listen/speech-input.ts"]
+  mic --> phaser["features/assistant/components/VoicePhaser.tsx"]
+  runtime --> thread["features/assistant/hooks/use-assistant-thread.ts"]
+```
+
+`SpeechToTextPort` in `packages/assistant/northcrest_assistant/ports.py` is still unimplemented. The desk uses `BrowserSpeechInput`. A missing recognizer returns `unsupported`. A `NotAllowedError` from `getUserMedia` returns `needs-gesture`, and `ListenGesturePrompt` asks for one tap. `auto_activate` defaults to false. The insert uses `app_tenant()`. Another tenant's session cannot read the row. Confirmed by `tests/test_listen_preference.py`, `tests/test_listen_preference_api.py`, and `apps/admin-web/features/assistant/__tests__/listen.test.ts`. The phaser reads `AnalyserNode` time-domain levels. While a reply plays, it shows the speaking orb. `prefers-reduced-motion: reduce` uses `phaserMotion` `static`.
+
 ## Agent containers
 
 ```mermaid

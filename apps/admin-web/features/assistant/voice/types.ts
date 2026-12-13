@@ -15,3 +15,8 @@ export type ReplyPlayback = {
   onSendStart: () => void;
   onReply: (text: string) => void;
 };
+
+export interface ActivitySink {
+  speaking(level: number): void;
+  idle(): void;
+}

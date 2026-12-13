@@ -606,7 +606,7 @@ Seed data and mock adapters use fictional companies and people only.
 | Settings | Owner | Hours, service area, quiet hours, catalog, approval threshold, margin floor, rate limits, vertical pack, consent and disclosure placeholders, users. |
 | Agent metrics | Owner | Status, tasks, success and error rates, latency, cost, tokens, handoffs, escalations, last activity. Mocked behind the metrics read model until real telemetry is wired. |
 | Fleet activity | Owner, dispatcher | Recent updates grouped by Marketing, Sales, Operations, Finance, and Customer Service, with an engineer or agent on each line. |
-| Personal Assistant Agent | Owner, dispatcher | Chat on every desk page and on `/assistant`. Replies use this tenant's fleet counts and money. Next steps show the open quote, unpaid invoice, and escalation. A speaker toggle plays the reply with ElevenLabs when a key is set, and with the browser's speech synthesis when it is not. Technicians and platform admins do not see it. |
+| Personal Assistant Agent | Owner, dispatcher | Chat on every desk page and on `/assistant`. Replies use this tenant's fleet counts and money. Next steps show the open quote, unpaid invoice, and escalation. A speaker toggle plays the reply with ElevenLabs when a key is set, and with the browser's speech synthesis when it is not. Listen starts and stops the microphone. A phaser shows the mic level, and a speaking orb shows while a reply plays. Settings has "Auto-activate assistant when the app opens", off by default. Technicians and platform admins do not see it. |
 
 Technicians get a narrower desk: their jobs, the checklist, and time. The nav hides quotes, settings, and the Personal Assistant Agent, and the API refuses those routes anyway.
 
@@ -625,6 +625,7 @@ The screens never call `fetch` directly except through a port adapter. Metrics, 
 | `SessionPort` | The user and the tenants of this session | `GET /v1/me`, `GET /v1/settings` | two fictional tenants |
 | `AssistantPort` | Status, threads, one chat turn, open next steps | `/v1/assistant/...` | seeded Summit Peak thread |
 | `VoicePort` | Whether speech is available, and one audio clip for an assistant reply | `GET` and `POST /v1/assistant/voice` | unavailable, so the browser speaks |
+| `ListenPreferencePort` | Whether this user wants the assistant to listen when the desk opens | `GET` and `PUT /v1/assistant/listen` | off until this session turns it on |
 
 `NEXT_PUBLIC_DESK_ADAPTER=mock` swaps in the seeded adapters. Anything else uses the API. Metrics and fleet still add no endpoints of their own. The Personal Assistant Agent calls `/v1/assistant`. The API has no history the metrics screen can read, so the API `MetricsPort` returns empty sparklines and buckets the latest 80 activity rows for the volume chart.
 
@@ -701,8 +702,9 @@ Every table below except the pure platform functions carries `tenant_id`, a fore
 | `assistant_messages` | Owner, assistant, and tool lines. Partitioned by month. Audio is not stored |
 | `assistant_memories` | Learned preferences. The table exists; the learning loop is a later phase |
 | `assistant_suggestions` | Next steps from a chat turn. Approve and reject are a later phase |
+| `assistant_listen_preferences` | Per staff user. `auto_activate` defaults to false. Revision 0004. Tenant id is `app_tenant()` |
 
-`knowledge_articles`, `deletion_requests`, `referral_codes`, and `business_hours` are still specified for later revisions. Revision 0001 holds the operational tables above. Revision 0003 adds the four Personal Assistant Agent tables.
+`knowledge_articles`, `deletion_requests`, `referral_codes`, and `business_hours` are still specified for later revisions. Revision 0001 holds the operational tables above. Revision 0003 adds the four Personal Assistant Agent tables. Revision 0004 adds `assistant_listen_preferences`.
 
 Config JSON on the tenant, merged over the vertical pack, holds quiet hours, score thresholds, margin floor, approval threshold, deposit rule, write-off limit, rate limits, emergency keywords, and whether the referral program is on. Those are data. Changing them is not a deploy.
 
@@ -880,6 +882,7 @@ This design copies no third-party source. When the build starts, MIT, Apache-2.0
 | [0014](../adr/0014-accepted-safe-defaults.md) | Recording off, quiet hours, mock phone, hidden technician money, legal placeholders |
 | [0015](../adr/0015-personal-assistant-agent.md) | Personal Assistant Agent: mock or `gpt-6-luna`, owner desk chat, read-only tools |
 | [0016](../adr/0016-assistant-elevenlabs-voice.md) | ElevenLabs speech for assistant replies, browser fallback, one-voice catalog |
+| [0017](../adr/0017-assistant-listen.md) | Browser speech recognition, per-user auto-activate, mic phaser |
 
 ## 21. Agent governing documents
 

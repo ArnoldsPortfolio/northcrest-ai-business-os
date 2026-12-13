@@ -1,16 +1,21 @@
 export interface SpeechFallback {
-  speak(text: string): void;
+  speak(text: string, onend?: () => void): void;
   cancel(): void;
 }
 
 /** The desk's existing browser voice. Used when ElevenLabs is not configured. */
 export class BrowserSpeech implements SpeechFallback {
-  speak(text: string): void {
+  speak(text: string, onend?: () => void): void {
     const synth = this.synthesis();
     const Utterance = typeof window === "undefined" ? undefined : window.SpeechSynthesisUtterance;
-    if (!synth || !Utterance) return;
+    if (!synth || !Utterance) {
+      onend?.();
+      return;
+    }
     synth.cancel();
-    synth.speak(new Utterance(text));
+    const utter = new Utterance(text);
+    utter.onend = () => onend?.();
+    synth.speak(utter);
   }
 
   cancel(): void {

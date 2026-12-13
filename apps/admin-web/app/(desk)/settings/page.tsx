@@ -1,5 +1,6 @@
 "use client";
 
+import { AutoActivateSetting } from "@/features/assistant/components/AutoActivateSetting";
 import { api } from "@/lib/api";
 import { useEffect, useState } from "react";
 
@@ -13,6 +14,7 @@ export default function SettingsPage() {
   return (
     <div className="max-w-2xl space-y-4">
       <h1 className="display text-4xl">Settings</h1>
+      <AutoActivateSetting />
       <p className="rounded-2xl border border-ink/30 bg-[var(--card)] p-4 text-sm">
         Recording is off. Disclosure, consent, quiet-hours explanation, and deletion copy are placeholders for Arnold or counsel. They are
         not shown to customers as policy.

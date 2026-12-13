@@ -1,5 +1,8 @@
 import { ApiAssistantAdapter } from "@/features/assistant/adapters/api-assistant-adapter";
 import { MockAssistantAdapter } from "@/features/assistant/adapters/mock-assistant-adapter";
+import { ApiListenPreferenceAdapter } from "@/features/assistant/listen/api-listen-adapter";
+import { MockListenPreferenceAdapter } from "@/features/assistant/listen/mock-listen-adapter";
+import type { ListenPreferencePort } from "@/features/assistant/listen/ports";
 import type { AssistantPort } from "@/features/assistant/ports";
 import { ApiVoiceAdapter } from "@/features/assistant/voice/api-voice-adapter";
 import { MockVoiceAdapter } from "@/features/assistant/voice/mock-voice-adapter";
@@ -20,6 +23,7 @@ export type Ports = {
   fleet: FleetFeedPort;
   assistant: AssistantPort;
   voice: VoicePort;
+  listenPreference: ListenPreferencePort;
   mock: boolean;
 };
 
@@ -32,6 +36,7 @@ export function createPorts(mode: string | undefined): Ports {
       fleet: new MockFleetAdapter(),
       assistant: new MockAssistantAdapter(),
       voice: new MockVoiceAdapter(),
+      listenPreference: new MockListenPreferenceAdapter(),
       mock: true,
     };
   }
@@ -42,6 +47,7 @@ export function createPorts(mode: string | undefined): Ports {
     fleet: new ApiFleetAdapter(source),
     assistant: new ApiAssistantAdapter(),
     voice: new ApiVoiceAdapter(),
+    listenPreference: new ApiListenPreferenceAdapter(),
     mock: false,
   };
 }

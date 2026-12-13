@@ -16,6 +16,9 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
   const [loading, setLoading] = useState(enabled);
   const [sending, setSending] = useState(false);
   const [draft, setDraft] = useState("");
+  const detailRef = useRef(detail);
+  detailRef.current = detail;
+  const sendingRef = useRef(false);
 
   useEffect(() => {
     if (!enabled) return;
@@ -40,27 +43,38 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
     };
   }, [enabled, port]);
 
-  async function send() {
-    const text = draft.trim();
-    if (!text || !detail || sending) return;
+  async function deliver(text: string, modality: "text" | "voice") {
+    const cleaned = text.trim();
+    const current = detailRef.current;
+    if (!cleaned || !current || sendingRef.current) return;
+    sendingRef.current = true;
     setSending(true);
-    setDraft("");
+    if (modality === "text") setDraft("");
     playbackRef.current?.onSendStart();
     try {
-      const turn = await port.sendMessage(detail.thread.id, text);
+      const turn = await port.sendMessage(current.thread.id, cleaned, modality);
       const nextStatus = await port.status();
-      setDetail(appendTurn(detail, text, turn));
+      setDetail(appendTurn(current, cleaned, turn, modality));
       setSuggestions(turn.suggestions);
       setStatus(nextStatus);
       setError("");
       playbackRef.current?.onReply(turn.reply.body);
     } catch (reason) {
-      setDraft(text);
+      if (modality === "text") setDraft(cleaned);
       setError(reason instanceof Error ? reason.message : "The message was not sent.");
     } finally {
+      sendingRef.current = false;
       setSending(false);
     }
   }
 
-  return { detail, status, suggestions, error, loading, sending, draft, setDraft, send };
+  async function send() {
+    await deliver(draft, "text");
+  }
+
+  async function sendVoice(text: string) {
+    await deliver(text, "voice");
+  }
+
+  return { detail, status, suggestions, error, loading, sending, draft, setDraft, send, sendVoice };
 }

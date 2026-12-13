@@ -2,6 +2,7 @@
 
 import { Skeleton } from "@/components/ui/skeleton";
 import { AssistantHost } from "@/features/assistant/components/AssistantHost";
+import { AssistantRuntime } from "@/features/assistant/runtime";
 import { CommandPalette, usePaletteState } from "@/features/shell/CommandPalette";
 import { MobileNav, Sidebar } from "@/features/shell/Sidebar";
 import { TopBar } from "@/features/shell/TopBar";
@@ -28,7 +29,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
   return (
     <PortsProvider>
       <SessionProvider fallback={<Skeleton className="m-6 h-[80vh]" />}>
-        <ShellFrame>{children}</ShellFrame>
+        <AssistantRuntime>
+          <ShellFrame>{children}</ShellFrame>
+        </AssistantRuntime>
       </SessionProvider>
     </PortsProvider>
   );
