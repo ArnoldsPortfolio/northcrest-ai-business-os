@@ -27,10 +27,12 @@ from pydantic import BaseModel
 
 from northcrest_api.assistant_routes import router as assistant_router
 from northcrest_api.auth import issue_token, load_settings, read_token
+from northcrest_api.dispatch_routes import router as dispatch_router
 from northcrest_api.serialize import jsonable
 
 app = FastAPI(title="North Crest AI Business OS")
 app.include_router(assistant_router)
+app.include_router(dispatch_router)
 SETTINGS = None
 RUNNER = JourneyRunner()
 

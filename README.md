@@ -14,6 +14,8 @@ docker compose up --build
 
 Open http://localhost:3000 and sign in as `jordan.hale@summitpeak.example` / `summit-peak-demo`. That password is local demo data only.
 
+Dispatch is a day, week, and month calendar. Technician jobs come from scheduled visits. Owners and dispatchers add team meetings and quarterly goals. Settings chooses which of those tabs the company sees, in what order, and which opens first. Sign in as `riley.brooks@summitpeak.example` with the same demo password to see only Riley's jobs.
+
 The Personal Assistant Agent is on every desk page for the owner and the dispatcher, and at `/assistant`. Leave `OPENAI_API_KEY` empty to stay in mock mode. Replies then quote this tenant's fleet counts. Set `ASSISTANT_MODEL` (default `gpt-6-luna`) only on a host that holds the key. Spoken replies use ElevenLabs when `ELEVENLABS_API_KEY` is set on the API (`ELEVENLABS_MODEL_ID` defaults to `eleven_multilingual_v2`, `ELEVENLABS_VOICE_ID` defaults to Hailey). An empty key leaves voice unavailable and the desk uses the browser's speech synthesis. The key is not sent to the browser. Listen uses the browser's speech recognition. "Auto-activate assistant when the app opens" is off until that user turns it on in Settings. Do not deploy.
 
 If you already have Postgres on the host with the roles in `.env.example`:

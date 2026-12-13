@@ -159,6 +159,7 @@ C4Component
         Component(repos, "Repositories", "Module", "One aggregate each. Tenant from the session setting")
         Component(outbox, "Outbox publisher", "Module", "Writes the side effect in the same transaction")
         Component(assistant, "Personal Assistant Agent", "Python package", "One chat turn: fleet snapshot, model or mock, read-only tools, next steps. Not F1 to F23")
+        Component(dispatchcal, "Dispatch calendar", "Python package", "Technician jobs from appointments, team meetings, quarterly goals, tenant tab layout")
         Component(speech, "Reply speech", "Module", "Voice catalog, character cap, per-tenant rate limit")
         Component(eleven, "ElevenLabsSynthesizer", "Adapter", "Streaming text-to-speech. The key stays on the API")
     }
@@ -180,6 +181,8 @@ C4Component
     Rel(adapters, repos, "Persist through repositories")
     Rel(repos, db, "SQL")
     Rel(routes, assistant, "POST a chat turn")
+    Rel(routes, dispatchcal, "Dispatch calendar reads and writes")
+    Rel(dispatchcal, repos, "Appointments, jobs, meetings, goals, tenant config")
     Rel(assistant, ports, "ModelPort and FleetReadPort")
     Rel(routes, speech, "Speak one assistant reply")
     Rel(speech, eleven, "When ELEVENLABS_API_KEY is set")
@@ -598,23 +601,23 @@ Seed data and mock adapters use fictional companies and people only.
 | Dashboard (Command Center) | Owner, dispatcher | Today's calls, speed-to-lead, jobs booked, open quotes, money outstanding, urgent escalations, and the latest digest. |
 | Inbox | Dispatcher, owner | Live threads for calls and texts. Buttons to simulate an inbound call or SMS against the mock. A thread shows the customer side, the agent side, and a marker when the brain was asked to decide. |
 | Pipeline | Dispatcher, owner | Kanban of jobs and quotes: new, qualified, quoted, awaiting approval, scheduled, in progress, paid, lost. Moving a card calls the API. |
-| Dispatch | Dispatcher | Day board by technician and time. Holds, bookings, and late flags. |
+| Dispatch | Owner, dispatcher, technician | Day, week, and month calendar. Technician jobs come from scheduled visits. Owners and dispatchers add team meetings and quarterly goals. A technician sees only visits linked to their login. |
 | Invoices | Owner, dispatcher | Balances, the collections ladder (day 3, 7, 14), and a mock "record payment" for local development. |
 | Reviews | Owner | Private ratings, public-link status, and the recovery queue. Low ratings are visually distinct and are not marked public. |
 | Agents | Owner, dispatcher | Recent agent actions and the escalation queue with the SLA clock and a way to take or close the task. |
 | Onboarding | Platform admin, owner | Wizard for F18: tenant, isolation test, profile, mock number, adapter tests, knowledge, pack, test call, test text, sign-off. |
-| Settings | Owner | Hours, service area, quiet hours, catalog, approval threshold, margin floor, rate limits, vertical pack, consent and disclosure placeholders, users. |
+| Settings | Owner | Hours, service area, quiet hours, catalog, approval threshold, margin floor, rate limits, vertical pack, consent and disclosure placeholders, users. The dispatch calendar tab list, order, and default tab are saved here for the whole company. A dispatcher may save that layout too. |
 | Agent metrics | Owner | Status, tasks, success and error rates, latency, cost, tokens, handoffs, escalations, last activity. Mocked behind the metrics read model until real telemetry is wired. |
 | Fleet activity | Owner, dispatcher | Recent updates grouped by Marketing, Sales, Operations, Finance, and Customer Service, with an engineer or agent on each line. |
 | Personal Assistant Agent | Owner, dispatcher | Chat on every desk page and on `/assistant`. Replies use this tenant's fleet counts and money. Next steps show the open quote, unpaid invoice, and escalation. A speaker toggle plays the reply with ElevenLabs when a key is set, and with the browser's speech synthesis when it is not. Listen starts and stops the microphone. A phaser shows the mic level, and a speaking orb shows while a reply plays. Settings has "Auto-activate assistant when the app opens", off by default. Technicians and platform admins do not see it. |
 
-Technicians get a narrower desk: their jobs, the checklist, and time. The nav hides quotes, settings, and the Personal Assistant Agent, and the API refuses those routes anyway.
+Technicians get a narrower desk: their own scheduled jobs on the dispatch calendar, the checklist, and time. They can open the calendar tabs the company turned on, and they cannot create meetings, edit goals, or change the tab layout. The API refuses those writes. The nav hides the Personal Assistant Agent from technicians and platform admins.
 
 The inbox simulator is a first-class v1 feature. It is how Arnold demos the journey without Twilio or Telnyx. It requires a staff session and is rate-limited per tenant.
 
 ### 9.4 Desk code structure
 
-`apps/admin-web` is organized by feature: `features/metrics`, `features/fleet`, `features/session`, `features/shell`, `features/shared`, `features/assistant`. Each holds its types, a port, adapters, pure view models, and components.
+`apps/admin-web` is organized by feature: `features/metrics`, `features/fleet`, `features/session`, `features/shell`, `features/shared`, `features/assistant`, `features/dispatch`. Each holds its types, a port, adapters, pure view models, and components. The dispatch calendar is a custom day, week, and month grid in `features/dispatch`. It stays on the black-and-white tokens. See [ADR 0018](../adr/0018-dispatch-calendar.md).
 
 The screens never call `fetch` directly except through a port adapter. Metrics, fleet, and session are read ports. The Personal Assistant Agent port also sends a chat turn:
 
@@ -626,6 +629,7 @@ The screens never call `fetch` directly except through a port adapter. Metrics, 
 | `AssistantPort` | Status, threads, one chat turn, open next steps | `/v1/assistant/...` | seeded Summit Peak thread |
 | `VoicePort` | Whether speech is available, and one audio clip for an assistant reply | `GET` and `POST /v1/assistant/voice` | unavailable, so the browser speaks |
 | `ListenPreferencePort` | Whether this user wants the assistant to listen when the desk opens | `GET` and `PUT /v1/assistant/listen` | off until this session turns it on |
+| `DispatchPort` | The visible range of jobs, meetings, and goals, plus the company tab layout | `GET /v1/dispatch/calendar`, `GET` and `PUT /v1/dispatch/tabs`, `POST` and `PATCH` for meetings and goals | seeded Summit Peak visits, one huddle, one quarterly goal |
 
 `NEXT_PUBLIC_DESK_ADAPTER=mock` swaps in the seeded adapters. Anything else uses the API. Metrics and fleet still add no endpoints of their own. The Personal Assistant Agent calls `/v1/assistant`. The API has no history the metrics screen can read, so the API `MetricsPort` returns empty sparklines and buckets the latest 80 activity rows for the volume chart.
 
@@ -674,7 +678,7 @@ Every table below except the pure platform functions carries `tenant_id`, a fore
 | `business_hours` | Weekly open hours |
 | `service_areas` | Postal codes the tenant serves |
 | `catalog_items` | SKU, `numeric(14,2)` price and cost, quantity bounds, full-text vector |
-| `technicians` | Skills, areas, hours, active flag |
+| `technicians` | Skills, areas, hours, active flag, and the staff user id when a technician login is linked |
 | `contacts` | Name, phone, email. Unique external id per tenant |
 | `leads` | Source, campaign, status, score, tier. Unique `(tenant_id, external_id)` |
 | `conversations` | Thread, channel, workflow status, active flow, graph state |
@@ -703,8 +707,12 @@ Every table below except the pure platform functions carries `tenant_id`, a fore
 | `assistant_memories` | Learned preferences. The table exists; the learning loop is a later phase |
 | `assistant_suggestions` | Next steps from a chat turn. Approve and reject are a later phase |
 | `assistant_listen_preferences` | Per staff user. `auto_activate` defaults to false. Revision 0004. Tenant id is `app_tenant()` |
+| `team_meetings` | Title, place, notes, start, and end. Revision 0005 |
+| `quarterly_goals` | Title, detail, year, quarter, status, and progress from 0 to 100. Revision 0005 |
 
-`knowledge_articles`, `deletion_requests`, `referral_codes`, and `business_hours` are still specified for later revisions. Revision 0001 holds the operational tables above. Revision 0003 adds the four Personal Assistant Agent tables. Revision 0004 adds `assistant_listen_preferences`.
+`knowledge_articles`, `deletion_requests`, `referral_codes`, and `business_hours` are still specified for later revisions. Revision 0001 holds the operational tables above. Revision 0003 adds the four Personal Assistant Agent tables. Revision 0004 adds `assistant_listen_preferences`. Revision 0005 adds `team_meetings` and `quarterly_goals`, and `technicians.user_id`.
+
+Technician jobs on the dispatch calendar are `appointments` joined to `technicians`, plus the `jobs` row when `jobs.appointment_id` is set. A job with no visit time is not placed on the grid. Meetings and goals are their own tables. Which tabs appear, their order, and the default tab live in `tenants.config.dispatch_calendar`. That layout is per tenant: the dispatch board is one shared surface, so two dispatchers at the same company see the same tabs. A missing key shows jobs, then meetings, then goals, and opens on jobs. The external calendar port in section 11 is unchanged. This screen reads the product's own tables.
 
 Config JSON on the tenant, merged over the vertical pack, holds quiet hours, score thresholds, margin floor, approval threshold, deposit rule, write-off limit, rate limits, emergency keywords, and whether the referral program is on. Those are data. Changing them is not a deploy.
 
@@ -755,6 +763,7 @@ Consent sits in front of Telephony, SMS, and Email. The mock records a blocked s
 - Staff passwords are hashed. Sessions are httpOnly cookies. The desk proxy keeps the cookie first-party.
 - Roles are owner, dispatcher, technician, and platform admin. The API checks the role on every route.
 - The Personal Assistant Agent: owner and dispatcher may chat and read. The owner will decide suggestions and memory in a later phase. Technician and platform admin receive 403. See [ADR 0015](../adr/0015-personal-assistant-agent.md).
+- Dispatch calendar: owner and dispatcher create and edit meetings and goals, and save the company tab layout. A technician reads the tabs the company turned on and sees only appointments linked to their user. A platform admin can read the tenant they are bound to and cannot change the board. See [ADR 0018](../adr/0018-dispatch-calendar.md).
 - Callers are not staff users. Changing a booking requires two verification facts and two tries, then a person if that fails.
 - Webhooks are signed. Replay outside the timestamp window fails.
 - Logs and events are redacted. Phone numbers in logs are masked. Prompts and traces do not store secrets or raw payment data.
@@ -883,6 +892,7 @@ This design copies no third-party source. When the build starts, MIT, Apache-2.0
 | [0015](../adr/0015-personal-assistant-agent.md) | Personal Assistant Agent: mock or `gpt-6-luna`, owner desk chat, read-only tools |
 | [0016](../adr/0016-assistant-elevenlabs-voice.md) | ElevenLabs speech for assistant replies, browser fallback, one-voice catalog |
 | [0017](../adr/0017-assistant-listen.md) | Browser speech recognition, per-user auto-activate, mic phaser |
+| [0018](../adr/0018-dispatch-calendar.md) | Dispatch calendar: jobs, meetings, quarterly goals, tenant tab layout |
 
 ## 21. Agent governing documents
 

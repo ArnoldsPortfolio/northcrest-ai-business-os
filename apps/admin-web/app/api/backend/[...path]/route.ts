@@ -32,3 +32,8 @@ export async function PUT(request: NextRequest, context: Context) {
   const { path } = await context.params;
   return proxy(request, path);
 }
+
+export async function PATCH(request: NextRequest, context: Context) {
+  const { path } = await context.params;
+  return proxy(request, path);
+}

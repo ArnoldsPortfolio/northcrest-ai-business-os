@@ -1,0 +1,123 @@
+import { dayKeyInZone, zonedInputToIso } from "../clock";
+import { quarterOverlaps } from "../place";
+import type { DispatchPort } from "../ports";
+import { addDays, daysFor, parseCivil } from "../range";
+import { DEFAULT_TABS } from "../tabs";
+import type { BoardQuery, DispatchBoard, GoalInput, GoalItem, JobItem, MeetingInput, MeetingItem, TabSettings } from "../types";
+
+const ZONE = "America/Los_Angeles";
+
+/** Seeded Summit Peak board for the desk when no API is configured. */
+export class MockDispatchAdapter implements DispatchPort {
+  private tabs: TabSettings = { tabs: [...DEFAULT_TABS.tabs], defaultTab: DEFAULT_TABS.defaultTab };
+  private meetings: MeetingItem[];
+  private goals: GoalItem[];
+  private seq = 1;
+
+  constructor(private readonly now: () => Date = () => new Date()) {
+    const day = dayKeyInZone(this.now().toISOString(), ZONE);
+    this.meetings = [
+      {
+        id: "meet-huddle",
+        title: "Morning dispatch huddle",
+        notes: "Walk the board before the first visit.",
+        location: "Shop office",
+        startsAt: zonedInputToIso(`${day}T08:00`, ZONE),
+        endsAt: zonedInputToIso(`${day}T08:30`, ZONE),
+      },
+    ];
+    const { year, month } = parseCivil(day);
+    this.goals = [
+      {
+        id: "goal-callbacks",
+        title: "Cut callback rate",
+        detail: "Fewer return visits after an AC diagnostic.",
+        year,
+        quarter: Math.floor((month - 1) / 3) + 1,
+        status: "on_track",
+        progress: 40,
+      },
+    ];
+  }
+
+  async loadBoard(query: BoardQuery): Promise<DispatchBoard> {
+    const days = daysFor(query.anchor, query.view);
+    const start = zonedInputToIso(`${days[0]}T00:00`, ZONE);
+    const end = zonedInputToIso(`${addDays(days[days.length - 1], 1)}T00:00`, ZONE);
+    return {
+      timezone: ZONE,
+      anchor: query.anchor,
+      view: query.view,
+      window: { start, end },
+      tabs: { tabs: [...this.tabs.tabs], defaultTab: this.tabs.defaultTab },
+      canManage: true,
+      jobs: jobsFor(query.anchor, days),
+      meetings: this.meetings.filter((meeting) => overlaps(meeting.startsAt, meeting.endsAt, start, end)),
+      goals: this.goals.filter((goal) => quarterOverlaps(goal.year, goal.quarter, days[0], addDays(days[days.length - 1], 1))),
+    };
+  }
+
+  async loadTabs(): Promise<TabSettings> {
+    return { tabs: [...this.tabs.tabs], defaultTab: this.tabs.defaultTab };
+  }
+
+  async saveTabs(tabs: TabSettings): Promise<TabSettings> {
+    if (tabs.tabs.length === 0) throw new Error("Choose at least one calendar tab");
+    this.tabs = { tabs: [...tabs.tabs], defaultTab: tabs.defaultTab };
+    return this.loadTabs();
+  }
+
+  async createMeeting(input: MeetingInput): Promise<MeetingItem> {
+    const meeting = { ...input, id: `meet-${this.seq}` };
+    this.seq += 1;
+    this.meetings = [...this.meetings, meeting];
+    return meeting;
+  }
+
+  async updateMeeting(id: string, input: MeetingInput): Promise<MeetingItem> {
+    const meeting = { ...input, id };
+    this.meetings = this.meetings.map((item) => (item.id === id ? meeting : item));
+    return meeting;
+  }
+
+  async createGoal(input: GoalInput): Promise<GoalItem> {
+    const goal = { ...input, id: `goal-${this.seq}` };
+    this.seq += 1;
+    this.goals = [...this.goals, goal];
+    return goal;
+  }
+
+  async updateGoal(id: string, input: GoalInput): Promise<GoalItem> {
+    const goal = { ...input, id };
+    this.goals = this.goals.map((item) => (item.id === id ? goal : item));
+    return goal;
+  }
+}
+
+function jobsFor(anchor: string, days: string[]): JobItem[] {
+  const rows = [
+    job("job-riley", anchor, 9, "AC not cooling", "Riley Brooks", "booked"),
+    job("job-quinn", addDays(anchor, 1), 13, "Water heater look", "Quinn Alvarez", "booked"),
+  ];
+  return rows.filter((row) => days.includes(dayKeyInZone(row.startsAt, ZONE)));
+}
+
+function job(id: string, day: string, hour: number, title: string, technicianName: string, status: string): JobItem {
+  const clock = String(hour).padStart(2, "0");
+  const endClock = String(hour + 2).padStart(2, "0");
+  return {
+    id,
+    title,
+    startsAt: zonedInputToIso(`${day}T${clock}:00`, ZONE),
+    endsAt: zonedInputToIso(`${day}T${endClock}:00`, ZONE),
+    status,
+    technicianName,
+    jobId: id,
+    jobStatus: "scheduled",
+    priority: "standard",
+  };
+}
+
+function overlaps(startIso: string, endIso: string, rangeStart: string, rangeEnd: string): boolean {
+  return Date.parse(startIso) < Date.parse(rangeEnd) && Date.parse(endIso) > Date.parse(rangeStart);
+}
