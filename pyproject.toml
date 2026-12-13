@@ -43,6 +43,9 @@ where = [
   "apps/worker",
 ]
 
+[tool.setuptools.package-data]
+northcrest_governance = ["bundled_agents/**/*"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = [".", "tests"]

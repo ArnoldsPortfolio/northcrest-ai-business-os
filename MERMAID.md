@@ -196,6 +196,22 @@ flowchart TD
 
 The tenant id is the session tenant. A body `tenant_id` is ignored. The worker claims outbox rows with `claim_pending_outbox` and does not bypass row-level security. Confirmed by `tests/test_governance_evals.py` and `tests/test_governance_migration.py`.
 
+## Startup: governing documents
+
+```mermaid
+flowchart TD
+  api["apps/api/northcrest_api/main.py"] --> runner["packages/agents/northcrest_agents/supervisor.py"]
+  runner --> gate["packages/agents/northcrest_agents/compiler.py default_gate"]
+  gate --> builtin["packages/governance/northcrest_governance/service.py GovernanceService.builtin"]
+  builtin --> catalog["packages/governance/northcrest_governance/documents.py FileDocumentCatalog"]
+  catalog --> finder["find_docs_root"]
+  finder --> packaged["1. northcrest_governance/bundled_agents"]
+  finder --> env["2. NORTHCREST_DOCS_ROOT"]
+  finder --> repo["3. docs/agents"]
+```
+
+Importing the API compiles the fleet graphs, which builds the builtin governance service. That reads `CONSTITUTION.md` from package data first, then `NORTHCREST_DOCS_ROOT`, then `docs/agents`. `setup.py` copies `docs/agents` into the wheel. `infra/docker/Dockerfile.api` copies `docs/agents` into the build so that step can see them. The worker and the agent containers use that image. `infra/docker/Dockerfile.voice` is the Node voice gateway and does not read these files. Confirmed by `tests/test_governance_docs.py`.
+
 ## Agent containers
 
 ```mermaid
@@ -209,7 +225,7 @@ flowchart LR
   worker --> pg
 ```
 
-Confirmed as files. Not deployed. `HttpAgentRuntime` is the swap point for AWS later.
+Confirmed as files. Not deployed. `HttpAgentRuntime` is the swap point for AWS later. API, worker, and agent containers build from `infra/docker/Dockerfile.api`, which ships `docs/agents` inside the installed package. The voice gateway image does not load those files.
 
 ## Data
 
@@ -260,6 +276,10 @@ flowchart TD
 | `alembic/versions/0003_main_assistant.py` | Assistant tables, partitions, forced RLS |
 | `alembic/versions/0006_governance.py` | Policy, verdicts, quarantine, cost, kill switch, forced RLS, claim_pending_outbox |
 | `packages/governance/northcrest_governance/service.py` | Shared policy service for every agent |
+| `packages/governance/northcrest_governance/documents.py` | Loads governing markdown from package data, NORTHCREST_DOCS_ROOT, or docs/agents |
+| `setup.py` | Copies docs/agents into the wheel as northcrest_governance package data |
+| `infra/docker/Dockerfile.api` | API, worker, and agent image. The build can see docs/agents |
+| `infra/docker/Dockerfile.voice` | Voice gateway. Does not load governing markdown |
 | `packages/governance/northcrest_governance/engine.py` | Allow, require approval, or deny |
 | `packages/governance/northcrest_governance/verifier.py` | Schema, policy, grounding, role, tenant, cost |
 | `packages/governance/northcrest_governance/threats.py` | Injection, exfiltration, SQL, command, path, SSRF, size, encoding, abuse |

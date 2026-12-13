@@ -1,8 +1,24 @@
 """Load the governing markdown. The files are the source. This module does not rewrite them."""
 
+import os
+import tempfile
+from importlib.resources import files
+from importlib.resources.abc import Traversable
 from pathlib import Path
+from typing import Protocol
 
 from northcrest_governance.models import PolicyDocument
+
+_PACKAGE_DIR = "bundled_agents"
+_CONSTITUTION = "CONSTITUTION.md"
+_ENV_ROOT = "NORTHCREST_DOCS_ROOT"
+_MISSING = (
+    "Governing documents were not found. "
+    f"Looked for {_CONSTITUTION} in package data northcrest_governance/{_PACKAGE_DIR}, "
+    f"then in {_ENV_ROOT}, "
+    "then in docs/agents above this file. "
+    "The image build must ship docs/agents as package data of northcrest_governance."
+)
 
 _SHARED = (
     ("constitution", "CONSTITUTION.md", 10),
@@ -38,28 +54,90 @@ def priority_for(kind: str) -> int:
 
 
 def find_docs_root() -> Path:
-    here = Path(__file__).resolve()
-    for parent in here.parents:
-        candidate = parent / "docs" / "agents" / "CONSTITUTION.md"
-        if candidate.is_file():
-            return parent / "docs" / "agents"
-    raise FileNotFoundError("docs/agents/CONSTITUTION.md")
+    return DocsRootFinder.default().find()
+
+
+class DocsLocation(Protocol):
+    def locate(self) -> Path | None:
+        """Return the docs/agents directory, or None when this place has no constitution."""
+
+
+class DocsRootFinder:
+    """Package data, then NORTHCREST_DOCS_ROOT, then the repository tree."""
+
+    def __init__(self, locations: tuple[DocsLocation, ...]) -> None:
+        self._locations = locations
+
+    @classmethod
+    def default(cls) -> "DocsRootFinder":
+        locations = (PackagedDocs(), EnvDocs(_ENV_ROOT), RepoDocs(Path(__file__).resolve()))
+        return cls(locations)
+
+    def find(self) -> Path:
+        for location in self._locations:
+            found = location.locate()
+            if found is not None:
+                return found
+        raise FileNotFoundError(_MISSING)
+
+
+class PackagedDocs:
+    """Governing markdown copied into the wheel from docs/agents."""
+
+    def locate(self) -> Path | None:
+        resource = _package_tree()
+        if resource is None:
+            return None
+        return _with_constitution(_as_directory(resource))
+
+
+class EnvDocs:
+    def __init__(self, name: str) -> None:
+        self._name = name
+
+    def locate(self) -> Path | None:
+        raw = os.environ.get(self._name, "").strip()
+        if not raw:
+            return None
+        found = _with_constitution(Path(raw))
+        if found is not None:
+            return found
+        raise FileNotFoundError(f"{self._name} is {raw} but {_CONSTITUTION} is not in that directory.")
+
+
+class RepoDocs:
+    def __init__(self, start: Path) -> None:
+        self._start = start
+
+    def locate(self) -> Path | None:
+        for parent in self._start.parents:
+            found = _with_constitution(parent / "docs" / "agents")
+            if found is not None:
+                return found
+        return None
 
 
 class FileDocumentCatalog:
-    """Reads docs/agents once per process. Missing files fail closed."""
+    """Reads one governing directory once. Missing files fail closed."""
 
-    _cache: tuple[PolicyDocument, ...] | None = None
+    _cache: tuple[Path, tuple[PolicyDocument, ...]] | None = None
 
     def __init__(self, root: Path | None = None) -> None:
-        self._root = root or find_docs_root()
+        self._root = (root or find_docs_root()).resolve()
 
     def builtin_documents(self) -> tuple[PolicyDocument, ...]:
-        if self._root != find_docs_root():
-            return tuple(self._read_all())
-        if FileDocumentCatalog._cache is None:
-            FileDocumentCatalog._cache = tuple(self._read_all())
-        return FileDocumentCatalog._cache
+        cached = self._cached()
+        if cached is not None:
+            return cached
+        loaded = tuple(self._read_all())
+        FileDocumentCatalog._cache = (self._root, loaded)
+        return loaded
+
+    def _cached(self) -> tuple[PolicyDocument, ...] | None:
+        cached = FileDocumentCatalog._cache
+        if cached is None or cached[0] != self._root:
+            return None
+        return cached[1]
 
     def _read_all(self) -> list[PolicyDocument]:
         found = [self._shared(kind, name, priority) for kind, name, priority in _SHARED]
@@ -77,3 +155,59 @@ class FileDocumentCatalog:
         if not path.is_file():
             raise FileNotFoundError(path)
         return path.read_text(encoding="utf-8")
+
+
+def _package_tree() -> Traversable | None:
+    candidate = files("northcrest_governance").joinpath(_PACKAGE_DIR)
+    if candidate.joinpath(_CONSTITUTION).is_file():
+        return candidate
+    return None
+
+
+def _as_directory(resource: Traversable) -> Path:
+    if isinstance(resource, Path):
+        return resource
+    return _MaterializedDocs.shared().path_for(resource)
+
+
+def _with_constitution(root: Path) -> Path | None:
+    if (root / _CONSTITUTION).is_file():
+        return root.resolve()
+    return None
+
+
+class _MaterializedDocs:
+    """Copy a zipped resource tree onto the filesystem once per process."""
+
+    _shared: "_MaterializedDocs | None" = None
+
+    def __init__(self) -> None:
+        self._path: Path | None = None
+
+    @classmethod
+    def shared(cls) -> "_MaterializedDocs":
+        if cls._shared is None:
+            cls._shared = cls()
+        return cls._shared
+
+    def path_for(self, resource: Traversable) -> Path:
+        if self._path is None:
+            self._path = self._copy(resource)
+        return self._path
+
+    def _copy(self, resource: Traversable) -> Path:
+        dest = Path(tempfile.mkdtemp(prefix="northcrest-agents-"))
+        self._write_tree(resource, dest)
+        return dest
+
+    def _write_tree(self, resource: Traversable, dest: Path) -> None:
+        dest.mkdir(parents=True, exist_ok=True)
+        for child in resource.iterdir():
+            self._write_child(child, dest / child.name)
+
+    def _write_child(self, child: Traversable, target: Path) -> None:
+        if child.is_file():
+            target.write_bytes(child.read_bytes())
+            return
+        if child.is_dir():
+            self._write_tree(child, target)
