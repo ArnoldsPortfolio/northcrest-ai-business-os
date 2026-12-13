@@ -75,7 +75,7 @@ def send_message(thread_id: str, body: MessageBody, request: Request) -> dict:
     return _call(
         request,
         payload,
-        lambda service, user: service.send(user.role, user.user_id, checked, body.text, body.modality),
+        lambda service, user: service.send(user.role, user.user_id, checked, body.text, body.modality, user.tenant_id),
     )
 
 

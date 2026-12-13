@@ -84,3 +84,8 @@ class GraphState(TypedDict, total=False):
     messages: Annotated[list[dict[str, str]], append_list]
     trace: Annotated[list[str], append_list]
     decision_history: Annotated[list[str], append_list]
+    verifier_trace: Annotated[list[str], append_list]
+    policy_trace: Annotated[list[str], append_list]
+    policy_version: int
+    governance_run_id: str
+    policy_blocked: bool

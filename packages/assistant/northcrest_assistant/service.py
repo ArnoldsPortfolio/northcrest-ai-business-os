@@ -68,13 +68,13 @@ class AssistantService:
         self._require(role)
         return {"items": self._presenter.many(self._suggestions.open_suggestions(20))}
 
-    def send(self, role: str, user_id: str, thread_id: str, text: str, modality: str) -> dict:
+    def send(self, role: str, user_id: str, thread_id: str, text: str, modality: str, session_tenant_id: str = "") -> dict:
         self._require(role)
         self._require_thread(user_id, thread_id)
         cleaned = self._checked_text(text)
         if modality not in _MODALITIES:
             raise AssistantRejected("Modality must be text or voice")
-        final = self._graph.invoke(self._state(thread_id, user_id, cleaned, modality))
+        final = self._graph.invoke(self._state(thread_id, user_id, cleaned, modality, role, session_tenant_id))
         saved = final.get("saved_reply") or {}
         reply = self._message(saved) if saved else self._unsaved_reply(final)
         return {
@@ -82,6 +82,8 @@ class AssistantService:
             "suggestions": list(final.get("suggestions") or []),
             "memories_proposed": [],
             "mode": self._mode,
+            "policy_version": final.get("policy_version"),
+            "trace": list(final.get("verifier_trace") or []),
         }
 
     def _require(self, role: str) -> None:
@@ -102,12 +104,14 @@ class AssistantService:
             raise AssistantRejected("Message text is required")
         return cleaned
 
-    def _state(self, thread_id: str, user_id: str, text: str, modality: str) -> dict:
+    def _state(self, thread_id: str, user_id: str, text: str, modality: str, role: str, session_tenant_id: str = "") -> dict:
         return {
             "thread_id": thread_id,
             "owner_user_id": user_id,
             "user_text": text,
             "modality": modality,
+            "role": role,
+            "session_tenant_id": session_tenant_id,
             "tool_call_count": 0,
             "tool_results": [],
             "pending": [],

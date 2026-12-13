@@ -54,6 +54,7 @@ class MemoryThreads:
             "body": message.body,
             "model": message.model,
             "tool_name": message.tool_name,
+            "cost_amount": message.cost_amount,
         }
         self.messages.append(saved)
         return saved

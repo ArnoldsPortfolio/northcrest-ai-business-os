@@ -37,6 +37,36 @@ class ToolCatalog:
                 "Recent domain events for this tenant. Payloads are ids and statuses.",
                 {"type": "object", "properties": {"limit": {"type": "integer"}}, "additionalProperties": False},
             ),
+            ToolSpec(
+                "propose_banned_term",
+                "Propose a banned term. It stays pending until the owner approves it.",
+                {
+                    "type": "object",
+                    "properties": {"term": {"type": "string"}},
+                    "required": ["term"],
+                    "additionalProperties": False,
+                },
+            ),
+            ToolSpec(
+                "propose_lesson",
+                "Propose a lesson. It does not change policy until the owner approves it.",
+                {
+                    "type": "object",
+                    "properties": {"summary": {"type": "string"}, "rule": {"type": "string"}},
+                    "required": ["summary", "rule"],
+                    "additionalProperties": False,
+                },
+            ),
+            ToolSpec(
+                "flag_violation",
+                "Flag another agent's action on the shared violations queue.",
+                {
+                    "type": "object",
+                    "properties": {"subject_agent": {"type": "string"}, "summary": {"type": "string"}},
+                    "required": ["subject_agent", "summary"],
+                    "additionalProperties": False,
+                },
+            ),
         )
 
 

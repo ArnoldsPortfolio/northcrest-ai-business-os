@@ -24,6 +24,15 @@ class TurnState(TypedDict, total=False):
     suggestions: list
     stop_reason: str
     saved_reply: dict
+    role: str
+    session_tenant_id: str
+    model_text: str
+    policy_version: int
+    governance_run_id: str
+    verifier_trace: list
+    verifier_attempts: int
+    verifier_blocked: bool
+    cost_amount: Decimal
 
 
 @dataclass(frozen=True)

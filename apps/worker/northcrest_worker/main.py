@@ -9,16 +9,7 @@ from psycopg.rows import dict_row
 
 def drain_once(dsn: str) -> int:
     with psycopg.connect(dsn, row_factory=dict_row) as conn:
-        rows = conn.execute(
-            """
-            SELECT id, tenant_id
-            FROM outbox
-            WHERE status = 'pending' AND available_at <= now() AND deleted_at IS NULL
-            ORDER BY available_at
-            FOR UPDATE SKIP LOCKED
-            LIMIT 20
-            """
-        ).fetchall()
+        rows = conn.execute("SELECT id, tenant_id FROM claim_pending_outbox(%s)", (20,)).fetchall()
         for row in rows:
             conn.execute("SELECT set_config('app.tenant_id', %s, true)", (str(row["tenant_id"]),))
             conn.execute(

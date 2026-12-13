@@ -10,6 +10,8 @@ flowchart LR
   api --> brain["packages/agents/northcrest_agents/lead_graph.py"]
   api --> assistant["packages/assistant/northcrest_assistant/service.py"]
   api --> dispatch["packages/dispatch/northcrest_dispatch/service.py"]
+  api --> gov["packages/governance/northcrest_governance/service.py"]
+  assistant --> gov
   api --> repos["packages/db/northcrest_db/repositories.py"]
   dispatch --> store["packages/db/northcrest_db/dispatch_store.py"]
   store --> pg[("Postgres")]
@@ -19,7 +21,9 @@ flowchart LR
   alembic3["alembic/versions/0003_main_assistant.py"] --> pg
   alembic4["alembic/versions/0004_listen_preference.py"] --> pg
   alembic5["alembic/versions/0005_dispatch_calendar.py"] --> pg
+  alembic6["alembic/versions/0006_governance.py"] --> pg
   agents["packages/agents"] --> ports["packages/ports/northcrest_ports/protocols.py"]
+  agents --> gov
   assistant --> aport["packages/assistant/northcrest_assistant/ports.py"]
   adapters["packages/adapters"] --> ports
   adapters --> aport
@@ -172,6 +176,26 @@ flowchart TD
 
 `SpeechToTextPort` in `packages/assistant/northcrest_assistant/ports.py` is still unimplemented. The desk uses `BrowserSpeechInput`. A missing recognizer returns `unsupported`. A `NotAllowedError` from `getUserMedia` returns `needs-gesture`, and `ListenGesturePrompt` asks for one tap. `auto_activate` defaults to false. The insert uses `app_tenant()`. Another tenant's session cannot read the row. Confirmed by `tests/test_listen_preference.py`, `tests/test_listen_preference_api.py`, and `apps/admin-web/features/assistant/__tests__/listen.test.ts`. The phaser reads `AnalyserNode` time-domain levels. While a reply plays, it shows the speaking orb. `prefers-reduced-motion: reduce` uses `phaserMotion` `static`.
 
+## Runtime: governing policy on a fleet hop and a desk chat
+
+```mermaid
+flowchart TD
+  sim["POST /v1/simulator/leads"] --> runner["packages/agents/northcrest_agents/supervisor.py"]
+  chat["POST /v1/assistant/threads/id/messages"] --> graph["packages/assistant/northcrest_assistant/graph.py"]
+  runner --> screen["packages/governance/northcrest_governance/threats.py"]
+  graph --> screen
+  screen --> engine["packages/governance/northcrest_governance/engine.py"]
+  engine --> verify["packages/governance/northcrest_governance/verifier.py"]
+  verify --> store["packages/adapters/northcrest_adapters/governance_store.py"]
+  store --> pg[("policy_versions, verifier_verdicts, audit_log")]
+  settings["app/(desk)/settings/page.tsx"] --> panel["features/governance/GovernancePanel.tsx"]
+  panel --> routes["apps/api/northcrest_api/governance_routes.py"]
+  routes --> svc["packages/governance/northcrest_governance/service.py"]
+  svc --> store
+```
+
+The tenant id is the session tenant. A body `tenant_id` is ignored. The worker claims outbox rows with `claim_pending_outbox` and does not bypass row-level security. Confirmed by `tests/test_governance_evals.py` and `tests/test_governance_migration.py`.
+
 ## Agent containers
 
 ```mermaid
@@ -191,7 +215,7 @@ Confirmed as files. Not deployed. `HttpAgentRuntime` is the swap point for AWS l
 
 ```mermaid
 flowchart TD
-  rev["alembic 0001 through 0005"] --> tables["uuid keys, numeric money, deleted_at, tsvector"]
+  rev["alembic 0001 through 0006"] --> tables["uuid keys, numeric money, deleted_at, tsvector"]
   tables --> parts["events, messages, metric_samples RANGE partitions"]
   tables --> rls["RLS USING tenant_id = app_tenant"]
 ```
@@ -234,6 +258,16 @@ flowchart TD
 | `packages/adapters/northcrest_adapters/assistant_store.py` | Thread, message, and suggestion rows |
 | `packages/adapters/northcrest_adapters/fleet_read.py` | Fleet snapshot without customer phones or names |
 | `alembic/versions/0003_main_assistant.py` | Assistant tables, partitions, forced RLS |
+| `alembic/versions/0006_governance.py` | Policy, verdicts, quarantine, cost, kill switch, forced RLS, claim_pending_outbox |
+| `packages/governance/northcrest_governance/service.py` | Shared policy service for every agent |
+| `packages/governance/northcrest_governance/engine.py` | Allow, require approval, or deny |
+| `packages/governance/northcrest_governance/verifier.py` | Schema, policy, grounding, role, tenant, cost |
+| `packages/governance/northcrest_governance/threats.py` | Injection, exfiltration, SQL, command, path, SSRF, size, encoding, abuse |
+| `packages/adapters/northcrest_adapters/governance_store.py` | Postgres store. Tenant from the session setting |
+| `apps/api/northcrest_api/governance_routes.py` | Owner routes under /v1/governance |
+| `apps/admin-web/features/governance/GovernancePanel.tsx` | Owner settings for policy, terms, lessons, quarantine, kill switch |
+| `apps/worker/northcrest_worker/main.py` | Claims outbox rows through claim_pending_outbox |
+| `docs/adr/0019-agent-self-governance.md` | Self-governance decision |
 | `apps/admin-web/features/assistant/` | Desk port, panel, launcher, `/assistant` page |
 | `docs/adr/0015-personal-assistant-agent.md` | Personal Assistant Agent decision |
 | `apps/admin-web/app/(desk)/dashboard/page.tsx` | Command Center: KPIs, task volume, agent table, fleet and engineer feeds |

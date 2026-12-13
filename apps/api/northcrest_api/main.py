@@ -26,15 +26,17 @@ from psycopg.rows import dict_row
 from pydantic import BaseModel
 
 from northcrest_api.assistant_routes import router as assistant_router
+from northcrest_api.assistant_wiring import build_governance
 from northcrest_api.auth import issue_token, load_settings, read_token
 from northcrest_api.dispatch_routes import router as dispatch_router
+from northcrest_api.governance_routes import router as governance_router
 from northcrest_api.serialize import jsonable
 
 app = FastAPI(title="North Crest AI Business OS")
 app.include_router(assistant_router)
 app.include_router(dispatch_router)
+app.include_router(governance_router)
 SETTINGS = None
-RUNNER = JourneyRunner()
 
 
 class LoginBody(BaseModel):
@@ -192,9 +194,9 @@ def simulate_lead(body: LeadBody, request: Request) -> dict:
         "lead_replied": True,
     }
     runtime = build_runtime().execute("intake")
-    traced, events = RUNNER.run(state, start=F1)
     external_id = f"sim-{uuid4()}"
     with tenant_connection(settings().database_url, tenant_id) as conn:
+        traced, events = JourneyRunner(build_governance(conn)).run(state, start=F1)
         contact = ContactRepository(conn).insert(body.name, body.phone, body.email, external_id)
         lead = LeadRepository(conn).insert(
             contact["id"],
@@ -228,6 +230,8 @@ def simulate_lead(body: LeadBody, request: Request) -> dict:
             "tier": traced.get("tier"),
             "score": traced.get("lead_score"),
             "trace": traced.get("trace"),
+            "verifier_trace": traced.get("verifier_trace"),
+            "policy_version": traced.get("policy_version"),
             "runtime": runtime,
         }
     )

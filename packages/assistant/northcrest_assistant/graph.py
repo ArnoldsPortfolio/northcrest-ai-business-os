@@ -1,6 +1,7 @@
 """LangGraph for one Personal Assistant Agent turn. Each node does one thing."""
 
 from langgraph.graph import END, START, StateGraph
+from northcrest_governance.service import GovernanceService
 
 from northcrest_assistant.context import ContextBuilder
 from northcrest_assistant.nodes.call_model import CallModel
@@ -23,11 +24,13 @@ class AssistantGraph:
         threads: ThreadStorePort,
         suggestions: SuggestionStorePort,
         tools: ToolRunner,
+        governance: GovernanceService | None = None,
     ) -> None:
-        self._load = LoadContext(threads, fleet, ContextBuilder())
-        self._model = CallModel(model, tools)
-        self._tool = RunTool(tools)
-        self._save = SaveTurn(threads)
+        chosen = governance or GovernanceService.builtin()
+        self._load = LoadContext(threads, fleet, ContextBuilder(), chosen)
+        self._model = CallModel(model, tools, chosen)
+        self._tool = RunTool(tools, chosen)
+        self._save = SaveTurn(threads, chosen)
         self._next = ProposeNext(ChatNextSteps(), suggestions)
         self._compiled = self._compile()
 
@@ -43,12 +46,18 @@ class AssistantGraph:
         graph.add_node("save_turn", self._save.run)
         graph.add_node("propose_next", self._next.run)
         graph.add_edge(START, "load_context")
-        graph.add_edge("load_context", "call_model")
+        graph.add_conditional_edges("load_context", _after_load, {"call_model": "call_model", "save_turn": "save_turn"})
         graph.add_conditional_edges("call_model", _after_model, {"run_tool": "run_tool", "save_turn": "save_turn"})
         graph.add_conditional_edges("run_tool", _after_tool, {"run_tool": "run_tool", "call_model": "call_model"})
         graph.add_edge("save_turn", "propose_next")
         graph.add_edge("propose_next", END)
         return graph.compile()
+
+
+def _after_load(state: dict) -> str:
+    if state.get("stop_reason"):
+        return "save_turn"
+    return "call_model"
 
 
 def _after_model(state: dict) -> str:

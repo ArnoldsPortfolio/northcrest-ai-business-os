@@ -1,6 +1,8 @@
 """Call the model once. A tripped loop guard ends the tool loop."""
 
 from northcrest_core.loop_guard import GuardBudget, LoopGuard
+from northcrest_governance.service import GovernanceService
+from northcrest_governance.wrapping import as_data
 from northcrest_observability import redact_prompt
 
 from northcrest_assistant.mock_replies import MockReplyWriter
@@ -12,23 +14,26 @@ _TOOL_CAP = 6
 
 
 class CallModel:
-    def __init__(self, model: ModelPort, tools: ToolRunner) -> None:
+    def __init__(self, model: ModelPort, tools: ToolRunner, governance: GovernanceService | None = None) -> None:
         self._model = model
         self._tools = tools
+        self._governance = governance
         self._guard = LoopGuard()
         self._writer = MockReplyWriter()
 
     def run(self, state: dict) -> dict:
+        if state.get("verifier_blocked"):
+            return {"pending": [], "reply_text": state.get("reply_text") or "A person needs to review this. I did not run the action."}
         if self._tripped(state):
             return self._stop(state, "tool_budget")
         reply = self._model.respond(self._request(state))
         tokens = self._tokens(state, reply.input_tokens, reply.output_tokens)
         empty = not reply.text.strip() and not reply.tool_calls
         if reply.failed or empty:
-            return {**tokens, "pending": [], "reply_text": self._fallback(state, reply.failed), "model": reply.model or "mock"}
+            return {**tokens, "pending": [], "reply_text": self._spoken(state, self._fallback(state, reply.failed)), "model": reply.model or "mock"}
         if reply.tool_calls:
             return {**tokens, "pending": [self._call(call) for call in reply.tool_calls], "model": reply.model, "reply_text": ""}
-        return {**tokens, "pending": [], "reply_text": reply.text, "model": reply.model}
+        return {**tokens, "pending": [], "reply_text": self._spoken(state, reply.text), "model": reply.model}
 
     def _tripped(self, state: dict) -> bool:
         decision = self._guard.evaluate(
@@ -42,8 +47,8 @@ class CallModel:
         return {"pending": [], "stop_reason": code, "reply_text": text}
 
     def _request(self, state: dict) -> ModelRequest:
-        messages = [ModelMessage(item["role"], redact_prompt(item["body"])) for item in state.get("history") or []]
-        messages.append(ModelMessage("owner", state.get("user_text") or ""))
+        messages = [ModelMessage(item["role"], self._history_body(item)) for item in state.get("history") or []]
+        messages.append(ModelMessage("owner", state.get("model_text") or as_data("owner", state.get("user_text") or "")))
         return ModelRequest(
             instructions=state.get("instructions") or "",
             messages=tuple(messages),
@@ -63,3 +68,18 @@ class CallModel:
 
     def _call(self, call) -> dict:
         return {"name": call.name, "arguments": call.arguments, "call_id": call.call_id}
+
+    def _history_body(self, item: dict) -> str:
+        body = str(item.get("body") or "")
+        if item.get("role") == "tool" and self._governance is not None:
+            screened = self._governance.screen_inbound(body, "tool", record=False)
+            if screened.outcome in {"block", "quarantine"}:
+                body = '{"error":"held"}'
+            else:
+                body = screened.text
+        return redact_prompt(as_data(str(item.get("role") or "owner"), body))
+
+    def _spoken(self, state: dict, text: str) -> str:
+        if self._governance is None:
+            return text
+        return self._governance.screen_output(text)
