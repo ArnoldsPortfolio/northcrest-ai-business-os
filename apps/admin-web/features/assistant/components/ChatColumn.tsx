@@ -7,6 +7,7 @@ import { Composer } from "./Composer";
 import { MessageList } from "./MessageList";
 import { ModeBadge } from "./ModeBadge";
 import { NextStepsStrip } from "./NextStepsStrip";
+import { SpeakerToggle } from "./SpeakerToggle";
 
 export function ChatColumn({
   detail,
@@ -20,6 +21,7 @@ export function ChatColumn({
   onSend,
   showSteps,
   heading,
+  speaker,
 }: {
   detail: ThreadDetail | null;
   status: AssistantStatus | null;
@@ -32,6 +34,7 @@ export function ChatColumn({
   onSend: () => void;
   showSteps: boolean;
   heading: boolean;
+  speaker?: { enabled: boolean; onToggle: () => void };
 }) {
   if (loading) return <Skeleton className="h-64" />;
   if (error && !detail) return <ErrorState what="The Personal Assistant Agent" onRetry={() => window.location.reload()} />;
@@ -45,7 +48,10 @@ export function ChatColumn({
             <p className="mt-1 text-xs text-muted">Mock mode uses fleet counts on this desk. No model is called.</p>
           ) : null}
         </div>
-        <ModeBadge status={status} />
+        <div className="flex items-center gap-2">
+          {speaker ? <SpeakerToggle enabled={speaker.enabled} onToggle={speaker.onToggle} /> : null}
+          <ModeBadge status={status} />
+        </div>
       </div>
       {error ? <p className="text-xs text-muted">{error}</p> : null}
       <div className="flex-1 space-y-4">

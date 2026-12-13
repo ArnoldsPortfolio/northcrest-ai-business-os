@@ -2,7 +2,7 @@
 
 Status: **proposed design, waiting for Arnold Morales to review.** Nothing is deployed.
 
-The Personal Assistant Agent (phase 1) is in this branch. See [ADR 0015](../adr/0015-personal-assistant-agent.md). It is a desk chat for the owner and dispatcher. It is not one of F1–F23. Voice, memory learning, and the event-driven suggestion worker are later phases.
+The Personal Assistant Agent is in the product. See [ADR 0015](../adr/0015-personal-assistant-agent.md) and [ADR 0016](../adr/0016-assistant-elevenlabs-voice.md). It is a desk chat for the owner and dispatcher. It is not one of F1–F23. Spoken replies use ElevenLabs when a key is set, and the browser's speech synthesis when it is not. Memory learning and the event-driven suggestion worker are later phases.
 
 This document is the design he can read from top to bottom. Decisions that would be expensive to undo are ADRs in [docs/adr](../adr). How agents behave is in [docs/agents](../agents/README.md). The requirements record is [docs/BUSINESS_REQUIREMENTS_RECORD.md](../BUSINESS_REQUIREMENTS_RECORD.md).
 
@@ -76,6 +76,7 @@ C4Context
     System_Ext(calendar, "Calendar", "Mocked in v1. Port shaped for Google Calendar or Cal.com later")
     System_Ext(stripe, "Stripe", "Mocked in v1. Deposit and invoice links later")
     System_Ext(email, "Email provider", "Mocked in v1")
+    System_Ext(elevenlabs, "ElevenLabs", "Spoken replies for the Personal Assistant Agent when a key is set")
 
     Rel(caller, phone, "Calls and texts")
     Rel(phone, os, "Inbound call, SMS, delivery status")
@@ -88,6 +89,7 @@ C4Context
     Rel(os, calendar, "Holds and bookings")
     Rel(os, stripe, "Payment links and results")
     Rel(os, email, "Mail when SMS is not allowed")
+    Rel(os, elevenlabs, "Text to speech for an assistant reply")
 ```
 
 Checklist: the system is one box; every person in the requirements is on the diagram; every external system Arnold named is on the diagram; each line says what moves; no databases or classes appear here.
@@ -114,9 +116,11 @@ C4Container
     System_Ext(phone, "Telephony and SMS mock", "Simulated calls and texts in v1")
     System_Ext(openai, "OpenAI", "Used only when a key is configured")
     System_Ext(vendors, "Calendar, Stripe, email", "Mock adapters in v1")
+    System_Ext(elevenlabs, "ElevenLabs", "Streaming text-to-speech when ELEVENLABS_API_KEY is set")
 
     Rel(staff, web, "Uses in the browser")
     Rel(web, api, "HTTPS JSON, staff session cookie")
+    Rel(web, api, "Assistant speech audio, session cookie")
     Rel(caller, phone, "Calls or texts")
     Rel(phone, voice, "Audio and inbound SMS events")
     Rel(voice, phone, "Speech, gather, transfer, SMS send")
@@ -124,6 +128,7 @@ C4Container
     Rel(api, db, "SQL in a transaction with tenant set")
     Rel(worker, db, "Claims outbox and scheduled work")
     Rel(api, openai, "Personal Assistant Agent model calls when OPENAI_API_KEY is set")
+    Rel(api, elevenlabs, "POST text-to-speech stream for a desk reply")
     Rel(voice, openai, "Optional realtime session")
     Rel(worker, vendors, "Delivers through ports")
     Rel(api, vendors, "Reads availability and prices through ports")
@@ -154,11 +159,14 @@ C4Component
         Component(repos, "Repositories", "Module", "One aggregate each. Tenant from the session setting")
         Component(outbox, "Outbox publisher", "Module", "Writes the side effect in the same transaction")
         Component(assistant, "Personal Assistant Agent", "Python package", "One chat turn: fleet snapshot, model or mock, read-only tools, next steps. Not F1 to F23")
+        Component(speech, "Reply speech", "Module", "Voice catalog, character cap, per-tenant rate limit")
+        Component(eleven, "ElevenLabsSynthesizer", "Adapter", "Streaming text-to-speech. The key stays on the API")
     }
 
     Container(voice, "Voice gateway", "TypeScript", "Collect, confirm, delegate")
     Container(worker, "Worker", "Python", "Delivers outbox and scheduled work")
     ContainerDb(db, "Neon Postgres", "Postgres", "RLS, exclusion constraint, queues")
+    System_Ext(elevenlabs, "ElevenLabs", "Streaming text-to-speech")
 
     Rel(voice, routes, "Delegate HTTPS")
     Rel(routes, session, "Requires a session on staff routes")
@@ -173,6 +181,9 @@ C4Component
     Rel(repos, db, "SQL")
     Rel(routes, assistant, "POST a chat turn")
     Rel(assistant, ports, "ModelPort and FleetReadPort")
+    Rel(routes, speech, "Speak one assistant reply")
+    Rel(speech, eleven, "When ELEVENLABS_API_KEY is set")
+    Rel(eleven, elevenlabs, "POST text-to-speech stream")
     Rel(flows, outbox, "Enqueue in the same transaction")
     Rel(outbox, db, "Insert outbox row")
     Rel(worker, db, "Claim and deliver")
@@ -285,6 +296,43 @@ classDiagram
 
 `MockModelAdapter` is used when `OPENAI_API_KEY` is empty. Amounts in that reply are copied from the fleet snapshot. See [ADR 0015](../adr/0015-personal-assistant-agent.md).
 
+### Spoken assistant reply
+
+The chat turn stays text. After it, the desk may ask the API to speak that reply. The tenant is the session tenant. No audio row is written.
+
+```mermaid
+classDiagram
+    direction TB
+    class ReplySpeech {
+        +describe() Status
+        +speak(tenantId, text, voiceId) AudioClip
+    }
+    class VoiceCatalog {
+        +resolve(voiceId) VoiceEntry
+    }
+    class VoiceBudget {
+        +prepare(text) String
+        +take(tenantId) void
+    }
+    class VoiceSynthesizer {
+        <<protocol>>
+        +synthesize(request) AudioClip
+    }
+    class ElevenLabsSynthesizer {
+        +synthesize(request) AudioClip
+    }
+    class UnavailableSynthesizer {
+        +synthesize(request) AudioClip
+    }
+    ReplySpeech --> VoiceCatalog : optional voice id
+    ReplySpeech --> VoiceBudget : character cap and rate limit
+    ReplySpeech --> VoiceSynthesizer : one clip
+    ElevenLabsSynthesizer ..|> VoiceSynthesizer : when the key is set
+    UnavailableSynthesizer ..|> VoiceSynthesizer : when the key is empty
+```
+
+`GET /v1/assistant/voice` reports `available`. `POST /v1/assistant/voice` returns `audio/mpeg` or 503 `Voice unavailable`. The desk fades the clip in and out. See [ADR 0016](../adr/0016-assistant-elevenlabs-voice.md).
+
 ## 7. Monorepo layout and package boundaries
 
 One repository. Feature packages, ports, and adapters. Names match the product language. There is no `utils`, `helpers`, `managers`, or `misc`.
@@ -317,10 +365,10 @@ docs/                This design, ADRs, agent rules.
 | From | May import | May not import |
 |---|---|---|
 | `agents` | `contracts`, `core-domain`, `ports`, `observability` | `adapters`, `db`, FastAPI, a vendor SDK |
-| `assistant` | `core-domain`, `observability`, its own ports | `adapters`, `db`, FastAPI, the OpenAI SDK |
+| `assistant` | `core-domain`, `observability`, its own ports | `adapters`, `db`, FastAPI, the OpenAI SDK, the ElevenLabs HTTP client |
 | `core-domain` | `contracts` | ports' adapters, HTTP, SQL |
 | `ports` | `contracts` | adapters |
-| `adapters` | `ports`, `contracts`, `db` | `agents` |
+| `adapters` | `ports`, `contracts`, `db`, assistant port types | `agents` |
 | `api` | all of the above, as the composition root | — |
 | `worker` | `adapters`, `db`, `ports`, `agents` (to resume a flow) | the voice gateway |
 | `voice-gateway` | HTTP client and the shared JSON schema | `db`, Python packages, adapter internals |
@@ -526,7 +574,7 @@ app/(desk)/settings
 app/(desk)/assistant    Personal Assistant Agent
 ```
 
-The browser talks to the Next.js app. Server-side route handlers proxy to the Python API so the session cookie stays on one origin. The desk does not contain scoring, pricing, or consent rules. If a screen needs a decision, it calls the API.
+The browser talks to the Next.js app. Server-side route handlers proxy to the Python API so the session cookie stays on one origin. The proxy forwards request and response bodies as bytes (`features/desk-proxy/forward.ts`) so an assistant audio clip is not read as text. The desk does not contain scoring, pricing, or consent rules. If a screen needs a decision, it calls the API.
 
 ### 9.2 Visual language
 
@@ -558,7 +606,7 @@ Seed data and mock adapters use fictional companies and people only.
 | Settings | Owner | Hours, service area, quiet hours, catalog, approval threshold, margin floor, rate limits, vertical pack, consent and disclosure placeholders, users. |
 | Agent metrics | Owner | Status, tasks, success and error rates, latency, cost, tokens, handoffs, escalations, last activity. Mocked behind the metrics read model until real telemetry is wired. |
 | Fleet activity | Owner, dispatcher | Recent updates grouped by Marketing, Sales, Operations, Finance, and Customer Service, with an engineer or agent on each line. |
-| Personal Assistant Agent | Owner, dispatcher | Chat on every desk page and on `/assistant`. Replies use this tenant's fleet counts and money. Next steps show the open quote, unpaid invoice, and escalation. Technicians and platform admins do not see it. |
+| Personal Assistant Agent | Owner, dispatcher | Chat on every desk page and on `/assistant`. Replies use this tenant's fleet counts and money. Next steps show the open quote, unpaid invoice, and escalation. A speaker toggle plays the reply with ElevenLabs when a key is set, and with the browser's speech synthesis when it is not. Technicians and platform admins do not see it. |
 
 Technicians get a narrower desk: their jobs, the checklist, and time. The nav hides quotes, settings, and the Personal Assistant Agent, and the API refuses those routes anyway.
 
@@ -576,6 +624,7 @@ The screens never call `fetch` directly except through a port adapter. Metrics, 
 | `FleetFeedPort` | Fleet updates by sector and engineer updates | `GET /v1/dashboard` (`agent_activity` rows) | seeded rows |
 | `SessionPort` | The user and the tenants of this session | `GET /v1/me`, `GET /v1/settings` | two fictional tenants |
 | `AssistantPort` | Status, threads, one chat turn, open next steps | `/v1/assistant/...` | seeded Summit Peak thread |
+| `VoicePort` | Whether speech is available, and one audio clip for an assistant reply | `GET` and `POST /v1/assistant/voice` | unavailable, so the browser speaks |
 
 `NEXT_PUBLIC_DESK_ADAPTER=mock` swaps in the seeded adapters. Anything else uses the API. Metrics and fleet still add no endpoints of their own. The Personal Assistant Agent calls `/v1/assistant`. The API has no history the metrics screen can read, so the API `MetricsPort` returns empty sparklines and buckets the latest 80 activity rows for the volume chart.
 
@@ -689,6 +738,7 @@ All of these are ports. v1 implements the mock column. Agents cannot tell which 
 | Knowledge | Snapshot articles and a missed-question list | Crawl and hybrid search (P1) |
 | The rest (`Crm`, `Field`, `Catalog`, `Doc`, `Notify`, `Scheduler`, `Geo`, `Review`, `Ads`, `Social`, `Analytics`, `ATS`, `Audit`, `Storage`, `Trace`, `Consent`, `Payroll`) | In-memory or Postgres fakes that record every call | The real system, one at a time |
 | `ModelPort` (Personal Assistant Agent) | `MockModelAdapter` when `OPENAI_API_KEY` is empty. Replies quote fleet rows | `OpenAIModelAdapter`, Responses API, model from `ASSISTANT_MODEL` (default `gpt-6-luna`) |
+| `VoiceSynthesizer` (Personal Assistant Agent) | `UnavailableSynthesizer` when `ELEVENLABS_API_KEY` is empty. The desk uses browser speech | `ElevenLabsSynthesizer`, streaming text-to-speech, model from `ELEVENLABS_MODEL_ID` (default `eleven_multilingual_v2`), one catalog voice (default Hailey) |
 
 `CrmPort` in v1 is the product's own tables. There is no second CRM to sync. The port exists so a future field-service CRM can be added without rewriting F1.
 
@@ -706,7 +756,7 @@ Consent sits in front of Telephony, SMS, and Email. The mock records a blocked s
 - Callers are not staff users. Changing a booking requires two verification facts and two tries, then a person if that fails.
 - Webhooks are signed. Replay outside the timestamp window fails.
 - Logs and events are redacted. Phone numbers in logs are masked. Prompts and traces do not store secrets or raw payment data.
-- The OpenAI key and the session secret are environment variables. `.env.example` names them. The repo does not hold values.
+- The OpenAI key, the ElevenLabs key, and the session secret are environment variables. `.env.example` names them. The repo does not hold values. The voice route returns audio or `available: false`. It does not return the key.
 - Recording stays off until a disclosure string is configured. The placeholder is not a disclosure.
 - Platform admins create tenants through an audited function. They do not browse every tenant's inbox in v1.
 - Prompt injection in a customer message, a webhook, or a knowledge article is untrusted data. It cannot change the tenant, the role, the price, or the constitution. See the agent playbook.
@@ -829,6 +879,7 @@ This design copies no third-party source. When the build starts, MIT, Apache-2.0
 | [0013](../adr/0013-postgres-system-of-record.md) | Alembic, numeric money, RLS, search, partitions |
 | [0014](../adr/0014-accepted-safe-defaults.md) | Recording off, quiet hours, mock phone, hidden technician money, legal placeholders |
 | [0015](../adr/0015-personal-assistant-agent.md) | Personal Assistant Agent: mock or `gpt-6-luna`, owner desk chat, read-only tools |
+| [0016](../adr/0016-assistant-elevenlabs-voice.md) | ElevenLabs speech for assistant replies, browser fallback, one-voice catalog |
 
 ## 21. Agent governing documents
 

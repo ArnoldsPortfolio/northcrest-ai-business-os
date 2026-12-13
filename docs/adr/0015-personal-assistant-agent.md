@@ -9,7 +9,7 @@ Arnold asked for a main assistant inside the desk: chat, voice later, memory of 
 
 Arnold approved these defaults on 2026-12-12:
 
-- Voice is push-to-talk. Spoken replies use the browser's speech synthesis until a later phase. Realtime voice-to-voice waits.
+- Voice input is push-to-talk, and that capture is still later. Spoken replies started on the browser's speech synthesis. [ADR 0016](0016-assistant-elevenlabs-voice.md) adds ElevenLabs for those replies, with the browser as the fallback when no key is set. Realtime voice-to-voice waits.
 - The text model is `gpt-6-luna`, chosen with `ASSISTANT_MODEL`. An empty `OPENAI_API_KEY` means mock mode.
 - The owner decides and, later, manages memory. A dispatcher may chat and read. A technician has no access. A platform admin has no access to a tenant's assistant.
 
@@ -34,10 +34,10 @@ These choices fill gaps in the spec, which assigned the full suggestion engine, 
 - `assistant_messages.thread_id` references `assistant_threads`. Suggestion `thread_id` stays a plain uuid so a later event can file a suggestion with no thread.
 - "Unpaid" in phase 1 means `balance_amount > 0` and status is not `paid`. The seeded invoice is not past its due date.
 - `GET /v1/assistant/suggestions` is a read so the desk can show next steps after a reload. Decide and refresh routes are not implemented.
-- Voice ports are declared and not implemented. The desk proxy still reads bodies as text. That binary fix is phase 4.
+- `VoiceSynthesizer` and the binary desk proxy are [ADR 0016](0016-assistant-elevenlabs-voice.md). `TextToSpeechPort` stays declared for later push-to-talk capture.
 - This ADR, the architecture update, and `MERMAID.md` land with the code because the repository rule requires them in the same change. The spec had listed that doc pass as phase 5.
 
-Later phases, not in this change: the event worker on `assistant.suggest`, approve/reject and human gates, quiet-hour holds, memory learning, push-to-talk audio, the monthly budget cap, and the scripted eval set.
+Later phases, not in this change: the event worker on `assistant.suggest`, approve/reject and human gates, quiet-hour holds, memory learning, push-to-talk capture, the monthly budget cap, and the scripted eval set. Spoken playback is [ADR 0016](0016-assistant-elevenlabs-voice.md).
 
 ## Consequences
 

@@ -1,11 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { AssistantPort } from "../ports";
 import type { AssistantStatus, Suggestion, ThreadDetail } from "../types";
 import { appendTurn, loadAssistant } from "../view-models";
+import type { ReplyPlayback } from "../voice/types";
 
-export function useAssistantThread(port: AssistantPort, enabled: boolean) {
+export function useAssistantThread(port: AssistantPort, enabled: boolean, playback?: ReplyPlayback) {
+  const playbackRef = useRef(playback);
+  playbackRef.current = playback;
   const [detail, setDetail] = useState<ThreadDetail | null>(null);
   const [status, setStatus] = useState<AssistantStatus | null>(null);
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
@@ -42,6 +45,7 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean) {
     if (!text || !detail || sending) return;
     setSending(true);
     setDraft("");
+    playbackRef.current?.onSendStart();
     try {
       const turn = await port.sendMessage(detail.thread.id, text);
       const nextStatus = await port.status();
@@ -49,6 +53,7 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean) {
       setSuggestions(turn.suggestions);
       setStatus(nextStatus);
       setError("");
+      playbackRef.current?.onReply(turn.reply.body);
     } catch (reason) {
       setDraft(text);
       setError(reason instanceof Error ? reason.message : "The message was not sent.");

@@ -14,3 +14,25 @@ class AssistantNotFound(Exception):
 class AssistantRejected(Exception):
     def __init__(self, detail: str) -> None:
         super().__init__(detail)
+
+
+class VoiceRejected(Exception):
+    def __init__(self, detail: str) -> None:
+        super().__init__(detail)
+
+
+class VoiceLimited(Exception):
+    def __init__(self, detail: str = "Voice is busy. Try again in a minute") -> None:
+        super().__init__(detail)
+
+
+class VoiceUnavailable(Exception):
+    def __init__(self) -> None:
+        super().__init__("Voice unavailable")
+
+
+class VoiceUpstreamError(Exception):
+    """The speech vendor failed. The message stays generic so a key or body is not echoed."""
+
+    def __init__(self) -> None:
+        super().__init__("Voice synthesis failed")

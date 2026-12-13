@@ -19,6 +19,8 @@ flowchart LR
   adapters["packages/adapters"] --> ports
   adapters --> aport
   api --> adapters
+  api --> eleven["packages/adapters/northcrest_adapters/elevenlabs_voice.py"]
+  eleven --> elabs["ElevenLabs stream"]
 ```
 
 Confirmed: the API imports the brain, the Personal Assistant Agent, repositories, and tenancy. The assistant package does not import adapters. Agents do not import adapters. The voice gateway does not import the database.
@@ -95,7 +97,27 @@ flowchart TD
   fleet --> pg
 ```
 
-`OPENAI_API_KEY` empty selects `packages/adapters/northcrest_adapters/mock_model.py`. A key selects `openai_model.py` with `ASSISTANT_MODEL`, default `gpt-6-luna`. The mock reply copies counts and quote totals from `PostgresFleetRead`. Confirmed by `tests/test_assistant_turn.py` and `tests/test_assistant_api.py`. Technician and platform admin receive 403. A body `tenant_id` is ignored. Tenant B cannot read tenant A's thread. Voice, memory learning, approve/reject, and the outbox worker are not on this path.
+`OPENAI_API_KEY` empty selects `packages/adapters/northcrest_adapters/mock_model.py`. A key selects `openai_model.py` with `ASSISTANT_MODEL`, default `gpt-6-luna`. The mock reply copies counts and quote totals from `PostgresFleetRead`. Confirmed by `tests/test_assistant_turn.py` and `tests/test_assistant_api.py`. Technician and platform admin receive 403. A body `tenant_id` is ignored. Tenant B cannot read tenant A's thread. Memory learning, approve/reject, and the outbox worker are not on this path. Spoken replies are the next diagram.
+
+## Runtime: spoken assistant reply
+
+```mermaid
+flowchart TD
+  hook["features/assistant/hooks/use-assistant-thread.ts"] --> player["features/assistant/voice/reply-player.ts"]
+  player --> apiVoice["features/assistant/voice/api-voice-adapter.ts"]
+  player --> mockVoice["features/assistant/voice/mock-voice-adapter.ts"]
+  apiVoice --> proxy["apps/admin-web/features/desk-proxy/forward.ts"]
+  proxy --> routes["apps/api/northcrest_api/assistant_routes.py"]
+  routes --> speech["packages/assistant/northcrest_assistant/speech.py"]
+  speech --> voices["packages/assistant/northcrest_assistant/voices.py"]
+  speech --> budget["packages/assistant/northcrest_assistant/voice_budget.py"]
+  speech --> eleven["packages/adapters/northcrest_adapters/elevenlabs_voice.py"]
+  eleven --> vendor["POST /v1/text-to-speech/{voice_id}/stream"]
+  player --> engine["features/assistant/voice/web-audio-engine.ts"]
+  player --> browser["features/assistant/voice/browser-speech.ts"]
+```
+
+`GET /v1/assistant/voice` and `POST /v1/assistant/voice` both go through the byte proxy. An empty `ELEVENLABS_API_KEY` makes `ReplySpeech.available` false and `speak` raises `VoiceUnavailable` before `ElevenLabsSynthesizer` is constructed. The POST then returns 503 `Voice unavailable`, and `ReplyPlayer` calls `BrowserSpeech`. A set key uses `ELEVENLABS_MODEL_ID` (default `eleven_multilingual_v2`) and the single catalog voice (`ELEVENLABS_VOICE_ID`, default Hailey `VrUPKj92idNr4XrmO032`). The tenant id is the session tenant. A body `tenant_id` is ignored. Audio is not written to Postgres. The API key is not in the JSON or the audio response. Confirmed by `tests/test_elevenlabs_voice.py`, `tests/test_assistant_voice_api.py`, `apps/admin-web/features/assistant/__tests__/player.test.ts`, and `apps/admin-web/features/desk-proxy/__tests__/forward.test.ts`. The voice gateway does not call ElevenLabs.
 
 ## Agent containers
 
@@ -137,7 +159,14 @@ flowchart TD
 | `packages/agents/northcrest_agents/serve.py` | Per-agent HTTP process |
 | `apps/api/northcrest_api/main.py` | HTTP API |
 | `apps/api/northcrest_api/assistant_routes.py` | Personal Assistant Agent routes. Tenant from the session |
-| `apps/api/northcrest_api/assistant_wiring.py` | Builds mock or OpenAI model and the assistant service |
+| `apps/api/northcrest_api/assistant_wiring.py` | Builds mock or OpenAI model, the assistant service, and the voice binding |
+| `packages/assistant/northcrest_assistant/speech.py` | Reply speech: catalog, budget, synthesize or unavailable |
+| `packages/assistant/northcrest_assistant/voices.py` | Voice catalog. One entry in this build |
+| `packages/assistant/northcrest_assistant/voice_budget.py` | Character cap and per-tenant speak rate |
+| `packages/adapters/northcrest_adapters/elevenlabs_voice.py` | Streaming text-to-speech. Key stays on the adapter |
+| `apps/admin-web/features/assistant/voice/` | Player, gain ramps, browser fallback, voice port |
+| `apps/admin-web/features/desk-proxy/forward.ts` | Desk proxy body as bytes |
+| `docs/adr/0016-assistant-elevenlabs-voice.md` | ElevenLabs voice decision |
 | `packages/assistant/northcrest_assistant/service.py` | Chat turn, threads, status, suggestion list |
 | `packages/assistant/northcrest_assistant/graph.py` | LangGraph: load context, model, tools, save, next steps |
 | `packages/adapters/northcrest_adapters/mock_model.py` | Scripted reply when `OPENAI_API_KEY` is empty |

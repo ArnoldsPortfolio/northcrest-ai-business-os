@@ -62,6 +62,11 @@ services:
       AGENT_URL_QUOTING: http://agent-quoting:8080
       DATABASE_URL: postgresql://northcrest_app:northcrest_app@postgres:5432/northcrest
       DATABASE_URL_MIGRATE: postgresql://northcrest:northcrest@postgres:5432/northcrest
+      ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}
+      ELEVENLABS_VOICE_ID: ${ELEVENLABS_VOICE_ID:-VrUPKj92idNr4XrmO032}
+      ELEVENLABS_MODEL_ID: ${ELEVENLABS_MODEL_ID:-eleven_multilingual_v2}
+      ELEVENLABS_MAX_CHARACTERS: ${ELEVENLABS_MAX_CHARACTERS:-2000}
+      ELEVENLABS_RATE_LIMIT: ${ELEVENLABS_RATE_LIMIT:-20}
       PORT: "8000"
     ports:
       - "8000:8000"
