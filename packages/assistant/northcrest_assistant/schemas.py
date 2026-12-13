@@ -26,6 +26,8 @@ class TurnState(TypedDict, total=False):
     saved_reply: dict
     role: str
     session_tenant_id: str
+    agent_key: str
+    tool_names: list
     model_text: str
     policy_version: int
     governance_run_id: str
@@ -86,6 +88,7 @@ class StructuredRequest:
 class NewThread:
     owner_user_id: str
     channel: str
+    agent_key: str = "personal-assistant"
 
 
 @dataclass(frozen=True)
@@ -95,6 +98,7 @@ class ThreadRecord:
     title: str
     channel: str
     updated_at: datetime | None
+    agent_key: str = "personal-assistant"
 
 
 @dataclass(frozen=True)

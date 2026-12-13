@@ -42,6 +42,27 @@ _KINDS = {
         ORDER BY priority, created_at DESC
         LIMIT %(limit)s
     """,
+    "jobs": """
+        SELECT id, title, status, priority, created_at
+        FROM jobs
+        WHERE deleted_at IS NULL
+        ORDER BY created_at DESC
+        LIMIT %(limit)s
+    """,
+    "reviews": """
+        SELECT id, private_rating, status, created_at
+        FROM reviews
+        WHERE deleted_at IS NULL
+        ORDER BY created_at DESC
+        LIMIT %(limit)s
+    """,
+    "payments": """
+        SELECT id, amount, status, created_at
+        FROM payments
+        WHERE deleted_at IS NULL
+        ORDER BY created_at DESC
+        LIMIT %(limit)s
+    """,
 }
 
 

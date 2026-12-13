@@ -12,9 +12,16 @@ class MemoryThreads:
         self.messages: list[dict] = []
         self._seq = 0
 
-    def list_threads(self, owner_user_id: str, limit: int) -> list[ThreadRecord]:
+    def list_threads(self, owner_user_id: str, limit: int, agent_key: str | None = None) -> list[ThreadRecord]:
         rows = [row for row in self.threads.values() if row.owner_user_id == owner_user_id]
+        if agent_key:
+            rows = [row for row in rows if row.agent_key == agent_key]
         return rows[:limit]
+
+    def recent_for_agent(self, owner_user_id: str, agent_key: str, limit: int) -> list[dict]:
+        ids = {row.id for row in self.threads.values() if row.owner_user_id == owner_user_id and row.agent_key == agent_key}
+        rows = [row for row in self.messages if row["thread_id"] in ids and row["role"] == "owner"]
+        return rows[-limit:]
 
     def create_thread(self, draft: NewThread) -> ThreadRecord:
         self._seq += 1
@@ -24,6 +31,7 @@ class MemoryThreads:
             title="",
             channel=draft.channel,
             updated_at=datetime.now(timezone.utc),
+            agent_key=draft.agent_key,
         )
         self.threads[row.id] = row
         return row

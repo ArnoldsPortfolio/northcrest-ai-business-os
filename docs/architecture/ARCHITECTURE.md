@@ -727,8 +727,9 @@ Every table below except the pure platform functions carries `tenant_id`, a fore
 | `assistant_listen_preferences` | Per staff user. `auto_activate` defaults to false. Revision 0004. Tenant id is `app_tenant()` |
 | `team_meetings` | Title, place, notes, start, and end. Revision 0005 |
 | `quarterly_goals` | Title, detail, year, quarter, status, and progress from 0 to 100. Revision 0005 |
+| `assistant_department_access` | Which department agents a tenant has turned on. Revision 0007. Defaults to none. `assistant_threads.agent_key` is added in the same revision |
 
-`knowledge_articles`, `deletion_requests`, `referral_codes`, and `business_hours` are still specified for later revisions. Revision 0001 holds the operational tables above. Revision 0003 adds the four Personal Assistant Agent tables. Revision 0004 adds `assistant_listen_preferences`. Revision 0005 adds `team_meetings` and `quarterly_goals`, and `technicians.user_id`. Revision 0006 adds the governance tables: policy versions and documents, agent runs, decisions, verdicts, violations, banned terms, lessons, eval cases, tenant and agent controls, usage charges, owner alerts, and quarantine.
+`knowledge_articles`, `deletion_requests`, `referral_codes`, and `business_hours` are still specified for later revisions. Revision 0001 holds the operational tables above. Revision 0003 adds the four Personal Assistant Agent tables. Revision 0004 adds `assistant_listen_preferences`. Revision 0005 adds `team_meetings` and `quarterly_goals`, and `technicians.user_id`. Revision 0006 adds the governance tables: policy versions and documents, agent runs, decisions, verdicts, violations, banned terms, lessons, eval cases, tenant and agent controls, usage charges, owner alerts, and quarantine. Revision 0007 adds `agent_key` on threads and `assistant_department_access`. Apply 0006 before 0007.
 
 Technician jobs on the dispatch calendar are `appointments` joined to `technicians`, plus the `jobs` row when `jobs.appointment_id` is set. A job with no visit time is not placed on the grid. Meetings and goals are their own tables. Which tabs appear, their order, and the default tab live in `tenants.config.dispatch_calendar`. That layout is per tenant: the dispatch board is one shared surface, so two dispatchers at the same company see the same tabs. A missing key shows jobs, then meetings, then goals, and opens on jobs. The external calendar port in section 11 is unchanged. This screen reads the product's own tables.
 
@@ -912,6 +913,7 @@ This design copies no third-party source. When the build starts, MIT, Apache-2.0
 | [0017](../adr/0017-assistant-listen.md) | Browser speech recognition, per-user auto-activate, mic phaser |
 | [0018](../adr/0018-dispatch-calendar.md) | Dispatch calendar: jobs, meetings, quarterly goals, tenant tab layout |
 | [0019](../adr/0019-agent-self-governance.md) | Shared policy, verifier, threat screen, retraction, kill switch, cost cap |
+| [0020](../adr/0020-agents-tab.md) | Agents tab, department catalog, per-agent chat |
 
 ## 21. Agent governing documents
 

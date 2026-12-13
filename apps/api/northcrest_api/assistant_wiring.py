@@ -4,6 +4,7 @@ import os
 from dataclasses import dataclass
 
 from northcrest_adapters.assistant_store import AssistantSuggestionRepository, AssistantThreadStore
+from northcrest_adapters.department_access import PostgresDepartmentAccess
 from northcrest_adapters.elevenlabs_voice import ElevenLabsSynthesizer
 from northcrest_adapters.fleet_read import PostgresFleetRead
 from northcrest_adapters.governance_store import PostgresGovernanceStore
@@ -143,4 +144,5 @@ def build_assistant(conn: Connection, binding: ModelBinding | None = None) -> As
         mode=chosen.mode,
         model_name=chosen.model_name,
         voice_mode=voice_mode,
+        departments=PostgresDepartmentAccess(conn),
     )

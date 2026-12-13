@@ -24,6 +24,7 @@ export function ChatColumn({
   onSend,
   showSteps,
   heading,
+  title,
   speaker,
   listen,
 }: {
@@ -38,6 +39,7 @@ export function ChatColumn({
   onSend: () => void;
   showSteps: boolean;
   heading: boolean;
+  title?: string;
   speaker?: { enabled: boolean; onToggle: () => void };
   listen?: {
     phase: ListenPhase;
@@ -56,7 +58,7 @@ export function ChatColumn({
     <div className="flex min-h-[420px] flex-col gap-4">
       <div className="flex items-center justify-between gap-3">
         <div>
-          {heading ? <h1 className="display text-2xl">Personal Assistant Agent</h1> : null}
+          {heading ? <h1 className="display text-2xl">{title ?? "Personal Assistant Agent"}</h1> : null}
           {status?.mode === "mock" ? (
             <p className="mt-1 text-xs text-muted">Mock mode uses fleet counts on this desk. No model is called.</p>
           ) : null}

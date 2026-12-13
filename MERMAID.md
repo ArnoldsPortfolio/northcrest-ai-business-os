@@ -212,6 +212,22 @@ flowchart TD
 
 Importing the API compiles the fleet graphs, which builds the builtin governance service. That reads `CONSTITUTION.md` from package data first, then `NORTHCREST_DOCS_ROOT`, then `docs/agents`. `setup.py` copies `docs/agents` into the wheel. `infra/docker/Dockerfile.api` copies `docs/agents` into the build so that step can see them. The worker and the agent containers use that image. `infra/docker/Dockerfile.voice` is the Node voice gateway and does not read these files. Confirmed by `tests/test_governance_docs.py`.
 
+## Runtime: Agents tab
+
+```mermaid
+flowchart TD
+  page["app/(desk)/agents/page.tsx"] --> desk["features/agents-desk/AgentsDesk.tsx"]
+  desk --> chat["features/assistant/components/ChatColumn.tsx"]
+  desk --> catalog["GET /v1/assistant/agents"]
+  catalog --> reg["packages/assistant/northcrest_assistant/agent_catalog.py"]
+  settings["features/agents-desk/DepartmentSettings.tsx"] --> put["PUT /v1/assistant/departments"]
+  put --> access["packages/adapters/northcrest_adapters/department_access.py"]
+  access --> pg[("assistant_department_access")]
+  chat --> threads["assistant_threads.agent_key"]
+```
+
+`/assistant` redirects to `/agents?agent=personal-assistant`. Department agents start disabled. A turned-off department returns 403 on thread create. Profile health leaves error rate and latency null. The personal assistant's tool list includes the governance proposal tools. Confirmed by `tests/test_agent_catalog.py`, `tests/test_agent_desk_api.py`, and `features/agents-desk/__tests__/tree.test.ts`. Dispatch stays on its own calendar path.
+
 ## Agent containers
 
 ```mermaid

@@ -1,5 +1,6 @@
 """Store the chat turn's next steps. A clear desk returns one unsaved fallback."""
 
+from northcrest_assistant.agent_catalog import PERSONAL_KEY
 from northcrest_assistant.ports import SuggestionStorePort
 from northcrest_assistant.schemas import NewSuggestion, Suggestion
 from northcrest_assistant.suggestions.chat_steps import ChatNextSteps
@@ -13,6 +14,9 @@ class ProposeNext:
         self._presenter = SuggestionPresenter()
 
     def run(self, state: dict) -> dict:
+        agent_key = state.get("agent_key") or PERSONAL_KEY
+        if agent_key != PERSONAL_KEY:
+            return {"suggestions": []}
         proposed = self._steps.propose(state.get("fleet") or {}, state["thread_id"])
         if not proposed:
             return {"suggestions": [self._steps.fallback()]}

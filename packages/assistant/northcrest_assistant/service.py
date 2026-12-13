@@ -1,6 +1,9 @@
 """Personal Assistant Agent application service. One method per desk action."""
 
+from datetime import datetime, timedelta, timezone
+
 from northcrest_assistant.access import AssistantAccess
+from northcrest_assistant.agent_catalog import PERSONAL_KEY, AgentCatalog, AgentSpec
 from northcrest_assistant.context import ContextBuilder
 from northcrest_assistant.errors import AssistantForbidden, AssistantNotFound, AssistantRejected
 from northcrest_assistant.graph import AssistantGraph
@@ -24,6 +27,8 @@ class AssistantService:
         model_name: str,
         voice_mode: str,
         access: AssistantAccess | None = None,
+        catalog: AgentCatalog | None = None,
+        departments=None,
     ) -> None:
         self._graph = graph
         self._threads = threads
@@ -32,6 +37,8 @@ class AssistantService:
         self._model_name = model_name
         self._voice_mode = voice_mode
         self._access = access or AssistantAccess()
+        self._catalog = catalog or AgentCatalog()
+        self._departments = departments or _EmptyDepartments()
         self._builder = ContextBuilder()
         self._presenter = SuggestionPresenter()
 
@@ -46,17 +53,49 @@ class AssistantService:
             "assistant_name": _NAME,
         }
 
-    def list_threads(self, role: str, user_id: str) -> dict:
+    def list_threads(self, role: str, user_id: str, agent_key: str | None = None) -> dict:
         self._require(role)
-        rows = self._threads.list_threads(user_id, 20)
+        rows = self._threads.list_threads(user_id, 20, agent_key)
         return {"items": [self._thread(row) for row in rows]}
 
-    def open_thread(self, role: str, user_id: str, channel: str) -> dict:
+    def open_thread(self, role: str, user_id: str, channel: str, agent_key: str | None = None) -> dict:
         self._require(role)
         if channel not in _CHANNELS:
             raise AssistantRejected("Channel must be text or voice")
-        created = self._threads.create_thread(NewThread(owner_user_id=user_id, channel=channel))
+        spec = self._known(agent_key)
+        self._require_enabled(spec)
+        created = self._threads.create_thread(NewThread(owner_user_id=user_id, channel=channel, agent_key=spec.key))
         return self._thread(created)
+
+    def agents(self, role: str) -> dict:
+        self._require(role)
+        return self._catalog.public(self._departments.enabled())
+
+    def save_departments(self, role: str, keys: list[str]) -> dict:
+        self._require(role)
+        allowed = set(self._catalog.department_keys())
+        chosen = tuple(dict.fromkeys(keys))
+        if any(key not in allowed for key in chosen):
+            raise AssistantRejected("Unknown department")
+        enabled = self._departments.replace(chosen)
+        return self._catalog.public(enabled)
+
+    def profile(self, role: str, user_id: str, agent_key: str) -> dict:
+        self._require(role)
+        spec = self._known(agent_key)
+        enabled = spec.enabled_for(self._departments.enabled())
+        recent = self._threads.recent_for_agent(user_id, spec.key, 5) if enabled else []
+        threads = self._threads.list_threads(user_id, 1, spec.key) if enabled else []
+        last = threads[0].updated_at if threads else None
+        current = self._presenter.many(self._suggestions.open_suggestions(5)) if spec.key == PERSONAL_KEY and enabled else []
+        return {
+            "agent": self._catalog.describe(spec, enabled),
+            "status": self._status(enabled, last),
+            "health": {"last_run_at": last.isoformat() if last else None, "error_rate": None, "latency_ms": None, "recent_errors": []},
+            "tasks": {"current": current, "recent": [_turn(row) for row in recent]},
+            "permissions": "Read only. Owner and dispatcher.",
+            "voice": spec.voice,
+        }
 
     def thread(self, role: str, user_id: str, thread_id: str) -> dict:
         self._require(role)
@@ -70,11 +109,13 @@ class AssistantService:
 
     def send(self, role: str, user_id: str, thread_id: str, text: str, modality: str, session_tenant_id: str = "") -> dict:
         self._require(role)
-        self._require_thread(user_id, thread_id)
+        row = self._require_thread(user_id, thread_id)
+        spec = self._known(row.agent_key)
+        self._require_enabled(spec)
         cleaned = self._checked_text(text)
         if modality not in _MODALITIES:
             raise AssistantRejected("Modality must be text or voice")
-        final = self._graph.invoke(self._state(thread_id, user_id, cleaned, modality, role, session_tenant_id))
+        final = self._graph.invoke(self._state(thread_id, user_id, cleaned, modality, role, session_tenant_id, spec.key))
         saved = final.get("saved_reply") or {}
         reply = self._message(saved) if saved else self._unsaved_reply(final)
         return {
@@ -104,7 +145,39 @@ class AssistantService:
             raise AssistantRejected("Message text is required")
         return cleaned
 
-    def _state(self, thread_id: str, user_id: str, text: str, modality: str, role: str, session_tenant_id: str = "") -> dict:
+    def _known(self, agent_key: str | None) -> AgentSpec:
+        try:
+            return self._catalog.get(agent_key)
+        except KeyError:
+            raise AssistantRejected("Unknown agent") from None
+
+    def _require_enabled(self, spec: AgentSpec) -> None:
+        if spec.enabled_for(self._departments.enabled()):
+            return
+        raise AssistantForbidden("That department agent is turned off")
+
+    def _status(self, enabled: bool, last: datetime | None) -> str:
+        if not enabled:
+            return "disabled"
+        if last is None:
+            return "idle"
+        recent = datetime.now(timezone.utc) - timedelta(minutes=15)
+        if last.tzinfo is None:
+            last = last.replace(tzinfo=timezone.utc)
+        if last >= recent:
+            return "active"
+        return "idle"
+
+    def _state(
+        self,
+        thread_id: str,
+        user_id: str,
+        text: str,
+        modality: str,
+        role: str,
+        session_tenant_id: str,
+        agent_key: str,
+    ) -> dict:
         return {
             "thread_id": thread_id,
             "owner_user_id": user_id,
@@ -112,6 +185,7 @@ class AssistantService:
             "modality": modality,
             "role": role,
             "session_tenant_id": session_tenant_id,
+            "agent_key": agent_key,
             "tool_call_count": 0,
             "tool_results": [],
             "pending": [],
@@ -121,7 +195,7 @@ class AssistantService:
 
     def _thread(self, row: ThreadRecord) -> dict:
         updated = row.updated_at.isoformat() if row.updated_at else None
-        return {"id": row.id, "title": row.title, "channel": row.channel, "updated_at": updated}
+        return {"id": row.id, "title": row.title, "channel": row.channel, "updated_at": updated, "agent_key": row.agent_key}
 
     def _message(self, row: dict) -> dict:
         return {
@@ -140,3 +214,17 @@ class AssistantService:
             "body": final.get("reply_text") or "",
             "model": final.get("model") or self._mode,
         }
+
+
+def _turn(row: dict) -> dict:
+    created = row.get("created_at")
+    stamp = created.isoformat() if hasattr(created, "isoformat") else created
+    return {"id": str(row.get("id") or ""), "body": row.get("body") or "", "created_at": stamp}
+
+
+class _EmptyDepartments:
+    def enabled(self) -> frozenset[str]:
+        return frozenset()
+
+    def replace(self, keys: tuple[str, ...]) -> frozenset[str]:
+        return frozenset(keys)

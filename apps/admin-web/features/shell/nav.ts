@@ -6,7 +6,6 @@ import {
   Layers,
   LayoutDashboard,
   type LucideIcon,
-  MessageCircle,
   Receipt,
   Settings,
   Sparkles,
@@ -31,7 +30,6 @@ export const WORK_NAV: NavItem[] = [
   { href: "/reviews", label: "Reviews", icon: Star },
   { href: "/onboarding", label: "Onboarding", icon: Sparkles },
   { href: "/settings", label: "Settings", icon: Settings },
-  { href: "/assistant", label: "Personal Assistant Agent", icon: MessageCircle },
 ];
 
 export const ALL_NAV: NavItem[] = [...DESK_NAV, ...WORK_NAV];

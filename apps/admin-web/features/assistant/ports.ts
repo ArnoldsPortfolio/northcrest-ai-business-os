@@ -1,10 +1,13 @@
-import type { AssistantStatus, Suggestion, ThreadDetail, ThreadSummary, TurnResult } from "./types";
+import type { AgentCatalogResponse, AgentProfile, AssistantStatus, Suggestion, ThreadDetail, ThreadSummary, TurnResult } from "./types";
 
 export interface AssistantPort {
   status(): Promise<AssistantStatus>;
-  listThreads(): Promise<ThreadSummary[]>;
-  createThread(channel: "text" | "voice"): Promise<ThreadSummary>;
+  listThreads(agentKey?: string): Promise<ThreadSummary[]>;
+  createThread(channel: "text" | "voice", agentKey?: string): Promise<ThreadSummary>;
   getThread(threadId: string): Promise<ThreadDetail>;
   listSuggestions(): Promise<Suggestion[]>;
   sendMessage(threadId: string, text: string, modality?: "text" | "voice"): Promise<TurnResult>;
+  agents(): Promise<AgentCatalogResponse>;
+  saveDepartments(enabled: string[]): Promise<AgentCatalogResponse>;
+  profile(agentKey: string): Promise<AgentProfile>;
 }

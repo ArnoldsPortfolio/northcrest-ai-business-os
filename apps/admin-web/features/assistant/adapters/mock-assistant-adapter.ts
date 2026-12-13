@@ -1,5 +1,14 @@
 import type { AssistantPort } from "../ports";
-import type { AssistantMessage, AssistantStatus, Suggestion, ThreadDetail, ThreadSummary, TurnResult } from "../types";
+import type {
+  AgentCatalogResponse,
+  AgentProfile,
+  AssistantMessage,
+  AssistantStatus,
+  Suggestion,
+  ThreadDetail,
+  ThreadSummary,
+  TurnResult,
+} from "../types";
 
 const QUOTE: Suggestion = {
   id: "sug-water-heater",
@@ -40,6 +49,71 @@ const SEEDED_MESSAGES: AssistantMessage[] = [
   },
 ];
 
+const MOCK_DEPARTMENTS: AgentCatalogResponse["departments"] = [
+  [
+    "customer-service",
+    "Customer Service",
+    [
+      ["cs-follow-up", "Follow-up"],
+      ["cs-voice-receptionist", "Voice Receptionist"],
+      ["cs-reviews", "Reviews"],
+    ],
+  ],
+  [
+    "marketing",
+    "Marketing",
+    [
+      ["mkt-content", "Content"],
+      ["mkt-ads", "Ads"],
+      ["mkt-social", "Social Media"],
+    ],
+  ],
+  [
+    "sales",
+    "Sales",
+    [
+      ["sales-lead-follow-up", "Lead Follow-up"],
+      ["sales-quotes", "Quotes"],
+      ["sales-pipeline", "Pipeline"],
+    ],
+  ],
+  [
+    "operations",
+    "Operations",
+    [
+      ["ops-scheduling", "Scheduling"],
+      ["ops-job-tracking", "Job Tracking"],
+      ["ops-inventory", "Inventory"],
+    ],
+  ],
+  [
+    "finance",
+    "Finance",
+    [
+      ["fin-invoicing", "Invoicing"],
+      ["fin-collections", "Collections"],
+      ["fin-expenses", "Expenses"],
+    ],
+  ],
+].map(([key, name, children]) => ({
+  key: String(key),
+  name: String(name),
+  kind: "department",
+  department: String(key),
+  enabled: false,
+  voice: "Hailey",
+  tools: [],
+  subagents: (children as [string, string][]).map(([childKey, childName]) => ({
+    key: childKey,
+    name: childName,
+    kind: "sub",
+    department: String(key),
+    enabled: false,
+    voice: "Hailey",
+    tools: [],
+  })),
+}));
+
 /** Seeded Summit Peak desk. No network, no API key. */
 export class MockAssistantAdapter implements AssistantPort {
   private messages = SEEDED_MESSAGES.map((message) => ({ ...message }));
@@ -56,12 +130,46 @@ export class MockAssistantAdapter implements AssistantPort {
     };
   }
 
-  async listThreads(): Promise<ThreadSummary[]> {
-    return [{ id: "thread-summit", title: "What should I look at today?", channel: "text", updatedAt: "2026-12-12T15:00:00.000Z" }];
+  async listThreads(agentKey = "personal-assistant"): Promise<ThreadSummary[]> {
+    if (agentKey !== "personal-assistant") return [];
+    return [
+      { id: "thread-summit", title: "What should I look at today?", channel: "text", updatedAt: "2026-12-12T15:00:00.000Z", agentKey },
+    ];
   }
 
-  async createThread(): Promise<ThreadSummary> {
-    return { id: "thread-summit", title: "", channel: "text", updatedAt: "2026-12-12T15:00:00.000Z" };
+  async createThread(channel: "text" | "voice" = "text", agentKey = "personal-assistant"): Promise<ThreadSummary> {
+    return { id: "thread-summit", title: "", channel, updatedAt: "2026-12-12T15:00:00.000Z", agentKey };
+  }
+
+  async agents(): Promise<AgentCatalogResponse> {
+    return {
+      personal: {
+        key: "personal-assistant",
+        name: "Personal Assistant Agent",
+        kind: "personal",
+        department: null,
+        enabled: true,
+        voice: "Hailey",
+        tools: [],
+      },
+      departments: MOCK_DEPARTMENTS,
+    };
+  }
+
+  async saveDepartments(): Promise<AgentCatalogResponse> {
+    return this.agents();
+  }
+
+  async profile(): Promise<AgentProfile> {
+    const catalog = await this.agents();
+    return {
+      agent: catalog.personal,
+      status: "idle",
+      health: { lastRunAt: null, errorRate: null, latencyMs: null, recentErrors: [] },
+      tasks: { current: [], recent: [] },
+      permissions: "Read only. Owner and dispatcher.",
+      voice: "Hailey",
+    };
   }
 
   async getThread(): Promise<ThreadDetail> {

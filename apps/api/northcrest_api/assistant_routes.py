@@ -26,6 +26,12 @@ router = APIRouter(prefix="/v1/assistant", tags=["assistant"])
 
 class ThreadBody(BaseModel):
     channel: str = "text"
+    agent_key: str | None = None
+    tenant_id: str | None = None
+
+
+class DepartmentBody(BaseModel):
+    enabled: list[str]
     tenant_id: str | None = None
 
 
@@ -51,15 +57,35 @@ def assistant_status(request: Request) -> dict:
     return _call(request, None, lambda service, user: service.status(user.role))
 
 
+@router.get("/agents")
+def list_agents(request: Request) -> dict:
+    return _call(request, None, lambda service, user: service.agents(user.role))
+
+
+@router.put("/departments")
+def save_departments(body: DepartmentBody, request: Request) -> dict:
+    payload = body.model_dump()
+    return _call(request, payload, lambda service, user: service.save_departments(user.role, body.enabled))
+
+
+@router.get("/agents/{agent_key}/profile")
+def agent_profile(agent_key: str, request: Request) -> dict:
+    return _call(request, None, lambda service, user: service.profile(user.role, user.user_id, agent_key))
+
+
 @router.get("/threads")
-def list_threads(request: Request) -> dict:
-    return _call(request, None, lambda service, user: service.list_threads(user.role, user.user_id))
+def list_threads(request: Request, agent_key: str | None = None) -> dict:
+    return _call(request, None, lambda service, user: service.list_threads(user.role, user.user_id, agent_key))
 
 
 @router.post("/threads")
 def create_thread(body: ThreadBody, request: Request) -> dict:
     payload = body.model_dump()
-    return _call(request, payload, lambda service, user: service.open_thread(user.role, user.user_id, body.channel))
+    return _call(
+        request,
+        payload,
+        lambda service, user: service.open_thread(user.role, user.user_id, body.channel, body.agent_key),
+    )
 
 
 @router.get("/threads/{thread_id}")

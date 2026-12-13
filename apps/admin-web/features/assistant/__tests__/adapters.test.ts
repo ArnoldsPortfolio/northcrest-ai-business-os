@@ -70,7 +70,7 @@ describe("api assistant adapter", () => {
       if (path === "v1/assistant/threads" && init?.method === "POST") {
         return { id: "thread-1", title: "", channel: "text", updated_at: null };
       }
-      if (path === "v1/assistant/threads") return { items: [] };
+      if (path === "v1/assistant/threads" || path.startsWith("v1/assistant/threads?")) return { items: [] };
       if (path === "v1/assistant/suggestions") {
         return {
           items: [
