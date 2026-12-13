@@ -14,6 +14,8 @@ from northcrest_assistant.suggestions.present import SuggestionPresenter
 _NAME = "Personal Assistant Agent"
 _CHANNELS = frozenset({"text", "voice"})
 _MODALITIES = frozenset({"text", "voice"})
+_HISTORY_LIMIT = 50
+_TITLE_LIMIT = 80
 
 
 class AssistantService:
@@ -55,7 +57,7 @@ class AssistantService:
 
     def list_threads(self, role: str, user_id: str, agent_key: str | None = None) -> dict:
         self._require(role)
-        rows = self._threads.list_threads(user_id, 20, agent_key)
+        rows = self._threads.list_threads(user_id, _HISTORY_LIMIT, agent_key)
         return {"items": [self._thread(row) for row in rows]}
 
     def open_thread(self, role: str, user_id: str, channel: str, agent_key: str | None = None) -> dict:
@@ -96,6 +98,19 @@ class AssistantService:
             "permissions": "Read only. Owner and dispatcher.",
             "voice": spec.voice,
         }
+
+    def rename_thread(self, role: str, user_id: str, thread_id: str, title: str) -> dict:
+        self._require(role)
+        renamed = self._threads.rename_thread(thread_id, user_id, self._title(title))
+        if renamed is None:
+            raise AssistantNotFound()
+        return self._thread(renamed)
+
+    def delete_thread(self, role: str, user_id: str, thread_id: str) -> dict:
+        self._require(role)
+        if not self._threads.delete_thread(thread_id, user_id):
+            raise AssistantNotFound()
+        return {"deleted": True}
 
     def thread(self, role: str, user_id: str, thread_id: str) -> dict:
         self._require(role)
@@ -138,6 +153,14 @@ class AssistantService:
         if row is None:
             raise AssistantNotFound()
         return row
+
+    def _title(self, title: str) -> str:
+        cleaned = (title or "").strip()
+        if not cleaned:
+            raise AssistantRejected("A chat title is required")
+        if len(cleaned) > _TITLE_LIMIT:
+            raise AssistantRejected("A chat title can be at most 80 characters")
+        return cleaned
 
     def _checked_text(self, text: str) -> str:
         cleaned = self._builder.owner_message(text or "")

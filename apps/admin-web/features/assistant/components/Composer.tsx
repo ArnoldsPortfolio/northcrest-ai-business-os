@@ -5,11 +5,17 @@ export function Composer({
   sending,
   onDraft,
   onSend,
+  label = "Message the Personal Assistant Agent",
+  placeholder = "Ask about quotes, invoices, or today's work",
+  fieldId = "assistant-draft",
 }: {
   draft: string;
   sending: boolean;
   onDraft: (value: string) => void;
   onSend: () => void;
+  label?: string;
+  placeholder?: string;
+  fieldId?: string;
 }) {
   return (
     <form
@@ -19,14 +25,14 @@ export function Composer({
         onSend();
       }}
     >
-      <label className="sr-only" htmlFor="assistant-draft">
-        Message the Personal Assistant Agent
+      <label className="sr-only" htmlFor={fieldId}>
+        {label}
       </label>
       <input
-        id="assistant-draft"
+        id={fieldId}
         className="min-w-0 flex-1 rounded-2xl border border-line bg-paper px-3 py-2 text-sm text-ink"
         value={draft}
-        placeholder="Ask about quotes, invoices, or today's work"
+        placeholder={placeholder}
         disabled={sending}
         onChange={(event) => onDraft(event.target.value)}
       />

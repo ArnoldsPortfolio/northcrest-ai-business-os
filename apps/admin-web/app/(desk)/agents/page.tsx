@@ -45,7 +45,10 @@ function AgentsView() {
   if (canUseAssistant(session.role) && CATALOG_KEYS.has(selected)) {
     return (
       <>
-        <PageHeader title="Agents" hint="Talk with the Personal Assistant, then a department agent. Click a name for its profile." />
+        <PageHeader
+          title="Agents"
+          hint="Personal Assistant opens first. Click a department to show its sub-agents. Each agent keeps its own chats."
+        />
         <AgentsDesk agentKey={selected} />
       </>
     );

@@ -217,16 +217,22 @@ Importing the API compiles the fleet graphs, which builds the builtin governance
 ```mermaid
 flowchart TD
   page["app/(desk)/agents/page.tsx"] --> desk["features/agents-desk/AgentsDesk.tsx"]
+  desk --> tree["features/agents-desk/AgentTree.tsx"]
+  desk --> history["features/agents-desk/ChatHistory.tsx"]
   desk --> chat["features/assistant/components/ChatColumn.tsx"]
-  desk --> catalog["GET /v1/assistant/agents"]
+  tree --> catalog["GET /v1/assistant/agents"]
   catalog --> reg["packages/assistant/northcrest_assistant/agent_catalog.py"]
+  history --> threads["GET POST PATCH DELETE /v1/assistant/threads"]
+  chat --> send["POST /v1/assistant/threads/id/messages"]
+  send --> graph["packages/assistant/northcrest_assistant/graph.py"]
+  threads --> store["packages/adapters/northcrest_adapters/assistant_store.py"]
+  store --> pg[("assistant_threads and assistant_messages")]
   settings["features/agents-desk/DepartmentSettings.tsx"] --> put["PUT /v1/assistant/departments"]
   put --> access["packages/adapters/northcrest_adapters/department_access.py"]
-  access --> pg[("assistant_department_access")]
-  chat --> threads["assistant_threads.agent_key"]
+  access --> dept[("assistant_department_access")]
 ```
 
-`/assistant` redirects to `/agents?agent=personal-assistant`. Department agents start disabled. A turned-off department returns 403 on thread create. Profile health leaves error rate and latency null. The personal assistant's tool list includes the governance proposal tools. Confirmed by `tests/test_agent_catalog.py`, `tests/test_agent_desk_api.py`, and `features/agents-desk/__tests__/tree.test.ts`. Dispatch stays on its own calendar path.
+`/assistant` redirects to `/agents?agent=personal-assistant`. Department agents start disabled. A click expands that department's sub-agents. A turned-off department returns 403 on thread create. Chats are `assistant_threads` rows for the session user and `agent_key`. Revision 0008 indexes that list. Rename is PATCH and delete is a soft delete. The turn still runs on the assistant graph. Confirmed by `tests/test_agent_catalog.py`, `tests/test_agent_desk_api.py`, `tests/test_agent_chat_history.py`, `tests/test_agent_chat_api.py`, and `features/agents-desk/__tests__/tree.test.ts`. Dispatch stays on its own calendar path.
 
 ## Agent containers
 
@@ -247,7 +253,7 @@ Confirmed as files. Not deployed. `HttpAgentRuntime` is the swap point for AWS l
 
 ```mermaid
 flowchart TD
-  rev["alembic 0001 through 0007"] --> tables["uuid keys, numeric money, deleted_at, tsvector"]
+  rev["alembic 0001 through 0008"] --> tables["uuid keys, numeric money, deleted_at, tsvector"]
   tables --> parts["events, messages, metric_samples RANGE partitions"]
   tables --> rls["RLS USING tenant_id = app_tenant"]
 ```
@@ -292,6 +298,8 @@ flowchart TD
 | `alembic/versions/0003_main_assistant.py` | Assistant tables, partitions, forced RLS |
 | `alembic/versions/0006_governance.py` | Policy, verdicts, quarantine, cost, kill switch, forced RLS, claim_pending_outbox |
 | `alembic/versions/0007_agent_catalog.py` | Thread agent key and department access. Forced RLS. Follows 0006 |
+| `alembic/versions/0008_agent_chat_history.py` | History index and 80-character title check on assistant_threads. Follows 0007 |
+| `docs/adr/0021-agent-chat-history.md` | Nested folders and per-agent chat history |
 | `packages/assistant/northcrest_assistant/agent_catalog.py` | Desk agent registry. Departments start off |
 | `packages/adapters/northcrest_adapters/department_access.py` | Which departments a tenant has turned on |
 | `apps/admin-web/features/agents-desk/` | Agents tab, department settings, profile |

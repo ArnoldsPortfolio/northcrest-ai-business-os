@@ -25,6 +25,7 @@ export function ChatColumn({
   showSteps,
   heading,
   title,
+  askLabel,
   speaker,
   listen,
 }: {
@@ -40,6 +41,7 @@ export function ChatColumn({
   showSteps: boolean;
   heading: boolean;
   title?: string;
+  askLabel?: string;
   speaker?: { enabled: boolean; onToggle: () => void };
   listen?: {
     phase: ListenPhase;
@@ -87,7 +89,15 @@ export function ChatColumn({
         <MessageList messages={detail?.messages ?? []} />
         {showSteps && lastAssistant ? <NextStepsStrip suggestions={suggestions} /> : null}
       </div>
-      <Composer draft={draft} sending={sending} onDraft={onDraft} onSend={onSend} />
+      <Composer
+        draft={draft}
+        sending={sending}
+        onDraft={onDraft}
+        onSend={onSend}
+        label={askLabel ?? `Message ${title ?? "the Personal Assistant Agent"}`}
+        placeholder={title ? `Message ${title}` : undefined}
+        fieldId="agent-chat-draft"
+      />
     </div>
   );
 }
