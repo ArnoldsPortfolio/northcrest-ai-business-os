@@ -8,16 +8,20 @@ Generated from the files in this branch. F1–F23 are compiled in `packages/agen
 flowchart LR
   web["apps/admin-web"] --> api["apps/api/northcrest_api/main.py"]
   api --> brain["packages/agents/northcrest_agents/lead_graph.py"]
+  api --> assistant["packages/assistant/northcrest_assistant/service.py"]
   api --> repos["packages/db/northcrest_db/repositories.py"]
   api --> tenancy["packages/tenancy/northcrest_tenancy/binding.py"]
   repos --> pg[("Postgres")]
   alembic["alembic/versions/0001_initial.sql"] --> pg
+  alembic3["alembic/versions/0003_main_assistant.py"] --> pg
   agents["packages/agents"] --> ports["packages/ports/northcrest_ports/protocols.py"]
+  assistant --> aport["packages/assistant/northcrest_assistant/ports.py"]
   adapters["packages/adapters"] --> ports
+  adapters --> aport
   api --> adapters
 ```
 
-Confirmed: the API imports the brain, repositories, and tenancy package. Agents do not import adapters. The voice gateway does not import the database.
+Confirmed: the API imports the brain, the Personal Assistant Agent, repositories, and tenancy. The assistant package does not import adapters. Agents do not import adapters. The voice gateway does not import the database.
 
 ## Runtime: sign in and load the desk
 
@@ -65,7 +69,33 @@ flowchart TD
   repo --> pg[("agent_metrics, agent_activity")]
 ```
 
-The desk adds no endpoints. The tenant comes from the session cookie on the proxy; the ports take no tenant argument.
+The metrics and fleet screens add no endpoints. The tenant comes from the session cookie on the proxy; the ports take no tenant argument.
+
+## Runtime: Personal Assistant Agent chat
+
+```mermaid
+flowchart TD
+  launcher["features/assistant/components/AssistantHost.tsx"] --> page["app/(desk)/assistant/page.tsx"]
+  launcher --> panel["features/assistant/components/AssistantPanel.tsx"]
+  page --> hook["features/assistant/hooks/use-assistant-thread.ts"]
+  panel --> hook
+  hook --> port["features/assistant/ports.ts AssistantPort"]
+  port --> adapter["features/assistant/adapters/api-assistant-adapter.ts"]
+  port --> mock["features/assistant/adapters/mock-assistant-adapter.ts"]
+  adapter --> proxy["apps/admin-web/app/api/backend/[...path]/route.ts"]
+  proxy --> routes["apps/api/northcrest_api/assistant_routes.py"]
+  routes --> wire["apps/api/northcrest_api/assistant_wiring.py"]
+  wire --> svc["packages/assistant/northcrest_assistant/service.py"]
+  svc --> graph["packages/assistant/northcrest_assistant/graph.py"]
+  graph --> fleet["packages/adapters/northcrest_adapters/fleet_read.py"]
+  graph --> model["MockModelAdapter or OpenAIModelAdapter"]
+  graph --> steps["packages/assistant/northcrest_assistant/suggestions/chat_steps.py"]
+  graph --> store["packages/adapters/northcrest_adapters/assistant_store.py"]
+  store --> pg[("assistant_threads, assistant_messages, assistant_suggestions")]
+  fleet --> pg
+```
+
+`OPENAI_API_KEY` empty selects `packages/adapters/northcrest_adapters/mock_model.py`. A key selects `openai_model.py` with `ASSISTANT_MODEL`, default `gpt-6-luna`. The mock reply copies counts and quote totals from `PostgresFleetRead`. Confirmed by `tests/test_assistant_turn.py` and `tests/test_assistant_api.py`. Technician and platform admin receive 403. A body `tenant_id` is ignored. Tenant B cannot read tenant A's thread. Voice, memory learning, approve/reject, and the outbox worker are not on this path.
 
 ## Agent containers
 
@@ -86,7 +116,7 @@ Confirmed as files. Not deployed. `HttpAgentRuntime` is the swap point for AWS l
 
 ```mermaid
 flowchart TD
-  rev["alembic 0001 and 0002"] --> tables["uuid keys, numeric money, deleted_at, tsvector"]
+  rev["alembic 0001, 0002, and 0003"] --> tables["uuid keys, numeric money, deleted_at, tsvector"]
   tables --> parts["events, messages, metric_samples RANGE partitions"]
   tables --> rls["RLS USING tenant_id = app_tenant"]
 ```
@@ -106,6 +136,17 @@ flowchart TD
 | `packages/agents/northcrest_agents/studio.py` | Studio graph payload (backend only; the desk no longer uses it) |
 | `packages/agents/northcrest_agents/serve.py` | Per-agent HTTP process |
 | `apps/api/northcrest_api/main.py` | HTTP API |
+| `apps/api/northcrest_api/assistant_routes.py` | Personal Assistant Agent routes. Tenant from the session |
+| `apps/api/northcrest_api/assistant_wiring.py` | Builds mock or OpenAI model and the assistant service |
+| `packages/assistant/northcrest_assistant/service.py` | Chat turn, threads, status, suggestion list |
+| `packages/assistant/northcrest_assistant/graph.py` | LangGraph: load context, model, tools, save, next steps |
+| `packages/adapters/northcrest_adapters/mock_model.py` | Scripted reply when `OPENAI_API_KEY` is empty |
+| `packages/adapters/northcrest_adapters/openai_model.py` | Responses API. Key stays on the adapter |
+| `packages/adapters/northcrest_adapters/assistant_store.py` | Thread, message, and suggestion rows |
+| `packages/adapters/northcrest_adapters/fleet_read.py` | Fleet snapshot without customer phones or names |
+| `alembic/versions/0003_main_assistant.py` | Assistant tables, partitions, forced RLS |
+| `apps/admin-web/features/assistant/` | Desk port, panel, launcher, `/assistant` page |
+| `docs/adr/0015-personal-assistant-agent.md` | Personal Assistant Agent decision |
 | `apps/admin-web/app/(desk)/dashboard/page.tsx` | Command Center: KPIs, task volume, agent table, fleet and engineer feeds |
 | `apps/admin-web/app/(desk)/agents/page.tsx`, `fleets/page.tsx`, `engineers/page.tsx` | Agents, Fleets, Engineers |
 | `apps/admin-web/lib/create-ports.ts` | Chooses API or mock adapters for the three ports |

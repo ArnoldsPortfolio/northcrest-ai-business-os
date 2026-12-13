@@ -1,10 +1,12 @@
 "use client";
 
+import { canUseAssistant } from "@/features/assistant/access";
 import { cn } from "@/lib/utils";
 import { Hexagon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { DESK_NAV, type NavItem, WORK_NAV, isActive } from "./nav";
+import { useSession } from "./session-context";
 
 function NavGroup({ title, items, pathname }: { title: string; items: NavItem[]; pathname: string }) {
   return (
@@ -43,6 +45,8 @@ function NavGroup({ title, items, pathname }: { title: string; items: NavItem[];
 
 export function Sidebar() {
   const pathname = usePathname();
+  const { session } = useSession();
+  const work = WORK_NAV.filter((item) => item.href !== "/assistant" || canUseAssistant(session.role));
   return (
     <aside className="glass hidden w-60 shadow-[8px_0_32px_-12px_rgb(0_0_0/0.45)] shrink-0 flex-col border-y-0 border-l-0 px-3 py-4 md:flex md:min-h-screen">
       <Link href="/dashboard" className="flex items-center gap-2.5 px-3 pb-2">
@@ -56,7 +60,7 @@ export function Sidebar() {
       </Link>
       <nav aria-label="Primary" className="flex-1">
         <NavGroup title="Desk" items={DESK_NAV} pathname={pathname} />
-        <NavGroup title="Work" items={WORK_NAV} pathname={pathname} />
+        <NavGroup title="Work" items={work} pathname={pathname} />
       </nav>
     </aside>
   );

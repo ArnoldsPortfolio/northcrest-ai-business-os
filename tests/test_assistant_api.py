@@ -1,0 +1,113 @@
+"""Personal Assistant Agent HTTP tests. The body cannot choose the tenant."""
+
+import os
+
+import psycopg
+import pytest
+from fastapi.testclient import TestClient
+from psycopg.rows import dict_row
+
+os.environ.setdefault("NORTHCREST_ENV", "local")
+os.environ.setdefault("SESSION_SECRET", "local-dev-only-change-me")
+os.environ.setdefault("DATABASE_URL", "postgresql://northcrest_app:northcrest_app@localhost:5432/northcrest")
+os.environ.setdefault("DATABASE_URL_MIGRATE", "postgresql://postgres:postgres@localhost:5432/northcrest")
+os.environ.setdefault("DEMO_PASSWORD", "summit-peak-demo")
+os.environ["OPENAI_API_KEY"] = ""
+
+from northcrest_api.main import app  # noqa: E402
+
+MIGRATE = os.environ["DATABASE_URL_MIGRATE"]
+
+
+@pytest.fixture()
+def client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
+    monkeypatch.setenv("OPENAI_API_KEY", "")
+    return TestClient(app)
+
+
+def _login(client: TestClient, email: str) -> TestClient:
+    response = client.post("/v1/session/login", json={"email": email, "password": "summit-peak-demo"})
+    assert response.status_code == 200, response.text
+    return client
+
+
+def test_owner_can_chat_and_the_reply_uses_fleet_money(client: TestClient) -> None:
+    _login(client, "jordan.hale@summitpeak.example")
+    status = client.get("/v1/assistant/status")
+    assert status.status_code == 200, status.text
+    body = status.json()
+    assert body["mode"] == "mock"
+    assert body["model"] == "gpt-6-luna"
+    assert body["assistant_name"] == "Personal Assistant Agent"
+    assert "sk-" not in status.text
+    created = client.post("/v1/assistant/threads", json={"channel": "text", "tenant_id": "00000000-0000-0000-0000-000000000000"})
+    assert created.status_code == 200, created.text
+    thread_id = created.json()["id"]
+    sent = client.post(
+        f"/v1/assistant/threads/{thread_id}/messages",
+        json={"text": "What should I look at?", "modality": "text", "tenant_id": "00000000-0000-0000-0000-000000000099"},
+    )
+    assert sent.status_code == 200, sent.text
+    payload = sent.json()
+    assert "6800.00" in payload["reply"]["body"]
+    assert payload["mode"] == "mock"
+    assert payload["memories_proposed"] == []
+    titles = [item["title"] for item in payload["suggestions"]]
+    assert "Review quote waiting for approval" in titles
+    quote = next(item for item in payload["suggestions"] if item["action_kind"] == "open_quote_review")
+    assert quote["money_impact_amount"] == "6800.00"
+    assert quote["gate_kind"] == "human_interrupt"
+    detail = client.get(f"/v1/assistant/threads/{thread_id}")
+    assert detail.status_code == 200, detail.text
+    roles = [item["role"] for item in detail.json()["messages"]]
+    assert roles == ["owner", "assistant"]
+    with psycopg.connect(MIGRATE, row_factory=dict_row) as conn:
+        row = conn.execute(
+            """
+            SELECT t.slug
+            FROM assistant_threads th
+            JOIN tenants t ON t.id = th.tenant_id
+            WHERE th.id = %s
+            """,
+            (thread_id,),
+        ).fetchone()
+    assert row["slug"] == "summit-peak"
+
+
+def test_dispatcher_can_chat_and_technician_and_admin_cannot(client: TestClient) -> None:
+    _login(client, "casey.nguyen@summitpeak.example")
+    created = client.post("/v1/assistant/threads", json={"channel": "text"})
+    assert created.status_code == 200, created.text
+    sent = client.post(
+        f"/v1/assistant/threads/{created.json()['id']}/messages",
+        json={"text": "What is open?", "modality": "text"},
+    )
+    assert sent.status_code == 200, sent.text
+    technician = TestClient(app)
+    _login(technician, "riley.brooks@summitpeak.example")
+    assert technician.get("/v1/assistant/status").status_code == 403
+    admin = TestClient(app)
+    _login(admin, "devon.cho@northcrest.example")
+    assert admin.get("/v1/assistant/threads").status_code == 403
+
+
+def test_another_tenant_cannot_read_the_thread(client: TestClient) -> None:
+    _login(client, "jordan.hale@summitpeak.example")
+    thread_id = client.post("/v1/assistant/threads", json={"channel": "text"}).json()["id"]
+    client.post(f"/v1/assistant/threads/{thread_id}/messages", json={"text": "Summit only", "modality": "text"})
+    other = TestClient(app)
+    _login(other, "taylor.ortiz@redmesa.example")
+    assert other.get(f"/v1/assistant/threads/{thread_id}").status_code == 404
+    assert other.get("/v1/assistant/threads").json()["items"] == []
+
+
+def test_suggestions_survive_a_reload(client: TestClient) -> None:
+    _login(client, "jordan.hale@summitpeak.example")
+    thread_id = client.post("/v1/assistant/threads", json={"channel": "text"}).json()["id"]
+    client.post(f"/v1/assistant/threads/{thread_id}/messages", json={"text": "Next", "modality": "text"})
+    client.post(f"/v1/assistant/threads/{thread_id}/messages", json={"text": "Again", "modality": "text"})
+    listed = client.get("/v1/assistant/suggestions")
+    assert listed.status_code == 200
+    keys = [item["dedupe_key"] for item in listed.json()["items"]]
+    assert len(keys) == len(set(keys))
+    assert any(key.startswith("quote_needs_review:") for key in keys)

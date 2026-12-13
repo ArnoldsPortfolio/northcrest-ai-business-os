@@ -1,0 +1,114 @@
+"""Fleet reads for the Personal Assistant Agent. Customer phones and names stay out of the prompt."""
+
+from datetime import datetime
+
+from psycopg import Connection
+
+from northcrest_adapters.rows import plain_row
+
+_KINDS = {
+    "leads": """
+        SELECT id, status, tier, score, problem, source, created_at
+        FROM leads
+        WHERE deleted_at IS NULL
+        ORDER BY created_at DESC
+        LIMIT %(limit)s
+    """,
+    "quotes": """
+        SELECT id, title, status, total_amount, needs_review, created_at
+        FROM quotes
+        WHERE deleted_at IS NULL
+        ORDER BY created_at DESC
+        LIMIT %(limit)s
+    """,
+    "invoices": """
+        SELECT id, status, total_amount, balance_amount, due_on, created_at
+        FROM invoices
+        WHERE deleted_at IS NULL
+        ORDER BY created_at DESC
+        LIMIT %(limit)s
+    """,
+    "appointments": """
+        SELECT id, title, starts_at, ends_at, status
+        FROM appointments
+        WHERE deleted_at IS NULL
+        ORDER BY starts_at
+        LIMIT %(limit)s
+    """,
+    "escalations": """
+        SELECT id, reason, priority, status, summary, due_at, created_at
+        FROM escalation_tasks
+        WHERE deleted_at IS NULL
+        ORDER BY priority, created_at DESC
+        LIMIT %(limit)s
+    """,
+}
+
+
+class PostgresFleetRead:
+    def __init__(self, conn: Connection) -> None:
+        self._conn = conn
+
+    def counts(self) -> dict[str, int]:
+        row = self._conn.execute(
+            """
+            SELECT
+              (SELECT count(*) FROM leads WHERE deleted_at IS NULL) AS leads,
+              (SELECT count(*) FROM jobs WHERE deleted_at IS NULL AND status NOT IN ('paid', 'lost')) AS open_jobs,
+              (SELECT count(*) FROM quotes WHERE deleted_at IS NULL AND status = 'needs_review') AS quotes_waiting,
+              (SELECT count(*) FROM escalation_tasks WHERE deleted_at IS NULL AND status = 'open') AS open_escalations
+            """
+        ).fetchone()
+        if row is None:
+            return {"leads": 0, "open_jobs": 0, "quotes_waiting": 0, "open_escalations": 0}
+        return {key: int(row[key]) for key in row}
+
+    def metrics(self) -> list[dict]:
+        return self._rows(
+            """
+            SELECT agent_key, display_name, sector, status, tasks_run, success_rate, error_rate, latency_ms
+            FROM agent_metrics
+            WHERE deleted_at IS NULL
+            ORDER BY sector, display_name
+            """
+        )
+
+    def activity(self, limit: int) -> list[dict]:
+        return self._rows(
+            """
+            SELECT id, sector, actor_kind, summary, status, created_at
+            FROM agent_activity
+            WHERE deleted_at IS NULL
+            ORDER BY created_at DESC
+            LIMIT %(limit)s
+            """,
+            {"limit": self._limit(limit)},
+        )
+
+    def list_records(self, kind: str, limit: int) -> list[dict]:
+        sql = _KINDS.get(kind)
+        if sql is None:
+            return []
+        return self._rows(sql, {"limit": self._limit(limit)})
+
+    def recent_events(self, since: datetime, limit: int) -> list[dict]:
+        return self._rows(
+            """
+            SELECT id, name, payload, created_at
+            FROM events
+            WHERE deleted_at IS NULL AND created_at >= %(since)s
+            ORDER BY created_at DESC
+            LIMIT %(limit)s
+            """,
+            {"since": since, "limit": self._limit(limit)},
+        )
+
+    def _rows(self, sql: str, params: dict | None = None) -> list[dict]:
+        return [plain_row(row) for row in self._conn.execute(sql, params or {}).fetchall()]
+
+    def _limit(self, value: int) -> int:
+        if value < 1:
+            return 1
+        if value > 50:
+            return 50
+        return value

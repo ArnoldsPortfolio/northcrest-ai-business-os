@@ -1,0 +1,157 @@
+"""In-memory ports for Personal Assistant Agent tests. No database and no network."""
+
+from datetime import datetime, timezone
+from decimal import Decimal
+
+from northcrest_assistant.schemas import NewMessage, NewSuggestion, NewThread, Suggestion, ThreadRecord
+
+
+class MemoryThreads:
+    def __init__(self) -> None:
+        self.threads: dict[str, ThreadRecord] = {}
+        self.messages: list[dict] = []
+        self._seq = 0
+
+    def list_threads(self, owner_user_id: str, limit: int) -> list[ThreadRecord]:
+        rows = [row for row in self.threads.values() if row.owner_user_id == owner_user_id]
+        return rows[:limit]
+
+    def create_thread(self, draft: NewThread) -> ThreadRecord:
+        self._seq += 1
+        row = ThreadRecord(
+            id=f"thread-{self._seq}",
+            owner_user_id=draft.owner_user_id,
+            title="",
+            channel=draft.channel,
+            updated_at=datetime.now(timezone.utc),
+        )
+        self.threads[row.id] = row
+        return row
+
+    def get_thread(self, thread_id: str, owner_user_id: str) -> ThreadRecord | None:
+        row = self.threads.get(thread_id)
+        if row is None or row.owner_user_id != owner_user_id:
+            return None
+        return row
+
+    def set_title_if_blank(self, thread_id: str, title: str) -> None:
+        row = self.threads.get(thread_id)
+        if row is None or row.title:
+            return
+        self.threads[thread_id] = ThreadRecord(row.id, row.owner_user_id, title, row.channel, row.updated_at)
+
+    def list_messages(self, thread_id: str, limit: int) -> list[dict]:
+        rows = [row for row in self.messages if row["thread_id"] == thread_id]
+        return rows[-limit:]
+
+    def append_message(self, message: NewMessage) -> dict:
+        self._seq += 1
+        saved = {
+            "id": f"msg-{self._seq}",
+            "thread_id": message.thread_id,
+            "role": message.role,
+            "modality": message.modality,
+            "body": message.body,
+            "model": message.model,
+            "tool_name": message.tool_name,
+        }
+        self.messages.append(saved)
+        return saved
+
+
+class MemorySuggestions:
+    def __init__(self) -> None:
+        self.rows: list[Suggestion] = []
+        self._seq = 0
+
+    def open_suggestions(self, limit: int) -> list[Suggestion]:
+        open_rows = [row for row in self.rows if row.status == "proposed"]
+        return open_rows[:limit]
+
+    def find_proposed(self, dedupe_key: str) -> Suggestion | None:
+        for row in self.rows:
+            if row.dedupe_key == dedupe_key and row.status == "proposed":
+                return row
+        return None
+
+    def insert_if_new(self, suggestion: NewSuggestion) -> Suggestion | None:
+        if self.find_proposed(suggestion.dedupe_key) is not None:
+            return None
+        self._seq += 1
+        stored = Suggestion(
+            id=f"sug-{self._seq}",
+            thread_id=suggestion.thread_id,
+            rule_key=suggestion.rule_key,
+            title=suggestion.title,
+            reason=suggestion.reason,
+            action_kind=suggestion.action_kind,
+            gate_kind=suggestion.gate_kind,
+            required_role=suggestion.required_role,
+            priority=suggestion.priority,
+            money_impact_amount=suggestion.money_impact_amount,
+            score=suggestion.score,
+            status="proposed",
+            dedupe_key=suggestion.dedupe_key,
+        )
+        self.rows.append(stored)
+        return stored
+
+    def decide(self, decision) -> Suggestion:
+        raise AssertionError(decision)
+
+
+class FixedFleet:
+    def __init__(self, snapshot: dict | None = None) -> None:
+        self.snapshot = snapshot or {
+            "counts": {"leads": 0, "open_jobs": 0, "quotes_waiting": 0, "open_escalations": 0},
+            "quotes": [],
+            "invoices": [],
+            "escalations": [],
+            "leads": [],
+            "appointments": [],
+            "metrics": [],
+            "activity": [],
+        }
+
+    def counts(self) -> dict[str, int]:
+        return dict(self.snapshot["counts"])
+
+    def metrics(self) -> list[dict]:
+        return list(self.snapshot["metrics"])
+
+    def activity(self, limit: int) -> list[dict]:
+        return list(self.snapshot["activity"])[:limit]
+
+    def list_records(self, kind: str, limit: int) -> list[dict]:
+        return list(self.snapshot.get(kind) or [])[:limit]
+
+    def recent_events(self, since: datetime, limit: int) -> list[dict]:
+        _ = since
+        return []
+
+
+def waiting_quote_fleet() -> FixedFleet:
+    return FixedFleet(
+        {
+            "counts": {"leads": 2, "open_jobs": 1, "quotes_waiting": 1, "open_escalations": 0},
+            "quotes": [
+                {
+                    "id": "quote-1",
+                    "title": "Water heater replacement",
+                    "status": "needs_review",
+                    "total_amount": "6800.00",
+                    "needs_review": True,
+                }
+            ],
+            "invoices": [],
+            "escalations": [],
+            "leads": [],
+            "appointments": [],
+            "metrics": [],
+            "activity": [],
+        }
+    )
+
+
+def money(value: str) -> Decimal:
+    return Decimal(value)

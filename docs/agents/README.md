@@ -33,6 +33,7 @@ Charters:
 - [Campaign (phase 2)](charters/campaign.md)
 - [HR (phase 2)](charters/hr.md)
 - [Human roles](charters/human-roles.md)
+- [Personal Assistant Agent](charters/personal-assistant.md)
 
 Legal and compliance sentences stay as this marker until Arnold Morales or his counsel replaces them:
 

@@ -16,6 +16,7 @@ Owners, dispatchers, technicians, and North Crest platform admins share one UI a
   - **Technician** — their assigned jobs, checklist, photos, and time. They do not approve quotes or change tenant settings.
   - **Platform admin** — North Crest staff. Create a tenant, run the isolation check, see adapter health for the tenant they just opened. They do not get a blanket view of every tenant's customers.
 - The API authorizes every route from the session role. Hiding a button is not the control.
+- The Personal Assistant Agent follows the same roles. The owner will decide suggestions and memory. A dispatcher may chat and read. A technician and a platform admin get no access. See [ADR 0015](0015-personal-assistant-agent.md).
 - Webhooks use HMAC signatures and a timestamp window, not staff cookies.
 - Customer identity before a booking change is a separate check (two facts), specified on F3. That is not a staff session.
 - v1 does not add SSO. The port for identity can grow later without changing the role names.

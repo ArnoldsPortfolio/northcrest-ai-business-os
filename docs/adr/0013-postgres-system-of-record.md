@@ -9,7 +9,7 @@ User accounts, jobs, money, and messages have to survive restarts and grow to 10
 
 ## Decision
 
-- Alembic revisions under `alembic/versions` are the schema history. `0001` creates the tables. `0002` keeps row-level security on `tenant_id` so a soft delete can be written.
+- Alembic revisions under `alembic/versions` are the schema history. `0001` creates the tables. `0002` keeps row-level security on `tenant_id` so a soft delete can be written. `0003` adds the Personal Assistant Agent tables with the same tenant policy. `assistant_messages` is partitioned by month, like `messages`.
 - Every tenant-owned row has `tenant_id`, a uuid primary key, `created_at`, `updated_at`, and `deleted_at`. The `tenants` table is the root and has no parent tenant id.
 - Repositories are the only write path used by the API. Inserts call `app_tenant()`. They do not take a tenant id from the request.
 - Money columns are `numeric(14, 2)` (rates use `numeric(14, 4)`). Python does not use binary floats for those values.
