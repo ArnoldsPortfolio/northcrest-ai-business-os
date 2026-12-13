@@ -114,9 +114,63 @@ const MOCK_DEPARTMENTS: AgentCatalogResponse["departments"] = [
   })),
 }));
 
-/** Seeded Summit Peak desk. No network, no API key. */
+type StoredThread = ThreadSummary & { messages: AssistantMessage[] };
+
+function seedThreads(): StoredThread[] {
+  return [
+    {
+      id: "thread-summit",
+      title: "What should I look at today?",
+      channel: "text",
+      updatedAt: "2026-12-12T15:00:00.000Z",
+      agentKey: "personal-assistant",
+      messages: SEEDED_MESSAGES.map((message) => ({ ...message })),
+    },
+    {
+      id: "thread-invoice",
+      title: "Unpaid invoice follow-up",
+      channel: "text",
+      updatedAt: "2026-12-11T18:30:00.000Z",
+      agentKey: "personal-assistant",
+      messages: [
+        { id: "msg-inv-owner", role: "owner", modality: "text", body: "Which invoice is still open?", model: null },
+        { id: "msg-inv-assistant", role: "assistant", modality: "text", body: "An invoice still has a balance of 420.00.", model: "mock" },
+      ],
+    },
+    {
+      id: "thread-quotes",
+      title: "Open quotes",
+      channel: "text",
+      updatedAt: "2026-12-10T14:00:00.000Z",
+      agentKey: "sales-quotes",
+      messages: [
+        { id: "msg-quote-owner", role: "owner", modality: "text", body: "What quotes are waiting?", model: null },
+        {
+          id: "msg-quote-assistant",
+          role: "assistant",
+          modality: "text",
+          body: "Mock reply for sales-quotes. No model is called. The API runs this turn on the assistant graph.",
+          model: "mock",
+        },
+      ],
+    },
+  ];
+}
+
+function summaryOf(thread: StoredThread): ThreadSummary {
+  return { id: thread.id, title: thread.title, channel: thread.channel, updatedAt: thread.updatedAt, agentKey: thread.agentKey };
+}
+
+/**
+ * Seeded Summit Peak desk. No network and no model call.
+ * Department chats here are a stub. The API adapter runs the assistant graph.
+ */
 export class MockAssistantAdapter implements AssistantPort {
-  private messages = SEEDED_MESSAGES.map((message) => ({ ...message }));
+  private threads = seedThreads();
+  private departments = MOCK_DEPARTMENTS.map((department) => ({
+    ...department,
+    subagents: department.subagents?.map((child) => ({ ...child })),
+  }));
   private suggestions = [QUOTE, INVOICE];
   private seq = 1;
 
@@ -131,14 +185,25 @@ export class MockAssistantAdapter implements AssistantPort {
   }
 
   async listThreads(agentKey = "personal-assistant"): Promise<ThreadSummary[]> {
-    if (agentKey !== "personal-assistant") return [];
-    return [
-      { id: "thread-summit", title: "What should I look at today?", channel: "text", updatedAt: "2026-12-12T15:00:00.000Z", agentKey },
-    ];
+    return this.threads
+      .filter((thread) => thread.agentKey === agentKey)
+      .slice()
+      .sort((left, right) => (right.updatedAt ?? "").localeCompare(left.updatedAt ?? ""))
+      .map(summaryOf);
   }
 
   async createThread(channel: "text" | "voice" = "text", agentKey = "personal-assistant"): Promise<ThreadSummary> {
-    return { id: "thread-summit", title: "", channel, updatedAt: "2026-12-12T15:00:00.000Z", agentKey };
+    this.seq += 1;
+    const created: StoredThread = {
+      id: `thread-${this.seq}`,
+      title: "",
+      channel,
+      updatedAt: new Date().toISOString(),
+      agentKey,
+      messages: [],
+    };
+    this.threads = [created, ...this.threads];
+    return summaryOf(created);
   }
 
   async agents(): Promise<AgentCatalogResponse> {
@@ -152,11 +217,16 @@ export class MockAssistantAdapter implements AssistantPort {
         voice: "Hailey",
         tools: [],
       },
-      departments: MOCK_DEPARTMENTS,
+      departments: this.departments.map((department) => ({
+        ...department,
+        subagents: department.subagents?.map((child) => ({ ...child, enabled: department.enabled })),
+      })),
     };
   }
 
-  async saveDepartments(): Promise<AgentCatalogResponse> {
+  async saveDepartments(enabled: string[]): Promise<AgentCatalogResponse> {
+    const chosen = new Set(enabled);
+    this.departments = this.departments.map((department) => ({ ...department, enabled: chosen.has(department.key) }));
     return this.agents();
   }
 
@@ -172,25 +242,51 @@ export class MockAssistantAdapter implements AssistantPort {
     };
   }
 
-  async getThread(): Promise<ThreadDetail> {
-    const threads = await this.listThreads();
-    return { thread: threads[0], messages: this.messages.map((message) => ({ ...message })) };
+  async getThread(threadId: string): Promise<ThreadDetail> {
+    const found = this.requireThread(threadId);
+    return { thread: summaryOf(found), messages: found.messages.map((message) => ({ ...message })) };
+  }
+
+  async renameThread(threadId: string, title: string): Promise<ThreadSummary> {
+    const found = this.requireThread(threadId);
+    found.title = title.trim().slice(0, 80);
+    found.updatedAt = new Date().toISOString();
+    return summaryOf(found);
+  }
+
+  async deleteThread(threadId: string): Promise<void> {
+    this.threads = this.threads.filter((thread) => thread.id !== threadId);
   }
 
   async listSuggestions(): Promise<Suggestion[]> {
     return this.suggestions.map((item) => ({ ...item }));
   }
 
-  async sendMessage(_threadId: string, text: string): Promise<TurnResult> {
+  async sendMessage(threadId: string, text: string): Promise<TurnResult> {
     this.seq += 1;
+    const thread = this.threads.find((item) => item.id === threadId);
+    const personal = !thread || thread.agentKey === "personal-assistant";
     const reply: AssistantMessage = {
       id: `msg-assistant-${this.seq}`,
       role: "assistant",
       modality: "text",
-      body: "Open leads: 2. Quotes waiting for review: 1. The largest quote waiting is Water heater replacement at 6800.00.",
+      body: personal
+        ? "Open leads: 2. Quotes waiting for review: 1. The largest quote waiting is Water heater replacement at 6800.00."
+        : `Mock reply for ${thread.agentKey}. No model is called. The API runs this turn on the assistant graph.`,
       model: "mock",
     };
-    this.messages = [...this.messages, { id: `msg-owner-${this.seq}`, role: "owner", modality: "text", body: text, model: null }, reply];
+    const owner: AssistantMessage = { id: `msg-owner-${this.seq}`, role: "owner", modality: "text", body: text, model: null };
+    if (thread) {
+      thread.messages = [...thread.messages, owner, reply];
+      if (!thread.title.trim()) thread.title = text.trim().slice(0, 80);
+      thread.updatedAt = new Date().toISOString();
+    }
     return { reply, suggestions: await this.listSuggestions(), memoriesProposed: [], mode: "mock" };
+  }
+
+  private requireThread(threadId: string): StoredThread {
+    const found = this.threads.find((thread) => thread.id === threadId);
+    if (!found) throw new Error("Chat not found");
+    return found;
   }
 }

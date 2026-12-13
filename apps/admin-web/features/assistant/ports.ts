@@ -5,6 +5,8 @@ export interface AssistantPort {
   listThreads(agentKey?: string): Promise<ThreadSummary[]>;
   createThread(channel: "text" | "voice", agentKey?: string): Promise<ThreadSummary>;
   getThread(threadId: string): Promise<ThreadDetail>;
+  renameThread(threadId: string, title: string): Promise<ThreadSummary>;
+  deleteThread(threadId: string): Promise<void>;
   listSuggestions(): Promise<Suggestion[]>;
   sendMessage(threadId: string, text: string, modality?: "text" | "voice"): Promise<TurnResult>;
   agents(): Promise<AgentCatalogResponse>;

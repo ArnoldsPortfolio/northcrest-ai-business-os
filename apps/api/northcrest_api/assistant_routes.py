@@ -35,6 +35,11 @@ class DepartmentBody(BaseModel):
     tenant_id: str | None = None
 
 
+class RenameBody(BaseModel):
+    title: str
+    tenant_id: str | None = None
+
+
 class MessageBody(BaseModel):
     text: str
     modality: str = "text"
@@ -86,6 +91,19 @@ def create_thread(body: ThreadBody, request: Request) -> dict:
         payload,
         lambda service, user: service.open_thread(user.role, user.user_id, body.channel, body.agent_key),
     )
+
+
+@router.patch("/threads/{thread_id}")
+def rename_thread(thread_id: str, body: RenameBody, request: Request) -> dict:
+    checked = _thread_id(thread_id)
+    payload = body.model_dump()
+    return _call(request, payload, lambda service, user: service.rename_thread(user.role, user.user_id, checked, body.title))
+
+
+@router.delete("/threads/{thread_id}")
+def delete_thread(thread_id: str, request: Request) -> dict:
+    checked = _thread_id(thread_id)
+    return _call(request, None, lambda service, user: service.delete_thread(user.role, user.user_id, checked))
 
 
 @router.get("/threads/{thread_id}")

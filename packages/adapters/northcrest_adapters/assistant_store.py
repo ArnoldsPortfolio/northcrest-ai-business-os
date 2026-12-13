@@ -63,6 +63,32 @@ class AssistantThreadRepository:
             {"id": thread_id, "title": title[:80]},
         )
 
+    def rename_for_user(self, thread_id: str, owner_user_id: str, title: str) -> ThreadRecord | None:
+        row = self._conn.execute(
+            """
+            UPDATE assistant_threads
+            SET title = %(title)s
+            WHERE id = %(id)s AND owner_user_id = %(user_id)s AND deleted_at IS NULL
+            RETURNING id, owner_user_id, title, channel, updated_at, agent_key
+            """,
+            {"id": thread_id, "user_id": owner_user_id, "title": title[:80]},
+        ).fetchone()
+        if row is None:
+            return None
+        return _thread(row)
+
+    def delete_for_user(self, thread_id: str, owner_user_id: str) -> bool:
+        row = self._conn.execute(
+            """
+            UPDATE assistant_threads
+            SET deleted_at = now()
+            WHERE id = %(id)s AND owner_user_id = %(user_id)s AND deleted_at IS NULL
+            RETURNING id
+            """,
+            {"id": thread_id, "user_id": owner_user_id},
+        ).fetchone()
+        return row is not None
+
     def touch(self, thread_id: str) -> None:
         self._conn.execute(
             """
@@ -84,7 +110,8 @@ class AssistantMessageRepository:
             SELECT m.id, m.role, m.body, m.created_at
             FROM assistant_messages m
             JOIN assistant_threads t ON t.id = m.thread_id
-            WHERE t.owner_user_id = %(user_id)s AND t.agent_key = %(agent_key)s AND m.role = 'owner'
+            WHERE t.owner_user_id = %(user_id)s AND t.agent_key = %(agent_key)s
+              AND t.deleted_at IS NULL AND m.deleted_at IS NULL AND m.role = 'owner'
             ORDER BY m.created_at DESC
             LIMIT %(limit)s
             """,
@@ -206,6 +233,12 @@ class AssistantThreadStore:
 
     def set_title_if_blank(self, thread_id: str, title: str) -> None:
         self._threads.set_title_if_blank(thread_id, title)
+
+    def rename_thread(self, thread_id: str, owner_user_id: str, title: str) -> ThreadRecord | None:
+        return self._threads.rename_for_user(thread_id, owner_user_id, title)
+
+    def delete_thread(self, thread_id: str, owner_user_id: str) -> bool:
+        return self._threads.delete_for_user(thread_id, owner_user_id)
 
     def list_messages(self, thread_id: str, limit: int) -> list[dict]:
         return self._messages.list_for_thread(thread_id, limit)

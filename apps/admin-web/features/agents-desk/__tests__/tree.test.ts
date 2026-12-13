@@ -1,6 +1,6 @@
 import type { AgentCatalogResponse } from "@/features/assistant/types";
 import { describe, expect, it } from "vitest";
-import { agentRows, departmentKeys } from "../tree";
+import { agentRows, departmentKeys, findAgent, parentKey, toggleFolder } from "../tree";
 
 const catalog: AgentCatalogResponse = {
   personal: {
@@ -38,12 +38,31 @@ const catalog: AgentCatalogResponse = {
   ],
 };
 
-describe("agent rows", () => {
-  it("puts the personal assistant first and nests sub-agents under the department", () => {
-    const rows = agentRows(catalog);
-    expect(rows.map((row) => row.key)).toEqual(["personal-assistant", "sales", "sales-quotes", "finance", "fin-expenses"]);
-    expect(rows.find((row) => row.key === "sales-quotes")?.depth).toBe(1);
-    expect(rows.find((row) => row.key === "fin-expenses")?.enabled).toBe(false);
+describe("agent folders", () => {
+  it("keeps the personal assistant first and hides sub-agents until the department is open", () => {
+    const closed = agentRows(catalog);
+    expect(closed.map((row) => row.key)).toEqual(["personal-assistant", "sales", "finance"]);
+    expect(closed.find((row) => row.key === "sales")?.folder).toBe(true);
+    expect(closed.some((row) => row.key === "sales-quotes")).toBe(false);
+
+    const open = agentRows(catalog, new Set(["sales"]));
+    expect(open.map((row) => row.key)).toEqual(["personal-assistant", "sales", "sales-quotes", "finance"]);
+    expect(open.find((row) => row.key === "sales-quotes")?.depth).toBe(1);
+    expect(open.find((row) => row.key === "fin-expenses")).toBeUndefined();
     expect(departmentKeys(catalog)).toEqual(["sales", "finance"]);
+  });
+
+  it("opens and closes one folder without dropping the others", () => {
+    const opened = toggleFolder(new Set(["sales"]), "finance");
+    expect([...opened].sort()).toEqual(["finance", "sales"]);
+    const closed = toggleFolder(opened, "sales");
+    expect([...closed]).toEqual(["finance"]);
+  });
+
+  it("finds a sub-agent under its department and marks it with that department's access", () => {
+    expect(parentKey(catalog, "sales-quotes")).toBe("sales");
+    expect(parentKey(catalog, "personal-assistant")).toBeNull();
+    expect(findAgent(catalog, "fin-expenses")?.enabled).toBe(false);
+    expect(findAgent(catalog, "personal-assistant")?.name).toBe("Personal Assistant Agent");
   });
 });

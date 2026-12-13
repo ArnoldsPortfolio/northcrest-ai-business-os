@@ -158,7 +158,7 @@ C4Component
         Component(adapters, "Mock adapters", "Module", "In-memory or database-backed fakes. Wired here only")
         Component(repos, "Repositories", "Module", "One aggregate each. Tenant from the session setting")
         Component(outbox, "Outbox publisher", "Module", "Writes the side effect in the same transaction")
-        Component(assistant, "Personal Assistant Agent", "Python package", "One chat turn: fleet snapshot, model or mock, read-only tools, next steps. Not F1 to F23")
+        Component(assistant, "Personal Assistant Agent", "Python package", "One LangGraph chat turn per catalog agent. Threads are that agent's history. Not F1 to F23")
         Component(dispatchcal, "Dispatch calendar", "Python package", "Technician jobs from appointments, team meetings, quarterly goals, tenant tab layout")
         Component(governance, "Governance", "Python package", "Versioned policy from packaged docs/agents, shared decisions, verifier, threat screen, retraction, lessons")
         Component(speech, "Reply speech", "Module", "Voice catalog, character cap, per-tenant rate limit")
@@ -181,7 +181,7 @@ C4Component
     Rel(ports, adapters, "Implemented by the mock wired at startup")
     Rel(adapters, repos, "Persist through repositories")
     Rel(repos, db, "SQL")
-    Rel(routes, assistant, "POST a chat turn")
+    Rel(routes, assistant, "Chat turn and thread history")
     Rel(routes, dispatchcal, "Dispatch calendar reads and writes")
     Rel(dispatchcal, repos, "Appointments, jobs, meetings, goals, tenant config")
     Rel(assistant, ports, "ModelPort and FleetReadPort")
@@ -622,7 +622,7 @@ Seed data and mock adapters use fictional companies and people only.
 | Dispatch | Owner, dispatcher, technician | Day, week, and month calendar. Technician jobs come from scheduled visits. Owners and dispatchers add team meetings and quarterly goals. A technician sees only visits linked to their login. |
 | Invoices | Owner, dispatcher | Balances, the collections ladder (day 3, 7, 14), and a mock "record payment" for local development. |
 | Reviews | Owner | Private ratings, public-link status, and the recovery queue. Low ratings are visually distinct and are not marked public. |
-| Agents | Owner, dispatcher | Recent agent actions and the escalation queue with the SLA clock and a way to take or close the task. |
+| Agents | Owner, dispatcher | Personal Assistant opens first. Department agents are folders; a click shows their sub-agents. Each agent has its own chat and a history of conversations for this staff user. Journey metrics stay on this route when the selected key is not in the catalog. |
 | Onboarding | Platform admin, owner | Wizard for F18: tenant, isolation test, profile, mock number, adapter tests, knowledge, pack, test call, test text, sign-off. |
 | Settings | Owner | Hours, service area, quiet hours, catalog, approval threshold, margin floor, rate limits, vertical pack, consent and disclosure placeholders, users. The dispatch calendar tab list, order, and default tab are saved here for the whole company. A dispatcher may save that layout too. |
 | Agent metrics | Owner | Status, tasks, success and error rates, latency, cost, tokens, handoffs, escalations, last activity. Mocked behind the metrics read model until real telemetry is wired. |
@@ -635,7 +635,7 @@ The inbox simulator is a first-class v1 feature. It is how Arnold demos the jour
 
 ### 9.4 Desk code structure
 
-`apps/admin-web` is organized by feature: `features/metrics`, `features/fleet`, `features/session`, `features/shell`, `features/shared`, `features/assistant`, `features/dispatch`. Each holds its types, a port, adapters, pure view models, and components. The dispatch calendar is a custom day, week, and month grid in `features/dispatch`. It stays on the black-and-white tokens. See [ADR 0018](../adr/0018-dispatch-calendar.md).
+`apps/admin-web` is organized by feature: `features/metrics`, `features/fleet`, `features/session`, `features/shell`, `features/shared`, `features/assistant`, `features/agents-desk`, `features/dispatch`. Each holds its types, a port, adapters, pure view models, and components. The dispatch calendar is a custom day, week, and month grid in `features/dispatch`. It stays on the black-and-white tokens. See [ADR 0018](../adr/0018-dispatch-calendar.md).
 
 The screens never call `fetch` directly except through a port adapter. Metrics, fleet, and session are read ports. The Personal Assistant Agent port also sends a chat turn:
 
@@ -644,7 +644,7 @@ The screens never call `fetch` directly except through a port adapter. Metrics, 
 | `MetricsPort` | KPIs with sparklines, task volume (24h, 7d, 30d), per-agent metrics and detail | `GET /v1/dashboard` | seeded series |
 | `FleetFeedPort` | Fleet updates by sector and engineer updates | `GET /v1/dashboard` (`agent_activity` rows) | seeded rows |
 | `SessionPort` | The user and the tenants of this session | `GET /v1/me`, `GET /v1/settings` | two fictional tenants |
-| `AssistantPort` | Status, threads, one chat turn, open next steps | `/v1/assistant/...` | seeded Summit Peak thread |
+| `AssistantPort` | Status, per-agent threads, one chat turn, rename, delete, open next steps, the agent catalog | `/v1/assistant/...` | seeded Summit Peak threads |
 | `VoicePort` | Whether speech is available, and one audio clip for an assistant reply | `GET` and `POST /v1/assistant/voice` | unavailable, so the browser speaks |
 | `ListenPreferencePort` | Whether this user wants the assistant to listen when the desk opens | `GET` and `PUT /v1/assistant/listen` | off until this session turns it on |
 | `DispatchPort` | The visible range of jobs, meetings, and goals, plus the company tab layout | `GET /v1/dispatch/calendar`, `GET` and `PUT /v1/dispatch/tabs`, `POST` and `PATCH` for meetings and goals | seeded Summit Peak visits, one huddle, one quarterly goal |
@@ -720,7 +720,7 @@ Every table below except the pure platform functions carries `tenant_id`, a fore
 | `agent_activity` | Flow, node, short summary for the agents screen |
 | `tenant_rate_windows` | Bucket, window start, hit count |
 | `checkpoints` | LangGraph interrupt cursor, written by the checkpointer |
-| `assistant_threads` | Personal Assistant Agent threads for one staff user. Revision 0003 |
+| `assistant_threads` | One staff user's chats. `agent_key` selects the agent (revision 0007). Revision 0008 indexes history by tenant, user, agent, and updated time, and limits a title to 80 characters. A soft delete hides the chat |
 | `assistant_messages` | Owner, assistant, and tool lines. Partitioned by month. Audio is not stored |
 | `assistant_memories` | Learned preferences. The table exists; the learning loop is a later phase |
 | `assistant_suggestions` | Next steps from a chat turn. Approve and reject are a later phase |
@@ -729,7 +729,7 @@ Every table below except the pure platform functions carries `tenant_id`, a fore
 | `quarterly_goals` | Title, detail, year, quarter, status, and progress from 0 to 100. Revision 0005 |
 | `assistant_department_access` | Which department agents a tenant has turned on. Revision 0007. Defaults to none. `assistant_threads.agent_key` is added in the same revision |
 
-`knowledge_articles`, `deletion_requests`, `referral_codes`, and `business_hours` are still specified for later revisions. Revision 0001 holds the operational tables above. Revision 0003 adds the four Personal Assistant Agent tables. Revision 0004 adds `assistant_listen_preferences`. Revision 0005 adds `team_meetings` and `quarterly_goals`, and `technicians.user_id`. Revision 0006 adds the governance tables: policy versions and documents, agent runs, decisions, verdicts, violations, banned terms, lessons, eval cases, tenant and agent controls, usage charges, owner alerts, and quarantine. Revision 0007 adds `agent_key` on threads and `assistant_department_access`. Apply 0006 before 0007.
+`knowledge_articles`, `deletion_requests`, `referral_codes`, and `business_hours` are still specified for later revisions. Revision 0001 holds the operational tables above. Revision 0003 adds the four Personal Assistant Agent tables. Revision 0004 adds `assistant_listen_preferences`. Revision 0005 adds `team_meetings` and `quarterly_goals`, and `technicians.user_id`. Revision 0006 adds the governance tables: policy versions and documents, agent runs, decisions, verdicts, violations, banned terms, lessons, eval cases, tenant and agent controls, usage charges, owner alerts, and quarantine. Revision 0007 adds `agent_key` on threads and `assistant_department_access`. Revision 0008 adds the history index and the title length check. Apply 0006, then 0007, then 0008.
 
 Technician jobs on the dispatch calendar are `appointments` joined to `technicians`, plus the `jobs` row when `jobs.appointment_id` is set. A job with no visit time is not placed on the grid. Meetings and goals are their own tables. Which tabs appear, their order, and the default tab live in `tenants.config.dispatch_calendar`. That layout is per tenant: the dispatch board is one shared surface, so two dispatchers at the same company see the same tabs. A missing key shows jobs, then meetings, then goals, and opens on jobs. The external calendar port in section 11 is unchanged. This screen reads the product's own tables.
 
@@ -914,6 +914,7 @@ This design copies no third-party source. When the build starts, MIT, Apache-2.0
 | [0018](../adr/0018-dispatch-calendar.md) | Dispatch calendar: jobs, meetings, quarterly goals, tenant tab layout |
 | [0019](../adr/0019-agent-self-governance.md) | Shared policy, verifier, threat screen, retraction, kill switch, cost cap |
 | [0020](../adr/0020-agents-tab.md) | Agents tab, department catalog, per-agent chat |
+| [0021](../adr/0021-agent-chat-history.md) | Nested department folders and per-agent chat history |
 
 ## 21. Agent governing documents
 

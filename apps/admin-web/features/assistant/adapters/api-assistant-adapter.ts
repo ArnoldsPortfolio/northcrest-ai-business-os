@@ -103,6 +103,18 @@ export class ApiAssistantAdapter implements AssistantPort {
     return { thread: mapThread(body.thread), messages: body.messages.map(mapMessage) };
   }
 
+  async renameThread(threadId: string, title: string): Promise<ThreadSummary> {
+    const body = await this.request<ThreadDto>(`v1/assistant/threads/${threadId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ title }),
+    });
+    return mapThread(body);
+  }
+
+  async deleteThread(threadId: string): Promise<void> {
+    await this.request<{ deleted: boolean }>(`v1/assistant/threads/${threadId}`, { method: "DELETE" });
+  }
+
   async listSuggestions(): Promise<Suggestion[]> {
     const body = await this.request<{ items: SuggestionDto[] }>("v1/assistant/suggestions");
     return body.items.map(mapSuggestion);

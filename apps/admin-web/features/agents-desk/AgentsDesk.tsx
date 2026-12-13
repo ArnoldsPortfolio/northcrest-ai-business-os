@@ -4,32 +4,35 @@ import { ChatColumn } from "@/features/assistant/components/ChatColumn";
 import { ListenButton } from "@/features/assistant/components/ListenButton";
 import { ListenGesturePrompt } from "@/features/assistant/components/ListenGesturePrompt";
 import { VoicePhaser } from "@/features/assistant/components/VoicePhaser";
-import { useAssistantThread } from "@/features/assistant/hooks/use-assistant-thread";
 import { useReplySpeaker } from "@/features/assistant/hooks/use-reply-speaker";
 import { ListenSession } from "@/features/assistant/listen/listen-session";
 import { AnalyserMicMeter } from "@/features/assistant/listen/mic-meter";
 import type { ListenPhase } from "@/features/assistant/listen/opening";
 import { BrowserSpeechInput } from "@/features/assistant/listen/speech-input";
-import type { AgentProfile } from "@/features/assistant/types";
+import type { AgentCatalogResponse, AgentProfile } from "@/features/assistant/types";
 import { usePorts } from "@/lib/ports";
 import { cn } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AgentProfileSheet } from "./AgentProfileSheet";
-import { type AgentRow, agentRows } from "./tree";
+import { AgentTree } from "./AgentTree";
+import { ChatHistory } from "./ChatHistory";
+import { agentRows, findAgent, parentKey, toggleFolder } from "./tree";
+import { useAgentChat } from "./use-agent-chat";
 
 export function AgentsDesk({ agentKey }: { agentKey: string }) {
   const { assistant, voice } = usePorts();
   const router = useRouter();
   const speaker = useReplySpeaker(voice);
-  const thread = useAssistantThread(assistant, true, speaker.playback, agentKey);
-  const [rows, setRows] = useState<AgentRow[]>([]);
+  const chat = useAgentChat(assistant, agentKey, speaker.playback);
+  const [catalog, setCatalog] = useState<AgentCatalogResponse | null>(null);
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [phase, setPhase] = useState<ListenPhase>("off");
   const [notice, setNotice] = useState("");
   const [profile, setProfile] = useState<AgentProfile | null>(null);
   const [reducedMotion, setReducedMotion] = useState(false);
-  const sendVoiceRef = useRef(thread.sendVoice);
-  sendVoiceRef.current = thread.sendVoice;
+  const sendVoiceRef = useRef(chat.sendVoice);
+  sendVoiceRef.current = chat.sendVoice;
   const listenRef = useRef<ListenSession | null>(null);
   if (listenRef.current === null) {
     listenRef.current = new ListenSession(new AnalyserMicMeter(), new BrowserSpeechInput(), (text) => {
@@ -38,11 +41,29 @@ export function AgentsDesk({ agentKey }: { agentKey: string }) {
   }
 
   useEffect(() => {
+    let cancelled = false;
     assistant
       .agents()
-      .then((catalog) => setRows(agentRows(catalog)))
-      .catch(() => setRows([]));
+      .then((next) => {
+        if (!cancelled) setCatalog(next);
+      })
+      .catch(() => {
+        if (!cancelled) setCatalog(null);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [assistant]);
+
+  useEffect(() => {
+    if (!catalog) return;
+    const parent = parentKey(catalog, agentKey);
+    if (!parent) return;
+    setExpanded((current) => {
+      if (current.has(parent)) return current;
+      return toggleFolder(current, parent);
+    });
+  }, [agentKey, catalog]);
 
   useEffect(() => {
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -72,8 +93,10 @@ export function AgentsDesk({ agentKey }: { agentKey: string }) {
     setNotice("");
   }, []);
 
-  const selected = rows.find((row) => row.key === agentKey);
+  const rows = catalog ? agentRows(catalog, expanded) : [];
+  const selected = catalog ? findAgent(catalog, agentKey) : null;
   const canChat = !selected || selected.enabled;
+  const title = selected?.name ?? "Personal Assistant Agent";
 
   async function toggleListen() {
     if (!canChat) return;
@@ -89,26 +112,25 @@ export function AgentsDesk({ agentKey }: { agentKey: string }) {
   const readLevel = useCallback(() => speaker.playbackLevel.current, [speaker.playbackLevel]);
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[240px_minmax(0,1fr)]">
-      <nav aria-label="Agents" className="flex gap-2 overflow-x-auto lg:flex-col lg:overflow-visible">
-        {rows.map((row) => (
-          <button
-            key={row.key}
-            type="button"
-            aria-current={row.key === agentKey ? "page" : undefined}
-            onClick={() => router.replace(`/agents?agent=${row.key}`)}
-            className={cn(
-              "shrink-0 rounded-xl border border-line px-3 py-2 text-left text-sm",
-              row.depth === 1 ? "lg:ml-3" : "",
-              row.key === agentKey ? "bg-ink text-paper" : "bg-paper text-ink",
-              row.enabled ? "" : "opacity-60",
-            )}
-          >
-            <span className="block font-medium">{row.name}</span>
-            <span className="block text-[11px] opacity-80">{row.enabled ? "Shown" : "Off in Settings"}</span>
-          </button>
-        ))}
-      </nav>
+    <div className={cn("grid gap-4", canChat ? "lg:grid-cols-[220px_220px_minmax(0,1fr)]" : "lg:grid-cols-[220px_minmax(0,1fr)]")}>
+      <AgentTree
+        rows={rows}
+        agentKey={agentKey}
+        expanded={expanded}
+        onSelect={(key) => router.replace(`/agents?agent=${key}`)}
+        onToggle={(key) => setExpanded((current) => toggleFolder(current, key))}
+      />
+      {canChat ? (
+        <ChatHistory
+          threads={chat.threads}
+          activeId={chat.detail?.thread.id ?? null}
+          busy={chat.sending}
+          onNew={() => void chat.startNew()}
+          onOpen={(id) => void chat.openThread(id)}
+          onRename={(id, next) => chat.renameThread(id, next)}
+          onDelete={(id) => chat.deleteThread(id)}
+        />
+      ) : null}
       <div>
         {selected ? (
           <button type="button" className="mb-2 text-sm underline" onClick={() => void openProfile(selected.key)}>
@@ -117,18 +139,19 @@ export function AgentsDesk({ agentKey }: { agentKey: string }) {
         ) : null}
         {canChat ? (
           <ChatColumn
-            detail={thread.detail}
-            status={thread.status}
-            suggestions={thread.suggestions}
-            error={thread.error}
-            loading={thread.loading}
-            sending={thread.sending}
-            draft={thread.draft}
-            onDraft={thread.setDraft}
-            onSend={() => void thread.send()}
+            detail={chat.detail}
+            status={chat.status}
+            suggestions={chat.suggestions}
+            error={chat.error}
+            loading={chat.loading}
+            sending={chat.sending}
+            draft={chat.draft}
+            onDraft={chat.setDraft}
+            onSend={() => void chat.send()}
             showSteps={agentKey === "personal-assistant"}
             heading
-            title={selected?.name ?? "Personal Assistant Agent"}
+            title={title}
+            askLabel={`Message ${title}`}
             speaker={{ enabled: speaker.enabled, onToggle: speaker.toggle }}
             listen={{
               phase,

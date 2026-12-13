@@ -1,5 +1,6 @@
 """In-memory ports for Personal Assistant Agent tests. No database and no network."""
 
+from dataclasses import replace
 from datetime import datetime, timezone
 from decimal import Decimal
 
@@ -16,6 +17,7 @@ class MemoryThreads:
         rows = [row for row in self.threads.values() if row.owner_user_id == owner_user_id]
         if agent_key:
             rows = [row for row in rows if row.agent_key == agent_key]
+        rows.sort(key=_stamp, reverse=True)
         return rows[:limit]
 
     def recent_for_agent(self, owner_user_id: str, agent_key: str, limit: int) -> list[dict]:
@@ -46,7 +48,22 @@ class MemoryThreads:
         row = self.threads.get(thread_id)
         if row is None or row.title:
             return
-        self.threads[thread_id] = ThreadRecord(row.id, row.owner_user_id, title, row.channel, row.updated_at)
+        self.threads[thread_id] = replace(row, title=title[:80], updated_at=datetime.now(timezone.utc))
+
+    def rename_thread(self, thread_id: str, owner_user_id: str, title: str) -> ThreadRecord | None:
+        row = self.get_thread(thread_id, owner_user_id)
+        if row is None:
+            return None
+        renamed = replace(row, title=title[:80], updated_at=datetime.now(timezone.utc))
+        self.threads[thread_id] = renamed
+        return renamed
+
+    def delete_thread(self, thread_id: str, owner_user_id: str) -> bool:
+        row = self.get_thread(thread_id, owner_user_id)
+        if row is None:
+            return False
+        del self.threads[thread_id]
+        return True
 
     def list_messages(self, thread_id: str, limit: int) -> list[dict]:
         rows = [row for row in self.messages if row["thread_id"] == thread_id]
@@ -164,3 +181,11 @@ def waiting_quote_fleet() -> FixedFleet:
 
 def money(value: str) -> Decimal:
     return Decimal(value)
+
+
+def _stamp(row: ThreadRecord) -> datetime:
+    if row.updated_at is None:
+        return datetime.min.replace(tzinfo=timezone.utc)
+    if row.updated_at.tzinfo is None:
+        return row.updated_at.replace(tzinfo=timezone.utc)
+    return row.updated_at
