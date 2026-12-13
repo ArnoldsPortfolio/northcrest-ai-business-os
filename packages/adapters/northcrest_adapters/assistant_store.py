@@ -15,34 +15,35 @@ class AssistantThreadRepository:
     def __init__(self, conn: Connection) -> None:
         self._conn = conn
 
-    def list_for_user(self, owner_user_id: str, limit: int) -> list[ThreadRecord]:
+    def list_for_user(self, owner_user_id: str, limit: int, agent_key: str | None = None) -> list[ThreadRecord]:
         rows = self._conn.execute(
             """
-            SELECT id, owner_user_id, title, channel, updated_at
+            SELECT id, owner_user_id, title, channel, updated_at, agent_key
             FROM assistant_threads
             WHERE owner_user_id = %(user_id)s AND deleted_at IS NULL
+              AND (%(agent_key)s::text IS NULL OR agent_key = %(agent_key)s)
             ORDER BY updated_at DESC
             LIMIT %(limit)s
             """,
-            {"user_id": owner_user_id, "limit": limit},
+            {"user_id": owner_user_id, "limit": limit, "agent_key": agent_key},
         ).fetchall()
         return [_thread(row) for row in rows]
 
     def insert(self, draft: NewThread) -> ThreadRecord:
         row = self._conn.execute(
             """
-            INSERT INTO assistant_threads (tenant_id, owner_user_id, channel)
-            VALUES (app_tenant(), %(user_id)s, %(channel)s)
-            RETURNING id, owner_user_id, title, channel, updated_at
+            INSERT INTO assistant_threads (tenant_id, owner_user_id, channel, agent_key)
+            VALUES (app_tenant(), %(user_id)s, %(channel)s, %(agent_key)s)
+            RETURNING id, owner_user_id, title, channel, updated_at, agent_key
             """,
-            {"user_id": draft.owner_user_id, "channel": draft.channel},
+            {"user_id": draft.owner_user_id, "channel": draft.channel, "agent_key": draft.agent_key},
         ).fetchone()
         return _thread(row)
 
     def get_for_user(self, thread_id: str, owner_user_id: str) -> ThreadRecord | None:
         row = self._conn.execute(
             """
-            SELECT id, owner_user_id, title, channel, updated_at
+            SELECT id, owner_user_id, title, channel, updated_at, agent_key
             FROM assistant_threads
             WHERE id = %(id)s AND owner_user_id = %(user_id)s AND deleted_at IS NULL
             """,
@@ -76,6 +77,20 @@ class AssistantThreadRepository:
 class AssistantMessageRepository:
     def __init__(self, conn: Connection) -> None:
         self._conn = conn
+
+    def recent_owner_lines(self, owner_user_id: str, agent_key: str, limit: int) -> list[dict]:
+        rows = self._conn.execute(
+            """
+            SELECT m.id, m.role, m.body, m.created_at
+            FROM assistant_messages m
+            JOIN assistant_threads t ON t.id = m.thread_id
+            WHERE t.owner_user_id = %(user_id)s AND t.agent_key = %(agent_key)s AND m.role = 'owner'
+            ORDER BY m.created_at DESC
+            LIMIT %(limit)s
+            """,
+            {"user_id": owner_user_id, "agent_key": agent_key, "limit": limit},
+        ).fetchall()
+        return [plain_row(row) for row in rows]
 
     def list_for_thread(self, thread_id: str, limit: int) -> list[dict]:
         rows = self._conn.execute(
@@ -177,8 +192,11 @@ class AssistantThreadStore:
         self._threads = AssistantThreadRepository(conn)
         self._messages = AssistantMessageRepository(conn)
 
-    def list_threads(self, owner_user_id: str, limit: int) -> list[ThreadRecord]:
-        return self._threads.list_for_user(owner_user_id, limit)
+    def list_threads(self, owner_user_id: str, limit: int, agent_key: str | None = None) -> list[ThreadRecord]:
+        return self._threads.list_for_user(owner_user_id, limit, agent_key)
+
+    def recent_for_agent(self, owner_user_id: str, agent_key: str, limit: int) -> list[dict]:
+        return self._messages.recent_owner_lines(owner_user_id, agent_key, limit)
 
     def create_thread(self, draft: NewThread) -> ThreadRecord:
         return self._threads.insert(draft)
@@ -205,6 +223,7 @@ def _thread(row) -> ThreadRecord:
         title=row["title"] or "",
         channel=row["channel"],
         updated_at=row["updated_at"],
+        agent_key=row["agent_key"] if "agent_key" in row.keys() else "personal-assistant",
     )
 
 

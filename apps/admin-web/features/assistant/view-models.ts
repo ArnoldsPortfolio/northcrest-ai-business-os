@@ -30,10 +30,11 @@ export function appendTurn(detail: ThreadDetail, text: string, turn: TurnResult,
 
 export async function loadAssistant(
   port: AssistantPort,
+  agentKey = "personal-assistant",
 ): Promise<{ detail: ThreadDetail; status: AssistantStatus; suggestions: Suggestion[] }> {
   const status = await port.status();
-  const threads = await port.listThreads();
-  const summary = threads[0] ?? (await port.createThread("text"));
+  const threads = await port.listThreads(agentKey);
+  const summary = threads[0] ?? (await port.createThread("text", agentKey));
   const [detail, suggestions] = await Promise.all([port.getThread(summary.id), port.listSuggestions()]);
   return { detail, status, suggestions };
 }

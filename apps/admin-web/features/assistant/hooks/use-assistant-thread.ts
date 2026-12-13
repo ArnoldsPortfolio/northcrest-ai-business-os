@@ -6,7 +6,7 @@ import type { AssistantStatus, Suggestion, ThreadDetail } from "../types";
 import { appendTurn, loadAssistant } from "../view-models";
 import type { ReplyPlayback } from "../voice/types";
 
-export function useAssistantThread(port: AssistantPort, enabled: boolean, playback?: ReplyPlayback) {
+export function useAssistantThread(port: AssistantPort, enabled: boolean, playback?: ReplyPlayback, agentKey = "personal-assistant") {
   const playbackRef = useRef(playback);
   playbackRef.current = playback;
   const [detail, setDetail] = useState<ThreadDetail | null>(null);
@@ -24,7 +24,7 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
     if (!enabled) return;
     let cancelled = false;
     setLoading(true);
-    loadAssistant(port)
+    loadAssistant(port, agentKey)
       .then((loaded) => {
         if (cancelled) return;
         setDetail(loaded.detail);
@@ -41,7 +41,7 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
     return () => {
       cancelled = true;
     };
-  }, [enabled, port]);
+  }, [agentKey, enabled, port]);
 
   async function deliver(text: string, modality: "text" | "voice") {
     const cleaned = text.trim();

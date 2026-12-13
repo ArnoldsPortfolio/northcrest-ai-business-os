@@ -212,6 +212,22 @@ flowchart TD
 
 Importing the API compiles the fleet graphs, which builds the builtin governance service. That reads `CONSTITUTION.md` from package data first, then `NORTHCREST_DOCS_ROOT`, then `docs/agents`. `setup.py` copies `docs/agents` into the wheel. `infra/docker/Dockerfile.api` copies `docs/agents` into the build so that step can see them. The worker and the agent containers use that image. `infra/docker/Dockerfile.voice` is the Node voice gateway and does not read these files. Confirmed by `tests/test_governance_docs.py`.
 
+## Runtime: Agents tab
+
+```mermaid
+flowchart TD
+  page["app/(desk)/agents/page.tsx"] --> desk["features/agents-desk/AgentsDesk.tsx"]
+  desk --> chat["features/assistant/components/ChatColumn.tsx"]
+  desk --> catalog["GET /v1/assistant/agents"]
+  catalog --> reg["packages/assistant/northcrest_assistant/agent_catalog.py"]
+  settings["features/agents-desk/DepartmentSettings.tsx"] --> put["PUT /v1/assistant/departments"]
+  put --> access["packages/adapters/northcrest_adapters/department_access.py"]
+  access --> pg[("assistant_department_access")]
+  chat --> threads["assistant_threads.agent_key"]
+```
+
+`/assistant` redirects to `/agents?agent=personal-assistant`. Department agents start disabled. A turned-off department returns 403 on thread create. Profile health leaves error rate and latency null. The personal assistant's tool list includes the governance proposal tools. Confirmed by `tests/test_agent_catalog.py`, `tests/test_agent_desk_api.py`, and `features/agents-desk/__tests__/tree.test.ts`. Dispatch stays on its own calendar path.
+
 ## Agent containers
 
 ```mermaid
@@ -231,7 +247,7 @@ Confirmed as files. Not deployed. `HttpAgentRuntime` is the swap point for AWS l
 
 ```mermaid
 flowchart TD
-  rev["alembic 0001 through 0006"] --> tables["uuid keys, numeric money, deleted_at, tsvector"]
+  rev["alembic 0001 through 0007"] --> tables["uuid keys, numeric money, deleted_at, tsvector"]
   tables --> parts["events, messages, metric_samples RANGE partitions"]
   tables --> rls["RLS USING tenant_id = app_tenant"]
 ```
@@ -275,6 +291,11 @@ flowchart TD
 | `packages/adapters/northcrest_adapters/fleet_read.py` | Fleet snapshot without customer phones or names |
 | `alembic/versions/0003_main_assistant.py` | Assistant tables, partitions, forced RLS |
 | `alembic/versions/0006_governance.py` | Policy, verdicts, quarantine, cost, kill switch, forced RLS, claim_pending_outbox |
+| `alembic/versions/0007_agent_catalog.py` | Thread agent key and department access. Forced RLS. Follows 0006 |
+| `packages/assistant/northcrest_assistant/agent_catalog.py` | Desk agent registry. Departments start off |
+| `packages/adapters/northcrest_adapters/department_access.py` | Which departments a tenant has turned on |
+| `apps/admin-web/features/agents-desk/` | Agents tab, department settings, profile |
+| `docs/adr/0020-agents-tab.md` | Agents tab decision |
 | `packages/governance/northcrest_governance/service.py` | Shared policy service for every agent |
 | `packages/governance/northcrest_governance/documents.py` | Loads governing markdown from package data, NORTHCREST_DOCS_ROOT, or docs/agents |
 | `setup.py` | Copies docs/agents into the wheel as northcrest_governance package data |

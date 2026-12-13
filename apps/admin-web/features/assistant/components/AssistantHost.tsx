@@ -39,7 +39,7 @@ export function AssistantHost() {
     return () => window.removeEventListener("keydown", onKey);
   }, [allowed, runtime.setPanelOpen]);
 
-  if (!allowed || pathname === "/assistant") return null;
+  if (!allowed || pathname === "/assistant" || pathname.startsWith("/agents")) return null;
   const showPhaser = runtime.speaker.speaking || runtime.phase === "listening";
   return (
     <>

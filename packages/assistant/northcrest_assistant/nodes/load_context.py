@@ -2,11 +2,22 @@
 
 from northcrest_governance.service import GovernanceService
 
+from northcrest_assistant.agent_catalog import PERSONAL_KEY, PLACEHOLDER_TOOLS, AgentCatalog
 from northcrest_assistant.context import ContextBuilder
 from northcrest_assistant.ports import FleetReadPort, ThreadStorePort
 
 _HISTORY = 12
 _RECORDS = 20
+_KIND_FOR = {
+    "list_leads": "leads",
+    "list_quotes": "quotes",
+    "list_invoices": "invoices",
+    "list_appointments": "appointments",
+    "list_escalations": "escalations",
+    "list_jobs": "jobs",
+    "list_reviews": "reviews",
+    "list_payments": "payments",
+}
 
 
 class LoadContext:
@@ -16,22 +27,35 @@ class LoadContext:
         fleet: FleetReadPort,
         builder: ContextBuilder,
         governance: GovernanceService | None = None,
+        catalog: AgentCatalog | None = None,
     ) -> None:
         self._threads = threads
         self._fleet = fleet
         self._builder = builder
         self._governance = governance
+        self._catalog = catalog or AgentCatalog()
 
     def run(self, state: dict) -> dict:
+        spec = self._catalog.get(state.get("agent_key"))
         history = self._threads.list_messages(state["thread_id"], _HISTORY)
-        fleet = self._snapshot()
+        fleet = self._snapshot(spec.key, spec.tool_names, spec.name)
+        instructions = self._builder.for_agent(spec.persona, fleet, spec.key == PERSONAL_KEY)
         if self._governance is None:
-            return {"history": history, "fleet": fleet, "instructions": self._builder.instructions(fleet)}
-        prepared = self._governance.prepare_turn("personal_assistant", state.get("user_text") or "", "chat")
+            return {
+                "history": history,
+                "fleet": fleet,
+                "instructions": instructions,
+                "tool_names": spec.tool_names,
+                "agent_key": spec.key,
+            }
+        prepared = self._governance.prepare_turn(_governance_agent(spec.key), state.get("user_text") or "", "chat")
+        governed = self._builder.for_agent(spec.persona, fleet, spec.key == PERSONAL_KEY, prepared.prompt)
         update = {
             "history": history,
             "fleet": fleet,
-            "instructions": self._builder.instructions(fleet, prepared.prompt),
+            "instructions": governed,
+            "tool_names": spec.tool_names,
+            "agent_key": spec.key,
             "policy_version": prepared.policy_version,
             "governance_run_id": prepared.run_id,
             "user_text": prepared.stored_text or state.get("user_text") or "",
@@ -44,7 +68,18 @@ class LoadContext:
             update["pending"] = []
         return update
 
-    def _snapshot(self) -> dict:
+    def _snapshot(self, agent_key: str, tool_names: tuple[str, ...], name: str) -> dict:
+        if agent_key == PERSONAL_KEY:
+            return self._personal()
+        fleet: dict = {"agent_name": name, "placeholders": [tool for tool in tool_names if tool in PLACEHOLDER_TOOLS]}
+        for tool in tool_names:
+            kind = _KIND_FOR.get(tool)
+            if kind is None:
+                continue
+            fleet[kind] = self._fleet.list_records(kind, _RECORDS)
+        return fleet
+
+    def _personal(self) -> dict:
         return {
             "counts": self._fleet.counts(),
             "quotes": self._fleet.list_records("quotes", _RECORDS),
@@ -55,3 +90,9 @@ class LoadContext:
             "metrics": self._fleet.metrics(),
             "activity": self._fleet.activity(8),
         }
+
+
+def _governance_agent(agent_key: str) -> str:
+    if agent_key == PERSONAL_KEY:
+        return "personal_assistant"
+    return agent_key.replace("-", "_")

@@ -5,6 +5,8 @@ from decimal import Decimal
 
 class MockReplyWriter:
     def write(self, user_text: str, fleet: dict, unavailable: bool = False) -> str:
+        if fleet.get("agent_name"):
+            return self._scoped(user_text, fleet)
         counts = fleet.get("counts") or {}
         lines = []
         if unavailable:
@@ -12,6 +14,19 @@ class MockReplyWriter:
         lines.append(self._counts(counts))
         lines.extend(self._money(fleet))
         lines.append("I can only read this tenant's fleet. I do not message customers or change prices.")
+        asked = (user_text or "").strip()
+        if asked:
+            lines.append(f"You asked: {asked[:160]}")
+        return " ".join(lines)
+
+    def _scoped(self, user_text: str, fleet: dict) -> str:
+        lines = [f"This is {fleet['agent_name']}."]
+        for name in fleet.get("placeholders") or []:
+            lines.append(f"{name} is not stored on this desk yet.")
+        for key, rows in fleet.items():
+            if key in {"agent_name", "placeholders"} or not isinstance(rows, list) or not rows:
+                continue
+            lines.append(f"{key}: {len(rows)} on file.")
         asked = (user_text or "").strip()
         if asked:
             lines.append(f"You asked: {asked[:160]}")

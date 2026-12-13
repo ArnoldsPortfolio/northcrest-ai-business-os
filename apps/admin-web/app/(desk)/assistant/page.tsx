@@ -1,5 +1,5 @@
-import { PersonalAssistantPage } from "@/features/assistant/components/PersonalAssistantPage";
+import { redirect } from "next/navigation";
 
 export default function AssistantPage() {
-  return <PersonalAssistantPage />;
+  redirect("/agents?agent=personal-assistant");
 }

@@ -52,7 +52,7 @@ class CallModel:
         return ModelRequest(
             instructions=state.get("instructions") or "",
             messages=tuple(messages),
-            tools=self._tools.definitions(),
+            tools=self._tools.definitions(tuple(state.get("tool_names") or ())),
             fleet=state.get("fleet") or {},
             tool_results=tuple(state.get("tool_results") or []),
         )

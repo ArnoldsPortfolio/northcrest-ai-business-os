@@ -2,11 +2,22 @@
 
 from datetime import timedelta
 
+from northcrest_assistant.agent_catalog import PLACEHOLDER_REASON, PLACEHOLDER_TOOLS
 from northcrest_assistant.ports import ClockPort, FleetReadPort
 from northcrest_assistant.schemas import ToolSpec
 
-_KINDS = ("leads", "quotes", "invoices", "appointments", "escalations")
+_KINDS = ("leads", "quotes", "invoices", "appointments", "escalations", "jobs", "reviews", "payments")
 _EMPTY = {"type": "object", "properties": {}, "additionalProperties": False}
+_LISTS = {
+    "list_leads": "leads",
+    "list_quotes": "quotes",
+    "list_invoices": "invoices",
+    "list_appointments": "appointments",
+    "list_escalations": "escalations",
+    "list_jobs": "jobs",
+    "list_reviews": "reviews",
+    "list_payments": "payments",
+}
 
 
 class ToolCatalog:
@@ -67,6 +78,8 @@ class ToolCatalog:
                     "additionalProperties": False,
                 },
             ),
+            *tuple(ToolSpec(name, f"Read {kind} for this tenant.", _EMPTY) for name, kind in _LISTS.items()),
+            *tuple(ToolSpec(name, PLACEHOLDER_REASON, _EMPTY) for name in sorted(PLACEHOLDER_TOOLS)),
         )
 
 
@@ -76,10 +89,19 @@ class ToolRunner:
         self._clock = clock
         self._catalog = ToolCatalog()
 
-    def definitions(self) -> tuple[ToolSpec, ...]:
-        return self._catalog.definitions()
+    def definitions(self, names: tuple[str, ...] | None = None) -> tuple[ToolSpec, ...]:
+        specs = self._catalog.definitions()
+        if not names:
+            return specs
+        wanted = set(names)
+        return tuple(spec for spec in specs if spec.name in wanted)
 
     def run(self, name: str, arguments: dict) -> dict:
+        if name in PLACEHOLDER_TOOLS:
+            return {"available": False, "reason": PLACEHOLDER_REASON}
+        if name in _LISTS:
+            kind = _LISTS[name]
+            return {"kind": kind, "records": self._fleet.list_records(kind, self._limit(arguments.get("limit"), 20))}
         if name == "fleet_counts":
             return {"counts": self._fleet.counts()}
         if name == "fleet_metrics":

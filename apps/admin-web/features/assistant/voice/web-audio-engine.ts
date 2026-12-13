@@ -37,7 +37,10 @@ export type AudioContextLike = {
 export class WebAudioClipEngine implements ClipEngine {
   private readonly contextFactory: () => AudioContextLike;
 
-  constructor(contextFactory?: () => AudioContextLike, private readonly activity?: ActivitySink) {
+  constructor(
+    contextFactory?: () => AudioContextLike,
+    private readonly activity?: ActivitySink,
+  ) {
     this.contextFactory = contextFactory ?? browserAudioContext;
   }
 

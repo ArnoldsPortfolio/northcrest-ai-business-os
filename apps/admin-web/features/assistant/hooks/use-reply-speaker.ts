@@ -29,12 +29,7 @@ export function useReplySpeaker(voice: VoicePort) {
   });
 
   if (playerRef.current === null) {
-    playerRef.current = new ReplyPlayer(
-      voice,
-      new BrowserSpeech(),
-      new WebAudioClipEngine(undefined, activity.current),
-      activity.current,
-    );
+    playerRef.current = new ReplyPlayer(voice, new BrowserSpeech(), new WebAudioClipEngine(undefined, activity.current), activity.current);
   }
 
   useEffect(() => () => playerRef.current?.stop(), []);

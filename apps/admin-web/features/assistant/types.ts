@@ -32,6 +32,32 @@ export type ThreadSummary = {
   title: string;
   channel: string;
   updatedAt: string | null;
+  agentKey?: string;
+};
+
+export type DeskAgent = {
+  key: string;
+  name: string;
+  kind: string;
+  department: string | null;
+  enabled: boolean;
+  voice: string;
+  tools: { name: string; available: boolean }[];
+  subagents?: DeskAgent[];
+};
+
+export type AgentCatalogResponse = {
+  personal: DeskAgent;
+  departments: DeskAgent[];
+};
+
+export type AgentProfile = {
+  agent: DeskAgent;
+  status: "active" | "idle" | "disabled";
+  health: { lastRunAt: string | null; errorRate: number | null; latencyMs: number | null; recentErrors: string[] };
+  tasks: { current: { title: string }[]; recent: { id: string; body: string; createdAt: string | null }[] };
+  permissions: string;
+  voice: string;
 };
 
 export type ThreadDetail = {

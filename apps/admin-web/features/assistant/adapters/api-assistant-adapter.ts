@@ -1,6 +1,16 @@
 import { api } from "@/lib/api";
 import type { AssistantPort } from "../ports";
-import type { AssistantMessage, AssistantStatus, Suggestion, ThreadDetail, ThreadSummary, TurnResult } from "../types";
+import type {
+  AgentCatalogResponse,
+  AgentProfile,
+  AssistantMessage,
+  AssistantStatus,
+  DeskAgent,
+  Suggestion,
+  ThreadDetail,
+  ThreadSummary,
+  TurnResult,
+} from "../types";
 
 export type RequestFn = <T>(path: string, init?: RequestInit) => Promise<T>;
 
@@ -12,7 +22,29 @@ type StatusDto = {
   assistant_name: string;
 };
 
-type ThreadDto = { id: string; title: string; channel: string; updated_at: string | null };
+type ThreadDto = { id: string; title: string; channel: string; updated_at: string | null; agent_key?: string };
+
+type AgentDto = {
+  key: string;
+  name: string;
+  kind: string;
+  department: string | null;
+  enabled: boolean;
+  voice: string;
+  tools: { name: string; available: boolean }[];
+  subagents?: AgentDto[];
+};
+
+type CatalogDto = { personal: AgentDto; departments: AgentDto[] };
+
+type ProfileDto = {
+  agent: AgentDto;
+  status: AgentProfile["status"];
+  health: { last_run_at: string | null; error_rate: number | null; latency_ms: number | null; recent_errors: string[] };
+  tasks: { current: { title: string }[]; recent: { id: string; body: string; created_at: string | null }[] };
+  permissions: string;
+  voice: string;
+};
 
 type MessageDto = { id: string; role: AssistantMessage["role"]; modality: "text" | "voice"; body: string; model: string | null };
 
@@ -35,17 +67,35 @@ export class ApiAssistantAdapter implements AssistantPort {
     return mapStatus(body);
   }
 
-  async listThreads(): Promise<ThreadSummary[]> {
-    const body = await this.request<{ items: ThreadDto[] }>("v1/assistant/threads");
+  async listThreads(agentKey = "personal-assistant"): Promise<ThreadSummary[]> {
+    const body = await this.request<{ items: ThreadDto[] }>(`v1/assistant/threads?agent_key=${encodeURIComponent(agentKey)}`);
     return body.items.map(mapThread);
   }
 
-  async createThread(channel: "text" | "voice"): Promise<ThreadSummary> {
+  async createThread(channel: "text" | "voice", agentKey = "personal-assistant"): Promise<ThreadSummary> {
     const body = await this.request<ThreadDto>("v1/assistant/threads", {
       method: "POST",
-      body: JSON.stringify({ channel }),
+      body: JSON.stringify({ channel, agent_key: agentKey }),
     });
     return mapThread(body);
+  }
+
+  async agents(): Promise<AgentCatalogResponse> {
+    return mapCatalog(await this.request<CatalogDto>("v1/assistant/agents"));
+  }
+
+  async saveDepartments(enabled: string[]): Promise<AgentCatalogResponse> {
+    return mapCatalog(
+      await this.request<CatalogDto>("v1/assistant/departments", {
+        method: "PUT",
+        body: JSON.stringify({ enabled }),
+      }),
+    );
+  }
+
+  async profile(agentKey: string): Promise<AgentProfile> {
+    const body = await this.request<ProfileDto>(`v1/assistant/agents/${encodeURIComponent(agentKey)}/profile`);
+    return mapProfile(body);
   }
 
   async getThread(threadId: string): Promise<ThreadDetail> {
@@ -88,11 +138,47 @@ export function mapStatus(body: StatusDto): AssistantStatus {
 }
 
 export function mapThread(body: ThreadDto): ThreadSummary {
-  return { id: body.id, title: body.title, channel: body.channel, updatedAt: body.updated_at };
+  return { id: body.id, title: body.title, channel: body.channel, updatedAt: body.updated_at, agentKey: body.agent_key };
 }
 
 export function mapMessage(body: MessageDto): AssistantMessage {
   return { id: body.id, role: body.role, modality: body.modality, body: body.body, model: body.model };
+}
+
+export function mapAgent(body: AgentDto): DeskAgent {
+  return {
+    key: body.key,
+    name: body.name,
+    kind: body.kind,
+    department: body.department,
+    enabled: body.enabled,
+    voice: body.voice,
+    tools: body.tools,
+    subagents: body.subagents?.map(mapAgent),
+  };
+}
+
+export function mapCatalog(body: CatalogDto): AgentCatalogResponse {
+  return { personal: mapAgent(body.personal), departments: body.departments.map(mapAgent) };
+}
+
+export function mapProfile(body: ProfileDto): AgentProfile {
+  return {
+    agent: mapAgent(body.agent),
+    status: body.status,
+    health: {
+      lastRunAt: body.health.last_run_at,
+      errorRate: body.health.error_rate,
+      latencyMs: body.health.latency_ms,
+      recentErrors: body.health.recent_errors,
+    },
+    tasks: {
+      current: body.tasks.current,
+      recent: body.tasks.recent.map((row) => ({ id: row.id, body: row.body, createdAt: row.created_at })),
+    },
+    permissions: body.permissions,
+    voice: body.voice,
+  };
 }
 
 export function mapSuggestion(body: SuggestionDto): Suggestion {
