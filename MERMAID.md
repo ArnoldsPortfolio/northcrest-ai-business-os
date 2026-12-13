@@ -247,7 +247,7 @@ Confirmed as files. Not deployed. `HttpAgentRuntime` is the swap point for AWS l
 
 ```mermaid
 flowchart TD
-  rev["alembic 0001 through 0006"] --> tables["uuid keys, numeric money, deleted_at, tsvector"]
+  rev["alembic 0001 through 0007"] --> tables["uuid keys, numeric money, deleted_at, tsvector"]
   tables --> parts["events, messages, metric_samples RANGE partitions"]
   tables --> rls["RLS USING tenant_id = app_tenant"]
 ```
@@ -291,6 +291,11 @@ flowchart TD
 | `packages/adapters/northcrest_adapters/fleet_read.py` | Fleet snapshot without customer phones or names |
 | `alembic/versions/0003_main_assistant.py` | Assistant tables, partitions, forced RLS |
 | `alembic/versions/0006_governance.py` | Policy, verdicts, quarantine, cost, kill switch, forced RLS, claim_pending_outbox |
+| `alembic/versions/0007_agent_catalog.py` | Thread agent key and department access. Forced RLS. Follows 0006 |
+| `packages/assistant/northcrest_assistant/agent_catalog.py` | Desk agent registry. Departments start off |
+| `packages/adapters/northcrest_adapters/department_access.py` | Which departments a tenant has turned on |
+| `apps/admin-web/features/agents-desk/` | Agents tab, department settings, profile |
+| `docs/adr/0020-agents-tab.md` | Agents tab decision |
 | `packages/governance/northcrest_governance/service.py` | Shared policy service for every agent |
 | `packages/governance/northcrest_governance/documents.py` | Loads governing markdown from package data, NORTHCREST_DOCS_ROOT, or docs/agents |
 | `setup.py` | Copies docs/agents into the wheel as northcrest_governance package data |
