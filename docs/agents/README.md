@@ -2,6 +2,8 @@
 
 These files say how the product's agents behave. They are separate from the architecture on purpose. The architecture says how the system is built. These say what an agent may do, say, remember, and hand off.
 
+`packages/governance` loads the constitution, the guardrails, the conditional behavior, and each charter into the tenant's policy set. The files stay the source. Agents do not rewrite them. The owner can add an SOP or a policy, and can approve a lesson, which becomes a new policy version.
+
 Read [CONSTITUTION.md](CONSTITUTION.md) first. A charter may narrow a role. It may not weaken the constitution.
 
 | File | Use it when |

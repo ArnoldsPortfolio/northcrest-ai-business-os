@@ -62,3 +62,7 @@ A scenario fails if it needs a paid key. Mocks are part of the test.
 A failed safety row blocks the change that caused it. A failed quality average sends the script back to the charter, the prompt, or the node that skipped a confirm. We do not "fix" a failing eval by deleting the scenario.
 
 Production conversations, once they exist, are sampled only after redaction and only inside the tenant. They are not pasted into a shared eval file with personal data intact.
+
+## Lessons the owner approves
+
+A denial, a violation flag, or an owner rejection can become a pending lesson. The lesson stays pending until the owner approves it. Approval writes a new policy version and one row in `eval_cases`: the summary is the input, and the proposed rule is the expected behavior. An agent cannot approve its own lesson. A lesson that would loosen the constitution is rejected instead of stored.

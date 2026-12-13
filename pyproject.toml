@@ -36,6 +36,7 @@ where = [
   "packages/dispatch",
   "packages/verticals",
   "packages/observability",
+  "packages/governance",
   "packages/evals",
   "apps/api",
   "apps/brain",

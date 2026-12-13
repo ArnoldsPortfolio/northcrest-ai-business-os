@@ -2,7 +2,7 @@
 
 Status: **proposed design, waiting for Arnold Morales to review.** Nothing is deployed.
 
-The Personal Assistant Agent is in the product. See [ADR 0015](../adr/0015-personal-assistant-agent.md) and [ADR 0016](../adr/0016-assistant-elevenlabs-voice.md). It is a desk chat for the owner and dispatcher. It is not one of F1–F23. Spoken replies use ElevenLabs when a key is set, and the browser's speech synthesis when it is not. Memory learning and the event-driven suggestion worker are later phases.
+The Personal Assistant Agent is in the product. See [ADR 0015](../adr/0015-personal-assistant-agent.md) and [ADR 0016](../adr/0016-assistant-elevenlabs-voice.md). Every agent follows the shared policy in [ADR 0019](../adr/0019-agent-self-governance.md). It is a desk chat for the owner and dispatcher. It is not one of F1–F23. Spoken replies use ElevenLabs when a key is set, and the browser's speech synthesis when it is not. Memory learning and the event-driven suggestion worker are later phases.
 
 This document is the design he can read from top to bottom. Decisions that would be expensive to undo are ADRs in [docs/adr](../adr). How agents behave is in [docs/agents](../agents/README.md). The requirements record is [docs/BUSINESS_REQUIREMENTS_RECORD.md](../BUSINESS_REQUIREMENTS_RECORD.md).
 
@@ -160,6 +160,7 @@ C4Component
         Component(outbox, "Outbox publisher", "Module", "Writes the side effect in the same transaction")
         Component(assistant, "Personal Assistant Agent", "Python package", "One chat turn: fleet snapshot, model or mock, read-only tools, next steps. Not F1 to F23")
         Component(dispatchcal, "Dispatch calendar", "Python package", "Technician jobs from appointments, team meetings, quarterly goals, tenant tab layout")
+        Component(governance, "Governance", "Python package", "Versioned policy, shared decisions, verifier, threat screen, retraction, lessons")
         Component(speech, "Reply speech", "Module", "Voice catalog, character cap, per-tenant rate limit")
         Component(eleven, "ElevenLabsSynthesizer", "Adapter", "Streaming text-to-speech. The key stays on the API")
     }
@@ -184,12 +185,17 @@ C4Component
     Rel(routes, dispatchcal, "Dispatch calendar reads and writes")
     Rel(dispatchcal, repos, "Appointments, jobs, meetings, goals, tenant config")
     Rel(assistant, ports, "ModelPort and FleetReadPort")
+    Rel(routes, governance, "Owner policy, terms, lessons, kill switch, cost cap")
+    Rel(assistant, governance, "Prompt, screen, verify, then the model")
+    Rel(runner, governance, "Screen inbound text and verify each action")
+    Rel(flows, governance, "Deterministic verdict before a side effect")
+    Rel(governance, repos, "Policy versions, verdicts, audit_log, quarantine")
     Rel(routes, speech, "Speak one assistant reply")
     Rel(speech, eleven, "When ELEVENLABS_API_KEY is set")
     Rel(eleven, elevenlabs, "POST text-to-speech stream")
     Rel(flows, outbox, "Enqueue in the same transaction")
     Rel(outbox, db, "Insert outbox row")
-    Rel(worker, db, "Claim and deliver")
+    Rel(worker, db, "claim_pending_outbox, then deliver under RLS")
 ```
 
 The staff desk is a client of the routes. It is not a component inside the API.
@@ -354,8 +360,9 @@ packages/
   db/                Schema, migrations, RLS, repositories.
   ports/             Protocol per outside capability.
   adapters/          Mock adapters now. Vendor adapters later, same protocols.
-  agents/            Supervisor, flow subgraphs, node classes. Imports ports, never adapters.
-  assistant/         Personal Assistant Agent. Imports ports, never adapters. Not F1–F23.
+  agents/            Supervisor, flow subgraphs, node classes. Imports ports and governance, never adapters.
+  assistant/         Personal Assistant Agent. Imports ports and governance, never adapters. Not F1–F23.
+  governance/        Shared policy engine, verifier, threat screen, retraction, and lessons.
   verticals/         Home-services pack: YAML config, prompts, tool list. Other verticals are packs, not new graphs.
   observability/     Trace ids, cost counters, redaction.
   evals/             Replay scenarios and the conversation rubric runner.
@@ -367,11 +374,12 @@ docs/                This design, ADRs, agent rules.
 
 | From | May import | May not import |
 |---|---|---|
-| `agents` | `contracts`, `core-domain`, `ports`, `observability` | `adapters`, `db`, FastAPI, a vendor SDK |
-| `assistant` | `core-domain`, `observability`, its own ports | `adapters`, `db`, FastAPI, the OpenAI SDK, the ElevenLabs HTTP client |
+| `agents` | `contracts`, `core-domain`, `ports`, `observability`, `governance` | `adapters`, `db`, FastAPI, a vendor SDK |
+| `assistant` | `core-domain`, `observability`, `governance`, its own ports | `adapters`, `db`, FastAPI, the OpenAI SDK, the ElevenLabs HTTP client |
+| `governance` | `observability` | `agents`, `assistant`, `adapters`, `db`, FastAPI |
 | `core-domain` | `contracts` | ports' adapters, HTTP, SQL |
 | `ports` | `contracts` | adapters |
-| `adapters` | `ports`, `contracts`, `db`, assistant port types | `agents` |
+| `adapters` | `ports`, `contracts`, `db`, `governance`, assistant port types | `agents` |
 | `api` | all of the above, as the composition root | — |
 | `worker` | `adapters`, `db`, `ports`, `agents` (to resume a flow) | the voice gateway |
 | `voice-gateway` | HTTP client and the shared JSON schema | `db`, Python packages, adapter internals |
@@ -380,6 +388,16 @@ docs/                This design, ADRs, agent rules.
 Side effects that leave a module go through the outbox. The publisher writes the row in the same transaction as the state change. The worker is idempotent.
 
 `tenancy` is the only code that executes the equivalent of `set_config('app.tenant_id', ..., true)`. Repositories do not take a tenant id from a caller argument. They use the session setting.
+
+### Self-governance
+
+Every agent uses `packages/governance`. The constitution, guardrails, conditional behavior, and each charter in `docs/agents` are loaded as version 1 of a tenant policy set. The owner adds SOPs and policies from Settings. An approved lesson appends a document and bumps the version. Agents cannot approve, and a proposed rule that would loosen consent, isolation, or safety is rejected.
+
+`PolicyEngine` returns allow, require human approval, or deny, with a reason that names the document. Fleet action nodes call it through `DeterministicVerifier` before the handler runs. The Personal Assistant Agent puts the same documents in the system prompt, constitution first and its charter last, and runs the verifier before a tool. An optional model judge is a second call. It may tighten a pass into revise or block. It cannot overturn a block.
+
+`RuleThreatScreen` screens chat, leads, SMS, email, voice, webhooks, and tool results before they are used. Outcomes are allow, sanitize, quarantine, or block. Quarantine rows wait on the owner desk. Untrusted text is wrapped as data, including tool results that are replayed.
+
+A kill switch exists per tenant and per agent. A monthly cost cap defaults to 100.00, the floor of the confirmed hosting budget, until the owner sets another. Token rates default to zero so a vendor price is not invented. When the owner sets rates, `cost_amount` is the token count times those rates. `audit_log` records runs, verdicts, screens, and retractions. The worker role is `NOBYPASSRLS`. It claims outbox rows only through `claim_pending_outbox`. See [ADR 0019](../adr/0019-agent-self-governance.md).
 
 ### How the coding rules show up in the build
 
@@ -710,7 +728,7 @@ Every table below except the pure platform functions carries `tenant_id`, a fore
 | `team_meetings` | Title, place, notes, start, and end. Revision 0005 |
 | `quarterly_goals` | Title, detail, year, quarter, status, and progress from 0 to 100. Revision 0005 |
 
-`knowledge_articles`, `deletion_requests`, `referral_codes`, and `business_hours` are still specified for later revisions. Revision 0001 holds the operational tables above. Revision 0003 adds the four Personal Assistant Agent tables. Revision 0004 adds `assistant_listen_preferences`. Revision 0005 adds `team_meetings` and `quarterly_goals`, and `technicians.user_id`.
+`knowledge_articles`, `deletion_requests`, `referral_codes`, and `business_hours` are still specified for later revisions. Revision 0001 holds the operational tables above. Revision 0003 adds the four Personal Assistant Agent tables. Revision 0004 adds `assistant_listen_preferences`. Revision 0005 adds `team_meetings` and `quarterly_goals`, and `technicians.user_id`. Revision 0006 adds the governance tables: policy versions and documents, agent runs, decisions, verdicts, violations, banned terms, lessons, eval cases, tenant and agent controls, usage charges, owner alerts, and quarantine.
 
 Technician jobs on the dispatch calendar are `appointments` joined to `technicians`, plus the `jobs` row when `jobs.appointment_id` is set. A job with no visit time is not placed on the grid. Meetings and goals are their own tables. Which tabs appear, their order, and the default tab live in `tenants.config.dispatch_calendar`. That layout is per tenant: the dispatch board is one shared surface, so two dispatchers at the same company see the same tabs. A missing key shows jobs, then meetings, then goals, and opens on jobs. The external calendar port in section 11 is unchanged. This screen reads the product's own tables.
 
@@ -893,6 +911,7 @@ This design copies no third-party source. When the build starts, MIT, Apache-2.0
 | [0016](../adr/0016-assistant-elevenlabs-voice.md) | ElevenLabs speech for assistant replies, browser fallback, one-voice catalog |
 | [0017](../adr/0017-assistant-listen.md) | Browser speech recognition, per-user auto-activate, mic phaser |
 | [0018](../adr/0018-dispatch-calendar.md) | Dispatch calendar: jobs, meetings, quarterly goals, tenant tab layout |
+| [0019](../adr/0019-agent-self-governance.md) | Shared policy, verifier, threat screen, retraction, kill switch, cost cap |
 
 ## 21. Agent governing documents
 

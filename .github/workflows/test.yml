@@ -1,0 +1,57 @@
+name: test
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: northcrest
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL_MIGRATE: postgresql://postgres:postgres@localhost:5432/northcrest
+      DATABASE_URL: postgresql://northcrest_app:northcrest_app@localhost:5432/northcrest
+      DATABASE_URL_WORKER: postgresql://northcrest_worker:northcrest_worker@localhost:5432/northcrest
+      NORTHCREST_ENV: local
+      SESSION_SECRET: local-dev-only-change-me
+      DEMO_PASSWORD: summit-peak-demo
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install -e ".[dev]"
+      - name: Create database roles
+        run: psql "$DATABASE_URL_MIGRATE" -f infra/docker/init-roles.sql
+      - name: Migrate and seed
+        run: python -m northcrest_db.migrate && python -m northcrest_db.seed
+      - name: Pytest
+        run: pytest
+
+  vitest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install desk dependencies
+        working-directory: apps/admin-web
+        run: npm ci
+      - name: Vitest
+        working-directory: apps/admin-web
+        run: npm test

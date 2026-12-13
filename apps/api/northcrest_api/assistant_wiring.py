@@ -6,11 +6,13 @@ from dataclasses import dataclass
 from northcrest_adapters.assistant_store import AssistantSuggestionRepository, AssistantThreadStore
 from northcrest_adapters.elevenlabs_voice import ElevenLabsSynthesizer
 from northcrest_adapters.fleet_read import PostgresFleetRead
+from northcrest_adapters.governance_store import PostgresGovernanceStore
 from northcrest_adapters.listen_preference import PostgresListenPreference
 from northcrest_adapters.mock_model import MockModelAdapter
 from northcrest_adapters.openai_model import OpenAIModelAdapter
 from northcrest_assistant.clock import SystemClock
 from northcrest_assistant.graph import AssistantGraph
+from northcrest_assistant.judge import AssistantJudge
 from northcrest_assistant.listen_preference import ListenPreferenceService
 from northcrest_assistant.ports import ModelPort, VoiceSynthesizer
 from northcrest_assistant.service import AssistantService
@@ -26,6 +28,9 @@ from northcrest_assistant.voices import (
     VoiceCatalog,
     voice_name,
 )
+from northcrest_governance.documents import FileDocumentCatalog
+from northcrest_governance.service import GovernanceService
+from northcrest_governance.verifier import ModelJudgeVerifier
 from psycopg import Connection
 
 
@@ -115,13 +120,21 @@ def build_listen_preference(conn: Connection) -> ListenPreferenceService:
     return ListenPreferenceService(PostgresListenPreference(conn))
 
 
+def build_governance(conn: Connection, model: ModelPort | None = None, *, use_judge: bool = False) -> GovernanceService:
+    judge = None
+    if use_judge and model is not None:
+        judge = ModelJudgeVerifier(AssistantJudge(model))
+    return GovernanceService(PostgresGovernanceStore(conn), FileDocumentCatalog(), judge)
+
+
 def build_assistant(conn: Connection, binding: ModelBinding | None = None) -> AssistantService:
     chosen = binding or build_model_binding()
     fleet = PostgresFleetRead(conn)
     threads = AssistantThreadStore(conn)
     suggestions = AssistantSuggestionRepository(conn)
     tools = ToolRunner(fleet, SystemClock())
-    graph = AssistantGraph(model=chosen.port, fleet=fleet, threads=threads, suggestions=suggestions, tools=tools)
+    governance = build_governance(conn, chosen.port, use_judge=chosen.mode == "live")
+    graph = AssistantGraph(model=chosen.port, fleet=fleet, threads=threads, suggestions=suggestions, tools=tools, governance=governance)
     voice_mode = os.environ.get("ASSISTANT_VOICE_MODE", "push_to_talk").strip() or "push_to_talk"
     return AssistantService(
         graph=graph,
