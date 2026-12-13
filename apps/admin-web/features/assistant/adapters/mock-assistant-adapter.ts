@@ -19,6 +19,7 @@ const QUOTE: Suggestion = {
   moneyImpactAmount: "6800.00",
   status: "proposed",
   dedupeKey: "quote_needs_review:quote-water-heater",
+  prompt: "Review quote waiting for approval",
 };
 
 const INVOICE: Suggestion = {
@@ -30,6 +31,7 @@ const INVOICE: Suggestion = {
   moneyImpactAmount: "420.00",
   status: "proposed",
   dedupeKey: "invoice_unpaid:invoice-420",
+  prompt: "Follow up on an unpaid invoice",
 };
 
 const SEEDED_MESSAGES: AssistantMessage[] = [

@@ -1,7 +1,9 @@
 "use client";
 
 import { ErrorState } from "@/components/states";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Trash2 } from "lucide-react";
 import type { ListenPhase } from "../listen/opening";
 import type { AssistantStatus, Suggestion, ThreadDetail } from "../types";
 import { Composer } from "./Composer";
@@ -10,6 +12,7 @@ import { MessageList } from "./MessageList";
 import { ModeBadge } from "./ModeBadge";
 import { NextStepsStrip } from "./NextStepsStrip";
 import { SpeakerToggle } from "./SpeakerToggle";
+import { SuggestionChips } from "./SuggestionChips";
 import { VoicePhaser } from "./VoicePhaser";
 
 export function ChatColumn({
@@ -22,6 +25,8 @@ export function ChatColumn({
   draft,
   onDraft,
   onSend,
+  onChoose,
+  onDeleteChat,
   showSteps,
   heading,
   title,
@@ -38,6 +43,8 @@ export function ChatColumn({
   draft: string;
   onDraft: (value: string) => void;
   onSend: () => void;
+  onChoose?: (text: string) => void;
+  onDeleteChat?: () => void;
   showSteps: boolean;
   heading: boolean;
   title?: string;
@@ -76,6 +83,11 @@ export function ChatColumn({
           ) : null}
           {listen ? <ListenButton phase={listen.phase} onToggle={listen.onToggle} /> : null}
           {speaker ? <SpeakerToggle enabled={speaker.enabled} onToggle={speaker.onToggle} /> : null}
+          {onDeleteChat ? (
+            <Button type="button" variant="outline" size="icon" aria-label="Delete this chat" title="Delete this chat" onClick={onDeleteChat}>
+              <Trash2 className="h-4 w-4" />
+            </Button>
+          ) : null}
           <ModeBadge status={status} />
         </div>
       </div>
@@ -87,6 +99,7 @@ export function ChatColumn({
       {error ? <p className="text-xs text-muted">{error}</p> : null}
       <div className="flex-1 space-y-4">
         <MessageList messages={detail?.messages ?? []} />
+        {onChoose ? <SuggestionChips suggestions={suggestions} disabled={sending} onChoose={onChoose} /> : null}
         {showSteps && lastAssistant ? <NextStepsStrip suggestions={suggestions} /> : null}
       </div>
       <Composer

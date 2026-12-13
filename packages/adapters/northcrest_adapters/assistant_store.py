@@ -87,7 +87,17 @@ class AssistantThreadRepository:
             """,
             {"id": thread_id, "user_id": owner_user_id},
         ).fetchone()
-        return row is not None
+        if row is None:
+            return False
+        self._conn.execute(
+            """
+            UPDATE assistant_messages
+            SET deleted_at = now()
+            WHERE thread_id = %(id)s AND deleted_at IS NULL
+            """,
+            {"id": thread_id},
+        )
+        return True
 
     def touch(self, thread_id: str) -> None:
         self._conn.execute(

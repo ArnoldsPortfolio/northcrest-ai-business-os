@@ -17,6 +17,7 @@ class SuggestionPresenter:
             "status": row.status,
             "score": str(row.score),
             "dedupe_key": row.dedupe_key,
+            "prompt": "" if row.action_kind == "show_clear" else row.title,
         }
 
     def many(self, rows: list[Suggestion]) -> list[dict]:

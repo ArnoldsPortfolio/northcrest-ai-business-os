@@ -30,6 +30,10 @@ export class ReplyPlayer {
     if (!enabled) this.stop();
   }
 
+  prime(): void {
+    this.engine.prime?.();
+  }
+
   async play(text: string): Promise<PlaybackEngine> {
     this.stop();
     const cleaned = text.trim();

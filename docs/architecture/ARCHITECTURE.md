@@ -915,6 +915,7 @@ This design copies no third-party source. When the build starts, MIT, Apache-2.0
 | [0019](../adr/0019-agent-self-governance.md) | Shared policy, verifier, threat screen, retraction, kill switch, cost cap |
 | [0020](../adr/0020-agents-tab.md) | Agents tab, department catalog, per-agent chat |
 | [0021](../adr/0021-agent-chat-history.md) | Nested department folders and per-agent chat history |
+| [0022](../adr/0022-suggestion-chips-and-spoken-replies.md) | Suggestion chips, delete confirmation, spoken replies on the Agents tab |
 
 ## 21. Agent governing documents
 

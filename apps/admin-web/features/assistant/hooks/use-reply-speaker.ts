@@ -41,6 +41,7 @@ export function useReplySpeaker(voice: VoicePort) {
   const playback = useMemo<ReplyPlayback>(
     () => ({
       onSendStart() {
+        playerRef.current?.prime();
         playerRef.current?.stop();
       },
       onReply(text: string) {

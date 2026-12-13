@@ -6,6 +6,7 @@ export type ClipHandle = { stop: () => void };
 
 export interface ClipEngine {
   play(bytes: ArrayBuffer): Promise<ClipHandle>;
+  prime?(): void;
 }
 
 type AudioBufferLike = { duration: number };
@@ -36,6 +37,7 @@ export type AudioContextLike = {
 
 export class WebAudioClipEngine implements ClipEngine {
   private readonly contextFactory: () => AudioContextLike;
+  private live: AudioContextLike | null = null;
 
   constructor(
     contextFactory?: () => AudioContextLike,
@@ -44,8 +46,19 @@ export class WebAudioClipEngine implements ClipEngine {
     this.contextFactory = contextFactory ?? browserAudioContext;
   }
 
+  private context(): AudioContextLike {
+    if (this.live === null || closed(this.live)) this.live = this.contextFactory();
+    return this.live;
+  }
+
+  /** Call this from the send click, before any await, so the context is allowed to play. */
+  prime(): void {
+    const ctx = this.context();
+    if (ctx.state === "suspended" && ctx.resume) void ctx.resume();
+  }
+
   async play(bytes: ArrayBuffer): Promise<ClipHandle> {
-    const ctx = this.contextFactory();
+    const ctx = this.context();
     if (ctx.state === "suspended" && ctx.resume) await ctx.resume();
     const buffer = await ctx.decodeAudioData(bytes.slice(0));
     const source = ctx.createBufferSource();
@@ -65,7 +78,6 @@ export class WebAudioClipEngine implements ClipEngine {
       closed = true;
       poll?.cancel();
       this.activity?.idle();
-      void ctx.close();
     };
     source.onended = finish;
     return {
@@ -113,4 +125,8 @@ function pollLevel(analyser: AnalyserLike, activity: ActivitySink): { cancel: ()
 
 export function browserAudioContext(): AudioContextLike {
   return new window.AudioContext() as unknown as AudioContextLike;
+}
+
+function closed(ctx: AudioContextLike): boolean {
+  return ctx.state === "closed";
 }

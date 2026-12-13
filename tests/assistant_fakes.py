@@ -63,6 +63,7 @@ class MemoryThreads:
         if row is None:
             return False
         del self.threads[thread_id]
+        self.messages = [row for row in self.messages if row["thread_id"] != thread_id]
         return True
 
     def list_messages(self, thread_id: str, limit: int) -> list[dict]:

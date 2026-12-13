@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { AssistantPort } from "../ports";
 import type { AssistantStatus, Suggestion, ThreadDetail } from "../types";
+import { beginSpokenTurn, speakReply } from "../chat-voice";
 import { appendTurn, loadAssistant } from "../view-models";
 import type { ReplyPlayback } from "../voice/types";
 
@@ -50,15 +51,15 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
     sendingRef.current = true;
     setSending(true);
     if (modality === "text") setDraft("");
-    playbackRef.current?.onSendStart();
+    beginSpokenTurn(playbackRef.current);
     try {
       const turn = await port.sendMessage(current.thread.id, cleaned, modality);
+      speakReply(playbackRef.current, turn.reply.body);
       const nextStatus = await port.status();
       setDetail(appendTurn(current, cleaned, turn, modality));
       setSuggestions(turn.suggestions);
       setStatus(nextStatus);
       setError("");
-      playbackRef.current?.onReply(turn.reply.body);
     } catch (reason) {
       if (modality === "text") setDraft(cleaned);
       setError(reason instanceof Error ? reason.message : "The message was not sent.");

@@ -17,6 +17,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AgentProfileSheet } from "./AgentProfileSheet";
 import { AgentTree } from "./AgentTree";
 import { ChatHistory } from "./ChatHistory";
+import { ConfirmDialog } from "./ConfirmDialog";
+import { historyTitle } from "./history";
 import { agentRows, findAgent, parentKey, toggleFolder } from "./tree";
 import { useAgentChat } from "./use-agent-chat";
 
@@ -31,6 +33,7 @@ export function AgentsDesk({ agentKey }: { agentKey: string }) {
   const [notice, setNotice] = useState("");
   const [profile, setProfile] = useState<AgentProfile | null>(null);
   const [reducedMotion, setReducedMotion] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const sendVoiceRef = useRef(chat.sendVoice);
   sendVoiceRef.current = chat.sendVoice;
   const listenRef = useRef<ListenSession | null>(null);
@@ -79,6 +82,16 @@ export function AgentsDesk({ agentKey }: { agentKey: string }) {
     setPhase("off");
     setNotice("");
   }, [agentKey]);
+
+  useEffect(() => {
+    const session = listenRef.current;
+    if (!session) return;
+    if (speaker.speaking) {
+      session.pauseRecognition();
+      return;
+    }
+    if (phase === "listening") session.resumeRecognition();
+  }, [phase, speaker.speaking]);
 
   const applyPhase = useCallback((next: ListenPhase) => {
     setPhase(next);
@@ -148,6 +161,8 @@ export function AgentsDesk({ agentKey }: { agentKey: string }) {
             draft={chat.draft}
             onDraft={chat.setDraft}
             onSend={() => void chat.send()}
+            onChoose={(text) => void chat.sendChoice(text)}
+            onDeleteChat={chat.detail ? () => setConfirmDelete(true) : undefined}
             showSteps={agentKey === "personal-assistant"}
             heading
             title={title}
@@ -182,6 +197,18 @@ export function AgentsDesk({ agentKey }: { agentKey: string }) {
         <ListenGesturePrompt onAllow={() => void listenRef.current?.start().then((next) => applyPhase(next))} />
       ) : null}
       <AgentProfileSheet profile={profile} onClose={() => setProfile(null)} />
+      <ConfirmDialog
+        open={confirmDelete}
+        title="Delete this chat?"
+        body={`Delete ${historyTitle(chat.detail?.thread.title ?? "")} and its messages. This cannot be undone.`}
+        confirmLabel="Delete chat"
+        onCancel={() => setConfirmDelete(false)}
+        onConfirm={() => {
+          const id = chat.detail?.thread.id;
+          setConfirmDelete(false);
+          if (id) void chat.deleteThread(id);
+        }}
+      />
     </div>
   );
 }
