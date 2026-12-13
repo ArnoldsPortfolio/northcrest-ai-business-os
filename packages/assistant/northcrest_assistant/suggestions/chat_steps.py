@@ -36,4 +36,5 @@ class ChatNextSteps:
             "score": "0.000",
             "status": "proposed",
             "dedupe_key": "nothing_open",
+            "prompt": "",
         }

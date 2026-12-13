@@ -2,6 +2,7 @@
 
 import type { AssistantPort } from "@/features/assistant/ports";
 import type { AssistantStatus, Suggestion, ThreadDetail, ThreadSummary } from "@/features/assistant/types";
+import { beginSpokenTurn, speakReply } from "@/features/assistant/chat-voice";
 import { appendTurn } from "@/features/assistant/view-models";
 import type { ReplyPlayback } from "@/features/assistant/voice/types";
 import { useEffect, useRef, useState } from "react";
@@ -55,10 +56,11 @@ export function useAgentChat(port: AssistantPort, agentKey: string, playback?: R
     sendingRef.current = true;
     setSending(true);
     if (modality === "text") setDraft("");
-    playbackRef.current?.onSendStart();
+    beginSpokenTurn(playbackRef.current);
     try {
       const turn = await port.sendMessage(current.thread.id, cleaned, modality);
       if (agentRef.current !== keyAtSend) return;
+      speakReply(playbackRef.current, turn.reply.body);
       const nextStatus = await port.status();
       setDetail(appendTurn(current, cleaned, turn, modality));
       setSuggestions(turn.suggestions);
@@ -66,7 +68,6 @@ export function useAgentChat(port: AssistantPort, agentKey: string, playback?: R
       setError("");
       const listed = await port.listThreads(keyAtSend);
       if (agentRef.current === keyAtSend) setThreads(listed);
-      playbackRef.current?.onReply(turn.reply.body);
     } catch (reason) {
       if (modality === "text") setDraft(cleaned);
       setError(reason instanceof Error ? reason.message : "The message was not sent.");
@@ -78,6 +79,10 @@ export function useAgentChat(port: AssistantPort, agentKey: string, playback?: R
 
   async function send() {
     await deliver(draft, "text");
+  }
+
+  async function sendChoice(text: string) {
+    await deliver(text, "text");
   }
 
   async function sendVoice(text: string) {
@@ -139,6 +144,7 @@ export function useAgentChat(port: AssistantPort, agentKey: string, playback?: R
     draft,
     setDraft,
     send,
+    sendChoice,
     sendVoice,
     startNew,
     openThread,

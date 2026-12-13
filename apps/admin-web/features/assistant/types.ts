@@ -25,6 +25,7 @@ export type Suggestion = {
   moneyImpactAmount: string | null;
   status: string;
   dedupeKey: string;
+  prompt: string;
 };
 
 export type ThreadSummary = {

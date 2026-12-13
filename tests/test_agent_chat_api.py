@@ -73,10 +73,15 @@ def test_a_chat_persists_for_one_agent_and_can_be_reopened(client: TestClient) -
             (thread_id,),
         ).fetchone()
         index = conn.execute("SELECT indexname FROM pg_indexes WHERE indexname = 'assistant_threads_history'").fetchone()
+        messages = conn.execute(
+            "SELECT count(*) AS n FROM assistant_messages WHERE thread_id = %s AND deleted_at IS NULL",
+            (thread_id,),
+        ).fetchone()
     assert row["slug"] == "summit-peak"
     assert row["title"] == "Open quotes"
     assert row["gone"] is True
     assert index is not None
+    assert messages["n"] == 0
 
 
 def test_another_tenant_cannot_read_or_change_the_chat(client: TestClient) -> None:

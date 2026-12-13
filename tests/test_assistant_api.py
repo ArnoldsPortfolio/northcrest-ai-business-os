@@ -57,6 +57,7 @@ def test_owner_can_chat_and_the_reply_uses_fleet_money(client: TestClient) -> No
     quote = next(item for item in payload["suggestions"] if item["action_kind"] == "open_quote_review")
     assert quote["money_impact_amount"] == "6800.00"
     assert quote["gate_kind"] == "human_interrupt"
+    assert quote["prompt"] == "Review quote waiting for approval"
     detail = client.get(f"/v1/assistant/threads/{thread_id}")
     assert detail.status_code == 200, detail.text
     roles = [item["role"] for item in detail.json()["messages"]]

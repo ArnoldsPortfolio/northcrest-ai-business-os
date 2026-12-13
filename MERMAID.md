@@ -223,6 +223,8 @@ flowchart TD
   tree --> catalog["GET /v1/assistant/agents"]
   catalog --> reg["packages/assistant/northcrest_assistant/agent_catalog.py"]
   history --> threads["GET POST PATCH DELETE /v1/assistant/threads"]
+  desk --> voice["features/assistant/hooks/use-reply-speaker.ts"]
+  voice --> speak["POST /v1/assistant/voice"]
   chat --> send["POST /v1/assistant/threads/id/messages"]
   send --> graph["packages/assistant/northcrest_assistant/graph.py"]
   threads --> store["packages/adapters/northcrest_adapters/assistant_store.py"]
@@ -300,6 +302,7 @@ flowchart TD
 | `alembic/versions/0007_agent_catalog.py` | Thread agent key and department access. Forced RLS. Follows 0006 |
 | `alembic/versions/0008_agent_chat_history.py` | History index and 80-character title check on assistant_threads. Follows 0007 |
 | `docs/adr/0021-agent-chat-history.md` | Nested folders and per-agent chat history |
+| `docs/adr/0022-suggestion-chips-and-spoken-replies.md` | Suggestion chips, confirmed delete, and Hailey on the Agents tab |
 | `packages/assistant/northcrest_assistant/agent_catalog.py` | Desk agent registry. Departments start off |
 | `packages/adapters/northcrest_adapters/department_access.py` | Which departments a tenant has turned on |
 | `apps/admin-web/features/agents-desk/` | Agents tab, department settings, profile |

@@ -3,7 +3,9 @@
 import { Button } from "@/components/ui/button";
 import type { ThreadSummary } from "@/features/assistant/types";
 import { cn } from "@/lib/utils";
+import { Trash2 } from "lucide-react";
 import { useState } from "react";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { cleanedTitle, formatChatTime, historyTitle } from "./history";
 
 export function ChatHistory({
@@ -23,6 +25,8 @@ export function ChatHistory({
   onRename: (id: string, title: string) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
 }) {
+  const [pendingId, setPendingId] = useState<string | null>(null);
+  const pending = threads.find((thread) => thread.id === pendingId) ?? null;
   return (
     <aside aria-label="Chat history" className="flex min-h-0 flex-col gap-2">
       <div className="flex items-center justify-between gap-2">
@@ -40,11 +44,24 @@ export function ChatHistory({
               busy={busy}
               onOpen={onOpen}
               onRename={onRename}
-              onDelete={onDelete}
+              onAskDelete={setPendingId}
             />
           </li>
         ))}
       </ul>
+      <ConfirmDialog
+        open={pending !== null}
+        title="Delete this chat?"
+        body={`Delete ${historyTitle(pending?.title ?? "")} and its messages. This cannot be undone.`}
+        confirmLabel="Delete chat"
+        onCancel={() => setPendingId(null)}
+        onConfirm={() => {
+          if (!pending) return;
+          const id = pending.id;
+          setPendingId(null);
+          void onDelete(id);
+        }}
+      />
     </aside>
   );
 }
@@ -55,14 +72,14 @@ function HistoryRow({
   busy,
   onOpen,
   onRename,
-  onDelete,
+  onAskDelete,
 }: {
   thread: ThreadSummary;
   active: boolean;
   busy: boolean;
   onOpen: (id: string) => void;
   onRename: (id: string, title: string) => Promise<void>;
-  onDelete: (id: string) => Promise<void>;
+  onAskDelete: (id: string) => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(thread.title);
@@ -116,7 +133,14 @@ function HistoryRow({
         >
           Rename
         </button>
-        <button type="button" className="text-[11px] underline opacity-80" disabled={busy} onClick={() => void onDelete(thread.id)}>
+        <button
+          type="button"
+          className="inline-flex items-center gap-1 text-[11px] underline opacity-80"
+          aria-label={`Delete ${historyTitle(thread.title)}`}
+          disabled={busy}
+          onClick={() => onAskDelete(thread.id)}
+        >
+          <Trash2 className="h-3 w-3" aria-hidden />
           Delete
         </button>
       </span>

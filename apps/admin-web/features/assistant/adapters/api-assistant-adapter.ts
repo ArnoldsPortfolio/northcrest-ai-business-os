@@ -57,6 +57,7 @@ type SuggestionDto = {
   money_impact_amount: string | null;
   status: string;
   dedupe_key: string;
+  prompt?: string;
 };
 
 export class ApiAssistantAdapter implements AssistantPort {
@@ -203,5 +204,6 @@ export function mapSuggestion(body: SuggestionDto): Suggestion {
     moneyImpactAmount: body.money_impact_amount,
     status: body.status,
     dedupeKey: body.dedupe_key,
+    prompt: body.prompt ?? "",
   };
 }

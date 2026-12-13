@@ -2,6 +2,7 @@
 
 import { useSession } from "@/features/shell/session-context";
 import { usePorts } from "@/lib/ports";
+import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { canUseAssistant } from "./access";
 import { ListenGesturePrompt } from "./components/ListenGesturePrompt";
@@ -52,6 +53,8 @@ export function listenControls(runtime: AssistantRuntimeValue) {
 
 export function AssistantRuntime({ children }: { children: React.ReactNode }) {
   const { assistant, voice, listenPreference } = usePorts();
+  const pathname = usePathname();
+  const deskOwnsVoice = pathname === "/assistant" || pathname.startsWith("/agents");
   const { session } = useSession();
   const allowed = canUseAssistant(session.role);
   const speaker = useReplySpeaker(voice);
@@ -105,7 +108,13 @@ export function AssistantRuntime({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!allowed) return;
+    if (!deskOwnsVoice) return;
+    listenRef.current?.stop();
+    setPhase("off");
+  }, [deskOwnsVoice]);
+
+  useEffect(() => {
+    if (!allowed || deskOwnsVoice) return;
     let cancelled = false;
     listenPreference
       .read()
@@ -122,7 +131,7 @@ export function AssistantRuntime({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [allowed, applyPhase, listenPreference]);
+  }, [allowed, applyPhase, deskOwnsVoice, listenPreference]);
 
   useEffect(() => {
     const active = listenRef.current;
