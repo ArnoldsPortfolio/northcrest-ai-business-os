@@ -24,6 +24,7 @@ Set these on the API service, per environment (staging and production are differ
 | `DATABASE_URL_MIGRATE` | Direct owner connection. The start command runs `alembic upgrade head` and seed with it. |
 | `DATABASE_URL_PLATFORM` | `northcrest_platform` connection. Required. There is no localhost fallback. |
 | `DEMO_PASSWORD` | Used only when seed creates the fictional tenants. Set it per environment so the in-code local default is not the one that runs. |
+| `ENABLE_API_DOCS` | Leave unset or `false`. Docs stay off on staging and production even if this is true, because `NORTHCREST_ENV` is not local. |
 
 The worker service, if it is separate, also needs `DATABASE_URL_WORKER` for `northcrest_worker`. It must keep its own start command (`python -m northcrest_worker.main`). It does not use `start-api.sh`.
 
@@ -37,11 +38,20 @@ Local docker and CI pass role passwords through `NORTHCREST_APP_DB_PASSWORD`, `N
 
 Set `HOSTING_TARGET=aws` and replace `HttpAgentRuntime` URLs with the ECS, EC2, or Firecracker endpoints. The agent command stays `python -m northcrest_agents.serve`. The desk and the flows do not change.
 
+## Health checks
+
+Not a deploy. When a host is configured later, use these paths:
+
+- API on Railway: `GET /health`
+- Desk: `GET /api/health` (no session)
+
+Both return `{"ok": true, "version": "..."}`. They do not describe the host or the database. The desk proxy allowlist also forwards `GET /api/backend/health` to the API `GET /health`.
+
 ## Deferred: Railway alerting
 
-Railway monitors and alerts require the Pro plan. The workspace is on Hobby. The upgrade is deferred pending Arnold's approval. Until then, the interim options are Railway deploy-failure email notifications and a free external uptime monitor on `/api/backend/health`.
+Railway monitors and alerts require the Pro plan. The workspace is on Hobby. The upgrade is deferred pending Arnold's approval. Until then, the interim options are Railway deploy-failure email notifications and a free external uptime monitor on `/api/health`.
 
-The desk route `/api/backend/health` proxies to the API `GET /health`.
+`/api/health` does not read the session. `GET /api/backend/health` is the same API payload, forwarded by the desk proxy allowlist.
 
 ## What is intentionally absent
 

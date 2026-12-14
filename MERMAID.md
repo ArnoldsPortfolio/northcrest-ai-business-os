@@ -293,6 +293,11 @@ flowchart TD
 | `packages/adapters/northcrest_adapters/elevenlabs_voice.py` | Streaming text-to-speech. Key stays on the adapter |
 | `apps/admin-web/features/assistant/voice/` | Player, gain ramps, browser fallback, voice port |
 | `apps/admin-web/features/desk-proxy/forward.ts` | Desk proxy body as bytes |
+| `apps/admin-web/features/desk-proxy/allowlist.ts` | Desk proxy allowlist: `/health` and `/v1/*` |
+| `apps/admin-web/app/api/health/route.ts` | Desk healthcheck. No session |
+| `apps/admin-web/features/desk-health/status.ts` | `{ok, version}` for the desk probe |
+| `apps/api/northcrest_api/health.py` | API health payload. No hosting details |
+| `apps/api/northcrest_api/docs_policy.py` | OpenAPI pages off unless local and `ENABLE_API_DOCS` |
 | `docs/adr/0016-assistant-elevenlabs-voice.md` | ElevenLabs voice decision |
 | `packages/assistant/northcrest_assistant/service.py` | Chat turn, threads, status, suggestion list |
 | `packages/assistant/northcrest_assistant/graph.py` | LangGraph: load context, model, tools, save, next steps |
@@ -401,9 +406,26 @@ flowchart TD
   proxy --> health
 ```
 
-Confirmed by `tests/test_api_bind.py` and `tests/test_platform_database_url.py`. `PORT` defaults to 8000 only when it is unset. A missing `DATABASE_URL_PLATFORM` raises `RuntimeError` before the process serves. The desk route forwards `/api/backend/health` to the API `/health`.
+Confirmed by `tests/test_api_bind.py` and `tests/test_platform_database_url.py`. `PORT` defaults to 8000 only when it is unset. A missing `DATABASE_URL_PLATFORM` raises `RuntimeError` before the process serves. The desk's own probe is `GET /api/health`. The proxy allowlist also forwards `GET /api/backend/health` to the API `GET /health`.
 
 LangGraph's Postgres checkpointer is not on this path. The run row and the step rows are the record. See `docs/adr/0023-langgraph-workflow-nodes.md`.
+
+## Runtime: public health and the desk proxy gate
+
+```mermaid
+flowchart TD
+  apiProbe["GET /health"] --> apiHealth["apps/api/northcrest_api/health.py HealthStatusFactory"]
+  deskProbe["GET /api/health"] --> deskHealth["apps/admin-web/app/api/health/route.ts"]
+  deskHealth --> deskStatus["apps/admin-web/features/desk-health/status.ts"]
+  call["/api/backend/*"] --> gate["apps/admin-web/features/desk-proxy/allowlist.ts"]
+  gate --> blocked["404 for any path other than /health or /v1/*"]
+  gate --> forward["apps/admin-web/features/desk-proxy/forward.ts"]
+  boot["apps/api/northcrest_api/main.py"] --> policy["apps/api/northcrest_api/docs_policy.py"]
+  policy --> hidden["docs_url, redoc_url, and openapi_url are None"]
+  policy --> shown["/docs, /redoc, /openapi.json when ENABLE_API_DOCS is true and NORTHCREST_ENV is local, dev, or development"]
+```
+
+`GET /health` and `GET /api/health` return `{ok, version}`. Confirmed by `tests/test_public_surface.py` and `apps/admin-web/features/desk-health/__tests__/status.test.ts`. The proxy returns 404 for `/docs`, `/redoc`, and `/openapi.json` without calling the API. Confirmed by `apps/admin-web/features/desk-proxy/__tests__/allowlist.test.ts`. Docs stay unmounted unless `ENABLE_API_DOCS` is true and `NORTHCREST_ENV` is `local`, `dev`, or `development`.
 
 ## Maintenance
 
