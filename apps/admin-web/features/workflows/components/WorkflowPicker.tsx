@@ -3,14 +3,47 @@
 import { sectorColor } from "../studio/sectors";
 import { type PaletteItem, groupBySector } from "../view-model";
 
+function ModuleMark({
+  id,
+  on,
+  canToggle,
+  onToggle,
+}: {
+  id: string;
+  on: boolean;
+  canToggle: boolean;
+  onToggle?: (nodeKey: string, next: boolean) => void;
+}) {
+  if (!canToggle) {
+    return <p className="px-2 text-[10px] uppercase tracking-[0.14em] text-muted">{on ? "On" : "Unavailable"}</p>;
+  }
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      aria-label={`${on ? "Turn off" : "Turn on"} ${id}`}
+      onClick={() => onToggle?.(id, !on)}
+      className="mx-2 mb-1 rounded-full border border-line px-2 py-0.5 text-[10px] uppercase tracking-[0.14em]"
+    >
+      {on ? "On" : "Off"}
+    </button>
+  );
+}
+
 export function WorkflowPicker({
   items,
   selected,
   onSelect,
+  enabled,
+  canToggle,
+  onToggle,
 }: {
   items: PaletteItem[];
   selected: string;
   onSelect: (nodeKey: string) => void;
+  enabled?: Record<string, boolean>;
+  canToggle?: boolean;
+  onToggle?: (nodeKey: string, next: boolean) => void;
 }) {
   const groups = groupBySector(items);
   return (
@@ -25,8 +58,10 @@ export function WorkflowPicker({
             <ul className="mt-1 space-y-1 border-l-2 pl-2" style={{ borderColor: sectorColor(group.sector) }}>
               {group.items.map((item) => {
                 const active = item.id === selected;
+                const on = item.id === "F1" || enabled?.[item.id] === true;
+                const known = item.id === "F1" || enabled?.[item.id] !== undefined;
                 return (
-                  <li key={item.id}>
+                  <li key={item.id} className={known && !on ? "opacity-50" : undefined}>
                     <button
                       type="button"
                       aria-current={active ? "true" : undefined}
@@ -36,6 +71,9 @@ export function WorkflowPicker({
                       <span className="block text-[10px] uppercase tracking-[0.14em] text-muted">{item.id}</span>
                       <span className="block">{item.name}</span>
                     </button>
+                    {known ? (
+                      <ModuleMark id={item.id} on={on} canToggle={Boolean(canToggle) && item.id !== "F1"} onToggle={onToggle} />
+                    ) : null}
                   </li>
                 );
               })}

@@ -13,8 +13,10 @@ from pydantic import BaseModel, ValidationError
 from northcrest_workflows.contract import FailurePolicy, WorkflowNode
 from northcrest_workflows.dag import execution_order
 from northcrest_workflows.deadline import bind_deadline, reset_deadline
+from northcrest_workflows.entitlements import require_enabled
 from northcrest_workflows.errors import DeadLetter, LeadInvalid, NodeFailed, NodeTimeout, WorkflowRejected
 from northcrest_workflows.f1.db_ports import DbPorts
+from northcrest_workflows.modules import is_module
 from northcrest_workflows.registry import NodeRegistry
 from northcrest_workflows.store import WorkflowStore
 
@@ -39,6 +41,7 @@ def execute(
         graph = store.get_workflow(workflow_id)
         if graph["status"] != "active":
             raise WorkflowRejected("Activate the workflow before running it")
+        _require_modules(dsn, tenant_id, graph)
         run, claimed = store.claim_run(workflow_id, key, payload, _actor(actor_id))
     if not claimed:
         return _load(dsn, tenant_id, str(run["id"]))
@@ -178,6 +181,15 @@ def _schema(exc: ValidationError) -> str:
     if loc:
         return f"{loc}: {err['msg']}"[:300]
     return str(err["msg"])[:300]
+
+
+def _require_modules(dsn: str, tenant_id: str, graph: dict) -> None:
+    keys = [str(node["node_key"]) for node in graph["nodes"] if is_module(str(node["node_key"]))]
+    if not keys:
+        return
+    with tenant_connection(dsn, tenant_id) as conn:
+        for key in keys:
+            require_enabled(conn, key)
 
 
 def _key(value: str) -> str:

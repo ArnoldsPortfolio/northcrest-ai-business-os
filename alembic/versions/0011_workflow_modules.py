@@ -1,0 +1,83 @@
+"""Tenant entitlements for F2–F23. The app role can read. Only the platform role can write."""
+
+from alembic import op
+
+revision = "0011_workflow_modules"
+down_revision = "0010_workflow_step_settings"
+branch_labels = None
+depends_on = None
+
+_TABLE = "tenant_workflow_modules"
+
+
+def upgrade() -> None:
+    op.execute(_ROLE)
+    op.execute(_CREATE)
+    op.execute(f"ALTER TABLE {_TABLE} ENABLE ROW LEVEL SECURITY")
+    op.execute(f"ALTER TABLE {_TABLE} FORCE ROW LEVEL SECURITY")
+    op.execute(_POLICIES)
+    op.execute(_GRANTS)
+    op.execute(_BACKFILL)
+
+
+def downgrade() -> None:
+    op.execute(f"DROP TABLE IF EXISTS {_TABLE}")
+
+
+_ROLE = """
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'northcrest_platform') THEN
+    CREATE ROLE northcrest_platform LOGIN PASSWORD 'northcrest_platform' NOSUPERUSER NOBYPASSRLS;
+  END IF;
+END $$;
+GRANT USAGE ON SCHEMA public TO northcrest_platform;
+"""
+
+_CREATE = """
+CREATE TABLE tenant_workflow_modules (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL REFERENCES tenants(id),
+  module_key text NOT NULL CHECK (module_key ~ '^F([2-9]|1[0-9]|2[0-3])$'),
+  enabled boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (tenant_id, module_key)
+);
+CREATE INDEX tenant_workflow_modules_tenant
+  ON tenant_workflow_modules (tenant_id, module_key);
+CREATE TRIGGER tenant_workflow_modules_updated BEFORE UPDATE ON tenant_workflow_modules
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+"""
+
+_POLICIES = """
+CREATE POLICY tenant_read ON tenant_workflow_modules
+  FOR SELECT TO northcrest_app
+  USING (tenant_id = app_tenant());
+CREATE POLICY platform_write ON tenant_workflow_modules
+  FOR ALL TO northcrest_platform
+  USING (true)
+  WITH CHECK (true);
+"""
+
+_GRANTS = """
+GRANT SELECT ON tenant_workflow_modules TO northcrest_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON tenant_workflow_modules TO northcrest_platform;
+"""
+
+# Summit Peak starts with a few modules on so the desk can show a mixed picker.
+# Every other tenant starts with F2–F23 off. F1 is not a row.
+_BACKFILL = """
+INSERT INTO tenant_workflow_modules (tenant_id, module_key, enabled)
+SELECT t.id, m.module_key,
+  t.slug = 'summit-peak' AND m.module_key IN ('F2', 'F4', 'F5', 'F12', 'F19')
+FROM tenants t
+CROSS JOIN (
+  VALUES
+    ('F2'), ('F3'), ('F4'), ('F5'), ('F6'), ('F7'), ('F8'), ('F9'), ('F10'),
+    ('F11'), ('F12'), ('F13'), ('F14'), ('F15'), ('F16'), ('F17'), ('F18'),
+    ('F19'), ('F20'), ('F21'), ('F22'), ('F23')
+) AS m(module_key)
+WHERE t.deleted_at IS NULL
+ON CONFLICT (tenant_id, module_key) DO NOTHING;
+"""

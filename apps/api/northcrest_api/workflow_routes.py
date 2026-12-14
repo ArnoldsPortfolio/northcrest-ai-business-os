@@ -7,10 +7,12 @@ from northcrest_db.session import tenant_connection
 from northcrest_tenancy.binding import reject_body_tenant
 from northcrest_workflows.errors import WorkflowForbidden, WorkflowNotFound, WorkflowRejected
 from northcrest_workflows.service import (
+    accept_module,
     activate,
     create_workflow,
     deactivate,
     guard,
+    list_modules,
     list_node_types,
     list_runs,
     list_workflows,
@@ -55,6 +57,16 @@ class RunBody(BaseModel):
     idempotency_key: str
     input: dict = Field(default_factory=dict)
     tenant_id: str | None = None
+
+
+@router.get("/modules", summary="List F2–F23 enablement for the session tenant")
+def modules(request: Request) -> dict:
+    return _read(request, lambda conn, _user: list_modules(conn))
+
+
+@router.post("/modules/{module_key}/trigger", summary="Accept a trigger for an enabled module")
+def trigger_module(module_key: str, request: Request) -> dict:
+    return _read(request, lambda conn, _user: accept_module(conn, module_key))
 
 
 @router.get("/nodes", summary="List F1–F23 node types")
