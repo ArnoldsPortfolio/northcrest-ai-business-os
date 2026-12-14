@@ -11,6 +11,8 @@ flowchart LR
   api --> assistant["packages/assistant/northcrest_assistant/service.py"]
   api --> dispatch["packages/dispatch/northcrest_dispatch/service.py"]
   api --> gov["packages/governance/northcrest_governance/service.py"]
+  api --> wf["packages/workflows/northcrest_workflows"]
+  wf --> pg
   assistant --> gov
   api --> repos["packages/db/northcrest_db/repositories.py"]
   dispatch --> store["packages/db/northcrest_db/dispatch_store.py"]
@@ -22,6 +24,7 @@ flowchart LR
   alembic4["alembic/versions/0004_listen_preference.py"] --> pg
   alembic5["alembic/versions/0005_dispatch_calendar.py"] --> pg
   alembic6["alembic/versions/0006_governance.py"] --> pg
+  alembic9["alembic/versions/0009_workflow_engine.py"] --> pg
   agents["packages/agents"] --> ports["packages/ports/northcrest_ports/protocols.py"]
   agents --> gov
   assistant --> aport["packages/assistant/northcrest_assistant/ports.py"]
@@ -303,6 +306,15 @@ flowchart TD
 | `alembic/versions/0008_agent_chat_history.py` | History index and 80-character title check on assistant_threads. Follows 0007 |
 | `docs/adr/0021-agent-chat-history.md` | Nested folders and per-agent chat history |
 | `docs/adr/0022-suggestion-chips-and-spoken-replies.md` | Suggestion chips, confirmed delete, and Hailey on the Agents tab |
+| `packages/workflows/northcrest_workflows/` | F-node contract, registry, DAG check, executor, F1 graph |
+| `alembic/versions/0009_workflow_engine.py` | Workflow catalog, graphs, runs, steps. Forced RLS. `leads.assigned_user_id` |
+| `alembic/versions/0010_workflow_step_settings.py` | Per-step email, timeframe, delay, and notes. Forced RLS |
+| `packages/workflows/northcrest_workflows/diagrams.py` | F1–F23 diagram steps and image hit boxes |
+| `apps/admin-web/public/workflows/` | Diagram PNG and Excalidraw files |
+| `apps/admin-web/features/workflows/components/DiagramView.tsx` | Diagram modal and step editor |
+| `apps/api/northcrest_api/workflow_routes.py` | `/v1/workflows` catalog, CRUD, activate, run |
+| `apps/admin-web/features/workflows/` | Palette, canvas, config, test run, run history |
+| `docs/adr/0023-langgraph-workflow-nodes.md` | LangGraph node contract and run rows |
 | `packages/assistant/northcrest_assistant/agent_catalog.py` | Desk agent registry. Departments start off |
 | `packages/adapters/northcrest_adapters/department_access.py` | Which departments a tenant has turned on |
 | `apps/admin-web/features/agents-desk/` | Agents tab, department settings, profile |
@@ -327,6 +339,26 @@ flowchart TD
 | `apps/admin-web/lib/create-ports.ts` | Chooses API or mock adapters for the three ports |
 | `docker-compose.yml` | Local multi-container run |
 | `docs/adr/0013-postgres-system-of-record.md` | Data decision |
+
+## Runtime: tenant workflow
+
+```mermaid
+flowchart TD
+  desk["apps/admin-web/features/workflows"] --> proxy["apps/admin-web/app/api/backend/[...path]/route.ts"]
+  proxy --> routes["apps/api/northcrest_api/workflow_routes.py"]
+  routes --> svc["packages/workflows/northcrest_workflows/service.py"]
+  svc --> dag["dag.py validate_graph"]
+  svc --> exec["executor.py"]
+  exec --> f1["f1/node.py build_f1_graph"]
+  f1 --> ports["f1/db_ports.py"]
+  ports --> pg[("leads, contacts, consent_records, escalation_tasks")]
+  exec --> store["store.py"]
+  store --> runs[("workflow_runs and workflow_run_steps")]
+```
+
+Confirmed by `tests/test_workflow_api.py`. The body `tenant_id` is ignored. A second POST with the same idempotency key returns the same run. F1's internal node ids are the diagram ids. Handoff targets are recorded. F2–F23 are catalog rows and are not invoked.
+
+LangGraph's Postgres checkpointer is not on this path. The run row and the step rows are the record. See `docs/adr/0023-langgraph-workflow-nodes.md`.
 
 ## Maintenance
 

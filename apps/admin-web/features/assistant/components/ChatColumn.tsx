@@ -84,7 +84,14 @@ export function ChatColumn({
           {listen ? <ListenButton phase={listen.phase} onToggle={listen.onToggle} /> : null}
           {speaker ? <SpeakerToggle enabled={speaker.enabled} onToggle={speaker.onToggle} /> : null}
           {onDeleteChat ? (
-            <Button type="button" variant="outline" size="icon" aria-label="Delete this chat" title="Delete this chat" onClick={onDeleteChat}>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              aria-label="Delete this chat"
+              title="Delete this chat"
+              onClick={onDeleteChat}
+            >
               <Trash2 className="h-4 w-4" />
             </Button>
           ) : null}

@@ -11,6 +11,7 @@ import {
   Sparkles,
   Star,
   UsersRound,
+  Workflow,
 } from "lucide-react";
 
 export type NavItem = { href: string; label: string; icon: LucideIcon };
@@ -25,6 +26,7 @@ export const DESK_NAV: NavItem[] = [
 export const WORK_NAV: NavItem[] = [
   { href: "/inbox", label: "Inbox", icon: Inbox },
   { href: "/pipeline", label: "Pipeline", icon: Hexagon },
+  { href: "/workflows", label: "Workflows", icon: Workflow },
   { href: "/dispatch", label: "Dispatch", icon: CalendarRange },
   { href: "/invoices", label: "Invoices", icon: Receipt },
   { href: "/reviews", label: "Reviews", icon: Star },

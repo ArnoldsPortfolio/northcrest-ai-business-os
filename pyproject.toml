@@ -11,7 +11,11 @@ dependencies = [
   "alembic>=1.14",
   "fastapi>=0.115",
   "httpx>=0.27",
-  "langgraph>=0.2.60",
+  "langchain-core==1.9.4",
+  "langgraph==1.0.0",
+  "langgraph-checkpoint==2.1.2",
+  "langgraph-prebuilt==1.0.13",
+  "langgraph-sdk==0.2.15",
   "psycopg[binary]>=3.2",
   "pydantic>=2.9",
   "pyyaml>=6",
@@ -35,6 +39,7 @@ where = [
   "packages/assistant",
   "packages/dispatch",
   "packages/verticals",
+  "packages/workflows",
   "packages/observability",
   "packages/governance",
   "packages/evals",
@@ -66,6 +71,8 @@ max-complexity = 8
 "packages/db/northcrest_db/schema.sql" = ["ALL"]
 "tests/**" = ["C901"]
 "packages/agents/northcrest_agents/catalog.py" = ["E501"]
+"packages/workflows/northcrest_workflows/catalog_data.py" = ["E501"]
+"packages/workflows/northcrest_workflows/diagram_edges.py" = ["E501"]
 
 [tool.pyright]
 include = ["packages", "apps/api", "apps/brain", "apps/worker", "tests"]
