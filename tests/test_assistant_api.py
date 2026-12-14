@@ -15,6 +15,9 @@ os.environ.setdefault("DEMO_PASSWORD", "summit-peak-demo")
 os.environ["OPENAI_API_KEY"] = ""
 
 from northcrest_api.main import app  # noqa: E402
+from northcrest_db.platform_admin import PlatformAdminAccount  # noqa: E402
+
+from staff_login import StaffLogin  # noqa: E402
 
 MIGRATE = os.environ["DATABASE_URL_MIGRATE"]
 
@@ -26,7 +29,7 @@ def client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
 
 
 def _login(client: TestClient, email: str) -> TestClient:
-    response = client.post("/v1/session/login", json={"email": email, "password": "summit-peak-demo"})
+    response = client.post("/v1/session/login", json={"email": email, "password": StaffLogin().password_for(email)})
     assert response.status_code == 200, response.text
     return client
 
@@ -88,7 +91,7 @@ def test_dispatcher_can_chat_and_technician_and_admin_cannot(client: TestClient)
     _login(technician, "riley.brooks@summitpeak.example")
     assert technician.get("/v1/assistant/status").status_code == 403
     admin = TestClient(app)
-    _login(admin, "devon.cho@northcrest.example")
+    _login(admin, PlatformAdminAccount.EMAIL)
     assert admin.get("/v1/assistant/threads").status_code == 403
 
 

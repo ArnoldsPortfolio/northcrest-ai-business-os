@@ -23,7 +23,8 @@ Set these on the API service, per environment (staging and production are differ
 | `DATABASE_URL` | `northcrest_app` connection. Pooled is fine for the API. |
 | `DATABASE_URL_MIGRATE` | Direct owner connection. The start command runs `alembic upgrade head` and seed with it. |
 | `DATABASE_URL_PLATFORM` | `northcrest_platform` connection. Required. There is no localhost fallback. |
-| `DEMO_PASSWORD` | Used only when seed creates the fictional tenants. Set it per environment so the in-code local default is not the one that runs. |
+| `DEMO_PASSWORD` | Used only when seed creates the fictional tenant staff. Set it per environment so the in-code local default is not the one that runs. |
+| `PLATFORM_ADMIN_PASSWORD` | Password for the seeded platform admin `admin@test.com`. Required when seed creates that account. Set it per environment. Do not commit a value. Staging updates that row in the database separately. |
 | `ENABLE_API_DOCS` | Leave unset or `false`. Docs stay off on staging and production even if this is true, because `NORTHCREST_ENV` is not local. |
 
 The worker service, if it is separate, also needs `DATABASE_URL_WORKER` for `northcrest_worker`. It must keep its own start command (`python -m northcrest_worker.main`). It does not use `start-api.sh`.

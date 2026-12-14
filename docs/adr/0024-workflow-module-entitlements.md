@@ -15,7 +15,7 @@ F1 is the runnable lead graph. F2–F23 are specified by their Excalidraw diagra
 - `tenant_workflow_modules` stores one row per tenant and module, with `enabled`. The table has forced row-level security. `northcrest_app` may `SELECT` rows where `tenant_id = app_tenant()`. It has no insert, update, or delete grant. `northcrest_platform` may write any tenant's row. That database role is not a staff role and is not granted from the desk.
 - The session tenant is the only tenant a staff request can read. `GET /v1/workflows/modules` returns that tenant's flags. A disabled module rejects `POST /v1/workflows/modules/{key}/trigger`, and the workflow executor refuses to start a run whose graph contains that module.
 - `PUT /v1/platform/workflow-modules/{tenant_id}/{module_key}` is the only write. The caller must be the platform admin. The tenant id in the path is the tenant being changed, checked only after that role check. A body tenant id is not read. Tenant staff, including the tenant owner, receive 403.
-- The platform admin account is seeded (Devon Cho on the North Crest tenant in local data). The desk has no control that grants this role.
+- The platform admin account is seeded as `admin@test.com` on the North Crest tenant. The password is `PLATFORM_ADMIN_PASSWORD` from the environment and is not written in the repository. The desk has no control that grants this role.
 - Summit Peak's seed turns on F2, F4, F5, F12, and F19. Every other module, and every module for every other tenant, starts off.
 
 ## Options considered
