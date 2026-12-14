@@ -15,6 +15,7 @@ import {
   useReactFlow,
 } from "@xyflow/react";
 import { useCallback, useEffect, useState } from "react";
+import { NodeHandles } from "../studio/NodeHandles";
 import { StudioEdge } from "../studio/StudioEdge";
 import { StudioNode } from "../studio/StudioNode";
 import "@xyflow/react/dist/style.css";
@@ -32,9 +33,10 @@ export type FlowNodeData = {
 
 type FlowNode = Node<FlowNodeData, "flow" | "studio">;
 
-function FlowCard({ data }: NodeProps<FlowNode>) {
+export function FlowCard({ data, isConnectable }: NodeProps<FlowNode>) {
   return (
-    <div className="min-w-40 rounded-2xl border border-line bg-[var(--card)] px-3 py-2 text-ink shadow-sm">
+    <div className="relative min-w-40 rounded-2xl border border-line bg-[var(--card)] px-3 py-2 text-ink shadow-sm">
+      <NodeHandles connectable={isConnectable} />
       <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">{data.nodeKey}</p>
       <p className="text-sm">{data.label}</p>
     </div>
