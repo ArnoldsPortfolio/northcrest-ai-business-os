@@ -15,6 +15,9 @@ os.environ.setdefault("DATABASE_URL_MIGRATE", "postgresql://postgres:postgres@lo
 os.environ.setdefault("DEMO_PASSWORD", "summit-peak-demo")
 
 from northcrest_api.main import app  # noqa: E402
+from northcrest_db.platform_admin import PlatformAdminAccount  # noqa: E402
+
+from staff_login import StaffLogin  # noqa: E402
 
 MIGRATE = os.environ["DATABASE_URL_MIGRATE"]
 RED_TENANT = "00000000-0000-0000-0000-000000000099"
@@ -33,7 +36,7 @@ def client() -> TestClient:
 
 
 def _login(client: TestClient, email: str) -> TestClient:
-    response = client.post("/v1/session/login", json={"email": email, "password": "summit-peak-demo"})
+    response = client.post("/v1/session/login", json={"email": email, "password": StaffLogin().password_for(email)})
     assert response.status_code == 200, response.text
     return client
 
@@ -139,6 +142,6 @@ def test_technician_cannot_run_a_workflow(client: TestClient) -> None:
 
 
 def test_platform_admin_cannot_create_a_workflow(client: TestClient) -> None:
-    _login(client, "devon.cho@northcrest.example")
+    _login(client, PlatformAdminAccount.EMAIL)
     refused = client.post("/v1/workflows", json={"name": "Nope", "nodes": [], "edges": []})
     assert refused.status_code == 403

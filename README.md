@@ -12,7 +12,7 @@ Postgres, the API, the worker, the voice gateway, the desk, and one container pe
 docker compose up --build
 ```
 
-Open http://localhost:3000. The sign-in fields start empty. The desk does not render a demo email or password, and it does not read `DEMO_PASSWORD` or a `NEXT_PUBLIC_*` credential. For the local seed, type `jordan.hale@summitpeak.example` and the `DEMO_PASSWORD` from your environment (`.env.example` names the local default). That value stays on the server until you type it.
+Open http://localhost:3000. The sign-in fields start empty. The desk does not render a demo email or password, and it does not read `DEMO_PASSWORD`, `PLATFORM_ADMIN_PASSWORD`, or a `NEXT_PUBLIC_*` credential. For the local seed, type `jordan.hale@summitpeak.example` and the `DEMO_PASSWORD` from your environment (`.env.example` names the local default). The platform admin seed account is `admin@test.com`. Its password is `PLATFORM_ADMIN_PASSWORD`, which `.env.example` leaves empty. Those values stay on the server until you type them.
 
 Dispatch is a day, week, and month calendar. Technician jobs come from scheduled visits. Owners and dispatchers add team meetings and quarterly goals. Settings chooses which of those tabs the company sees, in what order, and which opens first. Sign in as `riley.brooks@summitpeak.example` with the same `DEMO_PASSWORD` to see only Riley's jobs.
 

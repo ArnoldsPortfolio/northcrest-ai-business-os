@@ -20,12 +20,15 @@ os.environ["ELEVENLABS_API_KEY"] = ""
 
 from northcrest_api.assistant_wiring import reset_voice_budget  # noqa: E402
 from northcrest_api.main import app  # noqa: E402
+from northcrest_db.platform_admin import PlatformAdminAccount  # noqa: E402
+
+from staff_login import StaffLogin  # noqa: E402
 
 MIGRATE = os.environ["DATABASE_URL_MIGRATE"]
 OWNER = "jordan.hale@summitpeak.example"
 DISPATCHER = "casey.nguyen@summitpeak.example"
 TECHNICIAN = "riley.brooks@summitpeak.example"
-ADMIN = "devon.cho@northcrest.example"
+ADMIN = PlatformAdminAccount.EMAIL
 AUDIO = b"\xff\xfb\x90\x00"
 
 
@@ -64,7 +67,7 @@ def live_voice(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> TestClien
 
 
 def _login(client: TestClient, email: str) -> TestClient:
-    response = client.post("/v1/session/login", json={"email": email, "password": "summit-peak-demo"})
+    response = client.post("/v1/session/login", json={"email": email, "password": StaffLogin().password_for(email)})
     assert response.status_code == 200, response.text
     return client
 

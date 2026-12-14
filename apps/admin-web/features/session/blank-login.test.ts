@@ -20,5 +20,7 @@ describe("desk login", () => {
     expect(source).not.toContain("jordan.hale@summitpeak.example");
     expect(source).not.toContain("DEMO_PASSWORD");
     expect(source).not.toContain("NEXT_PUBLIC_");
+    expect(source).not.toContain("admin@test.com");
+    expect(source).not.toContain("PLATFORM_ADMIN_PASSWORD");
   });
 });

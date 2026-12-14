@@ -19,10 +19,12 @@ os.environ.setdefault("DATABASE_URL_MIGRATE", "postgresql://postgres:postgres@lo
 os.environ.setdefault("DEMO_PASSWORD", "summit-peak-demo")
 
 from northcrest_api.main import app  # noqa: E402
+from northcrest_db.platform_admin import PlatformAdminAccount  # noqa: E402
+
+from staff_login import StaffLogin  # noqa: E402
 
 APP = os.environ["DATABASE_URL"]
 MIGRATE = os.environ["DATABASE_URL_MIGRATE"]
-PASSWORD = os.environ["DEMO_PASSWORD"]
 TENANT_ROLES = (
     "jordan.hale@summitpeak.example",
     "casey.nguyen@summitpeak.example",
@@ -65,7 +67,7 @@ def test_platform_admin_toggles_any_tenant_and_a_disabled_module_does_not_run(cl
     admin = TestClient(app)
     _login(owner, "jordan.hale@summitpeak.example")
     _login(other, "taylor.ortiz@redmesa.example")
-    _login(admin, "devon.cho@northcrest.example")
+    _login(admin, PlatformAdminAccount.EMAIL)
 
     summit_flags = owner.get("/v1/workflows/modules")
     assert summit_flags.status_code == 200, summit_flags.text
@@ -93,7 +95,7 @@ def test_platform_admin_toggles_any_tenant_and_a_disabled_module_does_not_run(cl
 
 
 def _login(client: TestClient, email: str) -> None:
-    response = client.post("/v1/session/login", json={"email": email, "password": PASSWORD})
+    response = client.post("/v1/session/login", json={"email": email, "password": StaffLogin().password_for(email)})
     assert response.status_code == 200, response.text
 
 

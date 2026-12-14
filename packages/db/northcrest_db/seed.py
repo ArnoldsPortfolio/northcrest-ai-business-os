@@ -9,6 +9,7 @@ from northcrest_contracts.legal import LEGAL_PLACEHOLDER
 from psycopg.rows import dict_row
 
 from northcrest_db.passwords import hash_password
+from northcrest_db.platform_admin import PlatformAdminAccount
 from northcrest_db.repositories import ContactRepository, EventRepository, LeadRepository
 from northcrest_db.session import set_tenant
 
@@ -30,16 +31,17 @@ _CONFIG = {
 }
 
 
-def seed(migrate_dsn: str, password: str) -> None:
+def seed(migrate_dsn: str, password: str, admin: PlatformAdminAccount | None = None) -> None:
     with psycopg.connect(migrate_dsn, row_factory=dict_row) as conn:
         if _slug_exists(conn, "summit-peak"):
             return
+        account = admin if admin is not None else PlatformAdminAccount.from_environ()
         summit = _insert_tenant(conn, "summit-peak", "Summit Peak Home Services", _CONFIG)
         red = _insert_tenant(conn, "red-mesa", "Red Mesa Plumbing", _CONFIG)
         platform = _insert_tenant(conn, "north-crest", "North Crest Ventures", _CONFIG)
         riley = _staff(conn, summit, password)
         _staff_red(conn, red, password)
-        _user(conn, platform, "devon.cho@northcrest.example", "Devon Cho", "platform_admin", password)
+        _user(conn, platform, account.email, account.full_name, "platform_admin", account.password)
         _pipeline(conn, summit, riley)
         _pipeline_collision(conn, red)
         _metrics_and_activity(conn, summit)
