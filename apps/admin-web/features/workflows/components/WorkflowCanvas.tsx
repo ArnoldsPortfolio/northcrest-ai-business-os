@@ -15,11 +15,22 @@ import {
   useReactFlow,
 } from "@xyflow/react";
 import { useCallback, useEffect, useState } from "react";
+import { StudioEdge } from "../studio/StudioEdge";
+import { StudioNode } from "../studio/StudioNode";
 import "@xyflow/react/dist/style.css";
 
-export type FlowNodeData = { nodeKey: string; label: string; config: Record<string, string | number | boolean> };
+export type FlowNodeData = {
+  nodeKey: string;
+  label: string;
+  config: Record<string, string | number | boolean>;
+  sector?: string;
+  accent?: string;
+  subtitle?: string;
+  status?: "running" | "waiting" | "error" | "idle";
+  live?: boolean;
+};
 
-type FlowNode = Node<FlowNodeData, "flow">;
+type FlowNode = Node<FlowNodeData, "flow" | "studio">;
 
 function FlowCard({ data }: NodeProps<FlowNode>) {
   return (
@@ -30,7 +41,8 @@ function FlowCard({ data }: NodeProps<FlowNode>) {
   );
 }
 
-const nodeTypes = { flow: FlowCard };
+const nodeTypes = { flow: FlowCard, studio: StudioNode };
+const edgeTypes = { studio: StudioEdge };
 
 type CanvasProps = {
   nodes: FlowNode[];
@@ -86,6 +98,7 @@ function CanvasSurface(props: CanvasProps) {
       onDrop={onDrop}
       onDragOver={onDragOver}
       nodeTypes={nodeTypes}
+      edgeTypes={edgeTypes}
       onNodeClick={(_event, node) => props.onSelect(node.id)}
       onPaneClick={() => props.onSelect(null)}
       fitView

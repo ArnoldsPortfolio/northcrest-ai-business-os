@@ -1,5 +1,6 @@
 "use client";
 
+import { sectorColor } from "../studio/sectors";
 import { type PaletteItem, groupBySector } from "../view-model";
 
 export function WorkflowPicker({
@@ -18,8 +19,10 @@ export function WorkflowPicker({
       <div className="max-h-[640px] space-y-3 overflow-auto">
         {groups.map((group) => (
           <section key={group.sector}>
-            <h3 className="px-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted">{group.sector}</h3>
-            <ul className="mt-1 space-y-1 border-l-2 border-ink/30 pl-2">
+            <h3 className="px-1 text-[10px] font-semibold uppercase tracking-[0.16em]" style={{ color: sectorColor(group.sector) }}>
+              {group.sector}
+            </h3>
+            <ul className="mt-1 space-y-1 border-l-2 pl-2" style={{ borderColor: sectorColor(group.sector) }}>
               {group.items.map((item) => {
                 const active = item.id === selected;
                 return (

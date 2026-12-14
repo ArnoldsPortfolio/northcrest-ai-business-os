@@ -37,6 +37,20 @@ html {
   background: var(--paper);
 }
 
+@keyframes flow-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 var(--accent);
+  }
+  50% {
+    box-shadow: 0 0 18px 2px var(--accent);
+  }
+}
+
+.flow-live {
+  animation: flow-pulse 1.4s ease-in-out infinite;
+}
+
 /* Ambient depth: a soft spotlight from the top, fading to the base. */
 body::before {
   content: "";

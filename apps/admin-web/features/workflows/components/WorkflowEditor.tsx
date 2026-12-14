@@ -1,12 +1,18 @@
 "use client";
 
 import { api } from "@/lib/api";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { NodeInspector } from "../studio/NodeInspector";
+import { sectorColor } from "../studio/sectors";
+import { type PillStatus, stepStatus } from "../studio/status";
 import { type CatalogNode, SAMPLE_LEAD, configFields, paletteItems } from "../view-model";
 import { DiagramView } from "./DiagramView";
 import { type Edge, type FlowNode, WorkflowCanvas, connectEdges, useEdgesState, useNodesState } from "./WorkflowCanvas";
 import { WorkflowPicker } from "./WorkflowPicker";
+
+const IsoView = dynamic(() => import("../studio/IsoView").then((mod) => mod.IsoView), { ssr: false });
 
 type WorkflowRecord = {
   id: string;
@@ -46,6 +52,12 @@ export function WorkflowEditor({ workflowId }: { workflowId: string }) {
   const [diagramKey, setDiagramKey] = useState<string | null>(null);
   const [diagramStep, setDiagramStep] = useState<string | null>(null);
   const [selectedFlow, setSelectedFlow] = useState("F1");
+  const [viewMode, setViewMode] = useState<"2d" | "3d">("2d");
+  const [live, setLive] = useState(false);
+  const [graph, setGraph] = useState<{
+    steps: Array<{ id: string; title: string; kind: string; x: number; y: number }>;
+    edges: Array<{ source: string; target: string; label: string }>;
+  }>({ steps: [], edges: [] });
   const [viewNodes, setViewNodes, onViewNodesChange] = useNodesState<FlowNode>([]);
   const [viewEdges, setViewEdges, onViewEdgesChange] = useEdgesState<Edge>([]);
 
@@ -83,33 +95,50 @@ export function WorkflowEditor({ workflowId }: { workflowId: string }) {
   useEffect(() => {
     let cancelled = false;
     api<{
-      steps: Array<{ id: string; title: string; x: number; y: number }>;
+      steps: Array<{ id: string; title: string; kind: string; x: number; y: number }>;
       edges: Array<{ source: string; target: string; label: string }>;
     }>(`/v1/workflows/${workflowId}/diagrams/${selectedFlow}`)
-      .then((graph) => {
+      .then((loaded) => {
         if (cancelled) return;
-        setViewNodes(
-          graph.steps.map((step) => ({
-            id: step.id,
-            type: "flow" as const,
-            position: { x: step.x * 16, y: step.y * 8 },
-            data: { nodeKey: step.id, label: step.title, config: {} },
-          })),
-        );
-        setViewEdges(
-          graph.edges.map((edge) => ({
-            id: `${edge.source}-${edge.target}-${edge.label}`,
-            source: edge.source,
-            target: edge.target,
-            label: edge.label || undefined,
-          })),
-        );
+        setGraph(loaded);
       })
       .catch((reason: Error) => setError(reason.message));
     return () => {
       cancelled = true;
     };
-  }, [selectedFlow, setViewEdges, setViewNodes, workflowId]);
+  }, [selectedFlow, workflowId]);
+
+  const sector = palette.find((item) => item.id === selectedFlow)?.department ?? "Operations";
+  const accent = sectorColor(sector);
+
+  useEffect(() => {
+    setViewNodes(
+      graph.steps.map((step) => ({
+        id: step.id,
+        type: "studio" as const,
+        position: { x: step.x * 16, y: step.y * 8 },
+        data: {
+          nodeKey: step.id,
+          label: step.title,
+          config: {},
+          sector,
+          accent,
+          subtitle: step.kind,
+          status: stepStatus(step.id, runs, live) as PillStatus,
+          live,
+        },
+      })),
+    );
+    setViewEdges(
+      graph.edges.map((edge) => ({
+        id: `${edge.source}-${edge.target}-${edge.label}`,
+        source: edge.source,
+        target: edge.target,
+        label: edge.label || undefined,
+        type: "studio",
+      })),
+    );
+  }, [accent, graph, live, runs, sector, setViewEdges, setViewNodes]);
 
   const refreshRuns = useCallback(() => {
     api<{ items: RunRecord[] }>(`/v1/workflows/${workflowId}/runs?limit=8`)
@@ -221,23 +250,79 @@ export function WorkflowEditor({ workflowId }: { workflowId: string }) {
         </div>
         {error ? <p className="mb-3 rounded-2xl border border-line px-3 py-2 text-sm">{error}</p> : null}
         {notice ? <p className="mb-3 text-sm text-muted">{notice}</p> : null}
-        <WorkflowCanvas
-          nodes={viewNodes}
-          edges={viewEdges}
-          onNodesChange={onViewNodesChange}
-          onEdgesChange={onViewEdgesChange}
-          onConnect={(connection) => setViewEdges((current) => connectEdges(current, connection))}
-          onSelect={(id) => {
-            setSelected(id);
-            if (!id) return;
-            setDiagramStep(id);
-            setDiagramKey(selectedFlow);
-          }}
-          onDropNode={dropNode}
-        />
+        <div className="mb-2 flex flex-wrap items-center gap-2">
+          <div className="flex rounded-full border border-line p-0.5 text-xs">
+            <button
+              type="button"
+              aria-pressed={viewMode === "2d"}
+              onClick={() => setViewMode("2d")}
+              className={`rounded-full px-3 py-1 ${viewMode === "2d" ? "bg-ink text-paper" : ""}`}
+            >
+              2D
+            </button>
+            <button
+              type="button"
+              aria-pressed={viewMode === "3d"}
+              onClick={() => setViewMode("3d")}
+              className={`rounded-full px-3 py-1 ${viewMode === "3d" ? "bg-ink text-paper" : ""}`}
+            >
+              3D
+            </button>
+          </div>
+          <button
+            type="button"
+            aria-pressed={live}
+            onClick={() => setLive((value) => !value)}
+            className={`rounded-full border px-3 py-1 text-xs ${live ? "border-emerald-400 text-emerald-300" : "border-line"}`}
+          >
+            Live
+          </button>
+        </div>
+        {viewMode === "3d" ? (
+          <IsoView
+            steps={graph.steps.map((step) => ({
+              id: step.id,
+              title: step.title,
+              x: step.x,
+              y: step.y,
+              live: live && stepStatus(step.id, runs, true) === "running",
+            }))}
+            edges={graph.edges.map((edge) => ({ source: edge.source, target: edge.target }))}
+            department={sector}
+            onSelect={(id) => {
+              setSelected(id);
+              setDiagramStep(id);
+            }}
+          />
+        ) : (
+          <WorkflowCanvas
+            nodes={viewNodes}
+            edges={viewEdges}
+            onNodesChange={onViewNodesChange}
+            onEdgesChange={onViewEdgesChange}
+            onConnect={(connection) => setViewEdges((current) => connectEdges(current, connection))}
+            onSelect={(id) => {
+              setSelected(id);
+              setDiagramStep(id);
+            }}
+            onDropNode={dropNode}
+          />
+        )}
       </section>
 
       <aside className="space-y-3">
+        {graph.steps.find((step) => step.id === selected) ? (
+          <NodeInspector
+            stepId={selected ?? ""}
+            title={graph.steps.find((step) => step.id === selected)?.title ?? ""}
+            kind={graph.steps.find((step) => step.id === selected)?.kind ?? ""}
+            owner={sector}
+            inputs={graph.edges.filter((edge) => edge.target === selected).map((edge) => edge.source)}
+            outputs={graph.edges.filter((edge) => edge.source === selected).map((edge) => edge.target)}
+            runs={runs}
+            onOpenDiagram={() => setDiagramKey(selectedFlow)}
+          />
+        ) : null}
         <section className="rounded-3xl border border-line bg-[var(--card)] p-3">
           <h2 className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted">Config</h2>
           {selectedNode && selectedType ? (
@@ -279,7 +364,7 @@ export function WorkflowEditor({ workflowId }: { workflowId: string }) {
             Run
           </button>
         </section>
-        <section className="rounded-3xl border border-line bg-[var(--card)] p-3">
+        <section id="run-history" className="rounded-3xl border border-line bg-[var(--card)] p-3">
           <h2 className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted">Run history</h2>
           {runs.length === 0 ? <p className="text-sm text-muted">No runs yet.</p> : null}
           <ul className="space-y-2">
