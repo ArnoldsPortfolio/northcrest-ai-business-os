@@ -14,6 +14,15 @@ One cheap VPS (Hetzner or DigitalOcean) or a handful of Railway services, inside
 
 Set `HOSTING_TARGET=aws` and replace `HttpAgentRuntime` URLs with the ECS, EC2, or Firecracker endpoints. The agent command stays `python -m northcrest_agents.serve`. The desk and the flows do not change.
 
+## Health checks
+
+Not a deploy. When a host is configured later, use these paths:
+
+- API on Railway: `GET /health`
+- Desk: `GET /api/health` (no session)
+
+Both return `{"ok": true, "version": "..."}`. They do not describe the host or the database.
+
 ## What is intentionally absent
 
 No live account ids, no production passwords, no `terraform apply`, no Railway or Vercel deploy from this branch.
