@@ -1,7 +1,7 @@
 "use client";
 
-import type { Suggestion } from "../types";
 import { choiceText, clickableSuggestions } from "../suggestion-choice";
+import type { Suggestion } from "../types";
 
 export function SuggestionChips({
   suggestions,
@@ -15,7 +15,7 @@ export function SuggestionChips({
   const choices = clickableSuggestions(suggestions);
   if (choices.length === 0) return null;
   return (
-    <div role="group" aria-label="Suggestions" className="flex flex-wrap gap-2">
+    <fieldset aria-label="Suggestions" className="m-0 flex min-w-0 flex-wrap gap-2 border-0 p-0">
       {choices.map((suggestion) => (
         <button
           key={suggestion.id || suggestion.dedupeKey}
@@ -27,7 +27,7 @@ export function SuggestionChips({
           {suggestion.title}
         </button>
       ))}
-    </div>
+    </fieldset>
   );
 }
 

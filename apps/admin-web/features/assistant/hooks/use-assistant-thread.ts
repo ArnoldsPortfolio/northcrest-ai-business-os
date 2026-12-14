@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { beginSpokenTurn, speakReply } from "../chat-voice";
 import type { AssistantPort } from "../ports";
 import type { AssistantStatus, Suggestion, ThreadDetail } from "../types";
-import { beginSpokenTurn, speakReply } from "../chat-voice";
 import { appendTurn, loadAssistant } from "../view-models";
 import type { ReplyPlayback } from "../voice/types";
 

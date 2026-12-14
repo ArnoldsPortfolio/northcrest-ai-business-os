@@ -1,10 +1,10 @@
+import { ConfirmDialog } from "@/features/agents-desk/ConfirmDialog";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { ConfirmDialog } from "@/features/agents-desk/ConfirmDialog";
+import { beginSpokenTurn, speakReply } from "../chat-voice";
 import { ChatColumn } from "../components/ChatColumn";
 import { SuggestionChips } from "../components/SuggestionChips";
-import { beginSpokenTurn, speakReply } from "../chat-voice";
 import { choiceText, clickableSuggestions } from "../suggestion-choice";
 import type { Suggestion } from "../types";
 
