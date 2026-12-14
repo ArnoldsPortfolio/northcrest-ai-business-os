@@ -1,5 +1,6 @@
 "use client";
 
+import { useSession } from "@/features/shell/session-context";
 import { api } from "@/lib/api";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
@@ -9,6 +10,7 @@ import { sectorColor } from "../studio/sectors";
 import { type PillStatus, stepStatus } from "../studio/status";
 import { type CatalogNode, SAMPLE_LEAD, configFields, paletteItems } from "../view-model";
 import { DiagramView } from "./DiagramView";
+import { type ModuleInfo, ModulePanel } from "./ModuleDesk";
 import { type Edge, type FlowNode, WorkflowCanvas, connectEdges, useEdgesState, useNodesState } from "./WorkflowCanvas";
 import { WorkflowPicker } from "./WorkflowPicker";
 
@@ -39,6 +41,7 @@ type RunRecord = {
 
 export function WorkflowEditor({ workflowId }: { workflowId: string }) {
   const router = useRouter();
+  const { session } = useSession();
   const [catalog, setCatalog] = useState<CatalogNode[]>([]);
   const [name, setName] = useState("Workflow");
   const [status, setStatus] = useState("draft");
@@ -52,6 +55,7 @@ export function WorkflowEditor({ workflowId }: { workflowId: string }) {
   const [diagramKey, setDiagramKey] = useState<string | null>(null);
   const [diagramStep, setDiagramStep] = useState<string | null>(null);
   const [selectedFlow, setSelectedFlow] = useState("F1");
+  const [moduleFlags, setModuleFlags] = useState<Record<string, ModuleInfo>>({});
   const [viewMode, setViewMode] = useState<"2d" | "3d">("2d");
   const [live, setLive] = useState(false);
   const [graph, setGraph] = useState<{
@@ -140,6 +144,25 @@ export function WorkflowEditor({ workflowId }: { workflowId: string }) {
     );
   }, [accent, graph, live, runs, sector, setViewEdges, setViewNodes]);
 
+  useEffect(() => {
+    api<{ items: ModuleInfo[] }>("/v1/workflows/modules")
+      .then((page) => setModuleFlags(Object.fromEntries(page.items.map((item) => [item.id, item]))))
+      .catch((reason: Error) => setError(reason.message));
+  }, []);
+
+  async function toggleModule(id: string, next: boolean) {
+    setError("");
+    try {
+      const saved = await api<ModuleInfo>(`/v1/platform/workflow-modules/${session.activeTenantId}/${id}`, {
+        method: "PUT",
+        body: JSON.stringify({ enabled: next }),
+      });
+      setModuleFlags((current) => ({ ...current, [id]: { ...current[id], enabled: saved.enabled } }));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not change the module");
+    }
+  }
+
   const refreshRuns = useCallback(() => {
     api<{ items: RunRecord[] }>(`/v1/workflows/${workflowId}/runs?limit=8`)
       .then((page) => setRuns(page.items))
@@ -220,6 +243,9 @@ export function WorkflowEditor({ workflowId }: { workflowId: string }) {
       <WorkflowPicker
         items={palette}
         selected={selectedFlow}
+        enabled={Object.fromEntries(Object.values(moduleFlags).map((item) => [item.id, item.enabled]))}
+        canToggle={session.role === "platform_admin"}
+        onToggle={(id, next) => void toggleModule(id, next)}
         onSelect={(nodeKey) => {
           setSelectedFlow(nodeKey);
           setDiagramKey(null);
@@ -311,6 +337,13 @@ export function WorkflowEditor({ workflowId }: { workflowId: string }) {
       </section>
 
       <aside className="space-y-3">
+        {moduleFlags[selectedFlow] ? (
+          <ModulePanel
+            module={moduleFlags[selectedFlow]}
+            canToggle={session.role === "platform_admin"}
+            onToggle={(id, next) => void toggleModule(id, next)}
+          />
+        ) : null}
         {graph.steps.find((step) => step.id === selected) ? (
           <NodeInspector
             stepId={selected ?? ""}

@@ -2,6 +2,7 @@
 
 from northcrest_workflows.access import manage_refusal, read_refusal
 from northcrest_workflows.dag import validate_graph
+from northcrest_workflows.entitlements import list_entitlements, require_enabled, set_entitlement
 from northcrest_workflows.errors import WorkflowForbidden, WorkflowRejected
 from northcrest_workflows.executor import execute
 from northcrest_workflows.registry import NodeRegistry, production_registry
@@ -100,6 +101,23 @@ def read_diagram(conn, workflow_id: str, node_key: str) -> dict:
 
 def save_step_setting(conn, workflow_id: str, node_key: str, step_id: str, body: StepSettingBody) -> dict:
     return StepSettings(conn).save(workflow_id, node_key, step_id, body)
+
+
+def list_modules(conn) -> dict:
+    return list_entitlements(conn)
+
+
+def accept_module(conn, module_key: str) -> dict:
+    return require_enabled(conn, module_key)
+
+
+def grant_module(platform_dsn: str, tenant_id: str, module_key: str, enabled: bool) -> dict:
+    return set_entitlement(platform_dsn, tenant_id, module_key, enabled)
+
+
+def platform_admin(role: str) -> None:
+    if role != "platform_admin":
+        raise WorkflowForbidden("Only the platform admin can change workflow modules")
 
 
 def _prepared(nodes: list[dict], edges: list[dict]) -> tuple[list[dict], list[dict]]:

@@ -356,7 +356,29 @@ flowchart TD
   store --> runs[("workflow_runs and workflow_run_steps")]
 ```
 
-Confirmed by `tests/test_workflow_api.py`. The body `tenant_id` is ignored. A second POST with the same idempotency key returns the same run. F1's internal node ids are the diagram ids. Handoff targets are recorded. F2–F23 are catalog rows and are not invoked.
+Confirmed by `tests/test_workflow_api.py`. The body `tenant_id` is ignored. A second POST with the same idempotency key returns the same run. F1's internal node ids are the diagram ids. Handoff targets are recorded. F2–F23 are modules. They are not invoked as graphs.
+
+## Runtime: workflow module entitlements
+
+```mermaid
+flowchart TD
+  desk["ModuleDesk and WorkflowPicker"] --> proxy["apps/admin-web/app/api/backend/[...path]/route.ts"]
+  proxy --> read["GET /v1/workflows/modules"]
+  proxy --> trigger["POST /v1/workflows/modules/{module_key}/trigger"]
+  proxy --> write["PUT /v1/platform/workflow-modules/{tenant_id}/{module_key}"]
+  read --> svc["service.list_modules"]
+  trigger --> gate["entitlements.require_enabled"]
+  write --> admin["service.platform_admin"]
+  admin --> grant["entitlements.set_entitlement"]
+  svc --> app[("northcrest_app SELECT where tenant_id = app_tenant()")]
+  gate --> app
+  grant --> platform[("northcrest_platform INSERT and UPDATE any tenant")]
+  app --> table[("tenant_workflow_modules")]
+  platform --> table
+  exec["executor.execute"] --> gate
+```
+
+Confirmed by `tests/test_workflow_modules.py`. A tenant owner, dispatcher, and technician receive 403 on the platform route. `northcrest_app` cannot insert. The platform admin can enable a module for another tenant. That tenant can trigger it. The session tenant still sees its own flag. A disabled module raises before a run is claimed.
 
 LangGraph's Postgres checkpointer is not on this path. The run row and the step rows are the record. See `docs/adr/0023-langgraph-workflow-nodes.md`.
 

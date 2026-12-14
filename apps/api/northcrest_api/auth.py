@@ -17,6 +17,7 @@ class Settings:
     session_secret: str
     database_url: str
     migrate_url: str
+    platform_url: str
     hosting: str
     demo_password: str
 
@@ -33,6 +34,10 @@ def load_settings() -> Settings:
         session_secret=secret,
         database_url=os.environ["DATABASE_URL"],
         migrate_url=os.environ.get("DATABASE_URL_MIGRATE", os.environ["DATABASE_URL"]),
+        platform_url=os.environ.get(
+            "DATABASE_URL_PLATFORM",
+            "postgresql://northcrest_platform:northcrest_platform@localhost:5432/northcrest",
+        ),
         hosting=os.environ.get("HOSTING_TARGET", "budget_vm"),
         demo_password=os.environ.get("DEMO_PASSWORD", "summit-peak-demo"),
     )

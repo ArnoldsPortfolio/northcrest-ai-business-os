@@ -43,6 +43,26 @@ def seed(migrate_dsn: str, password: str) -> None:
         _pipeline(conn, summit, riley)
         _pipeline_collision(conn, red)
         _metrics_and_activity(conn, summit)
+        _modules(conn, summit, "summit-peak")
+        _modules(conn, red, "red-mesa")
+        _modules(conn, platform, "north-crest")
+
+
+_MODULE_KEYS = tuple(f"F{number}" for number in range(2, 24))
+_SUMMIT_ON = frozenset({"F2", "F4", "F5", "F12", "F19"})
+
+
+def _modules(conn: psycopg.Connection, tenant_id: str, slug: str) -> None:
+    for key in _MODULE_KEYS:
+        enabled = slug == "summit-peak" and key in _SUMMIT_ON
+        conn.execute(
+            """
+            INSERT INTO tenant_workflow_modules (tenant_id, module_key, enabled)
+            VALUES (%s, %s, %s)
+            ON CONFLICT (tenant_id, module_key) DO NOTHING
+            """,
+            (tenant_id, key, enabled),
+        )
 
 
 def _slug_exists(conn: psycopg.Connection, slug: str) -> bool:

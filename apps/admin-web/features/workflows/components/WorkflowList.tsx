@@ -3,6 +3,7 @@
 import { api } from "@/lib/api";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { ModuleDesk } from "./ModuleDesk";
 
 type WorkflowSummary = { id: string; name: string; status: string; revision: number };
 
@@ -35,13 +36,14 @@ export function WorkflowList() {
       <div className="mb-4 flex items-center justify-between gap-3">
         <div>
           <h1 className="display text-4xl">Workflows</h1>
-          <p className="mt-1 text-sm text-muted">Chain F-nodes on the canvas. Only F1 runs today.</p>
+          <p className="mt-1 text-sm text-muted">F1 runs on the canvas. F2–F23 are modules a North Crest admin turns on per company.</p>
         </div>
         <button type="button" onClick={() => void create()} className="rounded-full bg-ink px-4 py-2 text-sm text-paper">
           New workflow
         </button>
       </div>
       {error ? <p className="mb-3 rounded-2xl border border-line px-3 py-2 text-sm">{error}</p> : null}
+      <ModuleDesk />
       {items.length === 0 ? (
         <p className="rounded-3xl border border-dashed border-line p-6 text-sm text-muted">
           No workflows yet. Create one and drop F1 on the canvas.

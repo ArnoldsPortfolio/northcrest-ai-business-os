@@ -161,7 +161,7 @@ C4Component
         Component(assistant, "Personal Assistant Agent", "Python package", "One LangGraph chat turn per catalog agent. Threads are that agent's history. Not F1 to F23")
         Component(dispatchcal, "Dispatch calendar", "Python package", "Technician jobs from appointments, team meetings, quarterly goals, tenant tab layout")
         Component(governance, "Governance", "Python package", "Versioned policy from packaged docs/agents, shared decisions, verifier, threat screen, retraction, lessons")
-        Component(workflows, "Workflow engine", "Python package", "F-node contract, tenant DAG, diagram-faithful F1 graph, run steps")
+        Component(workflows, "Workflow engine", "Python package", "F-node contract, tenant DAG, F1 graph, F2 to F23 module entitlements")
         Component(speech, "Reply speech", "Module", "Voice catalog, character cap, per-tenant rate limit")
         Component(eleven, "ElevenLabsSynthesizer", "Adapter", "Streaming text-to-speech. The key stays on the API")
     }
@@ -491,7 +491,7 @@ Twenty-three graphs, 118 decision points. The first implementation slice runs F1
 
 **F1 Lead capture and routing** — `f1_lead_capture_and_routing`. Every source becomes one tenant-scoped lead. Resolve the tenant from the number, form key, or webhook secret. Unknown tenant: reject, log, alert, stop. Duplicate open lead: merge a note and re-score in F4. Otherwise create the contact and lead idempotently on `external_id`. A live call continues at F3. SMS consent on file continues at F2 by text. Missing SMS consent flags email-only and continues at F2 by email.
 
-The canvas runs this as `packages/workflows/northcrest_workflows/f1` with the diagram node ids (`s`, `n1`, `d1`, `f2`, `f2b`, and the rest). The supervisor catalog in `packages/agents` still compiles the journey under the longer node ids. Handoffs from the canvas graph name the next F-node. They do not start that node's graph. F2–F23 are registered and not runnable.
+The canvas runs this as `packages/workflows/northcrest_workflows/f1` with the diagram node ids (`s`, `n1`, `d1`, `f2`, `f2b`, and the rest). The supervisor catalog in `packages/agents` still compiles the journey under the longer node ids. Handoffs from the canvas graph name the next F-node. They do not start that node's graph. F2–F23 are registered modules, not runnable graphs. Each module names one port and uses its Excalidraw diagram as the spec. A row in `tenant_workflow_modules` says whether that tenant may use it. The row is off until a platform admin turns it on. A tenant owner, dispatcher, or technician can read the flags for the session tenant and cannot change them. The app database role has `SELECT` only. Writes go through the `northcrest_platform` role, which is not a tenant staff role. See [ADR 0024](../adr/0024-workflow-module-entitlements.md).
 
 **F2 Speed-to-lead** — `f2_speed_to_lead_text_and_email_leads`. Acknowledge in the request, send the first reply from the worker, target under 60 seconds, no model call on the request path. After hours uses the after-hours template and a callback at next open. Emergency keywords jump to F22. A failed send retries with backoff and then email, still through the consent gate. A reply goes to F4. Silence starts a 24-hour nurture timer, then a nudge, and after three touches the lead is cold and handed to F13.
 
@@ -796,7 +796,7 @@ Consent sits in front of Telephony, SMS, and Email. The mock records a blocked s
 [ADR 0005](../adr/0005-tenant-from-trusted-session.md) and [ADR 0010](../adr/0010-staff-sessions-and-roles.md).
 
 - Staff passwords are hashed. Sessions are httpOnly cookies. The desk proxy keeps the cookie first-party.
-- Roles are owner, dispatcher, technician, and platform admin. The API checks the role on every route.
+- Roles are owner, dispatcher, technician, and platform admin. The API checks the role on every route. The platform admin is the only role that can enable or disable F2–F23 for a tenant, including a tenant other than the one on the session. That power is seeded with the North Crest account. The desk cannot grant it.
 - The Personal Assistant Agent: owner and dispatcher may chat and read. The owner will decide suggestions and memory in a later phase. Technician and platform admin receive 403. See [ADR 0015](../adr/0015-personal-assistant-agent.md).
 - Dispatch calendar: owner and dispatcher create and edit meetings and goals, and save the company tab layout. A technician reads the tabs the company turned on and sees only appointments linked to their user. A platform admin can read the tenant they are bound to and cannot change the board. See [ADR 0018](../adr/0018-dispatch-calendar.md).
 - Callers are not staff users. Changing a booking requires two verification facts and two tries, then a person if that fails.
@@ -933,6 +933,7 @@ This design copies no third-party source. When the build starts, MIT, Apache-2.0
 | [0021](../adr/0021-agent-chat-history.md) | Nested department folders and per-agent chat history |
 | [0022](../adr/0022-suggestion-chips-and-spoken-replies.md) | Suggestion chips, delete confirmation, spoken replies on the Agents tab |
 | [0023](../adr/0023-langgraph-workflow-nodes.md) | LangGraph node contract, tenant DAG, run steps instead of the Postgres checkpointer |
+| [0024](../adr/0024-workflow-module-entitlements.md) | F2–F23 are per-tenant modules. Only the platform admin can turn them on |
 
 ## 21. Agent governing documents
 
