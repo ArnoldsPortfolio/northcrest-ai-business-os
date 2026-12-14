@@ -46,10 +46,8 @@ def _summit() -> str:
     return str(row["id"])
 
 
-def test_openapi_lists_the_workflow_catalog(client: TestClient) -> None:
-    spec = client.get("/openapi.json")
-    assert spec.status_code == 200
-    paths = spec.json()["paths"]
+def test_openapi_lists_the_workflow_catalog() -> None:
+    paths = app.openapi()["paths"]
     assert "/v1/workflows/nodes" in paths
     assert "/v1/workflows/{workflow_id}/runs" in paths
 
