@@ -22,7 +22,6 @@ from northcrest_api.main import app  # noqa: E402
 
 APP = os.environ["DATABASE_URL"]
 MIGRATE = os.environ["DATABASE_URL_MIGRATE"]
-PLATFORM = os.environ.get("DATABASE_URL_PLATFORM", "postgresql://northcrest_platform:northcrest_platform@localhost:5432/northcrest")
 PASSWORD = os.environ["DEMO_PASSWORD"]
 TENANT_ROLES = (
     "jordan.hale@summitpeak.example",

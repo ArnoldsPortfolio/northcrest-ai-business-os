@@ -1,6 +1,15 @@
-"""Tenant entitlements for F2–F23. The app role can read. Only the platform role can write."""
+"""Tenant entitlements for F2–F23. The app role can read. Only the platform role can write.
+
+The revision id stays 0011_workflow_modules. Databases already at this revision, including
+staging, do not run this body again. The role they already have stays. Rotate its password
+with ALTER ROLE outside of git. A new database creates the role with no password unless
+NORTHCREST_PLATFORM_DB_PASSWORD is set for this run.
+"""
+
+import os
 
 from alembic import op
+from sqlalchemy import text
 
 revision = "0011_workflow_modules"
 down_revision = "0010_workflow_step_settings"
@@ -8,10 +17,11 @@ branch_labels = None
 depends_on = None
 
 _TABLE = "tenant_workflow_modules"
+_PASSWORD_SETTING = "northcrest.platform_db_password"
 
 
 def upgrade() -> None:
-    op.execute(_ROLE)
+    _ensure_platform_role()
     op.execute(_CREATE)
     op.execute(f"ALTER TABLE {_TABLE} ENABLE ROW LEVEL SECURITY")
     op.execute(f"ALTER TABLE {_TABLE} FORCE ROW LEVEL SECURITY")
@@ -24,11 +34,42 @@ def downgrade() -> None:
     op.execute(f"DROP TABLE IF EXISTS {_TABLE}")
 
 
-_ROLE = """
+def _ensure_platform_role() -> None:
+    password = os.environ.get("NORTHCREST_PLATFORM_DB_PASSWORD", "").strip()
+    if not password:
+        op.execute(_ROLE_WITHOUT_PASSWORD)
+        return
+    _create_platform_role_with_password(password)
+
+
+def _create_platform_role_with_password(password: str) -> None:
+    bind = op.get_bind()
+    bind.execute(
+        text("SELECT set_config(:name, :password, true)"),
+        {"name": _PASSWORD_SETTING, "password": password},
+    ).close()
+    bind.execute(text(_ROLE_FROM_SETTING))
+
+
+_ROLE_WITHOUT_PASSWORD = """
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'northcrest_platform') THEN
-    CREATE ROLE northcrest_platform LOGIN PASSWORD 'northcrest_platform' NOSUPERUSER NOBYPASSRLS;
+    CREATE ROLE northcrest_platform LOGIN NOSUPERUSER NOBYPASSRLS;
+  END IF;
+END $$;
+GRANT USAGE ON SCHEMA public TO northcrest_platform;
+"""
+
+# The password is a transaction-local setting, not a literal in this file.
+_ROLE_FROM_SETTING = """
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'northcrest_platform') THEN
+    EXECUTE format(
+      'CREATE ROLE northcrest_platform LOGIN PASSWORD %L NOSUPERUSER NOBYPASSRLS',
+      current_setting('northcrest.platform_db_password')
+    );
   END IF;
 END $$;
 GRANT USAGE ON SCHEMA public TO northcrest_platform;

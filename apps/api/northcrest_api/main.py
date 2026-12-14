@@ -1,5 +1,6 @@
 """Staff API. Tenant id is taken from the session cookie only."""
 
+from contextlib import asynccontextmanager
 from decimal import Decimal
 from uuid import uuid4
 
@@ -34,7 +35,14 @@ from northcrest_api.platform_routes import router as platform_router
 from northcrest_api.serialize import jsonable
 from northcrest_api.workflow_routes import router as workflow_router
 
-app = FastAPI(title="North Crest AI Business OS")
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    settings()
+    yield
+
+
+app = FastAPI(title="North Crest AI Business OS", lifespan=_lifespan)
 app.include_router(assistant_router)
 app.include_router(dispatch_router)
 app.include_router(governance_router)

@@ -25,6 +25,10 @@ jobs:
       DATABASE_URL_MIGRATE: postgresql://postgres:postgres@localhost:5432/northcrest
       DATABASE_URL: postgresql://northcrest_app:northcrest_app@localhost:5432/northcrest
       DATABASE_URL_WORKER: postgresql://northcrest_worker:northcrest_worker@localhost:5432/northcrest
+      DATABASE_URL_PLATFORM: postgresql://northcrest_platform:northcrest_platform@localhost:5432/northcrest
+      NORTHCREST_APP_DB_PASSWORD: northcrest_app
+      NORTHCREST_WORKER_DB_PASSWORD: northcrest_worker
+      NORTHCREST_PLATFORM_DB_PASSWORD: northcrest_platform
       NORTHCREST_ENV: local
       SESSION_SECRET: local-dev-only-change-me
       DEMO_PASSWORD: summit-peak-demo
@@ -36,7 +40,7 @@ jobs:
       - name: Install
         run: pip install -e ".[dev]"
       - name: Create database roles
-        run: psql "$DATABASE_URL_MIGRATE" -f infra/docker/init-roles.sql
+        run: infra/docker/init-roles.sh
       - name: Migrate and seed
         run: python -m northcrest_db.migrate && python -m northcrest_db.seed
       - name: Ruff

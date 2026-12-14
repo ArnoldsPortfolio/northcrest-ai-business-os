@@ -27,5 +27,6 @@ F1 is the runnable lead graph. F2–F23 are specified by their Excalidraw diagra
 ## Consequences
 
 - Turning a module on does not make its graph runnable. It allows the trigger to be accepted and names the port. The diagram remains the spec.
+- `0011_workflow_modules` creates `northcrest_platform` with no password unless `NORTHCREST_PLATFORM_DB_PASSWORD` is present for that migration run. The revision id stays the same, so a database already at `0011` does not run the body again. Rotate the password with `ALTER ROLE` outside of git and put the connection string in `DATABASE_URL_PLATFORM`.
 - A crashed or hand-written insert from the app role fails in Postgres, not only in the API.
 - The platform route is the exception to "never trust a tenant id from the client": the id is an admin target, and only the platform-admin session may send it.

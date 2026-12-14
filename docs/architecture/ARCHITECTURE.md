@@ -491,7 +491,7 @@ Twenty-three graphs, 118 decision points. The first implementation slice runs F1
 
 **F1 Lead capture and routing** — `f1_lead_capture_and_routing`. Every source becomes one tenant-scoped lead. Resolve the tenant from the number, form key, or webhook secret. Unknown tenant: reject, log, alert, stop. Duplicate open lead: merge a note and re-score in F4. Otherwise create the contact and lead idempotently on `external_id`. A live call continues at F3. SMS consent on file continues at F2 by text. Missing SMS consent flags email-only and continues at F2 by email.
 
-The canvas runs this as `packages/workflows/northcrest_workflows/f1` with the diagram node ids (`s`, `n1`, `d1`, `f2`, `f2b`, and the rest). The supervisor catalog in `packages/agents` still compiles the journey under the longer node ids. Handoffs from the canvas graph name the next F-node. They do not start that node's graph. F2–F23 are registered modules, not runnable graphs. Each module names one port and uses its Excalidraw diagram as the spec. A row in `tenant_workflow_modules` says whether that tenant may use it. The row is off until a platform admin turns it on. A tenant owner, dispatcher, or technician can read the flags for the session tenant and cannot change them. The app database role has `SELECT` only. Writes go through the `northcrest_platform` role, which is not a tenant staff role. See [ADR 0024](../adr/0024-workflow-module-entitlements.md).
+The canvas runs this as `packages/workflows/northcrest_workflows/f1` with the diagram node ids (`s`, `n1`, `d1`, `f2`, `f2b`, and the rest). The supervisor catalog in `packages/agents` still compiles the journey under the longer node ids. Handoffs from the canvas graph name the next F-node. They do not start that node's graph. F2–F23 are registered modules, not runnable graphs. Each module names one port and uses its Excalidraw diagram as the spec. A row in `tenant_workflow_modules` says whether that tenant may use it. The row is off until a platform admin turns it on. A tenant owner, dispatcher, or technician can read the flags for the session tenant and cannot change them. The app database role has `SELECT` only. Writes go through the `northcrest_platform` role, which is not a tenant staff role. Migration `0011_workflow_modules` creates that role with no password unless `NORTHCREST_PLATFORM_DB_PASSWORD` is set for that run. Databases already at `0011` are not rewritten. The password is rotated with `ALTER ROLE` outside of git, and the API reads it only from `DATABASE_URL_PLATFORM`. See [ADR 0024](../adr/0024-workflow-module-entitlements.md).
 
 **F2 Speed-to-lead** — `f2_speed_to_lead_text_and_email_leads`. Acknowledge in the request, send the first reply from the worker, target under 60 seconds, no model call on the request path. After hours uses the after-hours template and a callback at next open. Emergency keywords jump to F22. A failed send retries with backoff and then email, still through the consent gate. A reply goes to F4. Silence starts a 24-hour nurture timer, then a nudge, and after three touches the lead is cold and handed to F13.
 
@@ -802,7 +802,8 @@ Consent sits in front of Telephony, SMS, and Email. The mock records a blocked s
 - Callers are not staff users. Changing a booking requires two verification facts and two tries, then a person if that fails.
 - Webhooks are signed. Replay outside the timestamp window fails.
 - Logs and events are redacted. Phone numbers in logs are masked. Prompts and traces do not store secrets or raw payment data.
-- The OpenAI key, the ElevenLabs key, and the session secret are environment variables. `.env.example` names them. The repo does not hold values. The voice route returns audio or `available: false`. It does not return the key.
+- The OpenAI key, the ElevenLabs key, the session secret, and `DATABASE_URL_PLATFORM` are environment variables. `.env.example` names the local ones. The repo does not hold production values. The voice route returns audio or `available: false`. It does not return the key.
+- Outside `NORTHCREST_ENV=local`, a missing `DATABASE_URL_PLATFORM` stops API startup. There is no localhost fallback. The platform role password is rotated with `ALTER ROLE` outside of git. See [infra/deploy/README.md](../../infra/deploy/README.md).
 - Recording stays off until a disclosure string is configured. The placeholder is not a disclosure.
 - Platform admins create tenants through an audited function. They do not browse every tenant's inbox in v1.
 - Prompt injection in a customer message, a webhook, or a knowledge article is untrusted data. It cannot change the tenant, the role, the price, or the constitution. See the agent playbook.
@@ -882,7 +883,9 @@ When a later change does deploy, the intended layout is:
 - One budget VM or a few Railway services running `docker-compose.yml`: API, worker, voice gateway, desk, and one container per agent.
 - Neon Postgres, pooler for the app, direct connection for Alembic. RDS or Aurora later is a URL change ([ADR 0013](../adr/0013-postgres-system-of-record.md)).
 - AWS ECS, EC2, or Firecracker only as a replacement `AgentRuntime` ([ADR 0012](../adr/0012-agent-runtime-port.md)).
-- Secrets in the host environment. Health checks on `/health`.
+- Secrets in the host environment. `DATABASE_URL_PLATFORM` is set per environment in Railway variables. Health checks on `/health`. The desk proxy exposes that check at `/api/backend/health`.
+- The API image command is `infra/docker/start-api.sh`. It runs `alembic upgrade head`, then seed, then uvicorn on `0.0.0.0` and `PORT` (8000 when `PORT` is unset).
+- Railway metric alerts need the Pro plan. That upgrade is deferred. The note is in [infra/deploy/README.md](../../infra/deploy/README.md).
 - The prepared notes are in [infra/deploy/README.md](../../infra/deploy/README.md). Nothing is deployed from this branch.
 
 The filesystem on those hosts is ephemeral. Durable blobs go through `StoragePort`.
