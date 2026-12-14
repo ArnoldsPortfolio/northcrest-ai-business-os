@@ -12,9 +12,9 @@ Postgres, the API, the worker, the voice gateway, the desk, and one container pe
 docker compose up --build
 ```
 
-Open http://localhost:3000 and sign in as `jordan.hale@summitpeak.example` / `summit-peak-demo`. That password is local demo data only.
+Open http://localhost:3000. The sign-in fields start empty. The desk does not render a demo email or password, and it does not read `DEMO_PASSWORD` or a `NEXT_PUBLIC_*` credential. For the local seed, type `jordan.hale@summitpeak.example` and the `DEMO_PASSWORD` from your environment (`.env.example` names the local default). That value stays on the server until you type it.
 
-Dispatch is a day, week, and month calendar. Technician jobs come from scheduled visits. Owners and dispatchers add team meetings and quarterly goals. Settings chooses which of those tabs the company sees, in what order, and which opens first. Sign in as `riley.brooks@summitpeak.example` with the same demo password to see only Riley's jobs.
+Dispatch is a day, week, and month calendar. Technician jobs come from scheduled visits. Owners and dispatchers add team meetings and quarterly goals. Settings chooses which of those tabs the company sees, in what order, and which opens first. Sign in as `riley.brooks@summitpeak.example` with the same `DEMO_PASSWORD` to see only Riley's jobs.
 
 Workflows are at `/workflows`. The palette lists F1–F23. F1 runs. The rest say coming soon. An owner or a dispatcher saves a graph, activates it, and runs it with a test payload. The run is idempotent. Leave the model key empty: F1 does not call a model.
 
