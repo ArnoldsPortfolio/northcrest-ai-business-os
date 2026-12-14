@@ -161,6 +161,7 @@ C4Component
         Component(assistant, "Personal Assistant Agent", "Python package", "One LangGraph chat turn per catalog agent. Threads are that agent's history. Not F1 to F23")
         Component(dispatchcal, "Dispatch calendar", "Python package", "Technician jobs from appointments, team meetings, quarterly goals, tenant tab layout")
         Component(governance, "Governance", "Python package", "Versioned policy from packaged docs/agents, shared decisions, verifier, threat screen, retraction, lessons")
+        Component(workflows, "Workflow engine", "Python package", "F-node contract, tenant DAG, diagram-faithful F1 graph, run steps")
         Component(speech, "Reply speech", "Module", "Voice catalog, character cap, per-tenant rate limit")
         Component(eleven, "ElevenLabsSynthesizer", "Adapter", "Streaming text-to-speech. The key stays on the API")
     }
@@ -185,6 +186,9 @@ C4Component
     Rel(routes, dispatchcal, "Dispatch calendar reads and writes")
     Rel(dispatchcal, repos, "Appointments, jobs, meetings, goals, tenant config")
     Rel(assistant, ports, "ModelPort and FleetReadPort")
+    Rel(routes, workflows, "Catalog, save, activate, and run")
+    Rel(workflows, domain, "Preliminary lead score")
+    Rel(workflows, repos, "Leads, consent, escalations, run rows")
     Rel(routes, governance, "Owner policy, terms, lessons, kill switch, cost cap")
     Rel(assistant, governance, "Prompt, screen, verify, then the model")
     Rel(runner, governance, "Screen inbound text and verify each action")
@@ -487,6 +491,8 @@ Twenty-three graphs, 118 decision points. The first implementation slice runs F1
 
 **F1 Lead capture and routing** — `f1_lead_capture_and_routing`. Every source becomes one tenant-scoped lead. Resolve the tenant from the number, form key, or webhook secret. Unknown tenant: reject, log, alert, stop. Duplicate open lead: merge a note and re-score in F4. Otherwise create the contact and lead idempotently on `external_id`. A live call continues at F3. SMS consent on file continues at F2 by text. Missing SMS consent flags email-only and continues at F2 by email.
 
+The canvas runs this as `packages/workflows/northcrest_workflows/f1` with the diagram node ids (`s`, `n1`, `d1`, `f2`, `f2b`, and the rest). The supervisor catalog in `packages/agents` still compiles the journey under the longer node ids. Handoffs from the canvas graph name the next F-node. They do not start that node's graph. F2–F23 are registered and not runnable.
+
 **F2 Speed-to-lead** — `f2_speed_to_lead_text_and_email_leads`. Acknowledge in the request, send the first reply from the worker, target under 60 seconds, no model call on the request path. After hours uses the after-hours template and a callback at next open. Emergency keywords jump to F22. A failed send retries with backoff and then email, still through the consent gate. A reply goes to F4. Silence starts a 24-hour nurture timer, then a nudge, and after three touches the lead is cold and handed to F13.
 
 **F3 Inbound call** — `f3_inbound_call_handling_voice`. The voice gateway resolves the tenant from the dialed number and loads the snapshot via the brain. Unknown number: a short polite end, then hang up. After hours: the after-hours script, then the greeting. The greeting includes the recording disclosure only when counsel has supplied it (section 15). A human request goes to F22. The agent captures one slot at a time and confirms it. Emergency urgency goes to F9. Outside the service area: decline and offer the referral list. An existing booking requires verification (two facts, two tries) before F5. A new request goes to F4.
@@ -587,6 +593,7 @@ app/(desk)/fleets
 app/(desk)/engineers
 app/(desk)/inbox
 app/(desk)/pipeline
+app/(desk)/workflows
 app/(desk)/dispatch
 app/(desk)/invoices
 app/(desk)/reviews
@@ -619,6 +626,7 @@ Seed data and mock adapters use fictional companies and people only.
 | Dashboard (Command Center) | Owner, dispatcher | Today's calls, speed-to-lead, jobs booked, open quotes, money outstanding, urgent escalations, and the latest digest. |
 | Inbox | Dispatcher, owner | Live threads for calls and texts. Buttons to simulate an inbound call or SMS against the mock. A thread shows the customer side, the agent side, and a marker when the brain was asked to decide. |
 | Pipeline | Dispatcher, owner | Kanban of jobs and quotes: new, qualified, quoted, awaiting approval, scheduled, in progress, paid, lost. Moving a card calls the API. |
+| Workflows | Owner, dispatcher | Palette of F1–F23, a canvas for one tenant graph, node config, activate, a test run, and per-step run history. Only F1 runs. The rest say coming soon. |
 | Dispatch | Owner, dispatcher, technician | Day, week, and month calendar. Technician jobs come from scheduled visits. Owners and dispatchers add team meetings and quarterly goals. A technician sees only visits linked to their login. |
 | Invoices | Owner, dispatcher | Balances, the collections ladder (day 3, 7, 14), and a mock "record payment" for local development. |
 | Reviews | Owner | Private ratings, public-link status, and the recovery queue. Low ratings are visually distinct and are not marked public. |
@@ -635,7 +643,7 @@ The inbox simulator is a first-class v1 feature. It is how Arnold demos the jour
 
 ### 9.4 Desk code structure
 
-`apps/admin-web` is organized by feature: `features/metrics`, `features/fleet`, `features/session`, `features/shell`, `features/shared`, `features/assistant`, `features/agents-desk`, `features/dispatch`. Each holds its types, a port, adapters, pure view models, and components. The dispatch calendar is a custom day, week, and month grid in `features/dispatch`. It stays on the black-and-white tokens. See [ADR 0018](../adr/0018-dispatch-calendar.md).
+`apps/admin-web` is organized by feature: `features/metrics`, `features/fleet`, `features/session`, `features/shell`, `features/shared`, `features/assistant`, `features/agents-desk`, `features/dispatch`, `features/workflows`. Each holds its types, a port, adapters, pure view models, and components. The dispatch calendar is a custom day, week, and month grid in `features/dispatch`. It stays on the black-and-white tokens. See [ADR 0018](../adr/0018-dispatch-calendar.md).
 
 The screens never call `fetch` directly except through a port adapter. Metrics, fleet, and session are read ports. The Personal Assistant Agent port also sends a chat turn:
 
@@ -728,8 +736,15 @@ Every table below except the pure platform functions carries `tenant_id`, a fore
 | `team_meetings` | Title, place, notes, start, and end. Revision 0005 |
 | `quarterly_goals` | Title, detail, year, quarter, status, and progress from 0 to 100. Revision 0005 |
 | `assistant_department_access` | Which department agents a tenant has turned on. Revision 0007. Defaults to none. `assistant_threads.agent_key` is added in the same revision |
+| `workflow_node_definitions` | F1–F23 catalog for one tenant. Revision 0009. Synced from the in-code registry. Forced RLS |
+| `tenant_workflows` | A named graph. Status is draft, active, or inactive. Soft delete |
+| `workflow_node_instances` | One F-node on a graph, with config and canvas position |
+| `workflow_edges` | A directed edge between instance keys. The API rejects cycles and incompatible schemas |
+| `workflow_runs` | One execution. Unique idempotency key per tenant. Status running, succeeded, failed, or dead_letter |
+| `workflow_run_steps` | One attempt of one canvas node. Input, output, and error |
+| `leads.assigned_user_id` | Owner assigned when F1 creates a lead. Revision 0009 |
 
-`knowledge_articles`, `deletion_requests`, `referral_codes`, and `business_hours` are still specified for later revisions. Revision 0001 holds the operational tables above. Revision 0003 adds the four Personal Assistant Agent tables. Revision 0004 adds `assistant_listen_preferences`. Revision 0005 adds `team_meetings` and `quarterly_goals`, and `technicians.user_id`. Revision 0006 adds the governance tables: policy versions and documents, agent runs, decisions, verdicts, violations, banned terms, lessons, eval cases, tenant and agent controls, usage charges, owner alerts, and quarantine. Revision 0007 adds `agent_key` on threads and `assistant_department_access`. Revision 0008 adds the history index and the title length check. Apply 0006, then 0007, then 0008.
+`knowledge_articles`, `deletion_requests`, `referral_codes`, and `business_hours` are still specified for later revisions. Revision 0001 holds the operational tables above. Revision 0003 adds the four Personal Assistant Agent tables. Revision 0004 adds `assistant_listen_preferences`. Revision 0005 adds `team_meetings` and `quarterly_goals`, and `technicians.user_id`. Revision 0006 adds the governance tables: policy versions and documents, agent runs, decisions, verdicts, violations, banned terms, lessons, eval cases, tenant and agent controls, usage charges, owner alerts, and quarantine. Revision 0007 adds `agent_key` on threads and `assistant_department_access`. Revision 0008 adds the history index and the title length check. Revision 0009 adds the workflow tables and `leads.assigned_user_id`. Apply 0006, then 0007, then 0008, then 0009.
 
 Technician jobs on the dispatch calendar are `appointments` joined to `technicians`, plus the `jobs` row when `jobs.appointment_id` is set. A job with no visit time is not placed on the grid. Meetings and goals are their own tables. Which tabs appear, their order, and the default tab live in `tenants.config.dispatch_calendar`. That layout is per tenant: the dispatch board is one shared surface, so two dispatchers at the same company see the same tabs. A missing key shows jobs, then meetings, then goals, and opens on jobs. The external calendar port in section 11 is unchanged. This screen reads the product's own tables.
 
@@ -916,6 +931,7 @@ This design copies no third-party source. When the build starts, MIT, Apache-2.0
 | [0020](../adr/0020-agents-tab.md) | Agents tab, department catalog, per-agent chat |
 | [0021](../adr/0021-agent-chat-history.md) | Nested department folders and per-agent chat history |
 | [0022](../adr/0022-suggestion-chips-and-spoken-replies.md) | Suggestion chips, delete confirmation, spoken replies on the Agents tab |
+| [0023](../adr/0023-langgraph-workflow-nodes.md) | LangGraph node contract, tenant DAG, run steps instead of the Postgres checkpointer |
 
 ## 21. Agent governing documents
 

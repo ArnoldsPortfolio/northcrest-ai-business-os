@@ -39,6 +39,8 @@ jobs:
         run: psql "$DATABASE_URL_MIGRATE" -f infra/docker/init-roles.sql
       - name: Migrate and seed
         run: python -m northcrest_db.migrate && python -m northcrest_db.seed
+      - name: Ruff
+        run: ruff check packages apps tests
       - name: Pytest
         run: pytest
 
@@ -52,6 +54,9 @@ jobs:
       - name: Install desk dependencies
         working-directory: apps/admin-web
         run: npm ci
+      - name: Typecheck
+        working-directory: apps/admin-web
+        run: npm run typecheck
       - name: Vitest
         working-directory: apps/admin-web
         run: npm test

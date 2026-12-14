@@ -16,6 +16,8 @@ Open http://localhost:3000 and sign in as `jordan.hale@summitpeak.example` / `su
 
 Dispatch is a day, week, and month calendar. Technician jobs come from scheduled visits. Owners and dispatchers add team meetings and quarterly goals. Settings chooses which of those tabs the company sees, in what order, and which opens first. Sign in as `riley.brooks@summitpeak.example` with the same demo password to see only Riley's jobs.
 
+Workflows are at `/workflows`. The palette lists F1–F23. F1 runs. The rest say coming soon. An owner or a dispatcher saves a graph, activates it, and runs it with a test payload. The run is idempotent. Leave the model key empty: F1 does not call a model.
+
 The Personal Assistant Agent is on every desk page for the owner and the dispatcher, and at `/assistant`. Leave `OPENAI_API_KEY` empty to stay in mock mode. Replies then quote this tenant's fleet counts. Set `ASSISTANT_MODEL` (default `gpt-6-luna`) only on a host that holds the key. Spoken replies use ElevenLabs when `ELEVENLABS_API_KEY` is set on the API (`ELEVENLABS_MODEL_ID` defaults to `eleven_multilingual_v2`, `ELEVENLABS_VOICE_ID` defaults to Hailey). An empty key leaves voice unavailable and the desk uses the browser's speech synthesis. The key is not sent to the browser. Listen uses the browser's speech recognition. "Auto-activate assistant when the app opens" is off until that user turns it on in Settings. Do not deploy.
 
 If you already have Postgres on the host with the roles in `.env.example`:
@@ -47,5 +49,6 @@ cd apps/admin-web && npm run typecheck && npm run lint && npm test
 - [Data model ADR](docs/adr/0013-postgres-system-of-record.md)
 - [Budget VMs, AWS later](docs/adr/0011-budget-vms-aws-later.md)
 - [Agent runtime](docs/adr/0012-agent-runtime-port.md)
+- [Workflow nodes](docs/adr/0023-langgraph-workflow-nodes.md)
 - [Deploy notes (do not run them yet)](infra/deploy/README.md)
 - [Execution map](MERMAID.md)
