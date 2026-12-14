@@ -6,7 +6,6 @@ from uuid import uuid4
 import psycopg
 from fastapi import FastAPI, HTTPException, Request, Response
 from northcrest_adapters.factory import build_runtime
-from northcrest_adapters.hosting import hosting_from_env
 from northcrest_agents.catalog import F1
 from northcrest_agents.studio import studio_payload
 from northcrest_agents.supervisor import JourneyRunner
@@ -29,12 +28,20 @@ from northcrest_api.assistant_routes import router as assistant_router
 from northcrest_api.assistant_wiring import build_governance
 from northcrest_api.auth import issue_token, load_settings, read_token
 from northcrest_api.dispatch_routes import router as dispatch_router
+from northcrest_api.docs_policy import ApiDocsPolicy
 from northcrest_api.governance_routes import router as governance_router
+from northcrest_api.health import HealthStatusFactory
 from northcrest_api.platform_routes import router as platform_router
 from northcrest_api.serialize import jsonable
 from northcrest_api.workflow_routes import router as workflow_router
 
-app = FastAPI(title="North Crest AI Business OS")
+_docs = ApiDocsPolicy.from_environ().urls()
+app = FastAPI(
+    title="North Crest AI Business OS",
+    docs_url=_docs.docs_url,
+    redoc_url=_docs.redoc_url,
+    openapi_url=_docs.openapi_url,
+)
 app.include_router(assistant_router)
 app.include_router(dispatch_router)
 app.include_router(governance_router)
@@ -75,7 +82,7 @@ def current_user(request: Request):
 
 @app.get("/health")
 def health() -> dict:
-    return {"ok": True, "hosting": hosting_from_env(settings().hosting).describe()}
+    return HealthStatusFactory().from_environ().payload()
 
 
 @app.post("/v1/session/login")

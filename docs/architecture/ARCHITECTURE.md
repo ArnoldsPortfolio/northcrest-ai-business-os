@@ -138,6 +138,8 @@ The voice gateway is its own process because it is TypeScript and because it is 
 
 There is no Redis. Queues are tables. See [ADR 0007](../adr/0007-postgres-outbox-no-redis.md).
 
+The API healthcheck path is `GET /health`. The desk healthcheck path is `GET /api/health`. Both return `{ok, version}` and neither requires a session. The desk proxy forwards only `/health` and `/v1/*`.
+
 ## 5. C4 level 3 — components inside the API and brain
 
 Dependencies point downward: HTTP, then the journey runner, then domain services and ports, then repositories. Adapters sit at the edge and are passed in. Graph code does not construct them.
@@ -602,7 +604,7 @@ app/(desk)/settings
 app/(desk)/assistant    Personal Assistant Agent
 ```
 
-The browser talks to the Next.js app. Server-side route handlers proxy to the Python API so the session cookie stays on one origin. The proxy forwards request and response bodies as bytes (`features/desk-proxy/forward.ts`) so an assistant audio clip is not read as text. The desk does not contain scoring, pricing, or consent rules. If a screen needs a decision, it calls the API.
+The browser talks to the Next.js app. Server-side route handlers proxy to the Python API so the session cookie stays on one origin. The proxy forwards request and response bodies as bytes (`features/desk-proxy/forward.ts`) so an assistant audio clip is not read as text. It only forwards `/health` and `/v1/*` (`features/desk-proxy/allowlist.ts`). Any other path, including `/docs`, returns 404 and is not sent upstream. The desk does not contain scoring, pricing, or consent rules. If a screen needs a decision, it calls the API. `GET /api/health` is the desk healthcheck. It returns 200 with `{ok, version}` and does not read the session.
 
 ### 9.2 Visual language
 
@@ -795,7 +797,9 @@ Consent sits in front of Telephony, SMS, and Email. The mock records a blocked s
 
 [ADR 0005](../adr/0005-tenant-from-trusted-session.md) and [ADR 0010](../adr/0010-staff-sessions-and-roles.md).
 
-- Staff passwords are hashed. Sessions are httpOnly cookies. The desk proxy keeps the cookie first-party.
+- Staff passwords are hashed. Sessions are httpOnly cookies. The desk proxy keeps the cookie first-party and refuses any path other than `/health` and `/v1/*`.
+- `GET /health` on the API and `GET /api/health` on the desk return `{ok, version}`. They do not name the host, the database, or a provider.
+- `/docs`, `/redoc`, and `/openapi.json` are unmounted unless `ENABLE_API_DOCS` is true and `NORTHCREST_ENV` is `local`, `dev`, or `development`. The setting defaults to false. When docs are off, `docs_url`, `redoc_url`, and `openapi_url` are `None`.
 - Roles are owner, dispatcher, technician, and platform admin. The API checks the role on every route. The platform admin is the only role that can enable or disable F2–F23 for a tenant, including a tenant other than the one on the session. That power is seeded with the North Crest account. The desk cannot grant it.
 - The Personal Assistant Agent: owner and dispatcher may chat and read. The owner will decide suggestions and memory in a later phase. Technician and platform admin receive 403. See [ADR 0015](../adr/0015-personal-assistant-agent.md).
 - Dispatch calendar: owner and dispatcher create and edit meetings and goals, and save the company tab layout. A technician reads the tabs the company turned on and sees only appointments linked to their user. A platform admin can read the tenant they are bound to and cannot change the board. See [ADR 0018](../adr/0018-dispatch-calendar.md).
@@ -882,7 +886,7 @@ When a later change does deploy, the intended layout is:
 - One budget VM or a few Railway services running `docker-compose.yml`: API, worker, voice gateway, desk, and one container per agent.
 - Neon Postgres, pooler for the app, direct connection for Alembic. RDS or Aurora later is a URL change ([ADR 0013](../adr/0013-postgres-system-of-record.md)).
 - AWS ECS, EC2, or Firecracker only as a replacement `AgentRuntime` ([ADR 0012](../adr/0012-agent-runtime-port.md)).
-- Secrets in the host environment. Health checks on `/health`.
+- Secrets in the host environment. Health checks: API `GET /health` (Railway healthcheck path), desk `GET /api/health` (no auth). The voice gateway keeps `GET /health`.
 - The prepared notes are in [infra/deploy/README.md](../../infra/deploy/README.md). Nothing is deployed from this branch.
 
 The filesystem on those hosts is ephemeral. Durable blobs go through `StoragePort`.
