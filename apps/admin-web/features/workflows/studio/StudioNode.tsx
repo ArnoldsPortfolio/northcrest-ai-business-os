@@ -2,6 +2,7 @@
 
 import type { Node, NodeProps } from "@xyflow/react";
 import { GitBranch } from "lucide-react";
+import { NodeHandles } from "./NodeHandles";
 import { PILL_LABEL, type PillStatus } from "./status";
 
 export type StudioData = {
@@ -24,15 +25,16 @@ const PILL_COLOR: Record<PillStatus, string> = {
   idle: "#a1a1aa",
 };
 
-export function StudioNode({ data, selected }: NodeProps<StudioNodeType>) {
+export function StudioNode({ data, selected, isConnectable }: NodeProps<StudioNodeType>) {
   const status = data.status ?? "idle";
   return (
     <button
       type="button"
-      className={data.live && status === "running" ? "flow-live" : undefined}
+      className={data.live && status === "running" ? "flow-live relative" : "relative"}
       aria-pressed={selected}
       style={{ ["--accent" as string]: data.accent }}
     >
+      <NodeHandles connectable={isConnectable} />
       <span
         className="flex min-w-44 items-center gap-2 rounded-2xl border bg-[var(--card)] px-3 py-2 text-left text-ink shadow-sm"
         style={{ borderColor: data.accent }}
