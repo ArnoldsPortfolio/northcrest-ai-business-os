@@ -30,7 +30,7 @@ export default function FleetsPage() {
   }
   if (updates.status === "loading" || agents.status === "loading") {
     return (
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-4 md:grid-cols-2">
         {SECTORS.map((sector) => (
           <Skeleton key={sector} className="h-64" />
         ))}
@@ -41,12 +41,12 @@ export default function FleetsPage() {
   return (
     <>
       <PageHeader title="Fleets" hint="One fleet per sector, with its agents and latest updates." />
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-4 md:grid-cols-2">
         {groups.map((group) => {
           const members = agents.data.filter((agent) => agent.sector === group.sector);
           return (
             <Card key={group.sector} className="flex flex-col gap-3">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="flex items-center gap-2 text-sm font-semibold">{group.sector}</h2>
                 <Badge tone={group.needsAttention ? "warn" : "good"}>
                   {group.needsAttention ? <TriangleAlert size={11} aria-hidden /> : <Cable size={11} aria-hidden />}

@@ -40,7 +40,7 @@ export function NotificationsMenu() {
     <Popover.Root>
       <Popover.Trigger
         aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
-        className="relative grid h-9 w-9 place-items-center rounded-2xl border border-line text-muted transition-colors duration-200 hover:bg-ink/[0.08] hover:text-ink"
+        className="relative grid h-11 w-11 place-items-center rounded-2xl border border-line text-muted transition-colors duration-200 hover:bg-ink/[0.08] hover:text-ink xl:h-9 xl:w-9"
       >
         <Bell size={16} aria-hidden />
         {unread > 0 ? (

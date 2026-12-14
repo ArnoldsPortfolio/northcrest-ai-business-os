@@ -239,7 +239,7 @@ export function WorkflowEditor({ workflowId }: { workflowId: string }) {
   }
 
   return (
-    <div className="grid gap-4 xl:grid-cols-[220px_minmax(0,1fr)_280px]">
+    <div className="grid min-w-0 gap-4 xl:grid-cols-[220px_minmax(0,1fr)_280px]">
       <WorkflowPicker
         items={palette}
         selected={selectedFlow}

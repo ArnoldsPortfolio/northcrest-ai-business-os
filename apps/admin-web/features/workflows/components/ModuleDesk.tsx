@@ -45,7 +45,7 @@ export function ModuleDesk() {
   const flags = Object.fromEntries(items.map((item) => [item.id, item.enabled]));
   const current = items.find((item) => item.id === selected) ?? items[0];
   return (
-    <div className="mb-6 grid gap-4 xl:grid-cols-[220px_minmax(0,1fr)]">
+    <div className="mb-6 grid gap-4 lg:grid-cols-[220px_minmax(0,1fr)]">
       <WorkflowPicker
         items={items.map(asPalette)}
         selected={current?.id ?? selected}

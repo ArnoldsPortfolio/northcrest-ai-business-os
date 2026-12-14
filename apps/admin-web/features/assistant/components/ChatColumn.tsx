@@ -65,14 +65,14 @@ export function ChatColumn({
   const lastAssistant = [...(detail?.messages ?? [])].reverse().find((message) => message.role === "assistant");
   return (
     <div className="flex min-h-[420px] flex-col gap-4">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          {heading ? <h1 className="display text-2xl">{title ?? "Personal Assistant Agent"}</h1> : null}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          {heading ? <h1 className="display text-2xl leading-tight">{title ?? "Personal Assistant Agent"}</h1> : null}
           {status?.mode === "mock" ? (
             <p className="mt-1 text-xs text-muted">Mock mode uses fleet counts on this desk. No model is called.</p>
           ) : null}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {listen && (listen.speaking || listen.phase === "listening") ? (
             <VoicePhaser
               mode={listen.speaking ? "speaking" : "listening"}

@@ -17,6 +17,7 @@ export function ListenButton({ phase, onToggle }: { phase: ListenPhase; onToggle
       aria-keyshortcuts="Alt+L"
       title={`${label} (Alt+L)`}
       data-listen-phase={phase}
+      className="h-11 px-4 xl:h-8"
       onClick={onToggle}
     >
       {listening ? <MicOff className="h-4 w-4" aria-hidden /> : <Mic className="h-4 w-4" aria-hidden />}

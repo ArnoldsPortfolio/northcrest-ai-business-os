@@ -34,13 +34,27 @@ export function CalendarChrome({
     <div className="mb-4 flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex items-center gap-1">
-          <Button type="button" variant="outline" size="icon" aria-label="Previous" onClick={() => onShift(-1)}>
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            aria-label="Previous"
+            className="h-11 w-11 xl:h-9 xl:w-9"
+            onClick={() => onShift(-1)}
+          >
             <ChevronLeft size={16} />
           </Button>
-          <Button type="button" variant="outline" size="sm" onClick={onToday}>
+          <Button type="button" variant="outline" size="sm" className="h-11 xl:h-8" onClick={onToday}>
             Today
           </Button>
-          <Button type="button" variant="outline" size="icon" aria-label="Next" onClick={() => onShift(1)}>
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            aria-label="Next"
+            className="h-11 w-11 xl:h-9 xl:w-9"
+            onClick={() => onShift(1)}
+          >
             <ChevronRight size={16} />
           </Button>
         </div>

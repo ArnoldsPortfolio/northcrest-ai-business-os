@@ -4,7 +4,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { AssistantHost } from "@/features/assistant/components/AssistantHost";
 import { AssistantRuntime } from "@/features/assistant/runtime";
 import { CommandPalette, usePaletteState } from "@/features/shell/CommandPalette";
-import { MobileNav, Sidebar } from "@/features/shell/Sidebar";
+import { Sidebar } from "@/features/shell/Sidebar";
 import { TopBar } from "@/features/shell/TopBar";
 import { SessionProvider } from "@/features/shell/session-context";
 import { PortsProvider } from "@/lib/ports";
@@ -12,12 +12,11 @@ import { PortsProvider } from "@/lib/ports";
 function ShellFrame({ children }: { children: React.ReactNode }) {
   const palette = usePaletteState();
   return (
-    <div className="flex min-h-screen">
+    <div className="flex min-h-screen min-w-0">
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar onOpenPalette={() => palette.setOpen(true)} />
-        <MobileNav />
-        <main className="flex-1 p-4 pb-24 md:p-6 md:pb-6">{children}</main>
+        <main className="min-w-0 flex-1 p-3 sm:p-4 md:p-6">{children}</main>
       </div>
       <AssistantHost />
       <CommandPalette open={palette.open} onOpenChange={palette.setOpen} />

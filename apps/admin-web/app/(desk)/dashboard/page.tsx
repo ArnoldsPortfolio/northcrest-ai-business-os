@@ -15,13 +15,15 @@ import { useResource } from "@/lib/use-resource";
 import { useState } from "react";
 
 const REFRESH_MS = 15_000;
+const KPI_GRID = "grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6";
+const FLEET_GRID = "grid gap-4 md:grid-cols-2 xl:grid-cols-[1.4fr_1fr]";
 
 function KpiRow() {
   const { metrics } = usePorts();
   const kpis = useResource(() => metrics.getKpis(), "kpis", REFRESH_MS);
   if (kpis.status === "loading") {
     return (
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
+      <div className={KPI_GRID}>
         {["a", "b", "c", "d", "e", "f"].map((id) => (
           <Skeleton key={id} className="h-[128px]" />
         ))}
@@ -30,7 +32,7 @@ function KpiRow() {
   }
   if (kpis.status === "error") return <ErrorState what="Key numbers" onRetry={kpis.reload} />;
   return (
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
+    <div className={KPI_GRID}>
       {kpis.data.map((kpi) => (
         <KpiCard key={kpi.id} kpi={kpi} />
       ))}
@@ -56,7 +58,7 @@ function FleetSection() {
   const updates = useResource(() => fleet.getUpdates(), "fleet", REFRESH_MS);
   if (updates.status === "loading") {
     return (
-      <div className="grid gap-4 xl:grid-cols-[1.4fr_1fr]">
+      <div className={FLEET_GRID}>
         <Skeleton className="h-80" />
         <Skeleton className="h-80" />
       </div>
@@ -64,7 +66,7 @@ function FleetSection() {
   }
   if (updates.status === "error") return <ErrorState what="Fleet updates" onRetry={updates.reload} />;
   return (
-    <div className="grid gap-4 xl:grid-cols-[1.4fr_1fr]">
+    <div className={FLEET_GRID}>
       <FleetTabs updates={updates.data} />
       <EngineerFeed updates={updates.data} />
     </div>
