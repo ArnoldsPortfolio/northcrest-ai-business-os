@@ -5,6 +5,7 @@ from northcrest_workflows.dag import validate_graph
 from northcrest_workflows.errors import WorkflowForbidden, WorkflowRejected
 from northcrest_workflows.executor import execute
 from northcrest_workflows.registry import NodeRegistry, production_registry
+from northcrest_workflows.step_settings import StepSettingBody, StepSettings
 from northcrest_workflows.store import WorkflowStore
 
 _REGISTRY = production_registry()
@@ -91,6 +92,14 @@ def read_run(conn, run_id: str) -> dict:
 
 def read_steps(conn, run_id: str) -> dict:
     return {"items": WorkflowStore(conn).list_steps(run_id)}
+
+
+def read_diagram(conn, workflow_id: str, node_key: str) -> dict:
+    return StepSettings(conn).read(workflow_id, node_key)
+
+
+def save_step_setting(conn, workflow_id: str, node_key: str, step_id: str, body: StepSettingBody) -> dict:
+    return StepSettings(conn).save(workflow_id, node_key, step_id, body)
 
 
 def _prepared(nodes: list[dict], edges: list[dict]) -> tuple[list[dict], list[dict]]:

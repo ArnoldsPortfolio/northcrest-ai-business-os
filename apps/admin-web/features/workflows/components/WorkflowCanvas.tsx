@@ -53,6 +53,13 @@ function CanvasSurface(props: CanvasProps) {
     observer.observe(root, { attributes: true, attributeFilter: ["class"] });
     return () => observer.disconnect();
   }, []);
+  useEffect(() => {
+    if (!props.nodes.length) return;
+    const handle = window.setTimeout(() => {
+      void flow.fitView({ padding: 0.16, duration: 0 });
+    }, 40);
+    return () => window.clearTimeout(handle);
+  }, [flow, props.nodes]);
   const onDragOver = useCallback((event: React.DragEvent) => {
     event.preventDefault();
     event.dataTransfer.dropEffect = "move";

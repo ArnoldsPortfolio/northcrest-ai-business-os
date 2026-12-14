@@ -308,6 +308,10 @@ flowchart TD
 | `docs/adr/0022-suggestion-chips-and-spoken-replies.md` | Suggestion chips, confirmed delete, and Hailey on the Agents tab |
 | `packages/workflows/northcrest_workflows/` | F-node contract, registry, DAG check, executor, F1 graph |
 | `alembic/versions/0009_workflow_engine.py` | Workflow catalog, graphs, runs, steps. Forced RLS. `leads.assigned_user_id` |
+| `alembic/versions/0010_workflow_step_settings.py` | Per-step email, timeframe, delay, and notes. Forced RLS |
+| `packages/workflows/northcrest_workflows/diagrams.py` | F1–F23 diagram steps and image hit boxes |
+| `apps/admin-web/public/workflows/` | Diagram PNG and Excalidraw files |
+| `apps/admin-web/features/workflows/components/DiagramView.tsx` | Diagram modal and step editor |
 | `apps/api/northcrest_api/workflow_routes.py` | `/v1/workflows` catalog, CRUD, activate, run |
 | `apps/admin-web/features/workflows/` | Palette, canvas, config, test run, run history |
 | `docs/adr/0023-langgraph-workflow-nodes.md` | LangGraph node contract and run rows |

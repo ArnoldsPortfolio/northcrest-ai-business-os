@@ -14,6 +14,35 @@ export type PaletteItem = CatalogNode & { enabled: boolean; badge: "Ready" | "Co
 
 export type ConfigField = { key: string; type: string; label: string };
 
+const SECTOR_ORDER = [
+  "Marketing",
+  "Sales",
+  "Customer Service",
+  "Product & Service",
+  "Operations",
+  "Finance",
+  "Human Resources",
+  "Information Technology",
+  "Legal & Compliance",
+];
+
+export function groupBySector(items: PaletteItem[]): { sector: string; items: PaletteItem[] }[] {
+  const buckets = new Map<string, PaletteItem[]>();
+  for (const item of items) {
+    const sector = item.department || "Other";
+    const list = buckets.get(sector) ?? [];
+    list.push(item);
+    buckets.set(sector, list);
+  }
+  const sectors = [...buckets.keys()].sort((left, right) => _sectorRank(left) - _sectorRank(right));
+  return sectors.map((sector) => ({ sector, items: buckets.get(sector) ?? [] }));
+}
+
+function _sectorRank(sector: string): number {
+  const index = SECTOR_ORDER.indexOf(sector);
+  return index === -1 ? SECTOR_ORDER.length : index;
+}
+
 export function paletteItems(nodes: CatalogNode[]): PaletteItem[] {
   return nodes.map((node) => ({
     ...node,

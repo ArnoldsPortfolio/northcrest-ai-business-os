@@ -14,13 +14,16 @@ from northcrest_workflows.service import (
     list_node_types,
     list_runs,
     list_workflows,
+    read_diagram,
     read_run,
     read_steps,
     read_workflow,
     remove_workflow,
+    save_step_setting,
     start_run,
     update_workflow,
 )
+from northcrest_workflows.step_settings import StepSettingBody
 from pydantic import BaseModel, Field
 
 from northcrest_api.serialize import jsonable
@@ -79,6 +82,18 @@ def run(run_id: str, request: Request) -> dict:
 def steps(run_id: str, request: Request) -> dict:
     checked = _uuid(run_id)
     return _read(request, lambda conn, _user: read_steps(conn, checked))
+
+
+@router.get("/{workflow_id}/diagrams/{node_key}", summary="Diagram steps and saved settings")
+def diagram(workflow_id: str, node_key: str, request: Request) -> dict:
+    checked = _uuid(workflow_id)
+    return _read(request, lambda conn, _user: read_diagram(conn, checked, node_key))
+
+
+@router.put("/{workflow_id}/diagrams/{node_key}/steps/{step_id}", summary="Save one step's settings")
+def save_step(workflow_id: str, node_key: str, step_id: str, body: StepSettingBody, request: Request) -> dict:
+    checked = _uuid(workflow_id)
+    return _manage(request, body.model_dump(), lambda conn, _user: save_step_setting(conn, checked, node_key, step_id, body))
 
 
 @router.get("/{workflow_id}", summary="Get a workflow graph")

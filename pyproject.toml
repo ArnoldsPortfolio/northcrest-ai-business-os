@@ -72,6 +72,7 @@ max-complexity = 8
 "tests/**" = ["C901"]
 "packages/agents/northcrest_agents/catalog.py" = ["E501"]
 "packages/workflows/northcrest_workflows/catalog_data.py" = ["E501"]
+"packages/workflows/northcrest_workflows/diagram_edges.py" = ["E501"]
 
 [tool.pyright]
 include = ["packages", "apps/api", "apps/brain", "apps/worker", "tests"]

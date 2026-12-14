@@ -4,7 +4,9 @@ import { api } from "@/lib/api";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { type CatalogNode, SAMPLE_LEAD, configFields, paletteItems } from "../view-model";
+import { DiagramView } from "./DiagramView";
 import { type Edge, type FlowNode, WorkflowCanvas, connectEdges, useEdgesState, useNodesState } from "./WorkflowCanvas";
+import { WorkflowPicker } from "./WorkflowPicker";
 
 type WorkflowRecord = {
   id: string;
@@ -41,6 +43,11 @@ export function WorkflowEditor({ workflowId }: { workflowId: string }) {
   const [runs, setRuns] = useState<RunRecord[]>([]);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [diagramKey, setDiagramKey] = useState<string | null>(null);
+  const [diagramStep, setDiagramStep] = useState<string | null>(null);
+  const [selectedFlow, setSelectedFlow] = useState("F1");
+  const [viewNodes, setViewNodes, onViewNodesChange] = useNodesState<FlowNode>([]);
+  const [viewEdges, setViewEdges, onViewEdgesChange] = useEdgesState<Edge>([]);
 
   const palette = useMemo(() => paletteItems(catalog), [catalog]);
   const selectedNode = nodes.find((node) => node.id === selected) ?? null;
@@ -72,6 +79,37 @@ export function WorkflowEditor({ workflowId }: { workflowId: string }) {
       cancelled = true;
     };
   }, [setEdges, setNodes, workflowId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    api<{
+      steps: Array<{ id: string; title: string; x: number; y: number }>;
+      edges: Array<{ source: string; target: string; label: string }>;
+    }>(`/v1/workflows/${workflowId}/diagrams/${selectedFlow}`)
+      .then((graph) => {
+        if (cancelled) return;
+        setViewNodes(
+          graph.steps.map((step) => ({
+            id: step.id,
+            type: "flow" as const,
+            position: { x: step.x * 16, y: step.y * 8 },
+            data: { nodeKey: step.id, label: step.title, config: {} },
+          })),
+        );
+        setViewEdges(
+          graph.edges.map((edge) => ({
+            id: `${edge.source}-${edge.target}-${edge.label}`,
+            source: edge.source,
+            target: edge.target,
+            label: edge.label || undefined,
+          })),
+        );
+      })
+      .catch((reason: Error) => setError(reason.message));
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedFlow, setViewEdges, setViewNodes, workflowId]);
 
   const refreshRuns = useCallback(() => {
     api<{ items: RunRecord[] }>(`/v1/workflows/${workflowId}/runs?limit=8`)
@@ -150,32 +188,14 @@ export function WorkflowEditor({ workflowId }: { workflowId: string }) {
 
   return (
     <div className="grid gap-4 xl:grid-cols-[220px_minmax(0,1fr)_280px]">
-      <aside className="rounded-3xl border border-line bg-[var(--card)] p-3">
-        <h2 className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted">Palette</h2>
-        <ul className="max-h-[640px] space-y-2 overflow-auto">
-          {palette.map((item) => (
-            <li key={item.id}>
-              <button
-                type="button"
-                draggable={item.enabled}
-                disabled={!item.enabled}
-                onDragStart={(event) => {
-                  event.dataTransfer.setData("application/northcrest-node", item.id);
-                  event.dataTransfer.setData("application/northcrest-label", item.name);
-                  event.dataTransfer.effectAllowed = "move";
-                }}
-                className="w-full rounded-2xl border border-line px-3 py-2 text-left text-sm disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <span className="block text-[10px] uppercase tracking-[0.14em] text-muted">{item.id}</span>
-                <span className="block">{item.name}</span>
-                <span className="mt-1 inline-block rounded-full border border-line px-2 py-0.5 text-[10px] uppercase tracking-wide">
-                  {item.badge}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </aside>
+      <WorkflowPicker
+        items={palette}
+        selected={selectedFlow}
+        onSelect={(nodeKey) => {
+          setSelectedFlow(nodeKey);
+          setDiagramKey(null);
+        }}
+      />
 
       <section>
         <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -202,12 +222,17 @@ export function WorkflowEditor({ workflowId }: { workflowId: string }) {
         {error ? <p className="mb-3 rounded-2xl border border-line px-3 py-2 text-sm">{error}</p> : null}
         {notice ? <p className="mb-3 text-sm text-muted">{notice}</p> : null}
         <WorkflowCanvas
-          nodes={nodes}
-          edges={edges}
-          onNodesChange={onNodesChange}
-          onEdgesChange={onEdgesChange}
-          onConnect={(connection) => setEdges((current) => connectEdges(current, connection))}
-          onSelect={setSelected}
+          nodes={viewNodes}
+          edges={viewEdges}
+          onNodesChange={onViewNodesChange}
+          onEdgesChange={onViewEdgesChange}
+          onConnect={(connection) => setViewEdges((current) => connectEdges(current, connection))}
+          onSelect={(id) => {
+            setSelected(id);
+            if (!id) return;
+            setDiagramStep(id);
+            setDiagramKey(selectedFlow);
+          }}
           onDropNode={dropNode}
         />
       </section>
@@ -281,6 +306,9 @@ export function WorkflowEditor({ workflowId }: { workflowId: string }) {
           </ul>
         </section>
       </aside>
+      {diagramKey ? (
+        <DiagramView workflowId={workflowId} nodeKey={diagramKey} initialStep={diagramStep} onClose={() => setDiagramKey(null)} />
+      ) : null}
     </div>
   );
 }
