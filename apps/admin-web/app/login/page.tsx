@@ -1,20 +1,20 @@
 "use client";
 
+import { blankLoginFields } from "@/features/session/blank-login";
 import { api } from "@/lib/api";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 export default function LoginPage() {
   const router = useRouter();
-  const [email, setEmail] = useState("jordan.hale@summitpeak.example");
-  const [password, setPassword] = useState("summit-peak-demo");
+  const [fields, setFields] = useState(blankLoginFields);
   const [error, setError] = useState("");
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     setError("");
     try {
-      await api("/v1/session/login", { method: "POST", body: JSON.stringify({ email, password }) });
+      await api("/v1/session/login", { method: "POST", body: JSON.stringify(fields) });
       router.push("/dashboard");
     } catch {
       setError("Those credentials were not accepted.");
@@ -34,18 +34,21 @@ export default function LoginPage() {
         <label className="text-sm">
           Email
           <input
+            type="email"
+            autoComplete="username"
             className="mt-1 w-full rounded-xl border border-line bg-[var(--card)] px-3 py-2"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
+            value={fields.email}
+            onChange={(event) => setFields((current) => ({ ...current, email: event.target.value }))}
           />
         </label>
         <label className="text-sm">
           Password
           <input
             type="password"
+            autoComplete="current-password"
             className="mt-1 w-full rounded-xl border border-line bg-[var(--card)] px-3 py-2"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
+            value={fields.password}
+            onChange={(event) => setFields((current) => ({ ...current, password: event.target.value }))}
           />
         </label>
         {error ? <p className="text-sm text-ink">{error}</p> : null}
