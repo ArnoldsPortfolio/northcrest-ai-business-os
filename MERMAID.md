@@ -327,7 +327,10 @@ flowchart TD
 | `packages/governance/northcrest_governance/service.py` | Shared policy service for every agent |
 | `packages/governance/northcrest_governance/documents.py` | Loads governing markdown from package data, NORTHCREST_DOCS_ROOT, or docs/agents |
 | `setup.py` | Copies docs/agents into the wheel as northcrest_governance package data |
-| `infra/docker/Dockerfile.api` | API, worker, and agent image. The build can see docs/agents |
+| `infra/docker/Dockerfile.api` | API, worker, and agent image. The API command is start-api.sh |
+| `infra/docker/start-api.sh` | alembic upgrade head, seed, then uvicorn on 0.0.0.0 and PORT |
+| `apps/api/northcrest_api/serve.py` | bind_host 0.0.0.0 and bind_port from PORT, default 8000 |
+| `apps/api/northcrest_api/platform_db.py` | DATABASE_URL_PLATFORM. Startup fails when it is missing |
 | `infra/docker/Dockerfile.voice` | Voice gateway. Does not load governing markdown |
 | `packages/governance/northcrest_governance/engine.py` | Allow, require approval, or deny |
 | `packages/governance/northcrest_governance/verifier.py` | Schema, policy, grounding, role, tenant, cost |
@@ -384,6 +387,26 @@ flowchart TD
 ```
 
 Confirmed by `tests/test_workflow_modules.py`. A tenant owner, dispatcher, and technician receive 403 on the platform route. `northcrest_app` cannot insert. The platform admin can enable a module for another tenant. That tenant can trigger it. The session tenant still sees its own flag. A disabled module raises before a run is claimed.
+
+The platform connection string is `DATABASE_URL_PLATFORM` (`apps/api/northcrest_api/platform_db.py`). API startup calls `load_settings`, which raises when that variable is missing. There is no localhost fallback. Migration `alembic/versions/0011_workflow_modules.py` creates `northcrest_platform` with no password unless `NORTHCREST_PLATFORM_DB_PASSWORD` is set for that run. Databases already stamped at `0011` do not run the body again.
+
+## Runtime: API process start
+
+```mermaid
+flowchart TD
+  image["infra/docker/Dockerfile.api"] --> script["infra/docker/start-api.sh"]
+  script --> alembic["alembic upgrade head"]
+  alembic --> seed["python -m northcrest_db.seed"]
+  seed --> bind["apps/api/northcrest_api/serve.py bind_host and bind_port"]
+  bind --> uvicorn["uvicorn northcrest_api.main:app on 0.0.0.0 and PORT"]
+  uvicorn --> boot["lifespan calls auth.load_settings"]
+  boot --> platform["apps/api/northcrest_api/platform_db.py"]
+  platform --> health["GET /health"]
+  desk["GET /api/backend/health"] --> proxy["apps/admin-web/app/api/backend/[...path]/route.ts"]
+  proxy --> health
+```
+
+Confirmed by `tests/test_api_bind.py` and `tests/test_platform_database_url.py`. `PORT` defaults to 8000 only when it is unset. A missing `DATABASE_URL_PLATFORM` raises `RuntimeError` before the process serves. The desk's own probe is `GET /api/health`. The proxy allowlist also forwards `GET /api/backend/health` to the API `GET /health`.
 
 LangGraph's Postgres checkpointer is not on this path. The run row and the step rows are the record. See `docs/adr/0023-langgraph-workflow-nodes.md`.
 

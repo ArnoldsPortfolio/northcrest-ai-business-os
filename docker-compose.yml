@@ -22,11 +22,17 @@ services:
       POSTGRES_USER: northcrest
       POSTGRES_PASSWORD: northcrest
       POSTGRES_DB: northcrest
+      # Local-only role passwords. Production rotates these with ALTER ROLE outside of git.
+      NORTHCREST_APP_DB_PASSWORD: northcrest_app
+      NORTHCREST_WORKER_DB_PASSWORD: northcrest_worker
+      NORTHCREST_PLATFORM_DB_PASSWORD: northcrest_platform
+      NORTHCREST_INIT_ROLES_SQL: /usr/local/share/northcrest/init-roles.sql
     ports:
       - "5432:5432"
     volumes:
       - northcrest_pg:/var/lib/postgresql/data
-      - ./infra/docker/init-roles.sql:/docker-entrypoint-initdb.d/01-roles.sql:ro
+      - ./infra/docker/init-roles.sh:/docker-entrypoint-initdb.d/01-roles.sh:ro
+      - ./infra/docker/init-roles.sql:/usr/local/share/northcrest/init-roles.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U northcrest"]
       interval: 5s
@@ -40,6 +46,7 @@ services:
     environment:
       DATABASE_URL_MIGRATE: postgresql://northcrest:northcrest@postgres:5432/northcrest
       DEMO_PASSWORD: summit-peak-demo
+      NORTHCREST_PLATFORM_DB_PASSWORD: northcrest_platform
     command: ["sh", "-c", "python -m northcrest_db.migrate && python -m northcrest_db.seed"]
     depends_on:
       postgres:
@@ -62,6 +69,8 @@ services:
       AGENT_URL_QUOTING: http://agent-quoting:8080
       DATABASE_URL: postgresql://northcrest_app:northcrest_app@postgres:5432/northcrest
       DATABASE_URL_MIGRATE: postgresql://northcrest:northcrest@postgres:5432/northcrest
+      DATABASE_URL_PLATFORM: postgresql://northcrest_platform:northcrest_platform@postgres:5432/northcrest
+      NORTHCREST_PLATFORM_DB_PASSWORD: northcrest_platform
       ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}
       ELEVENLABS_VOICE_ID: ${ELEVENLABS_VOICE_ID:-VrUPKj92idNr4XrmO032}
       ELEVENLABS_MODEL_ID: ${ELEVENLABS_MODEL_ID:-eleven_multilingual_v2}

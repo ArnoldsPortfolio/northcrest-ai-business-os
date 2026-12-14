@@ -8,6 +8,8 @@ COPY apps apps
 COPY docs/agents docs/agents
 RUN pip install --no-cache-dir .
 
+COPY infra/docker/start-api.sh /app/start-api.sh
+RUN chmod +x /app/start-api.sh
 ENV PORT=8000
 EXPOSE 8000
-CMD ["python", "-m", "uvicorn", "northcrest_api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["/app/start-api.sh"]

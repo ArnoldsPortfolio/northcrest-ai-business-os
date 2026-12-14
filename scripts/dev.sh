@@ -9,6 +9,7 @@ export DEMO_PASSWORD="${DEMO_PASSWORD:-summit-peak-demo}"
 export DATABASE_URL="${DATABASE_URL:-postgresql://northcrest_app:northcrest_app@localhost:5432/northcrest}"
 export DATABASE_URL_MIGRATE="${DATABASE_URL_MIGRATE:-postgresql://postgres:postgres@localhost:5432/northcrest}"
 export DATABASE_URL_WORKER="${DATABASE_URL_WORKER:-postgresql://northcrest_worker:northcrest_worker@localhost:5432/northcrest}"
+export DATABASE_URL_PLATFORM="${DATABASE_URL_PLATFORM:-postgresql://northcrest_platform:northcrest_platform@localhost:5432/northcrest}"
 export HOSTING_TARGET="${HOSTING_TARGET:-budget_vm}"
 export API_URL="${API_URL:-http://127.0.0.1:8000}"
 python3 -m northcrest_db.migrate

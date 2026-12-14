@@ -1,14 +1,38 @@
-# Deploy shape (not deployed)
+# Deploy shape
 
-Nothing in this repository has been deployed. Do not point these files at a live Neon project or a VPS until Arnold says so.
+This branch does not deploy. Do not merge it, and do not point these files at a live database until Arnold says so.
 
 ## Budget path (default)
 
 One cheap VPS (Hetzner or DigitalOcean) or a handful of Railway services, inside about $100–$300 a month.
 
 - `docker compose up` brings Postgres, migrations, the API, the worker, the voice gateway, the desk, and one container per agent.
-- Secrets stay in the host environment. `.env.example` lists the names. The compose file only has obvious local passwords.
-- Postgres in production is Neon. The same Alembic history runs there. Later, AWS RDS or Aurora is the same URL shape.
+- Secrets stay in the host environment. `.env.example` lists the local names. The compose file only has obvious local passwords.
+- Postgres in production is Neon, or Railway Postgres. The same Alembic history runs there. Later, AWS RDS or Aurora is the same URL shape.
+- The API image command is `infra/docker/start-api.sh`: `alembic upgrade head`, then `python -m northcrest_db.seed`, then uvicorn on `0.0.0.0` and `PORT`. When `PORT` is unset the process uses 8000. Do not override the start command with `--port 8000`. Railway injects `PORT`, and a fixed port makes the healthcheck report service unavailable. The process does not listen until migrate and seed finish, so the healthcheck start delay has to cover that.
+
+## Railway variables
+
+Set these on the API service, per environment (staging and production are different values). Railway variables are the source. They do not go in git.
+
+| Variable | What it is |
+|---|---|
+| `PORT` | Leave this to Railway. The process reads it. Do not pin 8000 in the start command. |
+| `NORTHCREST_ENV` | `staging` or `production`. Anything other than `local` refuses to boot without `DATABASE_URL_PLATFORM`. |
+| `SESSION_SECRET` | Staff session signing secret. Required outside local. |
+| `DATABASE_URL` | `northcrest_app` connection. Pooled is fine for the API. |
+| `DATABASE_URL_MIGRATE` | Direct owner connection. The start command runs `alembic upgrade head` and seed with it. |
+| `DATABASE_URL_PLATFORM` | `northcrest_platform` connection. Required. There is no localhost fallback. |
+| `DEMO_PASSWORD` | Used only when seed creates the fictional tenants. Set it per environment so the in-code local default is not the one that runs. |
+| `ENABLE_API_DOCS` | Leave unset or `false`. Docs stay off on staging and production even if this is true, because `NORTHCREST_ENV` is not local. |
+
+The worker service, if it is separate, also needs `DATABASE_URL_WORKER` for `northcrest_worker`. It must keep its own start command (`python -m northcrest_worker.main`). It does not use `start-api.sh`.
+
+`DATABASE_URL_PLATFORM` must be set per environment through Railway variables. The role password is rotated with `ALTER ROLE northcrest_platform` outside of git. Put the new password only in that variable.
+
+Staging is already at migration `0011_workflow_modules`, and `northcrest_platform` already exists there. That revision is not run again, and this branch does not add a later revision to change the password. A database that applies `0011` for the first time creates the role with no password unless `NORTHCREST_PLATFORM_DB_PASSWORD` is set on that migration run. After the role exists, rotate the password with `ALTER ROLE`, then set `DATABASE_URL_PLATFORM`. Do not commit `NORTHCREST_PLATFORM_DB_PASSWORD`.
+
+Local docker and CI pass role passwords through `NORTHCREST_APP_DB_PASSWORD`, `NORTHCREST_WORKER_DB_PASSWORD`, and `NORTHCREST_PLATFORM_DB_PASSWORD`. The local defaults live in `docker-compose.yml` and `.env.example`. `infra/docker/init-roles.sql` only receives them as psql variables.
 
 ## AWS later
 
@@ -21,7 +45,13 @@ Not a deploy. When a host is configured later, use these paths:
 - API on Railway: `GET /health`
 - Desk: `GET /api/health` (no session)
 
-Both return `{"ok": true, "version": "..."}`. They do not describe the host or the database.
+Both return `{"ok": true, "version": "..."}`. They do not describe the host or the database. The desk proxy allowlist also forwards `GET /api/backend/health` to the API `GET /health`.
+
+## Deferred: Railway alerting
+
+Railway monitors and alerts require the Pro plan. The workspace is on Hobby. The upgrade is deferred pending Arnold's approval. Until then, the interim options are Railway deploy-failure email notifications and a free external uptime monitor on `/api/health`.
+
+`/api/health` does not read the session. `GET /api/backend/health` is the same API payload, forwarded by the desk proxy allowlist.
 
 ## What is intentionally absent
 
