@@ -1,11 +1,9 @@
 "use client";
 
-import { AgentOrb } from "@/components/agent-orb/AgentOrb";
-import type { OrbState } from "@/components/agent-orb/orb";
 import { CalendarRange, Phone, Receipt, Send } from "lucide-react";
 import type { ComponentType } from "react";
 import { QUICK_ACTIONS, type QuickId } from "./actions";
-import { figureText, type GlanceFigures } from "./glance";
+import { type GlanceFigures, figureText } from "./glance";
 
 const ICONS: Record<QuickId, ComponentType<{ size?: number; "aria-hidden"?: boolean }>> = {
   "call-list": Phone,
@@ -19,7 +17,6 @@ export function HomeHero({
   glance,
   loading,
   showOwed,
-  orbState,
   onQuick,
   onChip,
   chips,
@@ -28,7 +25,6 @@ export function HomeHero({
   glance: GlanceFigures | null;
   loading: boolean;
   showOwed: boolean;
-  orbState: OrbState;
   onQuick: (id: QuickId) => void;
   onChip: (text: string) => void;
   chips: readonly string[];
@@ -40,9 +36,6 @@ export function HomeHero({
   ];
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex justify-center py-2">
-        <AgentOrb agent="assistant" state={orbState} size={96} />
-      </div>
       <div>
         <h1 className="text-center text-3xl font-semibold tracking-tight text-ink md:text-4xl">{hello}</h1>
         <p className="mt-1 text-center font-serif text-2xl italic text-ink/90 md:text-3xl">what should we close today?</p>

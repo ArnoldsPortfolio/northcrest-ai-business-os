@@ -10,12 +10,13 @@ export default function AgentChatPage() {
   const router = useRouter();
   const agentId = decodeURIComponent(params.agentId || "");
   const hidden = hiddenChat(agentId);
+  const canonical = agentId === "personal-assistant" || agentId === "assistant";
 
   useEffect(() => {
-    if (agentId === "personal-assistant") router.replace("/");
+    if (canonical) router.replace("/");
     if (hidden) router.replace("/agents");
-  }, [agentId, hidden, router]);
+  }, [canonical, hidden, router]);
 
-  if (!agentId || agentId === "personal-assistant" || hidden) return null;
+  if (!agentId || canonical || hidden) return null;
   return <AgentChat agentKey={agentId} />;
 }

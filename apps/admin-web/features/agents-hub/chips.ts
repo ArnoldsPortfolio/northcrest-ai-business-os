@@ -33,7 +33,7 @@ export function agentChips(agentKey: string): readonly string[] {
 
 export function chatHref(agentKey: string): string {
   if (HIDDEN_CHATS.has(agentKey)) return "/agents";
-  if (agentKey === "personal-assistant") return "/";
+  if (agentKey === "personal-assistant" || agentKey === "assistant") return "/";
   return `/agents/${encodeURIComponent(agentKey)}/chat`;
 }
 

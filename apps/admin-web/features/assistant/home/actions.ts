@@ -13,6 +13,11 @@ export const QUICK_ACTIONS: { id: QuickId; label: string }[] = [
 
 export const HOME_CHIPS = ["Who needs a callback?", "Draft a quote", "Summarize my day"] as const;
 
+/** The tiles and chips stay only while the thread is still empty and nothing is in flight. */
+export function showAssistantThread(messageCount: number, pending: boolean, sending: boolean): boolean {
+  return messageCount > 0 || pending || sending;
+}
+
 export function quickTarget(id: QuickId, canSeeMoney: boolean): QuickTarget {
   if (id === "call-list") return { send: "Who is on the call list?" };
   if (id === "follow-up") return { send: "Which quotes should I follow up?" };
