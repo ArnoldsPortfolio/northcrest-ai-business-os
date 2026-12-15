@@ -16,15 +16,16 @@ class EmbeddingPort(Protocol):
 
 
 class HashEmbedder:
-    """Local fallback. 1536 dimensions so it fits the same column as the OpenAI model."""
+    """Local fallback. Width matches the column: 1536 after the migration, 32 if it could not run."""
 
-    dim = _DIM
+    def __init__(self, width: int = _DIM) -> None:
+        self.dim = width
 
     def embed(self, text: str) -> list[float]:
-        vector = [0.0] * _DIM
+        vector = [0.0] * self.dim
         for token in (text or "").lower().split():
             digest = hashlib.sha256(token.encode()).digest()
-            bucket = int.from_bytes(digest[:2], "big") % _DIM
+            bucket = int.from_bytes(digest[:2], "big") % self.dim
             vector[bucket] += 1.0
         return _unit(vector)
 
@@ -57,6 +58,13 @@ def embedding_port(api_key: str | None = None) -> EmbeddingPort:
     if not str(key).strip():
         return HashEmbedder()
     return OpenAIEmbedder(str(key).strip())
+
+
+def fitted_vector(embedder: EmbeddingPort, text: str, width: int | None) -> list[float]:
+    """Use the port vector, or the hash fallback when the stored column is a different width."""
+    if width is not None and getattr(embedder, "dim", width) != width:
+        return HashEmbedder(width).embed(text)
+    return embedder.embed(text)
 
 
 def reindex(rows: list[tuple[str, str]], embedder: EmbeddingPort) -> list[tuple[str, list[float]]]:
