@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 
+from northcrest_core.consent import ConsentLookup
 from northcrest_governance.engine import PolicyEngine
 from northcrest_governance.models import CandidateAction
 from northcrest_governance.permissions import ToolPermissions
@@ -70,8 +71,8 @@ class AutonomyGate:
 class VerifierGate:
     """The deterministic verifier runs before any external tool call."""
 
-    def __init__(self) -> None:
-        self._rules = DeterministicVerifier(PolicyEngine(), ToolPermissions())
+    def __init__(self, records: ConsentLookup | None = None) -> None:
+        self._rules = DeterministicVerifier(PolicyEngine(records), ToolPermissions())
 
     def refusal(self, session: StaffSession, step: StepPolicy, state: dict, arguments: dict) -> str:
         if not step.action_kind:
@@ -108,25 +109,20 @@ class ConsentGate:
 
 
 def delivery_channel(state: dict) -> tuple[str, str]:
-    """Return the channel and the verifier action. Email is the fallback when SMS is off."""
-    if state.get("sms_consent") is not False and state.get("phone"):
+    """Return the channel and the verifier action. A missing flag is not consent."""
+    if state.get("sms_consent") is True and state.get("phone"):
         return "sms", "send_sms"
-    if state.get("email_consent") is not False and state.get("email"):
+    if state.get("email_consent") is True and state.get("email"):
         return "email", "send_email"
     return "none", ""
 
 
 def _facts(state: dict) -> dict:
-    channel = str(state.get("channel") or "")
-    facts = {
-        "do_not_contact": state.get("do_not_contact", False),
-        "suppressed": state.get("suppressed", False),
+    return {
+        "do_not_contact": state.get("do_not_contact") is True,
+        "suppressed": state.get("suppressed") is True,
         "owner_approves": state.get("owner_approves") is True,
-        "sms_consent": True,
-        "email_consent": True,
+        "sms_consent": state.get("sms_consent") is True,
+        "email_consent": state.get("email_consent") is True,
+        "voice_consent": state.get("voice_consent") is True,
     }
-    if channel == "email":
-        facts["email_consent"] = state.get("email_consent", True)
-        return facts
-    facts["sms_consent"] = state.get("sms_consent", True)
-    return facts

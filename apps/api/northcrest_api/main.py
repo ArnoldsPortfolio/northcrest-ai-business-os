@@ -213,12 +213,16 @@ def simulate_lead(body: LeadBody, request: Request) -> dict:
         "urgency": "standard",
         "tier_a_min": 70,
         "tier_b_min": 40,
-        "sms_consent": True,
         "lead_replied": True,
     }
     runtime = build_runtime().execute("intake")
     external_id = f"sim-{uuid4()}"
     with tenant_connection(settings().database_url, tenant_id) as conn:
+        from northcrest_db.consent_records import ConsentRepository
+
+        records = ConsentRepository(conn)
+        state["sms_consent"] = records.granted("sms", body.phone)
+        state["email_consent"] = records.granted("email", body.email)
         traced, events = JourneyRunner(build_governance(conn)).run(state, start=F1)
         contact = ContactRepository(conn).insert(body.name, body.phone, body.email, external_id)
         lead = LeadRepository(conn).insert(
@@ -239,12 +243,13 @@ def simulate_lead(body: LeadBody, request: Request) -> dict:
         recorder = GraphEventRepository(conn)
         for event in events:
             recorder.record(event)
+        allowed = records.granted("sms", body.phone)
         MessageRepository(conn).insert(
             f"Hi {body.name}, Summit Peak received your request about {body.problem}.",
             "outbound",
             "sms",
-            False,
-            "",
+            not allowed,
+            "" if allowed else "no_consent",
         )
         EventRepository(conn).insert("lead.created", {"lead_id": str(lead["id"]), "tier": traced.get("tier")})
     return jsonable(

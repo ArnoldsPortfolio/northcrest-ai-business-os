@@ -29,5 +29,13 @@ def _capture(state: dict, tools: ToolRegistry) -> dict:
     lead_id = book.create(external, str(state.get("name") or ""))
     if state.get("live_call") is True:
         return {"lead_id": lead_id, "handoff": "F3", "sent": False}
-    channel = "sms" if state.get("sms_consent") is not False else "email"
+    channel = _channel(state)
     return {"lead_id": lead_id, "handoff": "F2", "channel": channel, "sent": False}
+
+
+def _channel(state: dict) -> str:
+    if state.get("sms_consent") is True:
+        return "sms"
+    if state.get("email_consent") is True:
+        return "email"
+    return "none"

@@ -88,6 +88,14 @@ def _send(state: dict, tools: ToolRegistry) -> dict:
         return {"sent": False}
     port_name = "SmsPort" if state.get("channel") == "sms" else "EmailPort"
     port = cast(_Sends, tools.require(port_name))
-    receipt = port.send({"to": state.get("phone") or state.get("email") or "", "body": state.get("pending_body") or ""})
+    receipt = port.send({"to": _destination(state), "body": state.get("pending_body") or ""})
     sent_draft = state.get("draft_approved") is True
+    if receipt.get("sent") is False:
+        return {"sent": False, "mocked": True, "receipt": receipt, "draft_sent": False, "stop": True}
     return {"sent": True, "mocked": True, "receipt": receipt, "draft_sent": sent_draft}
+
+
+def _destination(state: dict) -> str:
+    if state.get("channel") == "email":
+        return str(state.get("email") or "")
+    return str(state.get("phone") or "")
