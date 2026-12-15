@@ -1,0 +1,71 @@
+"""One personal-assistant reply. The harness screens the text. The model streams the words."""
+
+import logging
+from collections.abc import Iterator
+from typing import Protocol
+
+from northcrest_harness.gates import InputGate
+
+from northcrest_assistant.schemas import NewMessage
+
+logger = logging.getLogger("northcrest.assistant")
+
+MISSING_MODEL = "The assistant model isn't configured right now. You can type again after it is connected."
+FAILED_MODEL = "The assistant couldn't finish that reply. You can type again."
+VOICE_UNAVAILABLE = "Voice isn't available right now — you can type instead."
+_SYSTEM = (
+    "You are the Personal Assistant for this home-services company. "
+    "Use only the conversation and the desk note. Do not invent customers or prices. "
+    "Do not send messages, change prices, book work, or move money."
+)
+
+
+class TokenSource(Protocol):
+    def stream(self, messages: list[dict[str, str]]) -> Iterator[str]: ...
+
+
+class ScriptedTokens:
+    """Test stand-in. It never calls a network."""
+
+    def __init__(self, parts: tuple[str, ...]) -> None:
+        self.parts = parts
+
+    def stream(self, messages: list[dict[str, str]]) -> Iterator[str]:
+        _ = messages
+        yield from self.parts
+
+
+class LiveTurn:
+    """Saves the owner line, streams the reply, then saves that reply on the same thread."""
+
+    def __init__(self, threads, tokens: TokenSource | None, suggestions_for) -> None:
+        self._threads = threads
+        self._tokens = tokens
+        self._suggestions_for = suggestions_for
+        self._gate = InputGate()
+        self.saved: dict = {}
+        self.suggestions: list = []
+
+    def play(self, thread_id: str, text: str, modality: str, history: list[dict[str, str]]) -> Iterator[str]:
+        cleaned = self._gate.admit(text)
+        self._threads.append_message(NewMessage(thread_id, "owner", modality, cleaned))  # type: ignore[arg-type]
+        parts: list[str] = []
+        for delta in self._deltas(history, cleaned):
+            parts.append(delta)
+            yield delta
+        body = "".join(parts) or MISSING_MODEL
+        self.saved = self._threads.append_message(NewMessage(thread_id, "assistant", modality, body, model="harness"))  # type: ignore[arg-type]
+        self.suggestions = self._suggestions_for(thread_id)
+
+    def _deltas(self, history: list[dict[str, str]], text: str) -> Iterator[str]:
+        if self._tokens is None:
+            logger.warning("OPENAI_API_KEY is not set; the assistant reply is not a model answer")
+            yield MISSING_MODEL
+            return
+        messages = [{"role": "system", "content": _SYSTEM}, *history, {"role": "user", "content": text}]
+        try:
+            yield from self._tokens.stream(messages)
+        except Exception:
+            logger.exception("assistant model stream failed")
+            yield FAILED_MODEL
+

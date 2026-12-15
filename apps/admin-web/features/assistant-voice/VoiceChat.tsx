@@ -1,12 +1,14 @@
 "use client";
 
 import { canUseAssistant } from "@/features/assistant/access";
+import { useAssistantRuntime } from "@/features/assistant/runtime";
 import { useSession } from "@/features/shell/session-context";
 import { cn } from "@/lib/utils";
 import { Mic, PhoneOff } from "lucide-react";
 import { useState } from "react";
 import { type DeskSuggestion, SAMPLE_FIXES, SAMPLE_SUGGESTIONS, type ScheduleFix, decideFix, decideSuggestion } from "./proposals";
-import { type TranscriptLine, type VoicePhase, advance, appendLine, beginTalk, hangUp } from "./voice-session";
+import { VOICE_UNAVAILABLE, requestVoiceSession } from "./voice-call";
+import { type TranscriptLine, type VoicePhase, hangUp } from "./voice-session";
 
 const PHASE_LABEL: Record<VoicePhase, string> = {
   idle: "Ready",
@@ -38,21 +40,26 @@ export function TalkToAssistantButton({ onTalk, compact = false }: { onTalk: () 
 
 export function VoiceChatPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { session } = useSession();
+  const { thread } = useAssistantRuntime();
   const [phase, setPhase] = useState<VoicePhase>("idle");
+  const [notice, setNotice] = useState("");
   const [lines, setLines] = useState<TranscriptLine[]>([]);
   const [suggestions, setSuggestions] = useState<DeskSuggestion[]>(SAMPLE_SUGGESTIONS);
   const [fixes, setFixes] = useState<ScheduleFix[]>(SAMPLE_FIXES);
   if (!open || !canUseAssistant(session.role)) return null;
 
-  function talk() {
-    const next = beginTalk(session.role, false);
-    setPhase(next);
-    if (next === "listening") {
-      setLines((current) => appendLine(current, { role: "owner", text: "mock transcript" }));
-      setPhase("thinking");
-      setLines((current) => appendLine(current, { role: "assistant", text: "I'm here. What do you need?" }));
-      setPhase("speaking");
+  async function talk() {
+    setNotice("");
+    setPhase("listening");
+    const threadId = thread.detail?.thread.id ?? "";
+    const result = await requestVoiceSession(threadId);
+    if (!result.available) {
+      setNotice(result.message || VOICE_UNAVAILABLE);
+      setPhase("idle");
+      return;
     }
+    setLines(result.transcript);
+    setPhase("speaking");
   }
 
   return (
@@ -61,8 +68,9 @@ export function VoiceChatPanel({ open, onClose }: { open: boolean; onClose: () =
       className="fixed bottom-24 right-3 z-50 w-[min(24rem,calc(100%-1.5rem))] rounded-2xl border border-white/15 bg-[#161616] p-3 text-paper shadow-xl md:bottom-6"
     >
       <p className="text-xs uppercase tracking-[0.16em] text-white/60">{PHASE_LABEL[phase]}</p>
+      {notice ? <p className="mt-2 text-sm">{notice}</p> : null}
       <div className="mt-2 flex gap-2">
-        <button type="button" onClick={talk} className="rounded-xl bg-ink px-3 py-2 text-sm">
+        <button type="button" onClick={() => void talk()} className="rounded-xl bg-ink px-3 py-2 text-sm">
           <Mic className="mr-1 inline h-4 w-4" aria-hidden />
           Talk to my assistant
         </button>
@@ -132,8 +140,4 @@ function ProposalList({
       ))}
     </div>
   );
-}
-
-export function advancePhase(phase: VoicePhase): VoicePhase {
-  return advance(phase);
 }

@@ -1,9 +1,12 @@
 """Personal Assistant Agent HTTP routes. The tenant comes from the session cookie."""
 
+import base64
+import json
+from collections.abc import Iterator
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import Response
+from fastapi.responses import Response, StreamingResponse
 from northcrest_assistant.access import AssistantAccess
 from northcrest_assistant.errors import (
     AssistantForbidden,
@@ -43,6 +46,11 @@ class RenameBody(BaseModel):
 class MessageBody(BaseModel):
     text: str
     modality: str = "text"
+    tenant_id: str | None = None
+
+
+class VoiceSessionBody(BaseModel):
+    audio_base64: str = ""
     tenant_id: str | None = None
 
 
@@ -123,6 +131,34 @@ def send_message(thread_id: str, body: MessageBody, request: Request) -> dict:
     )
 
 
+@router.post("/threads/{thread_id}/stream")
+def stream_message(thread_id: str, body: MessageBody, request: Request) -> StreamingResponse:
+    checked = _thread_id(thread_id)
+    user, database_url = _session(request)
+    _guard(user.role)
+    reject_body_tenant(body.model_dump(), user)
+    return StreamingResponse(
+        _events(database_url, user, checked, body.text, body.modality),
+        media_type="text/event-stream",
+        headers={"cache-control": "no-cache", "x-accel-buffering": "no"},
+    )
+
+
+@router.post("/threads/{thread_id}/voice")
+def voice_session(thread_id: str, body: VoiceSessionBody, request: Request) -> dict:
+    checked = _thread_id(thread_id)
+    payload = body.model_dump()
+    try:
+        audio = base64.b64decode(body.audio_base64) if body.audio_base64 else b""
+    except Exception:
+        audio = b""
+    return _call(
+        request,
+        payload,
+        lambda service, user: service.voice_session(user.role, user.user_id, checked, audio),
+    )
+
+
 @router.get("/suggestions")
 def list_suggestions(request: Request) -> dict:
     return _call(request, None, lambda service, user: service.suggestions(user.role))
@@ -161,6 +197,26 @@ def speak_reply(body: SpeakBody, request: Request) -> Response:
     except (VoiceLimited, VoiceRejected, VoiceUnavailable, VoiceUpstreamError) as exc:
         raise _speech_http(exc) from exc
     return Response(content=clip.content, media_type=clip.media_type, headers={"cache-control": "no-store"})
+
+
+def _events(database_url: str, user, thread_id: str, text: str, modality: str) -> Iterator[str]:
+    try:
+        with tenant_connection(database_url, user.tenant_id) as conn:
+            service = build_assistant(conn)
+            if service.legacy_graph:
+                result = service.send(user.role, user.user_id, thread_id, text, modality, user.tenant_id)
+                yield _sse({"delta": result["reply"]["body"]})
+                yield _sse({"done": True, "reply": result["reply"], "suggestions": result["suggestions"]})
+                return
+            for delta in service.iter_live(user.role, user.user_id, thread_id, text, modality):
+                yield _sse({"delta": delta})
+            yield _sse({"done": True, **service.live_payload()})
+    except (AssistantNotFound, AssistantForbidden, AssistantRejected) as exc:
+        yield _sse({"error": str(exc)})
+
+
+def _sse(payload: dict) -> str:
+    return f"data: {json.dumps(jsonable(payload))}\n\n"
 
 
 def _call(request: Request, body: dict | None, action) -> dict:
