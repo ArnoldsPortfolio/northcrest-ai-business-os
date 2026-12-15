@@ -10,12 +10,15 @@ import { applyCanvasChanges } from "../layout/drag";
 import { needsLayout, tidyPositions } from "../layout/tidy";
 import {
   type Autonomy,
+  type GraphSnapshot,
   type SpecNode,
   type WorkflowSpec,
   connectNodes,
   diffSpecs,
+  hasDownstream,
   placeFlowNode,
   policyError,
+  removeNode,
   saveFailure,
 } from "../spec/model";
 import type { CatalogNode } from "../view-model";
@@ -60,6 +63,8 @@ export function WorkflowEditor({ workflowId }: { workflowId: string }) {
   const [flowNodes, setFlowNodes] = useState<Node<GraphNodeData, "graph">[]>([]);
   const [flowEdges, setFlowEdges] = useState<Edge[]>([]);
   const [fitToken, setFitToken] = useState(0);
+  const [pendingDelete, setPendingDelete] = useState<SpecNode | null>(null);
+  const [undo, setUndo] = useState<GraphSnapshot | null>(null);
   const pendingMoves = useRef(new Map<string, { x: number; y: number }>());
   const moveTimer = useRef(0);
   const addFrom = useCallback((id: string) => {
@@ -111,6 +116,8 @@ export function WorkflowEditor({ workflowId }: { workflowId: string }) {
     setDirty(needsLayout(loadedNodes));
     setConflict("");
     setCompare([]);
+    setUndo(null);
+    setPendingDelete(null);
   }
 
   const flushMoves = useCallback(() => {
@@ -123,15 +130,9 @@ export function WorkflowEditor({ workflowId }: { workflowId: string }) {
 
   const onNodesChange = useCallback(
     (changes: NodeChange[]) => {
-      setFlowNodes((current) => applyCanvasChanges(current, changes).nodes);
-      const removed = changes.filter((change) => change.type === "remove");
-      if (removed.length) {
-        const gone = new Set(removed.map((change) => change.id));
-        setNodes((current) => current.filter((node) => !gone.has(node.id)));
-        setEdges((current) => current.filter((edge) => !gone.has(edge.source) && !gone.has(edge.target)));
-        setDirty(true);
-      }
-      for (const change of changes) {
+      const kept = changes.filter((change) => change.type !== "remove");
+      setFlowNodes((current) => applyCanvasChanges(current, kept).nodes);
+      for (const change of kept) {
         if (change.type !== "position" || change.dragging !== false || !change.position) continue;
         pendingMoves.current.set(change.id, { x: change.position.x, y: change.position.y });
       }
@@ -173,6 +174,45 @@ export function WorkflowEditor({ workflowId }: { workflowId: string }) {
     setEdges(result.edges);
     setDirty(true);
     setError("");
+  }
+
+  function requestDelete(node: SpecNode) {
+    if (!canEdit || locked) return;
+    if (node.kind === "start") {
+      setError("The start step cannot be deleted.");
+      return;
+    }
+    if (hasDownstream(edges, node.id)) {
+      setPendingDelete(node);
+      return;
+    }
+    commitDelete(node.id);
+  }
+
+  function commitDelete(id: string) {
+    const result = removeNode(nodes, edges, id);
+    if (!result.ok) {
+      setError(result.error);
+      setPendingDelete(null);
+      return;
+    }
+    setUndo({ nodes, edges });
+    setNodes(result.nodes);
+    setEdges(result.edges);
+    setSelected(null);
+    setPendingDelete(null);
+    setDirty(true);
+    setError("");
+    setNotice(result.asked ? "Node deleted. The automatic send now waits for approval." : "Node deleted");
+  }
+
+  function undoDelete() {
+    if (!undo) return;
+    setNodes(undo.nodes);
+    setEdges(undo.edges);
+    setUndo(null);
+    setNotice("Restored the deleted step.");
+    setDirty(true);
   }
 
   function setAutonomy(autonomy: Autonomy) {
@@ -255,6 +295,26 @@ export function WorkflowEditor({ workflowId }: { workflowId: string }) {
       else setError(failure.message);
     }
   }
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      const target = event.target;
+      if (target instanceof HTMLElement && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable))
+        return;
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z" && !event.shiftKey) {
+        if (!undo) return;
+        event.preventDefault();
+        undoDelete();
+        return;
+      }
+      if (event.key !== "Delete" && event.key !== "Backspace") return;
+      if (!selectedNode) return;
+      event.preventDefault();
+      requestDelete(selectedNode);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
 
   const locked = status === "active";
 
@@ -378,7 +438,52 @@ export function WorkflowEditor({ workflowId }: { workflowId: string }) {
               </p>
             ) : null}
             <AutonomyControl policy={selectedNode.policy} onChange={setAutonomy} />
+            <button
+              type="button"
+              className="rounded-full border border-white/20 px-3 py-1 text-xs disabled:opacity-40"
+              disabled={!canEdit || locked || selectedNode.kind === "start"}
+              onClick={() => requestDelete(selectedNode)}
+            >
+              Delete step
+            </button>
+            {selectedNode.kind === "start" ? <p className="text-xs text-white/50">The start step stays on the workflow.</p> : null}
           </aside>
+        ) : null}
+        {pendingDelete ? (
+          <dialog
+            open
+            aria-labelledby="delete-title"
+            className="z-30 w-full max-w-sm rounded-2xl border border-white/15 bg-[#161616] p-4 text-[#f5f5f5] backdrop:bg-black/50"
+          >
+            <h2 id="delete-title" className="text-sm">
+              Delete {pendingDelete.title}?
+            </h2>
+            <p className="mt-2 text-sm text-white/70">Steps after this one will lose their connection to it.</p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                className="rounded-full border border-white/20 px-3 py-1 text-xs"
+                onClick={() => setPendingDelete(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="rounded-full bg-white px-3 py-1 text-xs text-black"
+                onClick={() => commitDelete(pendingDelete.id)}
+              >
+                Delete
+              </button>
+            </div>
+          </dialog>
+        ) : null}
+        {undo ? (
+          <output className="absolute bottom-16 left-1/2 z-30 flex -translate-x-1/2 items-center gap-3 rounded-full border border-white/20 bg-[#1b1b1b] px-4 py-2 text-sm">
+            <span>Node deleted</span>
+            <button type="button" className="underline" onClick={undoDelete}>
+              Undo
+            </button>
+          </output>
         ) : null}
         {versionsOpen ? (
           <aside className="absolute bottom-16 left-3 z-20 w-64 rounded-2xl border border-white/15 bg-[#161616] p-3">

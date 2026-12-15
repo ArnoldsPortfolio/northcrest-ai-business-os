@@ -98,6 +98,15 @@ def load_seeded_spec(key: str) -> tuple[WorkflowSpec, str]:
     return WorkflowSpec.model_validate(raw["spec"]), str(raw["content_hash"])
 
 
+def guard_replacement(previous: WorkflowSpec, nxt: WorkflowSpec) -> None:
+    """A save may not drop a start step that is already on the workflow."""
+
+    kept = {node.id for node in nxt.nodes}
+    for node in previous.nodes:
+        if node.kind == "start" and node.id not in kept:
+            raise WorkflowRejected("The start step cannot be deleted.")
+
+
 def parse_spec(payload: dict) -> WorkflowSpec:
     try:
         spec = WorkflowSpec.model_validate(payload)
@@ -273,6 +282,7 @@ def _checked(spec: WorkflowSpec) -> WorkflowSpec:
     nodes = [_round_node(node) for node in spec.nodes]
     _unique(nodes)
     _known_edges(nodes, spec.edges)
+    _auto_gates(nodes)
     return spec.model_copy(update={"name": name, "nodes": nodes})
 
 
@@ -281,6 +291,15 @@ def _round_node(node: SpecNode) -> SpecNode:
         raise WorkflowRejected("A step id must be 1–64 letters, numbers, _ or -")
     title = node.title.strip()[:160] or node.node_key
     return node.model_copy(update={"title": title, "x": round(float(node.x), 2), "y": round(float(node.y), 2)})
+
+
+def _auto_gates(nodes: list[SpecNode]) -> None:
+    ids = {node.id for node in nodes}
+    for node in nodes:
+        if node.policy.autonomy != "auto":
+            continue
+        if node.policy.after_node not in ids:
+            raise WorkflowRejected("An automatic send points at a check that is not on this workflow. Change it to Ask before saving.")
 
 
 def _unique(nodes: list[SpecNode]) -> None:
