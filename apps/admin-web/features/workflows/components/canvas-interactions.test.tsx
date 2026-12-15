@@ -58,6 +58,7 @@ function Host() {
         onSelect={() => undefined}
         onTidy={() => undefined}
         fitToken={0}
+        editing
         onConnect={(connection) => setEdges(connectNodes(edges, connection.source ?? "", connection.target ?? "").edges)}
         onDropNode={(nodeKey, title, position) =>
           setNodes((current) => placeFlowNode(current, nodeKey, title, position, `id-${current.length + 1}`))

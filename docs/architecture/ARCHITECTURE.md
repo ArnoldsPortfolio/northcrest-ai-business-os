@@ -188,7 +188,7 @@ C4Component
     Rel(routes, dispatchcal, "Dispatch calendar reads and writes")
     Rel(dispatchcal, repos, "Appointments, jobs, meetings, goals, tenant config")
     Rel(assistant, ports, "ModelPort and FleetReadPort")
-    Rel(routes, workflows, "Catalog, save, activate, and run")
+    Rel(routes, workflows, "Catalog, save, activate, run, and live status")
     Rel(workflows, domain, "Preliminary lead score")
     Rel(workflows, repos, "Leads, consent, escalations, run rows")
     Rel(routes, governance, "Owner policy, terms, lessons, kill switch, cost cap")
@@ -628,7 +628,7 @@ Seed data and mock adapters use fictional companies and people only.
 | Dashboard (Command Center) | Owner, dispatcher | Today's calls, speed-to-lead, jobs booked, open quotes, money outstanding, urgent escalations, and the latest digest. |
 | Inbox | Dispatcher, owner | Live threads for calls and texts. Buttons to simulate an inbound call or SMS against the mock. A thread shows the customer side, the agent side, and a marker when the brain was asked to decide. |
 | Pipeline | Dispatcher, owner | Kanban of jobs and quotes: new, qualified, quoted, awaiting approval, scheduled, in progress, paid, lost. Moving a card calls the API. |
-| Workflows | Owner, dispatcher, platform admin | A full-height canvas for one tenant spec. Drag F1–F23, connect and move steps, and save. Tidy lays steps left to right when positions were never saved, and on demand after that. Delete removes a step and its connections. The start step cannot be deleted. An automatic send whose check is gone waits for approval. The spec is versioned. A stale save is rejected. Lead capture runs. Other steps can sit on a draft and cannot activate. Each step has its own autonomy. See [ADR 0025](../adr/0025-workflow-spec.md). |
+| Workflows | Owner, dispatcher, platform admin | A full-height canvas for one tenant spec. It opens in monitor mode: steps are not draggable, connectable, or deletable, and pan and zoom stay on. Only a platform admin can turn on Edit. The latest run paints a traveling border on the running step, a check on a finished step, red on a failure, and amber while a step is waiting. No run means idle. Run demo writes a labeled demo run for that session tenant. Voice Receptionist, Personal Assistant Agent, and Sales Follow-up stay pinned above the list; a missing workflow is marked coming soon. Drag, tidy, and delete stay behind Edit. The start step cannot be deleted. An automatic send whose check is gone waits for approval. The spec is versioned. A stale save is rejected. Lead capture runs. Other steps can sit on a draft and cannot activate. Each step has its own autonomy. See [ADR 0025](../adr/0025-workflow-spec.md). |
 | Dispatch | Owner, dispatcher, technician | Day, week, and month calendar. Technician jobs come from scheduled visits. Owners and dispatchers add team meetings and quarterly goals. A technician sees only visits linked to their login. |
 | Invoices | Owner, dispatcher | Balances, the collections ladder (day 3, 7, 14), and a mock "record payment" for local development. |
 | Reviews | Owner | Private ratings, public-link status, and the recovery queue. Low ratings are visually distinct and are not marked public. |

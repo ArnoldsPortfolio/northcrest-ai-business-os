@@ -174,6 +174,28 @@ def test_a_stale_save_is_rejected_and_rollback_appends_a_version(client: TestCli
     assert rolled.json()["spec"]["nodes"] == []
 
 
+def test_owner_cannot_start_a_demo_and_another_tenant_cannot_see_it(client: TestClient) -> None:
+    _login(client, "jordan.hale@summitpeak.example")
+    created = client.post(
+        "/v1/workflows",
+        json={"name": "Monitor draft", "nodes": [{"instance_key": "n1", "node_key": "F1"}], "edges": []},
+    )
+    assert created.status_code == 201, created.text
+    workflow_id = created.json()["id"]
+    assert client.get(f"/v1/workflows/{workflow_id}/live").json()["status"] == "idle"
+    assert client.post(f"/v1/workflows/{workflow_id}/demo").status_code == 403
+    admin = TestClient(app)
+    _login(admin, PlatformAdminAccount.EMAIL)
+    assert admin.get(f"/v1/workflows/{workflow_id}/live").status_code == 404
+    own = admin.post("/v1/workflows", json={"name": "Admin monitor", "nodes": [{"instance_key": "n1", "node_key": "F1"}], "edges": []})
+    assert own.status_code == 201, own.text
+    started = admin.post(f"/v1/workflows/{own.json()['id']}/demo")
+    assert started.status_code == 200, started.text
+    assert started.json()["demo"] is True
+    assert started.json()["steps"][0]["status"] == "running"
+    assert client.get(f"/v1/workflows/{own.json()['id']}/live").status_code == 404
+
+
 def test_technician_cannot_run_a_workflow(client: TestClient) -> None:
     _login(client, "riley.brooks@summitpeak.example")
     refused = client.get("/v1/workflows/nodes")

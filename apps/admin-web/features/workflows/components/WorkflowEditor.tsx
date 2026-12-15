@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { projectEdges, projectFlow } from "../canvas/project";
 import { applyCanvasChanges } from "../layout/drag";
 import { needsLayout, tidyPositions } from "../layout/tidy";
+import { canEditCanvas } from "../monitor/status";
 import {
   type Autonomy,
   type GraphSnapshot,
@@ -36,6 +37,7 @@ type WorkflowRecord = {
 };
 
 type VersionRow = { version: number; content_hash: string; created_at: string };
+type LiveRun = { run_id: string | null; status: string; demo: boolean; steps: { id: string; status: string }[] };
 
 const MANAGERS = new Set(["owner", "dispatcher", "platform_admin"]);
 
@@ -43,6 +45,10 @@ export function WorkflowEditor({ workflowId }: { workflowId: string }) {
   const router = useRouter();
   const { session } = useSession();
   const canEdit = MANAGERS.has(session.role);
+  const admin = canEditCanvas(session.role);
+  const [editing, setEditing] = useState(false);
+  const [marks, setMarks] = useState<Record<string, string>>({});
+  const [demoRun, setDemoRun] = useState(false);
   const [catalog, setCatalog] = useState<CatalogNode[]>([]);
   const [name, setName] = useState("Workflow");
   const [status, setStatus] = useState("draft");
@@ -93,9 +99,30 @@ export function WorkflowEditor({ workflowId }: { workflowId: string }) {
   const blocked = nodes.some((node) => policyError(node.policy));
 
   useEffect(() => {
-    setFlowNodes((current) => projectFlow(current, nodes, issues, outgoing, addFrom));
+    const structural = editing && status !== "active";
+    setFlowNodes((current) => projectFlow(current, nodes, issues, outgoing, addFrom, { marks, allowAdd: structural }));
     setFlowEdges(projectEdges(edges));
-  }, [addFrom, edges, issues, nodes, outgoing]);
+  }, [addFrom, edges, issues, nodes, outgoing, marks, editing, status]);
+
+  useEffect(() => {
+    let stop = false;
+    async function tick() {
+      try {
+        const live = await api<LiveRun>(`/v1/workflows/${workflowId}/live`);
+        if (stop) return;
+        setDemoRun(live.demo && live.status === "running");
+        setMarks(Object.fromEntries(live.steps.map((step) => [step.id, step.status])));
+      } catch {
+        if (!stop) setMarks({});
+      }
+    }
+    void tick();
+    const timer = window.setInterval(() => void tick(), 2000);
+    return () => {
+      stop = true;
+      window.clearInterval(timer);
+    };
+  }, [workflowId]);
 
   useEffect(() => {
     const timer = moveTimer;
@@ -112,7 +139,7 @@ export function WorkflowEditor({ workflowId }: { workflowId: string }) {
     const arranged = needsLayout(loadedNodes) ? tidyPositions(loadedNodes, loadedEdges) : loadedNodes;
     setNodes(arranged);
     setEdges(loadedEdges);
-    if (needsLayout(loadedNodes)) setFitToken((token) => token + 1);
+    setFitToken((token) => token + 1);
     setDirty(needsLayout(loadedNodes));
     setConflict("");
     setCompare([]);
@@ -177,7 +204,7 @@ export function WorkflowEditor({ workflowId }: { workflowId: string }) {
   }
 
   function requestDelete(node: SpecNode) {
-    if (!canEdit || locked) return;
+    if (!admin || !editing || status === "active") return;
     if (node.kind === "start") {
       setError("The start step cannot be deleted.");
       return;
@@ -216,12 +243,13 @@ export function WorkflowEditor({ workflowId }: { workflowId: string }) {
   }
 
   function setAutonomy(autonomy: Autonomy) {
-    if (!selected) return;
+    if (!selected || !admin || !editing || status === "active") return;
     setNodes((current) => current.map((node) => (node.id === selected ? { ...node, policy: { ...node.policy, autonomy } } : node)));
     setDirty(true);
   }
 
   async function save() {
+    if (!admin || !editing) return;
     if (blocked) {
       setError("Fix the step marked in red before saving.");
       return;
@@ -301,6 +329,7 @@ export function WorkflowEditor({ workflowId }: { workflowId: string }) {
       const target = event.target;
       if (target instanceof HTMLElement && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable))
         return;
+      if (!editing) return;
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z" && !event.shiftKey) {
         if (!undo) return;
         event.preventDefault();
@@ -317,6 +346,19 @@ export function WorkflowEditor({ workflowId }: { workflowId: string }) {
   });
 
   const locked = status === "active";
+  const structural = admin && editing && !locked;
+
+  async function runDemo() {
+    setError("");
+    try {
+      const live = await api<LiveRun>(`/v1/workflows/${workflowId}/demo`, { method: "POST" });
+      setDemoRun(live.demo && live.status === "running");
+      setMarks(Object.fromEntries(live.steps.map((step) => [step.id, step.status])));
+      setNotice("Demo run. This is labeled in the run record.");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not start a demo run");
+    }
+  }
 
   return (
     <div className="dark -mx-4 -mt-4 flex h-[calc(100dvh-8.5rem)] min-h-[520px] flex-col bg-[#111] text-[#f5f5f5] md:-mx-6 md:-mt-6 md:h-[calc(100dvh-4.75rem)]">
@@ -324,6 +366,7 @@ export function WorkflowEditor({ workflowId }: { workflowId: string }) {
         <input
           value={name}
           aria-label="Workflow name"
+          readOnly={!structural}
           onChange={(event) => {
             setName(event.target.value);
             setDirty(true);
@@ -331,14 +374,30 @@ export function WorkflowEditor({ workflowId }: { workflowId: string }) {
           className="min-w-40 flex-1 bg-transparent text-sm outline-none"
         />
         <span className="text-xs uppercase tracking-wide text-white/50">
-          v{version || "—"} · {status}
+          {editing ? "Editing" : "Monitor"} · v{version || "—"} · {status}
+          {demoRun ? " · Demo run" : ""}
         </span>
+        {admin ? (
+          <button
+            type="button"
+            aria-pressed={editing}
+            className="rounded-full border border-white/20 px-3 py-1 text-xs"
+            onClick={() => setEditing((open) => !open)}
+          >
+            {editing ? "Done" : "Edit"}
+          </button>
+        ) : null}
+        {admin ? (
+          <button type="button" className="rounded-full border border-white/20 px-3 py-1 text-xs" onClick={() => void runDemo()}>
+            Run demo
+          </button>
+        ) : null}
         <button type="button" className="rounded-full border border-white/20 px-3 py-1 text-xs" onClick={() => void openVersions()}>
           Versions
         </button>
         <button
           type="button"
-          disabled={!canEdit || locked || blocked}
+          disabled={!structural || blocked}
           onClick={() => void save()}
           className="rounded-full bg-white px-3 py-1 text-xs text-black disabled:opacity-40"
         >
@@ -385,37 +444,41 @@ export function WorkflowEditor({ workflowId }: { workflowId: string }) {
         </ul>
       ) : null}
       {notice ? <p className="px-3 pt-2 text-xs text-white/50">{notice}</p> : null}
-      {locked ? <p className="px-3 pt-1 text-xs text-white/50">Turn the workflow off to move steps.</p> : null}
+      {editing && locked ? <p className="px-3 pt-1 text-xs text-white/50">Turn the workflow off to move steps.</p> : null}
+      {!editing ? <p className="px-3 pt-1 text-xs text-white/50">Monitor mode. Steps stay put. Pan and zoom still work.</p> : null}
       <div className="relative min-h-0 flex-1">
         <WorkflowCanvas
-          nodes={locked ? flowNodes.map((node) => ({ ...node, draggable: false })) : flowNodes}
+          nodes={flowNodes}
           edges={flowEdges}
-          onNodesChange={locked ? () => undefined : onNodesChange}
-          onEdgesChange={locked ? () => undefined : onEdgesChange}
-          onConnect={locked ? () => undefined : onConnect}
+          onNodesChange={structural ? onNodesChange : () => undefined}
+          onEdgesChange={structural ? onEdgesChange : () => undefined}
+          onConnect={structural ? onConnect : () => undefined}
           onDropNode={(nodeKey, title, position) => {
-            if (!locked && canEdit) addNode(nodeKey, title || nodeKey, position);
+            if (structural) addNode(nodeKey, title || nodeKey, position);
           }}
           onSelect={setSelected}
           onTidy={tidy}
           fitToken={fitToken}
+          editing={structural}
         />
         {!nodes.length ? (
           <div className="pointer-events-none absolute inset-0 grid place-items-center">
             <p className="max-w-sm text-center text-sm text-white/70">This canvas is empty. Open the step list and drag one on.</p>
           </div>
         ) : null}
-        <button
-          type="button"
-          aria-label="Add a step"
-          className="absolute right-3 top-3 z-10 grid h-9 w-9 place-items-center rounded-xl border border-white/20 bg-[#1b1b1b] text-lg"
-          onClick={() => {
-            setAppendFrom(null);
-            setCatalogOpen((open) => !open);
-          }}
-        >
-          +
-        </button>
+        {structural ? (
+          <button
+            type="button"
+            aria-label="Add a step"
+            className="absolute right-3 top-3 z-10 grid h-9 w-9 place-items-center rounded-xl border border-white/20 bg-[#1b1b1b] text-lg"
+            onClick={() => {
+              setAppendFrom(null);
+              setCatalogOpen((open) => !open);
+            }}
+          >
+            +
+          </button>
+        ) : null}
         {catalogOpen ? (
           <NodeCatalog
             items={catalog}
@@ -437,15 +500,17 @@ export function WorkflowEditor({ workflowId }: { workflowId: string }) {
                 {issues.get(selectedNode.id)}
               </p>
             ) : null}
-            <AutonomyControl policy={selectedNode.policy} onChange={setAutonomy} />
-            <button
-              type="button"
-              className="rounded-full border border-white/20 px-3 py-1 text-xs disabled:opacity-40"
-              disabled={!canEdit || locked || selectedNode.kind === "start"}
-              onClick={() => requestDelete(selectedNode)}
-            >
-              Delete step
-            </button>
+            {structural ? <AutonomyControl policy={selectedNode.policy} onChange={setAutonomy} /> : null}
+            {structural ? (
+              <button
+                type="button"
+                className="rounded-full border border-white/20 px-3 py-1 text-xs disabled:opacity-40"
+                disabled={selectedNode.kind === "start"}
+                onClick={() => requestDelete(selectedNode)}
+              >
+                Delete step
+              </button>
+            ) : null}
             {selectedNode.kind === "start" ? <p className="text-xs text-white/50">The start step stays on the workflow.</p> : null}
           </aside>
         ) : null}

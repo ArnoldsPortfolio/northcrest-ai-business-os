@@ -47,6 +47,7 @@ type CanvasProps = {
   onSelect: (id: string | null) => void;
   onTidy: () => void;
   fitToken: number;
+  editing: boolean;
 };
 
 function CanvasSurface(props: CanvasProps) {
@@ -85,6 +86,9 @@ function CanvasSurface(props: CanvasProps) {
       onNodeClick={(_event, node) => props.onSelect(node.id)}
       onPaneClick={() => props.onSelect(null)}
       deleteKeyCode={null}
+      nodesDraggable={props.editing}
+      nodesConnectable={props.editing}
+      elementsSelectable
       fitView
       style={{ width: "100%", height: "100%" }}
       colorMode="dark"
@@ -93,12 +97,12 @@ function CanvasSurface(props: CanvasProps) {
       aria-label="Workflow canvas"
     >
       <Background gap={18} color="#3a3a3a" />
-      <CanvasControls onTidy={props.onTidy} />
+      <CanvasControls onTidy={props.onTidy} editing={props.editing} />
     </ReactFlow>
   );
 }
 
-function CanvasControls({ onTidy }: { onTidy: () => void }) {
+function CanvasControls({ onTidy, editing }: { onTidy: () => void; editing: boolean }) {
   const flow = useReactFlow();
   return (
     <div className="absolute bottom-3 left-3 z-10 flex gap-1">
@@ -109,9 +113,11 @@ function CanvasControls({ onTidy }: { onTidy: () => void }) {
       >
         Fit
       </button>
-      <button type="button" className="rounded-lg border border-white/20 bg-[#1b1b1b] px-2 py-1 text-xs text-white" onClick={onTidy}>
-        Tidy
-      </button>
+      {editing ? (
+        <button type="button" className="rounded-lg border border-white/20 bg-[#1b1b1b] px-2 py-1 text-xs text-white" onClick={onTidy}>
+          Tidy
+        </button>
+      ) : null}
       <button
         type="button"
         aria-label="Zoom in"

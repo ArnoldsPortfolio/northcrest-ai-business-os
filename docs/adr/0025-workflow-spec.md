@@ -32,6 +32,7 @@ Speed-to-lead needs a send rule that is not a company-wide switch. The first-tou
 - A position-only edit still bumps the version the engine reads. That is the cost of one document.
 - Tenant edits do not rewrite `F1_STEPS`. The seeded file is the code snapshot. A company's later versions are their own.
 - The runner still compiles through the lead-capture step compiler. Speed-to-lead is stored and editable and does not run.
+- The desk opens every canvas in monitor mode so an owner watches the saved spec instead of forking it. Edit (drag, tidy, delete, autonomy, save) is on screen only for a platform admin. The API still accepts a save from an owner or a dispatcher. That keeps one writer on the desk without taking the existing manager routes away. Live step color is read from the latest `workflow_runs` row for that workflow. A demo run is a real row with `input.demo` set, left in `running`, and it names `current_step`. It is not a timer in the browser.
 - A 409 leaves the caller's draft on screen. Nothing is merged for them.
 - Rollback does not delete the versions in between. The next version is a copy of the chosen one.
 - Floats in positions are rounded to two decimals so a hash does not change from noise.
