@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/page-header";
 import { api } from "@/lib/api";
 import { useEffect, useState } from "react";
 import { STAGES, money, percent, sourceLabel, stageLabel } from "../labels";
+import { ImportSheet } from "./ImportSheet";
 
 type Lead = {
   id: string;
@@ -88,6 +89,7 @@ export function SalesBoard() {
         <Stat label="Quotes still open" value={money(board.kpis.pipeline)} detail="Not accepted yet" />
         <Stat label="Close rate" value={percent(board.kpis.close_rate)} detail={`Quote rate ${percent(board.kpis.quote_rate)}`} />
       </div>
+      <ImportSheet />
       {notice ? <p className="text-sm">{notice}</p> : null}
       <ul className="space-y-3">
         {board.leads.map((lead) => (
