@@ -4,7 +4,7 @@ Status: **proposed design, waiting for Arnold Morales to review.** Nothing is de
 
 The Personal Assistant Agent is in the product. See [ADR 0015](../adr/0015-personal-assistant-agent.md) and [ADR 0016](../adr/0016-assistant-elevenlabs-voice.md). Every agent follows the shared policy in [ADR 0019](../adr/0019-agent-self-governance.md). It is a desk chat for the owner and dispatcher. It is not one of F1–F23. Spoken replies use ElevenLabs when a key is set, and the browser's speech synthesis when it is not. Memory learning and the event-driven suggestion worker are later phases.
 
-This document is the design he can read from top to bottom. Decisions that would be expensive to undo are ADRs in [docs/adr](../adr). How agents behave is in [docs/agents](../agents/README.md). The requirements record is [docs/BUSINESS_REQUIREMENTS_RECORD.md](../BUSINESS_REQUIREMENTS_RECORD.md).
+This document is the design he can read from top to bottom. Decisions that would be expensive to undo are ADRs in [docs/adr](../adr). How agents behave is in [docs/agents](../agents/README.md). The requirements record is [docs/BUSINESS_REQUIREMENTS_RECORD.md](../BUSINESS_REQUIREMENTS_RECORD.md). Proposed product requirements that are not in that record yet start with [Agent personas and avatars](../requirements/agent-personas-and-avatars.md).
 
 The repository execution map (`MERMAID.md`) is not in this pull request on purpose. That map has to be traced from real files. Writing it now would invent paths. The prompt that will generate it lives at [MERMAID_ARCHITECTURE_PROMPT.md](../../MERMAID_ARCHITECTURE_PROMPT.md). `AGENTS.md` says to add the map in the same change as the code.
 
@@ -981,6 +981,7 @@ This design copies no third-party source. When the build starts, MIT, Apache-2.0
 | [Errors and retries](../agents/ERRORS_AND_RETRIES.md) | Failure, backoff, fallback |
 | [Memory and context](../agents/MEMORY_AND_CONTEXT.md) | What may be remembered, and for how long |
 | [Evaluation](../agents/EVALUATION.md) | How a conversation is graded |
+| [Personas and avatars](../requirements/agent-personas-and-avatars.md) | Proposed. Personality per tenant, and the glowing-orb avatar Arnold chose on 2026-12-15. It does not override the constitution. |
 
 ## 22. Open questions for Arnold
 

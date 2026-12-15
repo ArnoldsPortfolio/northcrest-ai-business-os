@@ -45,6 +45,7 @@ cd apps/admin-web && npm run typecheck && npm run lint && npm test
 
 ## Design
 
+- [Agent personas and avatars](docs/requirements/agent-personas-and-avatars.md)
 - [Architecture](docs/architecture/ARCHITECTURE.md)
 - [Data model ADR](docs/adr/0013-postgres-system-of-record.md)
 - [Budget VMs, AWS later](docs/adr/0011-budget-vms-aws-later.md)

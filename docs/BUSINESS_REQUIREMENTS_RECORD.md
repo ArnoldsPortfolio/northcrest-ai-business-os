@@ -43,3 +43,5 @@ Recorded by: Arnold Morales confirmed the 2026-12-11 record and the adjustments 
     Answer: Arnold Morales, with AI coding agents.
 
 Coding rules from Arnold (2026-12-11): object-oriented design throughout; idiomatic Python and idiomatic TypeScript; every function follows the Single Responsibility Principle. Also: high modularity, very low coupling, explicit ports, about two levels of nesting with guard clauses, tenant id from the authenticated session only, and no secrets in the repo.
+
+Later proposals are not part of this confirmed record. See [Agent personas and avatars](requirements/agent-personas-and-avatars.md).
