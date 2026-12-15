@@ -1,0 +1,143 @@
+"""Sales rows for the session tenant. The tenant id comes from the session setting."""
+
+from psycopg import Connection
+
+_LEADS = """
+SELECT
+  l.id, l.stage, l.status, l.source, l.campaign, l.lost_reason,
+  l.created_at, l.contacted_at, l.quoted_at, l.closed_at, l.assigned_user_id,
+  c.full_name, c.phone, c.email,
+  u.full_name AS owner_name,
+  linked.total AS linked_total,
+  loose.total AS loose_total,
+  inv.total_amount AS invoice_total,
+  inv.balance_amount
+FROM leads l
+LEFT JOIN contacts c ON c.id = l.contact_id AND c.deleted_at IS NULL
+LEFT JOIN users u ON u.id = l.assigned_user_id AND u.deleted_at IS NULL
+LEFT JOIN LATERAL (
+  SELECT SUM(total_amount) AS total
+  FROM quotes
+  WHERE lead_id = l.id AND deleted_at IS NULL
+) linked ON true
+LEFT JOIN LATERAL (
+  SELECT SUM(total_amount) AS total
+  FROM quotes
+  WHERE contact_id = l.contact_id AND lead_id IS NULL AND deleted_at IS NULL
+) loose ON true
+LEFT JOIN LATERAL (
+  SELECT SUM(total_amount) AS total_amount, SUM(balance_amount) AS balance_amount
+  FROM invoices
+  WHERE contact_id = l.contact_id AND deleted_at IS NULL
+) inv ON true
+WHERE l.deleted_at IS NULL
+ORDER BY l.created_at DESC
+LIMIT 200
+"""
+
+
+class SalesStore:
+    """One query per method. Row-level security hides other tenants."""
+
+    def __init__(self, conn: Connection) -> None:
+        self._conn = conn
+
+    def leads(self) -> list[dict]:
+        rows = []
+        for row in self._conn.execute(_LEADS).fetchall():
+            item = dict(row)
+            if item["linked_total"] is not None:
+                item["quote_total"] = item["linked_total"]
+                item["quote_from"] = "lead"
+            elif item["loose_total"] is not None:
+                item["quote_total"] = item["loose_total"]
+                item["quote_from"] = "contact"
+            else:
+                item["quote_total"] = None
+                item["quote_from"] = "none"
+            rows.append(item)
+        return rows
+
+    def loose_quotes(self) -> list[dict]:
+        return self._rows(
+            """
+            SELECT id, status, total_amount
+            FROM quotes
+            WHERE lead_id IS NULL AND deleted_at IS NULL
+            """
+        )
+
+    def invoices(self) -> list[dict]:
+        return self._rows(
+            """
+            SELECT total_amount, balance_amount
+            FROM invoices
+            WHERE deleted_at IS NULL
+            """
+        )
+
+    def staff(self) -> list[dict]:
+        return self._rows(
+            """
+            SELECT id, full_name, role
+            FROM users
+            WHERE deleted_at IS NULL AND role IN ('owner', 'dispatcher')
+            ORDER BY full_name
+            """
+        )
+
+    def lead(self, lead_id: str) -> dict | None:
+        row = self._conn.execute(
+            """
+            SELECT id, stage, status, lost_reason, contacted_at, quoted_at, closed_at
+            FROM leads
+            WHERE id = %(id)s AND deleted_at IS NULL
+            """,
+            {"id": lead_id},
+        ).fetchone()
+        return dict(row) if row else None
+
+    def save_stage(self, lead_id: str, fields: dict) -> bool:
+        result = self._conn.execute(
+            """
+            UPDATE leads
+            SET stage = %(stage)s, lost_reason = %(lost_reason)s,
+                contacted_at = %(contacted_at)s, quoted_at = %(quoted_at)s, closed_at = %(closed_at)s
+            WHERE id = %(id)s AND deleted_at IS NULL
+            """,
+            {**fields, "id": lead_id},
+        )
+        return result.rowcount == 1
+
+    def save_owner(self, lead_id: str, user_id: str) -> bool:
+        result = self._conn.execute(
+            """
+            UPDATE leads SET assigned_user_id = %(user)s
+            WHERE id = %(id)s AND deleted_at IS NULL
+            """,
+            {"id": lead_id, "user": user_id},
+        )
+        return result.rowcount == 1
+
+    def staff_member(self, user_id: str) -> dict | None:
+        row = self._conn.execute(
+            """
+            SELECT id, role FROM users
+            WHERE id = %(id)s AND deleted_at IS NULL AND role IN ('owner', 'dispatcher')
+            """,
+            {"id": user_id},
+        ).fetchone()
+        return dict(row) if row else None
+
+    def link_quote(self, quote_id: str, lead_id: str) -> bool:
+        result = self._conn.execute(
+            """
+            UPDATE quotes SET lead_id = %(lead)s
+            WHERE id = %(id)s AND deleted_at IS NULL
+            """,
+            {"id": quote_id, "lead": lead_id},
+        )
+        return result.rowcount == 1
+
+    def _rows(self, sql: str) -> list[dict]:
+        return [dict(row) for row in self._conn.execute(sql).fetchall()]
