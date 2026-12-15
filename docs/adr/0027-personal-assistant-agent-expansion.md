@@ -57,8 +57,8 @@ He approved the record. He will merge it himself. The build follows this list. E
 11. **Team mail.** Yes, with each person's explicit consent. `MailboxPort` stores a per-user opt-in and a revocation. The real provider is Outlook or Gmail. The adapter stays a mock until OAuth is set up. Google's restricted-scope security assessment costs time and money. That assessment is not started here.
     - **May be wrong / trade-offs.** Consent per person still fails if the folder is wider than they meant. Gmail's restricted-scope review can block a real connection for a long time and can cost a fee this repo does not record. The mock must not be described as live Gmail. Customer mail stays on F19 and is not this port.
 
-12. **MCP is option A.** The assistant consumes outside MCP servers through `McpClientPort`. Reads come first. Writes stay suggestions until a click. The tool list is configuration, because Arnold has not named the servers.
-    - **May be wrong / trade-offs.** An unnamed server list means the first build can only prove the port with a fake server. A real server can smuggle a write inside a read-shaped tool. Option B (this product exposing MCP) is not chosen, so Claude and ChatGPT cannot call the fleet through us yet.
+12. **MCP is option A.** The assistant consumes outside MCP servers through `McpClientPort`. Reads come first. Writes stay suggestions until a click. The named servers are QuickBooks, Jobber, Google Calendar, Notion, Stripe, and Slack. Each tenant connects its own account. Tokens are encrypted. Mocks stand in until keys exist.
+    - **May be wrong / trade-offs.** A read-shaped tool can still hide a write. Stripe, QuickBooks money moves, and Slack posts are the ones that must stay clicks. Option B is not chosen, so Claude and ChatGPT cannot call the fleet through us. Encrypted tokens are useless if the encryption key is missing, and this record does not put that key in git or in Railway.
 
 ## Decision
 
@@ -100,9 +100,9 @@ Team mail is in scope, one person at a time. `MailboxPort` reads only after that
 
 ### MCP
 
-Arnold chose **option A**. `McpClientPort` calls outside MCP servers. Reads run. A write becomes a suggestion until a click. The tool list is configuration. He has not named the servers, so the list starts empty and a test double stands in for a server. Option B, this product exposing an MCP server, is not the decision. Option C is not the decision.
+Arnold chose **option A**. `McpClientPort` calls outside MCP servers. Reads run. A write becomes a suggestion until a click. He later named the servers: QuickBooks, Jobber, Google Calendar, Notion, Stripe, and Slack. Each tenant connects its own account. Tokens are stored encrypted. No real credential is in git. The adapters stay mocks until keys exist. Stripe charges, QuickBooks money moves, and Slack posts are writes and stay suggestions. Option B, this product exposing an MCP server, is not the decision. Option C is not the decision.
 
-There is still no usage ranking of outside products in the repository. QuickBooks and Jobber stay examples, not findings. The client must not ship with a guessed server list.
+There is still no usage ranking that measured these six. Arnold named them. The client ships that list and does not add others on its own.
 
 ## Phased build
 
@@ -114,7 +114,7 @@ Smallest money-relevant slice first. Each slice is its own later pull request. N
 4. **Silent habits.** Store a preference row after repeated accepts. Only the platform admin can list or delete it. A deletion request erases it. The privacy-term disclosure stays a placeholder until counsel replaces it.
 5. **Desk alerts only.** No second channel in this build.
 6. **Mailbox mock.** Per-user opt-in and revocation. Calendar events from that mail are suggestions. Live Gmail or Outlook waits on OAuth, including Google's restricted-scope assessment.
-7. **MCP client.** `McpClientPort`, read-first, configurable tool list, no named servers yet. Writes stay suggestions.
+7. **MCP client.** `McpClientPort` for QuickBooks, Jobber, Google Calendar, Notion, Stripe, and Slack. Reads first. Money moves and Slack posts stay suggestions. Tokens are encrypted. Adapters stay mocks until keys exist.
 
 ## Decisions Arnold has to make
 

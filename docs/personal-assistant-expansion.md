@@ -203,9 +203,9 @@ Calling this "double-booking detection" would be wrong. The database already doe
 
 ## 7. MCP client
 
-**Kind.** Not an agent. `McpClientPort` calls outside MCP servers. Arnold chose option A. Option B (this product exposing a server) and option C are not the decision. The server list is configuration and starts empty, because he has not named the servers.
+**Kind.** Not an agent. `McpClientPort` calls outside MCP servers. Arnold chose option A and named QuickBooks, Jobber, Google Calendar, Notion, Stripe, and Slack. Each tenant connects its own account. Tokens are encrypted. Adapters stay mocks until keys exist. Option B and option C are not the decision.
 
-**Data.** Whatever the configured server returns, treated as untrusted text. No message body is stored from that payload. A test double stands in until a server is named.
+**Data.** Whatever the configured server returns, treated as untrusted text. Stripe charges, QuickBooks payments and bills, and Slack posts are writes. A test double stands in for each named server until a key exists.
 
 **Memory.** None. The call returns current tool results. A write-shaped result becomes a suggestion row, not a side effect.
 
