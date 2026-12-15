@@ -2,9 +2,12 @@
 
 import { useSession } from "@/features/shell/session-context";
 import { api } from "@/lib/api";
-import { type Connection, type Edge, type Node, type NodeChange, applyNodeChanges } from "@xyflow/react";
+import { type Connection, type Edge, type Node, type NodeChange, applyEdgeChanges } from "@xyflow/react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { projectEdges, projectFlow } from "../canvas/project";
+import { applyCanvasChanges } from "../layout/drag";
+import { needsLayout, tidyPositions } from "../layout/tidy";
 import {
   type Autonomy,
   type SpecNode,
@@ -54,6 +57,15 @@ export function WorkflowEditor({ workflowId }: { workflowId: string }) {
   const [notice, setNotice] = useState("");
   const [conflict, setConflict] = useState("");
   const [compare, setCompare] = useState<string[]>([]);
+  const [flowNodes, setFlowNodes] = useState<Node<GraphNodeData, "graph">[]>([]);
+  const [flowEdges, setFlowEdges] = useState<Edge[]>([]);
+  const [fitToken, setFitToken] = useState(0);
+  const pendingMoves = useRef(new Map<string, { x: number; y: number }>());
+  const moveTimer = useRef(0);
+  const addFrom = useCallback((id: string) => {
+    setAppendFrom(id);
+    setCatalogOpen(true);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -72,56 +84,74 @@ export function WorkflowEditor({ workflowId }: { workflowId: string }) {
   const runnable = useMemo(() => new Map(catalog.map((item) => [item.id, item.runnable])), [catalog]);
   const issues = useMemo(() => nodeIssues(nodes, runnable), [nodes, runnable]);
   const outgoing = useMemo(() => new Set(edges.map((edge) => edge.source)), [edges]);
-  const flowNodes = useMemo(
-    () =>
-      toFlow(nodes, issues, outgoing, (id) => {
-        setAppendFrom(id);
-        setCatalogOpen(true);
-      }),
-    [issues, nodes, outgoing],
-  );
-  const flowEdges = useMemo<Edge[]>(
-    () =>
-      edges.map((edge) => ({
-        id: `${edge.source}-${edge.target}-${edge.label}`,
-        source: edge.source,
-        target: edge.target,
-        label: edge.label || undefined,
-      })),
-    [edges],
-  );
   const selectedNode = nodes.find((node) => node.id === selected) ?? null;
   const blocked = nodes.some((node) => policyError(node.policy));
+
+  useEffect(() => {
+    setFlowNodes((current) => projectFlow(current, nodes, issues, outgoing, addFrom));
+    setFlowEdges(projectEdges(edges));
+  }, [addFrom, edges, issues, nodes, outgoing]);
+
+  useEffect(() => {
+    const timer = moveTimer;
+    return () => window.clearTimeout(timer.current);
+  }, []);
 
   function applyRecord(workflow: WorkflowRecord) {
     setName(workflow.name);
     setStatus(workflow.status);
     setVersion(workflow.version);
     setSpecKey(workflow.spec.key || "");
-    setNodes(workflow.spec.nodes.map(normalizeNode));
-    setEdges(workflow.spec.edges.map((edge) => ({ ...edge, label: edge.label || "" })));
-    setDirty(false);
+    const loadedNodes = workflow.spec.nodes.map(normalizeNode);
+    const loadedEdges = workflow.spec.edges.map((edge) => ({ ...edge, label: edge.label || "" }));
+    const arranged = needsLayout(loadedNodes) ? tidyPositions(loadedNodes, loadedEdges) : loadedNodes;
+    setNodes(arranged);
+    setEdges(loadedEdges);
+    if (needsLayout(loadedNodes)) setFitToken((token) => token + 1);
+    setDirty(needsLayout(loadedNodes));
     setConflict("");
     setCompare([]);
   }
 
-  const onNodesChange = useCallback((changes: NodeChange[]) => {
-    const moving = changes.filter((change) => change.type === "position" && change.dragging !== undefined && change.position);
-    const removing = changes.filter((change) => change.type === "remove");
-    if (!moving.length && !removing.length) return;
-    setNodes((current) => {
-      const next = applyNodeChanges([...moving, ...removing], toFlow(current, new Map(), new Set(), undefined));
-      const kept = new Set(next.map((node) => node.id));
-      setEdges((existing) => existing.filter((edge) => kept.has(edge.source) && kept.has(edge.target)));
-      return current
-        .filter((node) => kept.has(node.id))
-        .map((node) => {
-          const found = next.find((item) => item.id === node.id);
-          return found ? { ...node, x: found.position.x, y: found.position.y } : node;
-        });
-    });
+  const flushMoves = useCallback(() => {
+    const updates = pendingMoves.current;
+    if (!updates.size) return;
+    pendingMoves.current = new Map();
+    setNodes((current) => current.map((node) => (updates.has(node.id) ? { ...node, ...updates.get(node.id) } : node)));
     setDirty(true);
   }, []);
+
+  const onNodesChange = useCallback(
+    (changes: NodeChange[]) => {
+      setFlowNodes((current) => applyCanvasChanges(current, changes).nodes);
+      const removed = changes.filter((change) => change.type === "remove");
+      if (removed.length) {
+        const gone = new Set(removed.map((change) => change.id));
+        setNodes((current) => current.filter((node) => !gone.has(node.id)));
+        setEdges((current) => current.filter((edge) => !gone.has(edge.source) && !gone.has(edge.target)));
+        setDirty(true);
+      }
+      for (const change of changes) {
+        if (change.type !== "position" || change.dragging !== false || !change.position) continue;
+        pendingMoves.current.set(change.id, { x: change.position.x, y: change.position.y });
+      }
+      if (!pendingMoves.current.size) return;
+      window.clearTimeout(moveTimer.current);
+      moveTimer.current = window.setTimeout(flushMoves, 200);
+    },
+    [flushMoves],
+  );
+
+  const onEdgesChange = useCallback((changes: Parameters<typeof applyEdgeChanges>[0]) => {
+    setFlowEdges((current) => applyEdgeChanges(changes, current));
+  }, []);
+
+  function tidy() {
+    const arranged = tidyPositions(nodes, edges);
+    setNodes(arranged);
+    setFitToken((token) => token + 1);
+    setDirty(true);
+  }
 
   function addNode(nodeKey: string, title: string, position: { x: number; y: number }) {
     const id = `${nodeKey.toLowerCase()}-${crypto.randomUUID().slice(0, 8)}`;
@@ -301,11 +331,14 @@ export function WorkflowEditor({ workflowId }: { workflowId: string }) {
           nodes={locked ? flowNodes.map((node) => ({ ...node, draggable: false })) : flowNodes}
           edges={flowEdges}
           onNodesChange={locked ? () => undefined : onNodesChange}
+          onEdgesChange={locked ? () => undefined : onEdgesChange}
           onConnect={locked ? () => undefined : onConnect}
           onDropNode={(nodeKey, title, position) => {
             if (!locked && canEdit) addNode(nodeKey, title || nodeKey, position);
           }}
           onSelect={setSelected}
+          onTidy={tidy}
+          fitToken={fitToken}
         />
         {!nodes.length ? (
           <div className="pointer-events-none absolute inset-0 grid place-items-center">
@@ -390,25 +423,4 @@ function nodeIssues(nodes: SpecNode[], runnable: Map<string, boolean>): Map<stri
     }
   }
   return issues;
-}
-
-function toFlow(
-  nodes: SpecNode[],
-  issues: Map<string, string>,
-  outgoing: Set<string>,
-  onAdd: ((id: string) => void) | undefined,
-): Node<GraphNodeData, "graph">[] {
-  return nodes.map((node) => ({
-    id: node.id,
-    type: "graph",
-    position: { x: node.x, y: node.y },
-    data: {
-      title: node.title,
-      subtitle: node.kind === "flow" ? node.node_key : node.kind,
-      kind: node.kind,
-      issue: issues.get(node.id) ?? "",
-      showAdd: !outgoing.has(node.id),
-      onAdd,
-    },
-  }));
 }
