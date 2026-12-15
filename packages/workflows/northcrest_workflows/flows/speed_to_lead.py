@@ -39,7 +39,10 @@ class SpeedToLeadModule(ChainModule):
             ChainStep(StepPolicy("a3", "Draft the reply", sends="model", autonomy="ask"), _draft),
             ChainStep(StepPolicy("a4-compose", "Choose the template"), _compose),
             ChainStep(StepPolicy("f19", "Consent gate"), _consent),
-            ChainStep(StepPolicy("a4", "Send the template", sends="template", autonomy="auto", port="SmsPort"), _send),
+            ChainStep(
+                StepPolicy("a4", "Send the template", sends="template", autonomy="auto", port="SmsPort", requires_clear=True),
+                _send,
+            ),
         )
 
 
