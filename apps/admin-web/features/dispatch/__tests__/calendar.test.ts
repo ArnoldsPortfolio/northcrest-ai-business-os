@@ -57,6 +57,7 @@ describe("dispatch calendar", () => {
 
   it("lets owners and dispatchers manage, and technicians read", () => {
     expect(canManageDispatch("owner")).toBe(true);
+    expect(canManageDispatch("admin")).toBe(true);
     expect(canManageDispatch("dispatcher")).toBe(true);
     expect(canManageDispatch("technician")).toBe(false);
     expect(canManageDispatch("platform_admin")).toBe(false);

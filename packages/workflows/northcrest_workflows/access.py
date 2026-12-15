@@ -5,17 +5,18 @@ for that tenant, the same boundary as an owner. Module entitlements stay on
 the platform route, which is the one call allowed to name another tenant.
 """
 
-READERS = frozenset({"owner", "dispatcher", "platform_admin"})
-MANAGERS = frozenset({"owner", "dispatcher", "platform_admin"})
+from northcrest_team.permissions import Action, StaffPolicy
+
+_POLICY = StaffPolicy()
 
 
 def read_refusal(role: str) -> str | None:
-    if role in READERS:
+    if _POLICY.allows(role, Action.READ_WORKFLOWS):
         return None
     return "Workflows are not available for this role"
 
 
 def manage_refusal(role: str) -> str | None:
-    if role in MANAGERS:
+    if _POLICY.allows(role, Action.EDIT_WORKFLOWS):
         return None
     return "Only an owner or a dispatcher can change workflows"

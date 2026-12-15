@@ -1,0 +1,56 @@
+"""Ports the team desk calls. Adapters live next to the database."""
+
+from dataclasses import dataclass
+from typing import Protocol
+
+
+@dataclass(frozen=True)
+class InviteLetter:
+    invite_id: str
+    email: str
+    role_label: str
+    company_name: str
+    accept_path: str
+    expires_at: str
+
+
+class InviteMail(Protocol):
+    def send_invite(self, letter: InviteLetter) -> None: ...
+
+
+class TeamRecords(Protocol):
+    def company_name(self) -> str: ...
+
+    def find_member_by_email(self, email: str) -> dict | None: ...
+
+    def insert_invite(self, email: str, full_name: str, role: str, token_hash: str, invited_by: str) -> dict | None: ...
+
+    def pending_invites(self) -> list[dict]: ...
+
+    def members(self) -> list[dict]: ...
+
+    def member(self, user_id: str) -> dict | None: ...
+
+    def owner_count(self) -> int: ...
+
+    def set_role(self, user_id: str, role: str) -> None: ...
+
+    def ensure_technician(self, user_id: str, full_name: str) -> None: ...
+
+    def remove_member(self, user_id: str) -> bool: ...
+
+    def revoke_invite(self, invite_id: str) -> bool: ...
+
+
+class InviteClaim(Protocol):
+    def claim(self, token_hash: str, password_hash: str, full_name: str) -> dict: ...
+
+
+class JobRecords(Protocol):
+    def list_company(self) -> list[dict]: ...
+
+    def list_assigned(self, user_id: str) -> list[dict]: ...
+
+    def get(self, job_id: str) -> dict | None: ...
+
+    def set_status(self, job_id: str, status: str) -> None: ...

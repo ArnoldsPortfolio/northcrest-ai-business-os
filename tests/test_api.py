@@ -39,12 +39,10 @@ def test_login_and_dashboard(client: TestClient) -> None:
     assert any(row["agent_key"] == "quoting" for row in body["metrics"])
 
 
-def test_technician_cannot_see_invoice_amounts(client: TestClient) -> None:
+def test_technician_cannot_open_invoices(client: TestClient) -> None:
     _login(client, "riley.brooks@summitpeak.example")
-    payload = client.get("/v1/invoices").json()
-    assert payload["items"]
-    assert all(row["total_amount"] is None for row in payload["items"])
-    assert all(row["money_hidden"] is True for row in payload["items"])
+    refused = client.get("/v1/invoices")
+    assert refused.status_code == 403
 
 
 def test_simulated_lead_ignores_body_tenant(client: TestClient) -> None:

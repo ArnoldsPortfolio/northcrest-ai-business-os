@@ -6,6 +6,7 @@ import { canManageDispatch } from "@/features/dispatch/access";
 import { CalendarTabsSetting } from "@/features/dispatch/components/CalendarTabsSetting";
 import { GovernancePanel } from "@/features/governance/GovernancePanel";
 import { useSession } from "@/features/shell/session-context";
+import { TeamSettings } from "@/features/team/components/TeamSettings";
 import { api } from "@/lib/api";
 import { useCallback, useEffect, useState } from "react";
 
@@ -34,6 +35,7 @@ export default function SettingsPage() {
       {manage ? (
         <pre className="overflow-auto rounded-3xl border border-line bg-[var(--card)] p-4 text-xs">{JSON.stringify(config, null, 2)}</pre>
       ) : null}
+      <TeamSettings />
       <GovernancePanel />
     </div>
   );

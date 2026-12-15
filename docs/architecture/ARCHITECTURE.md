@@ -165,6 +165,7 @@ C4Component
         Component(governance, "Governance", "Python package", "Versioned policy from packaged docs/agents, shared decisions, verifier, threat screen, retraction, lessons")
         Component(workflows, "Workflow engine", "Python package", "F-node contract, tenant DAG, F1 graph, F2 to F23 module entitlements")
         Component(onboarding, "Client first-run", "Python package", "Owner setup for one company. Creates the first draft through the workflow engine")
+        Component(team, "Team access", "Python package", "Invites, fixed Owner Admin and Technician roles, StaffPolicy deny by default. Invitation mail is an outbox row")
         Component(speech, "Reply speech", "Module", "Voice catalog, character cap, per-tenant rate limit")
         Component(eleven, "ElevenLabsSynthesizer", "Adapter", "Streaming text-to-speech. The key stays on the API")
     }
@@ -189,6 +190,12 @@ C4Component
     Rel(routes, dispatchcal, "Dispatch calendar reads and writes")
     Rel(dispatchcal, repos, "Appointments, jobs, meetings, goals, tenant config")
     Rel(assistant, ports, "ModelPort and FleetReadPort")
+    Rel(routes, team, "Invite, accept, change role, remove")
+    Rel(team, repos, "Members and invites under RLS")
+    Rel(team, outbox, "Queue the invitation. No mail provider")
+    Rel(workflows, team, "Read and edit checks")
+    Rel(dispatchcal, team, "Schedule checks")
+    Rel(assistant, team, "Who may chat")
     Rel(routes, workflows, "Catalog, save, activate, run, and live status")
     Rel(routes, onboarding, "Read, save, skip, or finish first-run setup")
     Rel(onboarding, workflows, "Creates the first draft graph")
@@ -811,7 +818,8 @@ Consent sits in front of Telephony, SMS, and Email. The mock records a blocked s
 - Staff passwords are hashed. Sessions are httpOnly cookies. The desk proxy keeps the cookie first-party and refuses any path other than `/health` and `/v1/*`.
 - `GET /health` on the API and `GET /api/health` on the desk return `{ok, version}`. They do not name the host, the database, or a provider.
 - `/docs`, `/redoc`, and `/openapi.json` are unmounted unless `ENABLE_API_DOCS` is true and `NORTHCREST_ENV` is `local`, `dev`, or `development`. The setting defaults to false. When docs are off, `docs_url`, `redoc_url`, and `openapi_url` are `None`.
-- Roles are owner, dispatcher, technician, and platform admin. The API checks the role on every route. The platform admin is the only role that can enable or disable F2–F23 for a tenant, including a tenant other than the one on the session. That account is seeded as `admin@test.com` on the North Crest tenant. Its password is `PLATFORM_ADMIN_PASSWORD` and is not written in the repository. The desk cannot grant the role, and the sign-in fields stay empty.
+- Roles are owner, admin, dispatcher, technician, and platform admin. The API checks the role on every route through `StaffPolicy` in `packages/team`. Unknown roles are denied. See [ADR 0030](../adr/0030-team-member-access.md). The platform admin is the only role that can enable or disable F2–F23 for a tenant, including a tenant other than the one on the session. That account is seeded as `admin@test.com` on the North Crest tenant. Its password is `PLATFORM_ADMIN_PASSWORD` and is not written in the repository. The desk cannot grant the role, and the sign-in fields stay empty.
+- An owner invites a person by email. The link is single-use, expires in seven days, and is queued on the outbox. Accepting it sets a password and opens the same company. Admin can manage leads and the schedule and cannot open money records or change the team. A technician sees assigned jobs and can update job status. The last owner cannot be removed or demoted. The company id still comes from the user row, re-read on each request.
 - The Personal Assistant Agent: owner and dispatcher may chat and read. The owner will decide suggestions and memory in a later phase. Technician and platform admin receive 403. See [ADR 0015](../adr/0015-personal-assistant-agent.md).
 - Dispatch calendar: owner and dispatcher create and edit meetings and goals, and save the company tab layout. A technician reads the tabs the company turned on and sees only appointments linked to their user. A platform admin can read the tenant they are bound to and cannot change the board. See [ADR 0018](../adr/0018-dispatch-calendar.md).
 - Callers are not staff users. Changing a booking requires two verification facts and two tries, then a person if that fails.
@@ -958,6 +966,7 @@ This design copies no third-party source. When the build starts, MIT, Apache-2.0
 | [0027](../adr/0027-personal-assistant-agent-expansion.md) | Proposed. Personal Assistant stays suggest-only. No merge until Arnold approves. |
 | [0028](../adr/0028-sales-crm-import-and-spend.md) | Proposed. Sales CRM, operator import, and marketing spend. An imported contact is not contacted until that channel has a recorded grant. |
 | [0029](../adr/0029-client-first-run.md) | Proposed. A new owner confirms the company, picks a first job in plain language, and opens that draft. |
+| [0030](../adr/0030-team-member-access.md) | Fixed Owner, Admin, and Technician roles on the user row. Invites are single-use outbox mail. |
 
 ## 21. Agent governing documents
 
