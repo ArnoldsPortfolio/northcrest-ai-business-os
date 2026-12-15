@@ -1,7 +1,7 @@
 # ADR 0023: F-nodes are a LangGraph contract, and run rows are the checkpoint
 
 Date: 2026-12-14
-Status: Proposed — waiting for Arnold's design review
+Status: **Superseded/Cancelled** on 2026-12-15. The F1–F23 node canvas is out of the product plan. It was too complex for owners. The decision is [Agent personas and avatars](../requirements/agent-personas-and-avatars.md). The text below is the old decision. It is not the plan. The code it names stays until a cleanup pass.
 
 ## Context
 

@@ -1,7 +1,7 @@
 # ADR 0024: F2–F23 are tenant modules the platform admin turns on
 
 Date: 2026-12-14
-Status: Proposed — waiting for Arnold's design review
+Status: **Superseded/Cancelled** on 2026-12-15. Module switches for the node canvas are out of the product plan with that canvas. The decision is [Agent personas and avatars](../requirements/agent-personas-and-avatars.md). The text below is the old decision. It is not the plan. The code it names stays until a cleanup pass.
 
 ## Context
 

@@ -1,5 +1,7 @@
 # Workflow studio follow-ups
 
+Status: **Superseded/Cancelled** on 2026-12-15. The node canvas is out of the product plan. See [Agent personas and avatars](requirements/agent-personas-and-avatars.md). The notes below are the old canvas follow-ups. They are not the plan.
+
 Shipped in the canvas PR: a drag-and-drop editor, a collapsible desk sidebar, per-step autonomy (including the speed-to-lead template and Ask rule), clear errors, and one versioned spec with optimistic save, history, diff, and rollback.
 
 These are the remaining notes from the agent-UX chapters. Each item is its own small PR.

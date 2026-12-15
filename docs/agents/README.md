@@ -37,6 +37,8 @@ Charters:
 - [Human roles](charters/human-roles.md)
 - [Personal Assistant Agent](charters/personal-assistant.md)
 
+Personality and avatars are proposed in [Agent personas and avatars](../requirements/agent-personas-and-avatars.md). A profile may change tone. It may not weaken the files in this directory. Arnold chose the glowing orb on 2026-12-15. The same day he cancelled the node canvas. Owners tune tone from the orb panel. The profile store is not built.
+
 Legal and compliance sentences stay as this marker until Arnold Morales or his counsel replaces them:
 
 > [PLACEHOLDER — Arnold Morales or counsel must supply this wording before it is shown to a customer. This is not legal text.]

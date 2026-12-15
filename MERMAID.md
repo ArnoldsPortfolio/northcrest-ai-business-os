@@ -403,6 +403,8 @@ flowchart TD
 
 ## Runtime: tenant workflow
 
+The node canvas and `WorkflowSpec` are cancelled as a product plan on 2026-12-15. See [Agent personas and avatars](docs/requirements/agent-personas-and-avatars.md). The diagram below traces code that is still in the tree. It is not a request to extend the canvas.
+
 ```mermaid
 flowchart TD
   desk["apps/admin-web/features/workflows"] --> proxy["apps/admin-web/app/api/backend/[...path]/route.ts"]
@@ -422,6 +424,8 @@ flowchart TD
 Confirmed by `tests/test_workflow_api.py` and `tests/test_workflow_spec.py`. The body `tenant_id` is ignored. A save sends `base_version`. A stale save returns 409 and does not write. F1's internal node ids are the diagram ids, loaded from the stored spec. Handoff targets are recorded. F2–F23 can be saved on a draft. They are not invoked as graphs. The seeded JSON must match `WorkflowSpecAdapter.export_code`.
 
 ## Runtime: workflow module entitlements
+
+These module routes belong to the cancelled node canvas. The code is still registered. A cleanup pass removes it. See [Agent personas and avatars](docs/requirements/agent-personas-and-avatars.md).
 
 ```mermaid
 flowchart TD

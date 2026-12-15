@@ -43,3 +43,7 @@ Recorded by: Arnold Morales confirmed the 2026-12-11 record and the adjustments 
     Answer: Arnold Morales, with AI coding agents.
 
 Coding rules from Arnold (2026-12-11): object-oriented design throughout; idiomatic Python and idiomatic TypeScript; every function follows the Single Responsibility Principle. Also: high modularity, very low coupling, explicit ports, about two levels of nesting with guard clauses, tenant id from the authenticated session only, and no secrets in the repo.
+
+Later proposals are not part of this confirmed record. See [Agent personas and avatars](requirements/agent-personas-and-avatars.md).
+
+On 2026-12-15 Arnold cancelled the node canvas. It was too complex for owners. Flows F1–F23 are not edited as a graph. The agent orbs are the main agent UI. A status strip and a short activity feed replace the canvas. The code is still in the tree until a cleanup pass.
