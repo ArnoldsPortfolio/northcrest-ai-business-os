@@ -54,7 +54,10 @@ function Host() {
         }))}
         edges={edges.map((edge) => ({ id: `${edge.source}-${edge.target}`, source: edge.source, target: edge.target }))}
         onNodesChange={() => undefined}
+        onEdgesChange={() => undefined}
         onSelect={() => undefined}
+        onTidy={() => undefined}
+        fitToken={0}
         onConnect={(connection) => setEdges(connectNodes(edges, connection.source ?? "", connection.target ?? "").edges)}
         onDropNode={(nodeKey, title, position) =>
           setNodes((current) => placeFlowNode(current, nodeKey, title, position, `id-${current.length + 1}`))

@@ -4,6 +4,7 @@ import {
   Background,
   type Connection,
   type Edge,
+  type EdgeChange,
   type Node,
   type NodeChange,
   type NodeProps,
@@ -11,7 +12,7 @@ import {
   ReactFlowProvider,
   useReactFlow,
 } from "@xyflow/react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect } from "react";
 import { NodeHandles } from "../studio/NodeHandles";
 import { GraphNode, type GraphNodeData } from "./GraphNode";
 import "@xyflow/react/dist/style.css";
@@ -40,20 +41,23 @@ type CanvasProps = {
   nodes: Node<GraphNodeData, "graph">[];
   edges: Edge[];
   onNodesChange: (changes: NodeChange[]) => void;
+  onEdgesChange: (changes: EdgeChange[]) => void;
   onConnect: (connection: Connection) => void;
   onDropNode: (nodeKey: string, title: string, position: { x: number; y: number }) => void;
   onSelect: (id: string | null) => void;
+  onTidy: () => void;
+  fitToken: number;
 };
 
 function CanvasSurface(props: CanvasProps) {
   const flow = useReactFlow();
   useEffect(() => {
-    if (!props.nodes.length) return;
+    if (!props.fitToken) return;
     const handle = window.setTimeout(() => {
-      void flow.fitView({ padding: 0.18, duration: 0 });
-    }, 180);
+      void flow.fitView({ padding: 0.2, duration: 200 });
+    }, 40);
     return () => window.clearTimeout(handle);
-  }, [flow, props.nodes.length]);
+  }, [flow, props.fitToken]);
   const onDragOver = useCallback((event: React.DragEvent) => {
     event.preventDefault();
     event.dataTransfer.dropEffect = "move";
@@ -73,6 +77,7 @@ function CanvasSurface(props: CanvasProps) {
       nodes={props.nodes}
       edges={props.edges}
       onNodesChange={props.onNodesChange}
+      onEdgesChange={props.onEdgesChange}
       onConnect={props.onConnect}
       onDrop={onDrop}
       onDragOver={onDragOver}
@@ -87,21 +92,24 @@ function CanvasSurface(props: CanvasProps) {
       aria-label="Workflow canvas"
     >
       <Background gap={18} color="#3a3a3a" />
-      <CanvasControls />
+      <CanvasControls onTidy={props.onTidy} />
     </ReactFlow>
   );
 }
 
-function CanvasControls() {
+function CanvasControls({ onTidy }: { onTidy: () => void }) {
   const flow = useReactFlow();
   return (
     <div className="absolute bottom-3 left-3 z-10 flex gap-1">
       <button
         type="button"
         className="rounded-lg border border-white/20 bg-[#1b1b1b] px-2 py-1 text-xs text-white"
-        onClick={() => void flow.fitView()}
+        onClick={() => void flow.fitView({ padding: 0.2 })}
       >
         Fit
+      </button>
+      <button type="button" className="rounded-lg border border-white/20 bg-[#1b1b1b] px-2 py-1 text-xs text-white" onClick={onTidy}>
+        Tidy
       </button>
       <button
         type="button"
