@@ -1,8 +1,9 @@
 """The stored spec and the code export are the same document."""
 
 import pytest
+from northcrest_workflows.errors import WorkflowRejected
 from northcrest_workflows.f1.spec import F1_STEPS
-from northcrest_workflows.spec import NodePolicy, WorkflowSpecAdapter, content_hash, diff_specs, load_seeded_spec
+from northcrest_workflows.spec import NodePolicy, WorkflowSpecAdapter, content_hash, diff_specs, guard_replacement, load_seeded_spec, parse_spec
 from pydantic import ValidationError
 
 
@@ -40,6 +41,23 @@ def test_a_model_reply_cannot_send_itself() -> None:
         NodePolicy(autonomy="auto", sends="model", after_node="d2", after_result="clear")
     NodePolicy(autonomy="ask", sends="model")
     NodePolicy(autonomy="auto", sends="template", after_node="d2", after_result="clear")
+
+
+def test_an_automatic_send_without_its_check_is_rejected() -> None:
+    spec = WorkflowSpecAdapter().export_code("f2_speed_to_lead")
+    kept = [node for node in spec.nodes if node.id != "d2"]
+    edges = [edge for edge in spec.edges if edge.source != "d2" and edge.target != "d2"]
+    broken = spec.model_copy(update={"nodes": kept, "edges": edges})
+    with pytest.raises(WorkflowRejected, match="Ask"):
+        parse_spec(broken.model_dump(mode="json"))
+
+
+def test_the_start_step_cannot_be_removed() -> None:
+    spec = WorkflowSpecAdapter().export_code("f1_lead_capture")
+    kept = [node for node in spec.nodes if node.kind != "start"]
+    shorter = spec.model_copy(update={"nodes": kept})
+    with pytest.raises(WorkflowRejected, match="start step"):
+        guard_replacement(spec, shorter)
 
 
 def test_diff_names_a_removed_step() -> None:

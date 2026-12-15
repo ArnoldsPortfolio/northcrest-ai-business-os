@@ -73,6 +73,36 @@ export function placeFlowNode(
   return [...nodes, { id, node_key: nodeKey, kind: "flow", title, config: {}, policy: { ...MANUAL_POLICY }, x: position.x, y: position.y }];
 }
 
+export type GraphSnapshot = { nodes: SpecNode[]; edges: SpecEdge[] };
+
+export type Removal = { ok: false; error: string } | { ok: true; nodes: SpecNode[]; edges: SpecEdge[]; asked: boolean };
+
+export function hasDownstream(edges: SpecEdge[], id: string): boolean {
+  return edges.some((edge) => edge.source === id);
+}
+
+/** Drop one step, its edges, and demote any auto-send that named it as the check. */
+export function removeNode(nodes: SpecNode[], edges: SpecEdge[], id: string): Removal {
+  const target = nodes.find((node) => node.id === id);
+  if (!target) return { ok: false, error: "That step is not on the canvas." };
+  if (target.kind === "start") return { ok: false, error: "The start step cannot be deleted." };
+  const nextNodes: SpecNode[] = [];
+  let asked = false;
+  for (const node of nodes) {
+    if (node.id === id) continue;
+    const demoted = demoteIfGated(node, id);
+    if (demoted.policy.autonomy !== node.policy.autonomy) asked = true;
+    nextNodes.push(demoted);
+  }
+  const nextEdges = edges.filter((edge) => edge.source !== id && edge.target !== id);
+  return { ok: true, nodes: nextNodes, edges: nextEdges, asked };
+}
+
+function demoteIfGated(node: SpecNode, removedId: string): SpecNode {
+  if (node.policy.autonomy !== "auto" || node.policy.after_node !== removedId) return node;
+  return { ...node, policy: { ...node.policy, autonomy: "ask" } };
+}
+
 export function connectNodes(edges: SpecEdge[], source: string, target: string): { edges: SpecEdge[]; error: string } {
   if (!source || !target) return { edges, error: "" };
   if (source === target) return { edges, error: "A step can't connect to itself." };

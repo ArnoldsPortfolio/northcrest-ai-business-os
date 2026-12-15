@@ -6,7 +6,15 @@ from northcrest_workflows.entitlements import list_entitlements, require_enabled
 from northcrest_workflows.errors import WorkflowForbidden, WorkflowRejected
 from northcrest_workflows.executor import execute
 from northcrest_workflows.registry import NodeRegistry, production_registry
-from northcrest_workflows.spec import WorkflowSpec, WorkflowSpecAdapter, diff_specs, parse_spec, project, spec_from_instances
+from northcrest_workflows.spec import (
+    WorkflowSpec,
+    WorkflowSpecAdapter,
+    diff_specs,
+    guard_replacement,
+    parse_spec,
+    project,
+    spec_from_instances,
+)
 from northcrest_workflows.step_settings import StepSettingBody, StepSettings
 from northcrest_workflows.store import WorkflowStore
 
@@ -54,6 +62,7 @@ def update_workflow(conn, workflow_id: str, name: str, nodes: list[dict], edges:
     if spec is not None and base_version is None:
         raise WorkflowRejected("Save the version you started from")
     document = _document(name, nodes, edges, spec)
+    guard_replacement(WorkflowSpec.model_validate(current["spec"]), document)
     projected = project(document)
     validate_graph(projected[0], projected[1], _REGISTRY, activating=False)
     store.write_next_spec(workflow_id, document, _base(base_version, current), actor)

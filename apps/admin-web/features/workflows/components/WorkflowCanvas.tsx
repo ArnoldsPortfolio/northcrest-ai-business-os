@@ -84,6 +84,7 @@ function CanvasSurface(props: CanvasProps) {
       nodeTypes={nodeTypes}
       onNodeClick={(_event, node) => props.onSelect(node.id)}
       onPaneClick={() => props.onSelect(null)}
+      deleteKeyCode={null}
       fitView
       style={{ width: "100%", height: "100%" }}
       colorMode="dark"
