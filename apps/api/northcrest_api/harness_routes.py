@@ -43,8 +43,30 @@ def run(body: HarnessBody, request: Request) -> dict:
     reject_body_tenant(payload, user)
     payload.pop("extra", None)
     payload.update(body.extra)
+    session = StaffSession(user.tenant_id, user.role, user.user_id)
     try:
-        result = run_flow(body.flow, payload, StaffSession(user.tenant_id, user.role, user.user_id))
+        result = _run(body.flow, payload, session)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="Unknown flow") from exc
     return cast(dict, jsonable(result.snapshot()))
+
+
+def _run(flow: str, payload: dict, session: StaffSession):
+    if flow == "F13":
+        from northcrest_workflows.flows.follow_up import run_follow_up
+
+        return run_follow_up(payload, session, _FollowUpModel(), {"snapshot": _PlanSnapshot()})
+    return run_flow(flow, payload, session)
+
+
+class _FollowUpModel:
+    """Local stand-in. It does not call a paid model or a mailbox."""
+
+    def next_action(self, message: str, observations: tuple[str, ...]) -> dict:
+        _ = (message, observations)
+        return {"type": "final", "text": "Thanks. A person will confirm the priced plan."}
+
+
+class _PlanSnapshot:
+    def read(self, _arguments: dict) -> str:
+        return "catalog plan"
