@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 import { Hexagon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { DESK_NAV, type NavItem, WORK_NAV, isActive } from "./nav";
+import { DESK_NAV, MOBILE_NAV, type NavItem, WORK_NAV, isActive } from "./nav";
 
 function NavGroup({ title, items, pathname }: { title: string; items: NavItem[]; pathname: string }) {
   return (
@@ -63,30 +63,38 @@ export function Sidebar() {
   );
 }
 
+function mobileLabel(label: string): string {
+  return label === "Command Center" ? "Home" : label;
+}
+
+function MobileBarLink({ item, pathname }: { item: NavItem; pathname: string }) {
+  const active = isActive(pathname, item.href);
+  const Icon = item.icon;
+  return (
+    <Link
+      href={item.href}
+      aria-current={active ? "page" : undefined}
+      className={cn(
+        "flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1.5 text-center text-[10px] leading-tight transition-all duration-200",
+        active ? "bg-ink/10 text-ink shadow-[inset_0_1px_3px_rgb(0_0_0/0.35)]" : "text-muted",
+      )}
+    >
+      <Icon className="h-5 w-5 shrink-0" aria-hidden />
+      <span className="w-full truncate">{mobileLabel(item.label)}</span>
+    </Link>
+  );
+}
+
 export function MobileNav() {
   const pathname = usePathname();
   return (
     <nav
       aria-label="Primary"
-      className="glass fixed inset-x-0 bottom-0 z-40 flex justify-around border-x-0 border-b-0 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 shadow-[0_-8px_24px_-12px_rgb(0_0_0/0.45)] md:hidden"
+      className="glass fixed inset-x-0 bottom-0 z-40 flex border-x-0 border-b-0 px-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 shadow-[0_-8px_24px_-12px_rgb(0_0_0/0.45)] md:hidden"
     >
-      {DESK_NAV.map((item) => {
-        const active = isActive(pathname, item.href);
-        return (
-          <Link
-            key={item.href}
-            href={item.href}
-            aria-current={active ? "page" : undefined}
-            className={cn(
-              "flex min-w-16 flex-col items-center gap-0.5 rounded-xl px-3 py-1.5 text-[10px] transition-all duration-200",
-              active ? "bg-ink/10 text-ink shadow-[inset_0_1px_3px_rgb(0_0_0/0.35)]" : "text-muted",
-            )}
-          >
-            <item.icon className="h-5 w-5" aria-hidden />
-            {item.label === "Command Center" ? "Home" : item.label}
-          </Link>
-        );
-      })}
+      {MOBILE_NAV.map((item) => (
+        <MobileBarLink key={item.href} item={item} pathname={pathname} />
+      ))}
     </nav>
   );
 }

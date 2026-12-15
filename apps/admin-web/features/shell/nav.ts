@@ -34,6 +34,15 @@ export const WORK_NAV: NavItem[] = [
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
+function requireNavItem(items: readonly NavItem[], href: string): NavItem {
+  const item = items.find((candidate) => candidate.href === href);
+  if (!item) throw new Error(`Nav is missing ${href}`);
+  return item;
+}
+
+/** Phone bottom bar. Desk destinations, plus Workflows from the work group. */
+export const MOBILE_NAV: NavItem[] = [...DESK_NAV, requireNavItem(WORK_NAV, "/workflows")];
+
 export const ALL_NAV: NavItem[] = [...DESK_NAV, ...WORK_NAV];
 
 export function isActive(pathname: string, href: string): boolean {
