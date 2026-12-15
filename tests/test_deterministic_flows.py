@@ -95,11 +95,14 @@ def test_booking_holds_only_an_offered_slot() -> None:
     assert refused.output["held"] is False
 
 
-def test_reminder_does_not_treat_a_sentence_as_yes() -> None:
-    assert _run("F6", {"reply": "yes"}).output["handoff"] == "F9"
-    unclear = _run("F6", {"reply": "yeah Tuesday is fine"})
+def test_reminder_reads_a_natural_yes_and_still_escalates_noise() -> None:
+    assert _run("F6", {"reply": "yes", "sms_consent": True}).output["handoff"] == "F9"
+    natural = _run("F6", {"reply": "yeah Tuesday is fine", "sms_consent": True})
+    assert natural.output["label"] == "confirm"
+    assert natural.output["slot"] == "tuesday"
+    unclear = _run("F6", {"reply": "the dog is loud", "sms_consent": True})
     assert unclear.output["label"] == "unclear"
-    assert "handoff" not in unclear.output
+    assert unclear.output["handoff"] == "F22"
     assert _run("F6", {"minutes_past": 20}).output["label"] == "no_show"
 
 
