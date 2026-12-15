@@ -31,7 +31,7 @@ The worker service, if it is separate, also needs `DATABASE_URL_WORKER` for `nor
 
 `DATABASE_URL_PLATFORM` must be set per environment through Railway variables. The role password is rotated with `ALTER ROLE northcrest_platform` outside of git. Put the new password only in that variable.
 
-Staging is already at migration `0011_workflow_modules`, and `northcrest_platform` already exists there. That revision is not run again, and this branch does not add a later revision to change the password. A database that applies `0011` for the first time creates the role with no password unless `NORTHCREST_PLATFORM_DB_PASSWORD` is set on that migration run. After the role exists, rotate the password with `ALTER ROLE`, then set `DATABASE_URL_PLATFORM`. Do not commit `NORTHCREST_PLATFORM_DB_PASSWORD`.
+Staging is already at migration `0011_workflow_modules`, and `northcrest_platform` already exists there. That revision is not run again. `0012_workflow_specs` adds the spec version table and does not change the platform role password. A database that applies `0011` for the first time creates the role with no password unless `NORTHCREST_PLATFORM_DB_PASSWORD` is set on that migration run. After the role exists, rotate the password with `ALTER ROLE`, then set `DATABASE_URL_PLATFORM`. Do not commit `NORTHCREST_PLATFORM_DB_PASSWORD`.
 
 Local docker and CI pass role passwords through `NORTHCREST_APP_DB_PASSWORD`, `NORTHCREST_WORKER_DB_PASSWORD`, and `NORTHCREST_PLATFORM_DB_PASSWORD`. The local defaults live in `docker-compose.yml` and `.env.example`. `infra/docker/init-roles.sql` only receives them as psql variables.
 

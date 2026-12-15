@@ -1,5 +1,6 @@
 """The runnable F1 node."""
 
+from contextvars import ContextVar, Token
 from typing import Any
 
 from northcrest_workflows.contract import FailurePolicy, WorkflowNode
@@ -10,6 +11,7 @@ from northcrest_workflows.f1.spec import F1_STEPS
 from northcrest_workflows.graph_build import compile_flow, flag_route
 
 _HANDOFF_NODES = frozenset({"f4a", "f3", "f2", "f2b"})
+_SAVED_STEPS: ContextVar[tuple | None] = ContextVar("northcrest_f1_steps", default=None)
 _ROUTES = {
     "d1": flag_route("tenant_found"),
     "d2": flag_route("duplicate_open_lead"),
@@ -37,10 +39,23 @@ def f1_node() -> WorkflowNode:
     )
 
 
+def use_saved_steps(steps: tuple | None) -> Token:
+    """The engine reads the stored spec for this run, then resets the token."""
+
+    return _SAVED_STEPS.set(steps)
+
+
+def reset_saved_steps(token: Token) -> None:
+    _SAVED_STEPS.reset(token)
+
+
 def build_f1_graph(ports: F1Ports):
     if ports is None:
         raise WorkflowRejected("F1 needs its ports")
-    return compile_flow(F1_STEPS, bind_actions(ports), _ROUTES)
+    steps = _SAVED_STEPS.get()
+    if steps is None:
+        steps = F1_STEPS
+    return compile_flow(steps, bind_actions(ports), _ROUTES)
 
 
 def project_f1(result: dict) -> F1Output:

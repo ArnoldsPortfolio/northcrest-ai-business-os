@@ -17,6 +17,14 @@ class WorkflowForbidden(WorkflowError):
     """The signed-in role cannot do this."""
 
 
+class WorkflowConflict(WorkflowError):
+    """Another save landed first. The caller must reload or compare."""
+
+    def __init__(self, version: int) -> None:
+        super().__init__("This workflow was changed elsewhere. Reload it, or compare versions before saving.")
+        self.version = version
+
+
 class LeadInvalid(WorkflowError):
     """The inbound lead is missing a name or a contact method."""
 

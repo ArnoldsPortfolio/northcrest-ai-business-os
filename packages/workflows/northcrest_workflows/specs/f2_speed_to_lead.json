@@ -1,0 +1,381 @@
+{
+  "content_hash": "eae960e768720a90e948ed03304d260e8034e4ab2cd183b2631242f7582cdfd9",
+  "spec": {
+    "edges": [
+      {
+        "label": "",
+        "source": "s",
+        "target": "a1"
+      },
+      {
+        "label": "",
+        "source": "a1",
+        "target": "d1"
+      },
+      {
+        "label": "",
+        "source": "d1",
+        "target": "a2"
+      },
+      {
+        "label": "",
+        "source": "a2",
+        "target": "a3"
+      },
+      {
+        "label": "",
+        "source": "d1",
+        "target": "a3"
+      },
+      {
+        "label": "",
+        "source": "a3",
+        "target": "d2"
+      },
+      {
+        "label": "",
+        "source": "d2",
+        "target": "x1"
+      },
+      {
+        "label": "",
+        "source": "d2",
+        "target": "a4"
+      },
+      {
+        "label": "",
+        "source": "a4",
+        "target": "d3"
+      },
+      {
+        "label": "",
+        "source": "d3",
+        "target": "a5"
+      },
+      {
+        "label": "",
+        "source": "a5",
+        "target": "a4"
+      },
+      {
+        "label": "",
+        "source": "d3",
+        "target": "d4"
+      },
+      {
+        "label": "",
+        "source": "d4",
+        "target": "x2"
+      },
+      {
+        "label": "",
+        "source": "d4",
+        "target": "a6"
+      },
+      {
+        "label": "",
+        "source": "a6",
+        "target": "d5"
+      },
+      {
+        "label": "",
+        "source": "d5",
+        "target": "a7"
+      },
+      {
+        "label": "",
+        "source": "d5",
+        "target": "x3"
+      },
+      {
+        "label": "",
+        "source": "a7",
+        "target": "d6"
+      },
+      {
+        "label": "",
+        "source": "d6",
+        "target": "e1"
+      },
+      {
+        "label": "",
+        "source": "d6",
+        "target": "a6"
+      }
+    ],
+    "key": "f2_speed_to_lead",
+    "name": "Speed-to-lead",
+    "nodes": [
+      {
+        "config": {},
+        "id": "s",
+        "kind": "start",
+        "node_key": "s",
+        "policy": {
+          "after_node": "",
+          "after_result": "",
+          "autonomy": "manual",
+          "sends": "none"
+        },
+        "title": "Lead stored, contact consent known",
+        "x": 51.81,
+        "y": 252.78
+      },
+      {
+        "config": {},
+        "id": "a1",
+        "kind": "action",
+        "node_key": "a1",
+        "policy": {
+          "after_node": "",
+          "after_result": "",
+          "autonomy": "manual",
+          "sends": "none"
+        },
+        "title": "Ack source in under 1s, queue reply job",
+        "x": 197.67,
+        "y": 241.92
+      },
+      {
+        "config": {},
+        "id": "d1",
+        "kind": "decision",
+        "node_key": "d1",
+        "policy": {
+          "after_node": "",
+          "after_result": "",
+          "autonomy": "manual",
+          "sends": "none"
+        },
+        "title": "after hours?",
+        "x": 341.66,
+        "y": 226.26
+      },
+      {
+        "config": {},
+        "id": "a2",
+        "kind": "action",
+        "node_key": "a2",
+        "policy": {
+          "after_node": "",
+          "after_result": "",
+          "autonomy": "manual",
+          "sends": "none"
+        },
+        "title": "After-hours template, callback at next open",
+        "x": 347.93,
+        "y": 117.6
+      },
+      {
+        "config": {},
+        "id": "a3",
+        "kind": "action",
+        "node_key": "a3",
+        "policy": {
+          "after_node": "",
+          "after_result": "",
+          "autonomy": "ask",
+          "sends": "model"
+        },
+        "title": "Draft first reply: name, service, next step",
+        "x": 498.19,
+        "y": 241.92
+      },
+      {
+        "config": {},
+        "id": "d2",
+        "kind": "decision",
+        "node_key": "d2",
+        "policy": {
+          "after_node": "",
+          "after_result": "",
+          "autonomy": "manual",
+          "sends": "none"
+        },
+        "title": "emergency keywords?",
+        "x": 642.07,
+        "y": 226.26
+      },
+      {
+        "config": {},
+        "id": "x1",
+        "kind": "handoff",
+        "node_key": "x1",
+        "policy": {
+          "after_node": "",
+          "after_result": "",
+          "autonomy": "manual",
+          "sends": "none"
+        },
+        "title": "\u2192 F22 Human escalation",
+        "x": 648.34,
+        "y": 130.14
+      },
+      {
+        "config": {},
+        "id": "a4",
+        "kind": "action",
+        "node_key": "a4",
+        "policy": {
+          "after_node": "d2",
+          "after_result": "clear",
+          "autonomy": "auto",
+          "sends": "template"
+        },
+        "title": "Send reply within 60s",
+        "x": 798.6,
+        "y": 242.82
+      },
+      {
+        "config": {},
+        "id": "d3",
+        "kind": "decision",
+        "node_key": "d3",
+        "policy": {
+          "after_node": "",
+          "after_result": "",
+          "autonomy": "manual",
+          "sends": "none"
+        },
+        "title": "send failed?",
+        "x": 792.33,
+        "y": 350.58
+      },
+      {
+        "config": {},
+        "id": "a5",
+        "kind": "action",
+        "node_key": "a5",
+        "policy": {
+          "after_node": "",
+          "after_result": "",
+          "autonomy": "manual",
+          "sends": "none"
+        },
+        "title": "Retry x3 with backoff, then email fallback",
+        "x": 948.86,
+        "y": 366.24
+      },
+      {
+        "config": {},
+        "id": "d4",
+        "kind": "decision",
+        "node_key": "d4",
+        "policy": {
+          "after_node": "",
+          "after_result": "",
+          "autonomy": "manual",
+          "sends": "none"
+        },
+        "title": "lead replied?",
+        "x": 642.07,
+        "y": 350.58
+      },
+      {
+        "config": {},
+        "id": "x2",
+        "kind": "handoff",
+        "node_key": "x2",
+        "policy": {
+          "after_node": "",
+          "after_result": "",
+          "autonomy": "manual",
+          "sends": "none"
+        },
+        "title": "\u2192 F4 Qualification",
+        "x": 648.34,
+        "y": 503.04
+      },
+      {
+        "config": {},
+        "id": "a6",
+        "kind": "action",
+        "node_key": "a6",
+        "policy": {
+          "after_node": "",
+          "after_result": "",
+          "autonomy": "manual",
+          "sends": "none"
+        },
+        "title": "Start 24h nurture timer",
+        "x": 498.19,
+        "y": 367.14
+      },
+      {
+        "config": {},
+        "id": "d5",
+        "kind": "decision",
+        "node_key": "d5",
+        "policy": {
+          "after_node": "",
+          "after_result": "",
+          "autonomy": "manual",
+          "sends": "none"
+        },
+        "title": "no reply in 24h?",
+        "x": 341.66,
+        "y": 350.58
+      },
+      {
+        "config": {},
+        "id": "x3",
+        "kind": "handoff",
+        "node_key": "x3",
+        "policy": {
+          "after_node": "",
+          "after_result": "",
+          "autonomy": "manual",
+          "sends": "none"
+        },
+        "title": "\u2192 F4 Qualification (late reply)",
+        "x": 347.93,
+        "y": 503.04
+      },
+      {
+        "config": {},
+        "id": "a7",
+        "kind": "action",
+        "node_key": "a7",
+        "policy": {
+          "after_node": "",
+          "after_result": "",
+          "autonomy": "manual",
+          "sends": "none"
+        },
+        "title": "Send nudge, log touch",
+        "x": 197.67,
+        "y": 367.14
+      },
+      {
+        "config": {},
+        "id": "d6",
+        "kind": "decision",
+        "node_key": "d6",
+        "policy": {
+          "after_node": "",
+          "after_result": "",
+          "autonomy": "manual",
+          "sends": "none"
+        },
+        "title": "touches \u2265 3?",
+        "x": 41.14,
+        "y": 350.58
+      },
+      {
+        "config": {},
+        "id": "e1",
+        "kind": "end",
+        "node_key": "e1",
+        "policy": {
+          "after_node": "",
+          "after_result": "",
+          "autonomy": "manual",
+          "sends": "none"
+        },
+        "title": "End: cold, 60-day nurture (F13)",
+        "x": 51.81,
+        "y": 501.36
+      }
+    ]
+  }
+}

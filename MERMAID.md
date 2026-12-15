@@ -317,7 +317,9 @@ flowchart TD
 | `packages/workflows/northcrest_workflows/diagrams.py` | F1–F23 diagram steps and image hit boxes |
 | `apps/admin-web/public/workflows/` | Diagram PNG and Excalidraw files |
 | `apps/admin-web/features/workflows/components/DiagramView.tsx` | Diagram modal and step editor |
-| `apps/api/northcrest_api/workflow_routes.py` | `/v1/workflows` catalog, CRUD, activate, run |
+| `apps/api/northcrest_api/workflow_routes.py` | `/v1/workflows` catalog, CRUD, versions, diff, rollback, activate, run |
+| `packages/workflows/northcrest_workflows/spec.py` | WorkflowSpec, code adapter, hash, diff, projection |
+| `alembic/versions/0012_workflow_specs.py` | `workflow_spec_versions`. Forced RLS |
 | `apps/admin-web/features/workflows/` | Palette, canvas, config, test run, run history |
 | `docs/adr/0023-langgraph-workflow-nodes.md` | LangGraph node contract and run rows |
 | `packages/assistant/northcrest_assistant/agent_catalog.py` | Desk agent registry. Departments start off |
@@ -355,6 +357,8 @@ flowchart TD
   desk["apps/admin-web/features/workflows"] --> proxy["apps/admin-web/app/api/backend/[...path]/route.ts"]
   proxy --> routes["apps/api/northcrest_api/workflow_routes.py"]
   routes --> svc["packages/workflows/northcrest_workflows/service.py"]
+  svc --> spec["spec.py WorkflowSpecAdapter"]
+  spec --> versions[("workflow_spec_versions")]
   svc --> dag["dag.py validate_graph"]
   svc --> exec["executor.py"]
   exec --> f1["f1/node.py build_f1_graph"]
@@ -364,7 +368,7 @@ flowchart TD
   store --> runs[("workflow_runs and workflow_run_steps")]
 ```
 
-Confirmed by `tests/test_workflow_api.py`. The body `tenant_id` is ignored. A second POST with the same idempotency key returns the same run. F1's internal node ids are the diagram ids. Handoff targets are recorded. F2–F23 are modules. They are not invoked as graphs.
+Confirmed by `tests/test_workflow_api.py` and `tests/test_workflow_spec.py`. The body `tenant_id` is ignored. A save sends `base_version`. A stale save returns 409 and does not write. F1's internal node ids are the diagram ids, loaded from the stored spec. Handoff targets are recorded. F2–F23 can be saved on a draft. They are not invoked as graphs. The seeded JSON must match `WorkflowSpecAdapter.export_code`.
 
 ## Runtime: workflow module entitlements
 

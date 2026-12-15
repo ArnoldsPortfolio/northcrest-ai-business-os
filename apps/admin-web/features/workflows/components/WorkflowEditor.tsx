@@ -2,72 +2,58 @@
 
 import { useSession } from "@/features/shell/session-context";
 import { api } from "@/lib/api";
-import dynamic from "next/dynamic";
+import { type Connection, type Edge, type Node, type NodeChange, applyNodeChanges } from "@xyflow/react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { NodeInspector } from "../studio/NodeInspector";
-import { sectorColor } from "../studio/sectors";
-import { type PillStatus, stepStatus } from "../studio/status";
-import { type CatalogNode, SAMPLE_LEAD, configFields, paletteItems } from "../view-model";
-import { DiagramView } from "./DiagramView";
-import { type ModuleInfo, ModulePanel } from "./ModuleDesk";
-import { type Edge, type FlowNode, WorkflowCanvas, connectEdges, useEdgesState, useNodesState } from "./WorkflowCanvas";
-import { WorkflowPicker } from "./WorkflowPicker";
-
-const IsoView = dynamic(() => import("../studio/IsoView").then((mod) => mod.IsoView), { ssr: false });
+import {
+  type Autonomy,
+  type SpecNode,
+  type WorkflowSpec,
+  connectNodes,
+  diffSpecs,
+  placeFlowNode,
+  policyError,
+  saveFailure,
+} from "../spec/model";
+import type { CatalogNode } from "../view-model";
+import { AutonomyControl } from "./AutonomyControl";
+import type { GraphNodeData } from "./GraphNode";
+import { NodeCatalog } from "./NodeCatalog";
+import { WorkflowCanvas } from "./WorkflowCanvas";
 
 type WorkflowRecord = {
   id: string;
   name: string;
   status: string;
-  nodes: Array<{
-    instance_key: string;
-    node_key: string;
-    config: Record<string, string | number | boolean>;
-    position_x: number;
-    position_y: number;
-  }>;
-  edges: Array<{ source_key: string; target_key: string }>;
+  version: number;
+  spec: WorkflowSpec;
 };
 
-type RunRecord = {
-  id: string;
-  status: string;
-  handoff_target: string;
-  error: string;
-  output: { routing_decision?: { target?: string; channel?: string }; lead_id?: string; score?: number | null; trace?: string[] };
-  steps?: Array<{ id: string; node_key: string; status: string; attempt: number; error: string }>;
-};
+type VersionRow = { version: number; content_hash: string; created_at: string };
+
+const MANAGERS = new Set(["owner", "dispatcher", "platform_admin"]);
 
 export function WorkflowEditor({ workflowId }: { workflowId: string }) {
   const router = useRouter();
   const { session } = useSession();
+  const canEdit = MANAGERS.has(session.role);
   const [catalog, setCatalog] = useState<CatalogNode[]>([]);
   const [name, setName] = useState("Workflow");
   const [status, setStatus] = useState("draft");
-  const [nodes, setNodes, onNodesChange] = useNodesState<FlowNode>([]);
-  const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
+  const [version, setVersion] = useState(0);
+  const [specKey, setSpecKey] = useState("");
+  const [nodes, setNodes] = useState<SpecNode[]>([]);
+  const [edges, setEdges] = useState<WorkflowSpec["edges"]>([]);
   const [selected, setSelected] = useState<string | null>(null);
-  const [payload, setPayload] = useState(JSON.stringify(SAMPLE_LEAD, null, 2));
-  const [runs, setRuns] = useState<RunRecord[]>([]);
+  const [appendFrom, setAppendFrom] = useState<string | null>(null);
+  const [catalogOpen, setCatalogOpen] = useState(false);
+  const [versionsOpen, setVersionsOpen] = useState(false);
+  const [versions, setVersions] = useState<VersionRow[]>([]);
+  const [dirty, setDirty] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [diagramKey, setDiagramKey] = useState<string | null>(null);
-  const [diagramStep, setDiagramStep] = useState<string | null>(null);
-  const [selectedFlow, setSelectedFlow] = useState("F1");
-  const [moduleFlags, setModuleFlags] = useState<Record<string, ModuleInfo>>({});
-  const [viewMode, setViewMode] = useState<"2d" | "3d">("2d");
-  const [live, setLive] = useState(false);
-  const [graph, setGraph] = useState<{
-    steps: Array<{ id: string; title: string; kind: string; x: number; y: number }>;
-    edges: Array<{ source: string; target: string; label: string }>;
-  }>({ steps: [], edges: [] });
-  const [viewNodes, setViewNodes, onViewNodesChange] = useNodesState<FlowNode>([]);
-  const [viewEdges, setViewEdges, onViewEdgesChange] = useEdgesState<Edge>([]);
-
-  const palette = useMemo(() => paletteItems(catalog), [catalog]);
-  const selectedNode = nodes.find((node) => node.id === selected) ?? null;
-  const selectedType = catalog.find((item) => item.id === selectedNode?.data.nodeKey);
+  const [conflict, setConflict] = useState("");
+  const [compare, setCompare] = useState<string[]>([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -75,358 +61,354 @@ export function WorkflowEditor({ workflowId }: { workflowId: string }) {
       .then(([nodeTypes, workflow]) => {
         if (cancelled) return;
         setCatalog(nodeTypes.items);
-        setName(workflow.name);
-        setStatus(workflow.status);
-        const names = new Map(nodeTypes.items.map((item) => [item.id, item.name]));
-        setNodes(
-          workflow.nodes.map((node) => ({
-            id: node.instance_key,
-            type: "flow",
-            position: { x: node.position_x, y: node.position_y },
-            data: { nodeKey: node.node_key, label: names.get(node.node_key) ?? node.node_key, config: node.config ?? {} },
-          })),
-        );
-        setEdges(
-          workflow.edges.map((edge) => ({ id: `${edge.source_key}-${edge.target_key}`, source: edge.source_key, target: edge.target_key })),
-        );
+        applyRecord(workflow);
       })
-      .catch((reason: Error) => setError(reason.message));
+      .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Could not open this workflow"));
     return () => {
       cancelled = true;
     };
-  }, [setEdges, setNodes, workflowId]);
+  }, [workflowId]);
 
-  useEffect(() => {
-    let cancelled = false;
-    api<{
-      steps: Array<{ id: string; title: string; kind: string; x: number; y: number }>;
-      edges: Array<{ source: string; target: string; label: string }>;
-    }>(`/v1/workflows/${workflowId}/diagrams/${selectedFlow}`)
-      .then((loaded) => {
-        if (cancelled) return;
-        setGraph(loaded);
-      })
-      .catch((reason: Error) => setError(reason.message));
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedFlow, workflowId]);
-
-  const sector = palette.find((item) => item.id === selectedFlow)?.department ?? "Operations";
-  const accent = sectorColor(sector);
-
-  useEffect(() => {
-    setViewNodes(
-      graph.steps.map((step) => ({
-        id: step.id,
-        type: "studio" as const,
-        position: { x: step.x * 16, y: step.y * 8 },
-        data: {
-          nodeKey: step.id,
-          label: step.title,
-          config: {},
-          sector,
-          accent,
-          subtitle: step.kind,
-          status: stepStatus(step.id, runs, live) as PillStatus,
-          live,
-        },
-      })),
-    );
-    setViewEdges(
-      graph.edges.map((edge) => ({
+  const runnable = useMemo(() => new Map(catalog.map((item) => [item.id, item.runnable])), [catalog]);
+  const issues = useMemo(() => nodeIssues(nodes, runnable), [nodes, runnable]);
+  const outgoing = useMemo(() => new Set(edges.map((edge) => edge.source)), [edges]);
+  const flowNodes = useMemo(
+    () =>
+      toFlow(nodes, issues, outgoing, (id) => {
+        setAppendFrom(id);
+        setCatalogOpen(true);
+      }),
+    [issues, nodes, outgoing],
+  );
+  const flowEdges = useMemo<Edge[]>(
+    () =>
+      edges.map((edge) => ({
         id: `${edge.source}-${edge.target}-${edge.label}`,
         source: edge.source,
         target: edge.target,
         label: edge.label || undefined,
-        type: "studio",
       })),
-    );
-  }, [accent, graph, live, runs, sector, setViewEdges, setViewNodes]);
+    [edges],
+  );
+  const selectedNode = nodes.find((node) => node.id === selected) ?? null;
+  const blocked = nodes.some((node) => policyError(node.policy));
 
-  useEffect(() => {
-    api<{ items: ModuleInfo[] }>("/v1/workflows/modules")
-      .then((page) => setModuleFlags(Object.fromEntries(page.items.map((item) => [item.id, item]))))
-      .catch((reason: Error) => setError(reason.message));
-  }, []);
-
-  async function toggleModule(id: string, next: boolean) {
-    setError("");
-    try {
-      const saved = await api<ModuleInfo>(`/v1/platform/workflow-modules/${session.activeTenantId}/${id}`, {
-        method: "PUT",
-        body: JSON.stringify({ enabled: next }),
-      });
-      setModuleFlags((current) => ({ ...current, [id]: { ...current[id], enabled: saved.enabled } }));
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not change the module");
-    }
+  function applyRecord(workflow: WorkflowRecord) {
+    setName(workflow.name);
+    setStatus(workflow.status);
+    setVersion(workflow.version);
+    setSpecKey(workflow.spec.key || "");
+    setNodes(workflow.spec.nodes.map(normalizeNode));
+    setEdges(workflow.spec.edges.map((edge) => ({ ...edge, label: edge.label || "" })));
+    setDirty(false);
+    setConflict("");
+    setCompare([]);
   }
 
-  const refreshRuns = useCallback(() => {
-    api<{ items: RunRecord[] }>(`/v1/workflows/${workflowId}/runs?limit=8`)
-      .then((page) => setRuns(page.items))
-      .catch((reason: Error) => setError(reason.message));
-  }, [workflowId]);
+  const onNodesChange = useCallback((changes: NodeChange[]) => {
+    const moving = changes.filter((change) => change.type === "position" && change.dragging !== undefined && change.position);
+    const removing = changes.filter((change) => change.type === "remove");
+    if (!moving.length && !removing.length) return;
+    setNodes((current) => {
+      const next = applyNodeChanges([...moving, ...removing], toFlow(current, new Map(), new Set(), undefined));
+      const kept = new Set(next.map((node) => node.id));
+      setEdges((existing) => existing.filter((edge) => kept.has(edge.source) && kept.has(edge.target)));
+      return current
+        .filter((node) => kept.has(node.id))
+        .map((node) => {
+          const found = next.find((item) => item.id === node.id);
+          return found ? { ...node, x: found.position.x, y: found.position.y } : node;
+        });
+    });
+    setDirty(true);
+  }, []);
 
-  useEffect(() => {
-    refreshRuns();
-  }, [refreshRuns]);
-
-  function dropNode(nodeKey: string, label: string, position: { x: number; y: number }) {
+  function addNode(nodeKey: string, title: string, position: { x: number; y: number }) {
     const id = `${nodeKey.toLowerCase()}-${crypto.randomUUID().slice(0, 8)}`;
-    setNodes((current) => [...current, { id, type: "flow", position, data: { nodeKey, label, config: {} } }]);
+    setNodes((current) => placeFlowNode(current, nodeKey, title, position, id));
+    setEdges((current) => (appendFrom ? connectNodes(current, appendFrom, id).edges : current));
     setSelected(id);
+    setAppendFrom(null);
+    setDirty(true);
+    setError("");
+  }
+
+  function onConnect(connection: Connection) {
+    if (!connection.source || !connection.target) return;
+    const result = connectNodes(edges, connection.source, connection.target);
+    if (result.error) {
+      setError(result.error);
+      return;
+    }
+    setEdges(result.edges);
+    setDirty(true);
+    setError("");
+  }
+
+  function setAutonomy(autonomy: Autonomy) {
+    if (!selected) return;
+    setNodes((current) => current.map((node) => (node.id === selected ? { ...node, policy: { ...node.policy, autonomy } } : node)));
+    setDirty(true);
   }
 
   async function save() {
+    if (blocked) {
+      setError("Fix the step marked in red before saving.");
+      return;
+    }
     setError("");
     try {
       const saved = await api<WorkflowRecord>(`/v1/workflows/${workflowId}`, {
         method: "PUT",
-        body: JSON.stringify({
-          name,
-          nodes: nodes.map((node) => ({
-            instance_key: node.id,
-            node_key: node.data.nodeKey,
-            config: node.data.config,
-            position_x: node.position.x,
-            position_y: node.position.y,
-          })),
-          edges: edges.map((edge) => ({ source_key: edge.source, target_key: edge.target })),
-        }),
+        body: JSON.stringify({ name, base_version: version, spec: { key: specKey, name, nodes, edges } }),
       });
-      setStatus(saved.status);
-      setNotice("Saved. Activate it before a run.");
+      applyRecord(saved);
+      setNotice("Saved.");
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Save failed");
+      const failure = saveFailure(reason instanceof Error ? reason.message : "");
+      if (failure.conflict) {
+        setConflict(failure.message);
+        return;
+      }
+      setError(failure.message || "Save failed");
     }
   }
 
-  async function setActive(next: "activate" | "deactivate") {
+  async function reload() {
+    const workflow = await api<WorkflowRecord>(`/v1/workflows/${workflowId}`);
+    applyRecord(workflow);
+    setNotice("Reloaded the latest version.");
+  }
+
+  async function showCompare() {
+    const latest = await api<WorkflowRecord>(`/v1/workflows/${workflowId}`);
+    const diff = diffSpecs({ key: specKey, name, nodes, edges }, latest.spec);
+    const lines = [
+      ...diff.added_nodes.map((title) => `Only on the server: ${title}`),
+      ...diff.removed_nodes.map((title) => `Only in your draft: ${title}`),
+      ...diff.changed_nodes.map((title) => `Changed: ${title}`),
+    ];
+    setCompare(lines.length ? lines : ["No step titles differ. Positions or settings might."]);
+  }
+
+  async function setActive(next: boolean) {
     setError("");
     try {
-      const saved = await api<WorkflowRecord>(`/v1/workflows/${workflowId}/${next}`, { method: "POST" });
+      const saved = await api<WorkflowRecord>(`/v1/workflows/${workflowId}/${next ? "activate" : "deactivate"}`, { method: "POST" });
       setStatus(saved.status);
-      setNotice(saved.status === "active" ? "Active." : "Inactive.");
+      setNotice(saved.status === "active" ? "Active." : "Off. You can edit the draft.");
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not change status");
+      const failure = saveFailure(reason instanceof Error ? reason.message : "");
+      setError(failure.message);
     }
   }
 
-  async function run() {
+  async function openVersions() {
+    setVersionsOpen(true);
+    const page = await api<{ items: VersionRow[] }>(`/v1/workflows/${workflowId}/versions`);
+    setVersions(page.items);
+  }
+
+  async function rollback(target: number) {
     setError("");
     try {
-      const input = JSON.parse(payload) as Record<string, unknown>;
-      const result = await api<RunRecord>(`/v1/workflows/${workflowId}/runs`, {
+      const saved = await api<WorkflowRecord>(`/v1/workflows/${workflowId}/rollback`, {
         method: "POST",
-        body: JSON.stringify({ idempotency_key: crypto.randomUUID(), input }),
+        body: JSON.stringify({ version: target, base_version: version }),
       });
-      setNotice(`Run ${result.status}.`);
-      refreshRuns();
+      applyRecord(saved);
+      setNotice(`Restored version ${target} as version ${saved.version}.`);
+      setVersionsOpen(false);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Run failed");
+      const failure = saveFailure(reason instanceof Error ? reason.message : "");
+      if (failure.conflict) setConflict(failure.message);
+      else setError(failure.message);
     }
   }
 
-  function patchConfig(key: string, value: string | number | boolean) {
-    if (!selected) return;
-    setNodes((current) =>
-      current.map((node) =>
-        node.id === selected ? { ...node, data: { ...node.data, config: { ...node.data.config, [key]: value } } } : node,
-      ),
-    );
-  }
+  const locked = status === "active";
 
   return (
-    <div className="grid gap-4 xl:grid-cols-[220px_minmax(0,1fr)_280px]">
-      <WorkflowPicker
-        items={palette}
-        selected={selectedFlow}
-        enabled={Object.fromEntries(Object.values(moduleFlags).map((item) => [item.id, item.enabled]))}
-        canToggle={session.role === "platform_admin"}
-        onToggle={(id, next) => void toggleModule(id, next)}
-        onSelect={(nodeKey) => {
-          setSelectedFlow(nodeKey);
-          setDiagramKey(null);
-        }}
-      />
-
-      <section>
-        <div className="mb-3 flex flex-wrap items-center gap-2">
+    <div className="dark -mx-4 -mt-4 flex h-[calc(100dvh-8.5rem)] min-h-[520px] flex-col bg-[#111] text-[#f5f5f5] md:-mx-6 md:-mt-6 md:h-[calc(100dvh-4.75rem)]">
+      <header className="flex flex-wrap items-center gap-2 border-b border-white/10 px-3 py-2">
+        <input
+          value={name}
+          aria-label="Workflow name"
+          onChange={(event) => {
+            setName(event.target.value);
+            setDirty(true);
+          }}
+          className="min-w-40 flex-1 bg-transparent text-sm outline-none"
+        />
+        <span className="text-xs uppercase tracking-wide text-white/50">
+          v{version || "—"} · {status}
+        </span>
+        <button type="button" className="rounded-full border border-white/20 px-3 py-1 text-xs" onClick={() => void openVersions()}>
+          Versions
+        </button>
+        <button
+          type="button"
+          disabled={!canEdit || locked || blocked}
+          onClick={() => void save()}
+          className="rounded-full bg-white px-3 py-1 text-xs text-black disabled:opacity-40"
+        >
+          Save
+        </button>
+        <label className="flex items-center gap-2 text-xs">
+          <span>{status === "active" ? "Active" : "Inactive"}</span>
           <input
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            className="rounded-full border border-line bg-transparent px-4 py-2 text-sm"
-            aria-label="Workflow name"
+            type="checkbox"
+            role="switch"
+            aria-label="Workflow active"
+            aria-checked={status === "active"}
+            checked={status === "active"}
+            onChange={(event) => void setActive(event.target.checked)}
+            disabled={!canEdit}
           />
-          <span className="rounded-full border border-line px-3 py-1 text-xs uppercase tracking-wide">{status}</span>
-          <button type="button" onClick={() => void save()} className="rounded-full border border-line px-4 py-2 text-sm">
-            Save
-          </button>
-          <button type="button" onClick={() => void setActive("activate")} className="rounded-full bg-ink px-4 py-2 text-sm text-paper">
-            Activate
-          </button>
-          <button type="button" onClick={() => void setActive("deactivate")} className="rounded-full border border-line px-4 py-2 text-sm">
-            Deactivate
-          </button>
-          <button type="button" onClick={() => router.push("/workflows")} className="rounded-full border border-line px-4 py-2 text-sm">
-            Back
-          </button>
-        </div>
-        {error ? <p className="mb-3 rounded-2xl border border-line px-3 py-2 text-sm">{error}</p> : null}
-        {notice ? <p className="mb-3 text-sm text-muted">{notice}</p> : null}
-        <div className="mb-2 flex flex-wrap items-center gap-2">
-          <div className="flex rounded-full border border-line p-0.5 text-xs">
-            <button
-              type="button"
-              aria-pressed={viewMode === "2d"}
-              onClick={() => setViewMode("2d")}
-              className={`rounded-full px-3 py-1 ${viewMode === "2d" ? "bg-ink text-paper" : ""}`}
-            >
-              2D
-            </button>
-            <button
-              type="button"
-              aria-pressed={viewMode === "3d"}
-              onClick={() => setViewMode("3d")}
-              className={`rounded-full px-3 py-1 ${viewMode === "3d" ? "bg-ink text-paper" : ""}`}
-            >
-              3D
-            </button>
-          </div>
-          <button
-            type="button"
-            aria-pressed={live}
-            onClick={() => setLive((value) => !value)}
-            className={`rounded-full border px-3 py-1 text-xs ${live ? "border-emerald-400 text-emerald-300" : "border-line"}`}
-          >
-            Live
-          </button>
-        </div>
-        {viewMode === "3d" ? (
-          <IsoView
-            steps={graph.steps.map((step) => ({
-              id: step.id,
-              title: step.title,
-              x: step.x,
-              y: step.y,
-              live: live && stepStatus(step.id, runs, true) === "running",
-            }))}
-            edges={graph.edges.map((edge) => ({ source: edge.source, target: edge.target }))}
-            department={sector}
-            onSelect={(id) => {
-              setSelected(id);
-              setDiagramStep(id);
-            }}
-          />
-        ) : (
-          <WorkflowCanvas
-            nodes={viewNodes}
-            edges={viewEdges}
-            onNodesChange={onViewNodesChange}
-            onEdgesChange={onViewEdgesChange}
-            onConnect={(connection) => setViewEdges((current) => connectEdges(current, connection))}
-            onSelect={(id) => {
-              setSelected(id);
-              setDiagramStep(id);
-            }}
-            onDropNode={dropNode}
-          />
-        )}
-      </section>
-
-      <aside className="space-y-3">
-        {moduleFlags[selectedFlow] ? (
-          <ModulePanel
-            module={moduleFlags[selectedFlow]}
-            canToggle={session.role === "platform_admin"}
-            onToggle={(id, next) => void toggleModule(id, next)}
-          />
-        ) : null}
-        {graph.steps.find((step) => step.id === selected) ? (
-          <NodeInspector
-            stepId={selected ?? ""}
-            title={graph.steps.find((step) => step.id === selected)?.title ?? ""}
-            kind={graph.steps.find((step) => step.id === selected)?.kind ?? ""}
-            owner={sector}
-            inputs={graph.edges.filter((edge) => edge.target === selected).map((edge) => edge.source)}
-            outputs={graph.edges.filter((edge) => edge.source === selected).map((edge) => edge.target)}
-            runs={runs}
-            onOpenDiagram={() => setDiagramKey(selectedFlow)}
-          />
-        ) : null}
-        <section className="rounded-3xl border border-line bg-[var(--card)] p-3">
-          <h2 className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted">Config</h2>
-          {selectedNode && selectedType ? (
-            <div className="space-y-2">
-              <p className="text-sm">{selectedNode.data.label}</p>
-              {configFields(selectedType.config_schema).map((field) => (
-                <label key={field.key} className="block text-xs text-muted">
-                  {field.label}
-                  <input
-                    className="mt-1 w-full rounded-xl border border-line bg-transparent px-2 py-1 text-sm text-ink"
-                    value={String(selectedNode.data.config[field.key] ?? "")}
-                    onChange={(event) =>
-                      patchConfig(
-                        field.key,
-                        field.type === "boolean"
-                          ? event.target.value === "true"
-                          : field.type === "integer" || field.type === "number"
-                            ? Number(event.target.value)
-                            : event.target.value,
-                      )
-                    }
-                  />
-                </label>
-              ))}
-            </div>
-          ) : (
-            <p className="text-sm text-muted">Select a node to edit its config.</p>
-          )}
-        </section>
-        <section className="rounded-3xl border border-line bg-[var(--card)] p-3">
-          <h2 className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted">Test run</h2>
-          <textarea
-            value={payload}
-            onChange={(event) => setPayload(event.target.value)}
-            className="h-36 w-full rounded-2xl border border-line bg-transparent p-2 font-mono text-xs"
-            aria-label="Test payload"
-          />
-          <button type="button" onClick={() => void run()} className="mt-2 rounded-full bg-ink px-4 py-2 text-sm text-paper">
-            Run
-          </button>
-        </section>
-        <section id="run-history" className="rounded-3xl border border-line bg-[var(--card)] p-3">
-          <h2 className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted">Run history</h2>
-          {runs.length === 0 ? <p className="text-sm text-muted">No runs yet.</p> : null}
-          <ul className="space-y-2">
-            {runs.map((run) => (
-              <li key={run.id} className="rounded-2xl border border-line p-2 text-xs">
-                <p className="uppercase tracking-wide">{run.status}</p>
-                {run.handoff_target ? <p>Handoff {run.handoff_target}</p> : null}
-                {run.output?.routing_decision?.target ? (
-                  <p>
-                    Route {run.output.routing_decision.target} · {run.output.routing_decision.channel}
-                  </p>
-                ) : null}
-                {run.output?.trace?.length ? <p className="break-words">{run.output.trace.join(" → ")}</p> : null}
-                {run.error ? <p>{run.error}</p> : null}
-                <ol className="mt-1 space-y-1">
-                  {(run.steps ?? []).map((step) => (
-                    <li key={step.id}>
-                      {step.node_key} · {step.status} · attempt {step.attempt}
-                    </li>
-                  ))}
-                </ol>
-              </li>
-            ))}
-          </ul>
-        </section>
-      </aside>
-      {diagramKey ? (
-        <DiagramView workflowId={workflowId} nodeKey={diagramKey} initialStep={diagramStep} onClose={() => setDiagramKey(null)} />
+        </label>
+        <span className="text-xs text-white/50">{dirty ? "Unsaved" : "Saved"}</span>
+        <button type="button" className="rounded-full border border-white/20 px-3 py-1 text-xs" onClick={() => router.push("/workflows")}>
+          Back
+        </button>
+      </header>
+      {error ? (
+        <p role="alert" className="mx-3 mt-2 rounded-xl border border-red-500/50 px-3 py-2 text-sm text-red-200">
+          {error}
+        </p>
       ) : null}
+      {conflict ? (
+        <div role="alert" className="mx-3 mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-amber-400/50 px-3 py-2 text-sm">
+          <p>{conflict}</p>
+          <button type="button" className="rounded-full border border-white/20 px-3 py-1 text-xs" onClick={() => void reload()}>
+            Reload
+          </button>
+          <button type="button" className="rounded-full border border-white/20 px-3 py-1 text-xs" onClick={() => void showCompare()}>
+            Compare
+          </button>
+        </div>
+      ) : null}
+      {compare.length ? (
+        <ul className="mx-3 mt-2 text-xs text-white/70">
+          {compare.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      ) : null}
+      {notice ? <p className="px-3 pt-2 text-xs text-white/50">{notice}</p> : null}
+      {locked ? <p className="px-3 pt-1 text-xs text-white/50">Turn the workflow off to move steps.</p> : null}
+      <div className="relative min-h-0 flex-1">
+        <WorkflowCanvas
+          nodes={locked ? flowNodes.map((node) => ({ ...node, draggable: false })) : flowNodes}
+          edges={flowEdges}
+          onNodesChange={locked ? () => undefined : onNodesChange}
+          onConnect={locked ? () => undefined : onConnect}
+          onDropNode={(nodeKey, title, position) => {
+            if (!locked && canEdit) addNode(nodeKey, title || nodeKey, position);
+          }}
+          onSelect={setSelected}
+        />
+        {!nodes.length ? (
+          <div className="pointer-events-none absolute inset-0 grid place-items-center">
+            <p className="max-w-sm text-center text-sm text-white/70">This canvas is empty. Open the step list and drag one on.</p>
+          </div>
+        ) : null}
+        <button
+          type="button"
+          aria-label="Add a step"
+          className="absolute right-3 top-3 z-10 grid h-9 w-9 place-items-center rounded-xl border border-white/20 bg-[#1b1b1b] text-lg"
+          onClick={() => {
+            setAppendFrom(null);
+            setCatalogOpen((open) => !open);
+          }}
+        >
+          +
+        </button>
+        {catalogOpen ? (
+          <NodeCatalog
+            items={catalog}
+            onPlace={(nodeKey, title) => {
+              const anchor = nodes.find((node) => node.id === appendFrom);
+              addNode(nodeKey, title, anchor ? { x: anchor.x + 220, y: anchor.y } : { x: 80 + nodes.length * 40, y: 120 });
+              setCatalogOpen(false);
+            }}
+          />
+        ) : null}
+        {selectedNode ? (
+          <aside className="absolute bottom-16 right-3 z-20 w-72 max-w-[calc(100%-1.5rem)] space-y-3 rounded-2xl border border-white/15 bg-[#161616] p-3 md:bottom-auto md:top-16">
+            <h2 className="text-sm">{selectedNode.title}</h2>
+            <p className="text-xs uppercase tracking-wide text-white/45">
+              {selectedNode.node_key} · {selectedNode.kind}
+            </p>
+            {issues.get(selectedNode.id) ? (
+              <p role="alert" className="text-sm text-red-300">
+                {issues.get(selectedNode.id)}
+              </p>
+            ) : null}
+            <AutonomyControl policy={selectedNode.policy} onChange={setAutonomy} />
+          </aside>
+        ) : null}
+        {versionsOpen ? (
+          <aside className="absolute bottom-16 left-3 z-20 w-64 rounded-2xl border border-white/15 bg-[#161616] p-3">
+            <h2 className="text-xs uppercase tracking-[0.16em] text-white/50">Versions</h2>
+            <ul className="mt-2 space-y-2 text-sm">
+              {versions.map((item) => (
+                <li key={item.version} className="flex items-center justify-between gap-2">
+                  <span>v{item.version}</span>
+                  <button type="button" className="text-xs underline" onClick={() => void rollback(item.version)}>
+                    Restore
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </aside>
+        ) : null}
+      </div>
     </div>
   );
+}
+
+function normalizeNode(node: SpecNode): SpecNode {
+  return {
+    ...node,
+    config: node.config ?? {},
+    policy: {
+      autonomy: node.policy?.autonomy ?? "manual",
+      sends: node.policy?.sends ?? "none",
+      after_node: node.policy?.after_node ?? "",
+      after_result: node.policy?.after_result ?? "",
+    },
+  };
+}
+
+function nodeIssues(nodes: SpecNode[], runnable: Map<string, boolean>): Map<string, string> {
+  const issues = new Map<string, string>();
+  for (const node of nodes) {
+    const policy = policyError(node.policy);
+    if (policy) issues.set(node.id, policy);
+    else if (node.kind === "flow" && runnable.get(node.node_key) === false) {
+      issues.set(node.id, "This step can't run yet. You can keep it on the draft.");
+    }
+  }
+  return issues;
+}
+
+function toFlow(
+  nodes: SpecNode[],
+  issues: Map<string, string>,
+  outgoing: Set<string>,
+  onAdd: ((id: string) => void) | undefined,
+): Node<GraphNodeData, "graph">[] {
+  return nodes.map((node) => ({
+    id: node.id,
+    type: "graph",
+    position: { x: node.x, y: node.y },
+    data: {
+      title: node.title,
+      subtitle: node.kind === "flow" ? node.node_key : node.kind,
+      kind: node.kind,
+      issue: issues.get(node.id) ?? "",
+      showAdd: !outgoing.has(node.id),
+      onAdd,
+    },
+  }));
 }
