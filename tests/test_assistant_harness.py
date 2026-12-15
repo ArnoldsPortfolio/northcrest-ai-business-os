@@ -1,8 +1,6 @@
 """The personal assistant turn on the shared loop is read-only."""
 
-import pytest
 from northcrest_harness.assistant_turn import run_assistant
-from northcrest_harness.errors import HarnessRefused
 from northcrest_harness.session import StaffSession
 
 _SESSION = StaffSession("tenant-summit", "owner", "user-1")
@@ -37,5 +35,6 @@ def test_personal_assistant_reads_counts_and_cannot_send() -> None:
     result = run_assistant({"text": "how many leads"}, _SESSION, _AssistantModel(), {"fleet_counts": counts})
     assert result.status == "succeeded"
     assert result.output["reply"] == "You have 4 open leads."
-    with pytest.raises(HarnessRefused):
-        run_assistant({"text": "text the customer"}, _SESSION, _GreedyModel(), {"fleet_counts": counts})
+    blocked = run_assistant({"text": "text the customer"}, _SESSION, _GreedyModel(), {"fleet_counts": counts})
+    assert blocked.status == "blocked"
+    assert blocked.output.get("reply", "") == ""
