@@ -2,13 +2,13 @@
 
 from psycopg import Connection
 
-from northcrest_harness.knowledge import HashEmbedder
+from northcrest_harness.embedding import EmbeddingPort, HashEmbedder
 
 
 class PgVectorIndex:
     """Reads and writes knowledge_chunks. Queries also filter the bound tenant."""
 
-    def __init__(self, connection: Connection, embedder: HashEmbedder | None = None) -> None:
+    def __init__(self, connection: Connection, embedder: EmbeddingPort | None = None) -> None:
         self._connection = connection
         self._embedder = embedder or HashEmbedder()
 
