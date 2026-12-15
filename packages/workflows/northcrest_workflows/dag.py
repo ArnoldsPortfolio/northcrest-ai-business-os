@@ -12,11 +12,11 @@ _INSTANCE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 
 def validate_graph(nodes: list[dict], edges: list[dict], registry: NodeRegistry, *, activating: bool) -> None:
-    _nodes(nodes, registry)
+    _nodes(nodes, registry, activating=activating)
     _edges(nodes, edges)
     if _cyclic(nodes, edges):
         raise WorkflowRejected("The workflow has a cycle")
-    _schemas(nodes, edges, registry)
+    _schemas(nodes, edges, registry, activating=activating)
     if activating:
         _ready(nodes, edges)
 
@@ -41,7 +41,7 @@ def schemas_compatible(source: type[BaseModel], target: type[BaseModel]) -> bool
     return required <= set(source.model_fields)
 
 
-def _nodes(nodes: list[dict], registry: NodeRegistry) -> None:
+def _nodes(nodes: list[dict], registry: NodeRegistry, *, activating: bool) -> None:
     seen: set[str] = set()
     for node in nodes:
         key = str(node.get("instance_key") or "")
@@ -51,7 +51,7 @@ def _nodes(nodes: list[dict], registry: NodeRegistry) -> None:
             raise WorkflowRejected("Each node id must be unique")
         seen.add(key)
         spec = registry.get(str(node.get("node_key") or ""))
-        if not spec.runnable:
+        if activating and not spec.runnable:
             raise WorkflowRejected(f"{spec.id} is coming soon")
         _config(spec, node.get("config") or {})
 
@@ -79,11 +79,13 @@ def _edges(nodes: list[dict], edges: list[dict]) -> None:
         seen.add(pair)
 
 
-def _schemas(nodes: list[dict], edges: list[dict], registry: NodeRegistry) -> None:
+def _schemas(nodes: list[dict], edges: list[dict], registry: NodeRegistry, *, activating: bool) -> None:
     by_id = {node["instance_key"]: node for node in nodes}
     for edge in edges:
         source = registry.get(by_id[edge["source_key"]]["node_key"])
         target = registry.get(by_id[edge["target_key"]]["node_key"])
+        if not activating and (not source.runnable or not target.runnable):
+            continue
         if not schemas_compatible(source.output_model, target.input_model):
             raise WorkflowRejected(f"{source.id} output does not satisfy {target.id} input")
 

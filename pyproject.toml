@@ -50,6 +50,7 @@ where = [
 
 [tool.setuptools.package-data]
 northcrest_governance = ["bundled_agents/**/*"]
+northcrest_workflows = ["specs/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

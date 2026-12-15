@@ -5,8 +5,9 @@ import json
 
 from psycopg import Connection
 
-from northcrest_workflows.errors import WorkflowNotFound, WorkflowRejected
+from northcrest_workflows.errors import WorkflowConflict, WorkflowNotFound, WorkflowRejected
 from northcrest_workflows.registry import NodeRegistry
+from northcrest_workflows.spec import WorkflowSpec, content_hash, spec_from_instances
 
 
 class WorkflowStore:
@@ -42,9 +43,39 @@ class WorkflowStore:
         current = self.get_workflow(workflow_id)
         if current["status"] == "active":
             raise WorkflowRejected("Deactivate the workflow before editing it")
+        self.replace_graph(workflow_id, name, nodes, edges)
+        return self.get_workflow(workflow_id)
+
+    def replace_graph(self, workflow_id: str, name: str, nodes: list[dict], edges: list[dict]) -> None:
         self._conn.execute(_RENAME, {"id": workflow_id, "name": _name(name)})
         self._replace(workflow_id, nodes, edges)
-        return self.get_workflow(workflow_id)
+
+    def write_next_spec(self, workflow_id: str, spec: WorkflowSpec, base_version: int, actor: str) -> None:
+        self._lock(workflow_id)
+        current = self._latest_version(workflow_id)
+        if current != base_version:
+            raise WorkflowConflict(current)
+        self._conn.execute(
+            _INSERT_SPEC,
+            {
+                "id": workflow_id,
+                "version": current + 1,
+                "hash": content_hash(spec),
+                "spec": json.dumps(spec.model_dump(mode="json")),
+                "actor": actor or None,
+            },
+        )
+
+    def list_versions(self, workflow_id: str) -> dict:
+        self.get_workflow(workflow_id)
+        rows = self._conn.execute(_LIST_SPECS, {"id": workflow_id}).fetchall()
+        return {"items": [_version(dict(row)) for row in rows]}
+
+    def spec_at(self, workflow_id: str, version: int) -> WorkflowSpec:
+        row = self._conn.execute(_SPEC_AT, {"id": workflow_id, "version": version}).fetchone()
+        if row is None:
+            raise WorkflowNotFound("That version is not on this workflow")
+        return WorkflowSpec.model_validate(row["spec"])
 
     def set_status(self, workflow_id: str, status: str) -> dict:
         row = self._conn.execute(_STATUS, {"id": workflow_id, "status": status}).fetchone()
@@ -127,7 +158,7 @@ class WorkflowStore:
     def _graph(self, row: dict) -> dict:
         nodes = self._conn.execute(_NODES, {"id": row["id"]}).fetchall()
         edges = self._conn.execute(_EDGES, {"id": row["id"]}).fetchall()
-        return {
+        graph = {
             "id": str(row["id"]),
             "name": row["name"],
             "status": row["status"],
@@ -136,6 +167,7 @@ class WorkflowStore:
             "edges": [_public_edge(dict(item)) for item in edges],
             "updated_at": row["updated_at"],
         }
+        return self._with_spec(graph)
 
     def _replace(self, workflow_id: str, nodes: list[dict], edges: list[dict]) -> None:
         self._conn.execute(_DELETE_NODES, {"id": workflow_id})
@@ -144,6 +176,29 @@ class WorkflowStore:
             self._conn.execute(_INSERT_NODE, _instance_params(workflow_id, node))
         for edge in edges:
             self._conn.execute(_INSERT_EDGE, {"id": workflow_id, "source": edge["source_key"], "target": edge["target_key"]})
+
+    def _with_spec(self, graph: dict) -> dict:
+        row = self._conn.execute(_LATEST_SPEC, {"id": graph["id"]}).fetchone()
+        if row is None:
+            graph["version"] = 0
+            graph["content_hash"] = ""
+            graph["spec"] = spec_from_instances(graph["name"], graph["nodes"], graph["edges"]).model_dump(mode="json")
+            return graph
+        graph["version"] = int(row["version"])
+        graph["content_hash"] = row["content_hash"]
+        graph["spec"] = row["spec"]
+        return graph
+
+    def _lock(self, workflow_id: str) -> None:
+        row = self._conn.execute(_LOCK_FLOW, {"id": workflow_id}).fetchone()
+        if row is None:
+            raise WorkflowNotFound("Workflow not found")
+
+    def _latest_version(self, workflow_id: str) -> int:
+        row = self._conn.execute(_LATEST_SPEC, {"id": workflow_id}).fetchone()
+        if row is None:
+            return 0
+        return int(row["version"])
 
     def _one(self, sql: str, params: dict, missing: str = "Workflow not found") -> dict:
         row = self._conn.execute(sql, params).fetchone()
@@ -213,6 +268,10 @@ def _public_instance(row: dict) -> dict:
 
 def _public_edge(row: dict) -> dict:
     return {"source_key": row["source_key"], "target_key": row["target_key"]}
+
+
+def _version(row: dict) -> dict:
+    return {"version": int(row["version"]), "content_hash": row["content_hash"], "created_at": row["created_at"]}
 
 
 def _public_run(row: dict) -> dict:
@@ -368,6 +427,34 @@ VALUES (app_tenant(), %(id)s, %(instance_key)s, %(node_key)s, %(config)s::jsonb,
 _INSERT_EDGE = """
 INSERT INTO workflow_edges (tenant_id, workflow_id, source_key, target_key)
 VALUES (app_tenant(), %(id)s, %(source)s, %(target)s)
+"""
+
+_LOCK_FLOW = "SELECT id FROM tenant_workflows WHERE id = %(id)s AND deleted_at IS NULL FOR UPDATE"
+
+_LATEST_SPEC = """
+SELECT version, content_hash, spec
+FROM workflow_spec_versions
+WHERE workflow_id = %(id)s AND deleted_at IS NULL
+ORDER BY version DESC
+LIMIT 1
+"""
+
+_LIST_SPECS = """
+SELECT version, content_hash, created_at
+FROM workflow_spec_versions
+WHERE workflow_id = %(id)s AND deleted_at IS NULL
+ORDER BY version DESC
+LIMIT 50
+"""
+
+_SPEC_AT = """
+SELECT spec FROM workflow_spec_versions
+WHERE workflow_id = %(id)s AND version = %(version)s AND deleted_at IS NULL
+"""
+
+_INSERT_SPEC = """
+INSERT INTO workflow_spec_versions (tenant_id, workflow_id, version, content_hash, spec, created_by)
+VALUES (app_tenant(), %(id)s, %(version)s, %(hash)s, %(spec)s::jsonb, %(actor)s)
 """
 
 _INSERT_RUN = """
