@@ -1,5 +1,6 @@
 import { api } from "@/lib/api";
 import type { AssistantPort } from "../ports";
+import { takeEvents } from "../sse";
 import type {
   AgentCatalogResponse,
   AgentProfile,
@@ -137,6 +138,42 @@ export class ApiAssistantAdapter implements AssistantPort {
       memoriesProposed: body.memories_proposed,
       mode: body.mode,
     };
+  }
+
+  async streamMessage(
+    threadId: string,
+    text: string,
+    onDelta: (delta: string) => void,
+    modality: "text" | "voice" = "text",
+  ): Promise<TurnResult> {
+    const response = await fetch(`/api/backend/v1/assistant/threads/${threadId}/stream`, {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "text/event-stream" },
+      body: JSON.stringify({ text, modality }),
+    });
+    if (!response.ok || !response.body) {
+      throw new Error("The message was not sent.");
+    }
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let pending = "";
+    let reply: AssistantMessage | null = null;
+    let suggestions: Suggestion[] = [];
+    while (true) {
+      const step = await reader.read();
+      if (step.done) break;
+      pending += decoder.decode(step.value, { stream: true });
+      const parsed = takeEvents(pending);
+      pending = parsed.rest;
+      for (const event of parsed.events) {
+        if (event.error) throw new Error(event.error);
+        if (event.delta) onDelta(event.delta);
+        if (event.reply) reply = mapMessage(event.reply);
+        if (event.suggestions) suggestions = (event.suggestions as SuggestionDto[]).map(mapSuggestion);
+      }
+    }
+    if (!reply) throw new Error("The message was not sent.");
+    return { reply, suggestions, memoriesProposed: [], mode: "live" };
   }
 }
 

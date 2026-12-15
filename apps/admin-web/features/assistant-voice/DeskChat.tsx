@@ -6,32 +6,16 @@ import { useAssistantRuntime } from "@/features/assistant/runtime";
 import { useSession } from "@/features/shell/session-context";
 import { Mic, Send } from "lucide-react";
 import { useEffect, useState } from "react";
-import { QUICK_CHIPS, decideCard, nextReveal } from "./desk-chat";
+import { QUICK_CHIPS, decideCard } from "./desk-chat";
 
 export function DeskChat({ onMic }: { onMic: () => void }) {
   const { session } = useSession();
   const { thread } = useAssistantRuntime();
-  const [shown, setShown] = useState("");
   const [cards, setCards] = useState(thread.suggestions);
   const messages = thread.detail?.messages.filter((message) => message.role !== "tool") ?? [];
-  const last = [...messages].reverse().find((message) => message.role === "assistant");
-
   useEffect(() => {
     setCards(thread.suggestions);
   }, [thread.suggestions]);
-
-  useEffect(() => {
-    const full = last?.body ?? "";
-    setShown("");
-    if (!full) return;
-    let current = "";
-    const timer = window.setInterval(() => {
-      current = nextReveal(current, full);
-      setShown(current);
-      if (current === full) window.clearInterval(timer);
-    }, 30);
-    return () => window.clearInterval(timer);
-  }, [last?.body]);
 
   if (!canUseAssistant(session.role)) return null;
 
@@ -53,10 +37,10 @@ export function DeskChat({ onMic }: { onMic: () => void }) {
                 : "self-start rounded-2xl bg-muted/30 px-3 py-2 text-sm"
             }
           >
-            {message.id === last?.id ? shown || "…" : message.body}
+            {message.body}
           </li>
         ))}
-        {thread.sending ? <li className="text-sm text-muted">Assistant is typing</li> : null}
+        {thread.sending ? <li className="text-sm text-muted">{thread.live || "Assistant is typing"}</li> : null}
       </ul>
       <ul className="flex flex-col gap-2">
         {cards.map((card) => (

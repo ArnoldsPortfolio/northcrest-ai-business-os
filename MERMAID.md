@@ -238,7 +238,7 @@ flowchart TD
   access --> dept[("assistant_department_access")]
 ```
 
-`/assistant` redirects to `/agents?agent=personal-assistant`. Department agents start disabled. A click expands that department's sub-agents. A turned-off department returns 403 on thread create. Chats are `assistant_threads` rows for the session user and `agent_key`. Revision 0008 indexes that list. Rename is PATCH and delete is a soft delete. The turn still runs on the assistant graph. Confirmed by `tests/test_agent_catalog.py`, `tests/test_agent_desk_api.py`, `tests/test_agent_chat_history.py`, `tests/test_agent_chat_api.py`, and `features/agents-desk/__tests__/tree.test.ts`. Dispatch stays on its own calendar path.
+`/assistant` is the live Personal Assistant chat. Department agents start disabled. A click expands that department's sub-agents. A turned-off department returns 403 on thread create. Chats are `assistant_threads` rows for the session user and `agent_key`. Revision 0008 indexes that list. Rename is PATCH and delete is a soft delete. The turn still runs on the assistant graph. Confirmed by `tests/test_agent_catalog.py`, `tests/test_agent_desk_api.py`, `tests/test_agent_chat_history.py`, `tests/test_agent_chat_api.py`, and `features/agents-desk/__tests__/tree.test.ts`. Dispatch stays on its own calendar path.
 
 ## Agent containers
 

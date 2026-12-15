@@ -75,7 +75,12 @@ function PinnedAgents({ items }: { items: WorkflowSummary[] }) {
       <ul className="grid gap-3 md:grid-cols-3">
         {pinned.map((agent) => (
           <li key={agent.key}>
-            {agent.available ? (
+            {agent.available && "href" in agent ? (
+              <a href={agent.href} className="block rounded-3xl border border-ink bg-[var(--card)] p-4">
+                <p className="text-lg">{agent.title}</p>
+                <p className="mt-1 text-xs uppercase tracking-wide text-muted">Open</p>
+              </a>
+            ) : agent.available ? (
               <a href={`/workflows/${agent.workflow.id}`} className="block rounded-3xl border border-ink bg-[var(--card)] p-4">
                 <p className="text-lg">{agent.title}</p>
                 <p className="mt-1 text-xs uppercase tracking-wide text-muted">

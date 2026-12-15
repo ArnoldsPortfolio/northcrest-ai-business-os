@@ -54,7 +54,7 @@ def test_owner_can_chat_and_the_reply_uses_fleet_money(client: TestClient) -> No
     assert sent.status_code == 200, sent.text
     payload = sent.json()
     assert payload["brain"] == "harness"
-    assert payload["reply"]["body"].startswith("Mock reply. You said:")
+    assert "isn't configured" in payload["reply"]["body"]
     assert "".join(payload["chunks"]) == payload["reply"]["body"]
     assert payload["mode"] == "mock"
     assert payload["memories_proposed"] == []
@@ -105,10 +105,54 @@ def test_another_tenant_cannot_read_the_thread(client: TestClient) -> None:
     _login(client, "jordan.hale@summitpeak.example")
     thread_id = client.post("/v1/assistant/threads", json={"channel": "text"}).json()["id"]
     client.post(f"/v1/assistant/threads/{thread_id}/messages", json={"text": "Summit only", "modality": "text"})
+    client.post(f"/v1/assistant/threads/{thread_id}/voice", json={})
     other = TestClient(app)
     _login(other, "taylor.ortiz@redmesa.example")
     assert other.get(f"/v1/assistant/threads/{thread_id}").status_code == 404
     assert other.get("/v1/assistant/threads").json()["items"] == []
+
+
+def test_a_streamed_reply_uses_the_model_tokens(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    from northcrest_assistant.live_turn import ScriptedTokens
+
+    monkeypatch.setattr("northcrest_api.assistant_wiring.build_token_stream", lambda: ScriptedTokens(("Plan", " the day")))
+    _login(client, "jordan.hale@summitpeak.example")
+    thread_id = client.post("/v1/assistant/threads", json={"channel": "text"}).json()["id"]
+    with client.stream("POST", f"/v1/assistant/threads/{thread_id}/stream", json={"text": "Hello", "modality": "text"}) as response:
+        assert response.status_code == 200, response.read()
+        body = "".join(response.iter_text())
+    assert "Plan" in body
+    assert " the day" in body
+    detail = client.get(f"/v1/assistant/threads/{thread_id}")
+    assert [item["body"] for item in detail.json()["messages"] if item["role"] == "assistant"] == ["Plan the day"]
+
+
+def test_voice_without_a_key_stays_typed(client: TestClient) -> None:
+    _login(client, "jordan.hale@summitpeak.example")
+    thread_id = client.post("/v1/assistant/threads", json={"channel": "text"}).json()["id"]
+    voice = client.post(f"/v1/assistant/threads/{thread_id}/voice", json={})
+    assert voice.status_code == 200, voice.text
+    assert voice.json()["available"] is False
+    assert "type instead" in voice.json()["message"]
+    assert voice.json()["transcript"] == []
+
+
+def test_each_company_has_a_personal_assistant(client: TestClient) -> None:
+    _ = client
+    with psycopg.connect(MIGRATE, row_factory=dict_row) as conn:
+        rows = conn.execute(
+            """
+            SELECT t.slug
+            FROM tenants t
+            JOIN agent_metrics m ON m.tenant_id = t.id
+            WHERE m.agent_key = 'personal-assistant' AND m.deleted_at IS NULL AND t.deleted_at IS NULL
+            ORDER BY t.slug
+            """
+        ).fetchall()
+    slugs = [row["slug"] for row in rows]
+    assert "north-crest" in slugs
+    assert "red-mesa" in slugs
+    assert "summit-peak" in slugs
 
 
 def test_suggestions_survive_a_reload(client: TestClient) -> None:

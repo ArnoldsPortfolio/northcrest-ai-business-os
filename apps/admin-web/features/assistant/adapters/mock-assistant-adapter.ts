@@ -264,6 +264,12 @@ export class MockAssistantAdapter implements AssistantPort {
     return this.suggestions.map((item) => ({ ...item }));
   }
 
+  async streamMessage(threadId: string, text: string, onDelta: (delta: string) => void): Promise<TurnResult> {
+    const turn = await this.sendMessage(threadId, text);
+    onDelta(turn.reply.body);
+    return turn;
+  }
+
   async sendMessage(threadId: string, text: string): Promise<TurnResult> {
     this.seq += 1;
     const thread = this.threads.find((item) => item.id === threadId);

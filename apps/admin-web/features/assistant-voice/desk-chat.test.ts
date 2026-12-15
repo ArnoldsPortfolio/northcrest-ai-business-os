@@ -1,6 +1,7 @@
+import { takeEvents } from "@/features/assistant/sse";
 import type { Suggestion } from "@/features/assistant/types";
 import { describe, expect, it } from "vitest";
-import { decideCard, nextReveal } from "./desk-chat";
+import { decideCard } from "./desk-chat";
 
 const card = {
   id: "sug-1",
@@ -15,10 +16,11 @@ const card = {
 } satisfies Suggestion;
 
 describe("desk chat", () => {
-  it("reveals a reply in chunks", () => {
-    const once = nextReveal("", "Mock reply. You said: hi");
-    const done = nextReveal(once, "Mock reply. You said: hi");
-    expect(done).toBe("Mock reply. You said: hi");
+  it("reads streamed reply events", () => {
+    const first = takeEvents('data: {"delta":"Hello"}\n\n');
+    const rest = takeEvents(`${first.rest}data: {"delta":" there"}\n\n`);
+    expect(first.events[0]?.delta).toBe("Hello");
+    expect(rest.events[0]?.delta).toBe(" there");
   });
 
   it("applies a suggestion card once", () => {

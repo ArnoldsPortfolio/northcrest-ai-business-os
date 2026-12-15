@@ -1,14 +1,19 @@
 """Personal Assistant Agent application service. One method per desk action."""
 
+import logging
+from collections.abc import Iterator
 from datetime import datetime, timedelta, timezone
+
+from northcrest_harness.errors import HarnessBlocked
 
 from northcrest_assistant.access import AssistantAccess
 from northcrest_assistant.agent_catalog import PERSONAL_KEY, AgentCatalog, AgentSpec
 from northcrest_assistant.context import ContextBuilder
 from northcrest_assistant.errors import AssistantForbidden, AssistantNotFound, AssistantRejected
 from northcrest_assistant.graph import AssistantGraph
+from northcrest_assistant.live_turn import VOICE_UNAVAILABLE, LiveTurn, TokenSource
 from northcrest_assistant.ports import SuggestionStorePort, ThreadStorePort
-from northcrest_assistant.schemas import NewMessage, NewThread, ThreadRecord
+from northcrest_assistant.schemas import NewThread, ThreadRecord
 from northcrest_assistant.suggestions.present import SuggestionPresenter
 
 _NAME = "Personal Assistant Agent"
@@ -16,6 +21,7 @@ _CHANNELS = frozenset({"text", "voice"})
 _MODALITIES = frozenset({"text", "voice"})
 _HISTORY_LIMIT = 50
 _TITLE_LIMIT = 80
+logger = logging.getLogger("northcrest.assistant")
 
 
 class AssistantService:
@@ -30,6 +36,9 @@ class AssistantService:
         voice_mode: str,
         legacy_graph: bool = False,
         fleet=None,
+        tokens: TokenSource | None = None,
+        speech_key: str = "",
+        hearing=None,
         access: AssistantAccess | None = None,
         catalog: AgentCatalog | None = None,
         departments=None,
@@ -42,6 +51,10 @@ class AssistantService:
         self._voice_mode = voice_mode
         self._legacy_graph = legacy_graph
         self._fleet = fleet
+        self._tokens = tokens
+        self._speech_key = speech_key
+        self._hearing = hearing
+        self._last_live: LiveTurn | None = None
         self._access = access or AssistantAccess()
         self._catalog = catalog or AgentCatalog()
         self._departments = departments or _EmptyDepartments()
@@ -136,7 +149,7 @@ class AssistantService:
         if modality not in _MODALITIES:
             raise AssistantRejected("Modality must be text or voice")
         if not self._legacy_graph and spec.key == PERSONAL_KEY:
-            return self._harness_send(thread_id, user_id, cleaned, modality, role, session_tenant_id)
+            return self._collect_live(role, user_id, thread_id, cleaned, modality)
         final = self._graph.invoke(self._state(thread_id, user_id, cleaned, modality, role, session_tenant_id, spec.key))
         saved = final.get("saved_reply") or {}
         reply = self._message(saved) if saved else self._unsaved_reply(final)
@@ -149,40 +162,88 @@ class AssistantService:
             "trace": list(final.get("verifier_trace") or []),
         }
 
-    def _harness_send(self, thread_id: str, user_id: str, text: str, modality: str, role: str, session_tenant_id: str) -> dict:
-        from northcrest_harness.assistant_turn import run_assistant
-        from northcrest_harness.session import StaffSession
+    def iter_live(self, role: str, user_id: str, thread_id: str, text: str, modality: str) -> Iterator[str]:
+        self._require(role)
+        row = self._require_thread(user_id, thread_id)
+        spec = self._known(row.agent_key)
+        self._require_enabled(spec)
+        if self._legacy_graph or spec.key != PERSONAL_KEY:
+            raise AssistantRejected("This thread does not stream on the harness")
+        cleaned = self._checked_text(text)
+        if modality not in _MODALITIES:
+            raise AssistantRejected("Modality must be text or voice")
+        history = self._history(thread_id)
+        turn = LiveTurn(self._threads, self._tokens, self._propose)
+        try:
+            yield from turn.play(thread_id, cleaned, modality, history)
+        except HarnessBlocked as exc:
+            raise AssistantRejected(str(exc)) from exc
+        self._last_live = turn
 
-        self._threads.append_message(NewMessage(thread_id, "owner", modality, text))  # type: ignore[arg-type]
-        result = run_assistant(
-            {"text": text},
-            StaffSession(session_tenant_id or "session", role, user_id),
-            _DeskModel(),
-            {"fleet_counts": _FleetCounts()},
-        )
-        body = str(result.output.get("reply") or "")
-        amount = self._waiting_quote()
-        if amount:
-            body = f"{body} Quote waiting: {amount}."
-        saved = self._threads.append_message(NewMessage(thread_id, "assistant", modality, body, model="harness"))  # type: ignore[arg-type]
-        proposed = self._propose(thread_id)
+    def _collect_live(self, role: str, user_id: str, thread_id: str, text: str, modality: str) -> dict:
+        deltas = list(self.iter_live(role, user_id, thread_id, text, modality))
+        turn = self._last_live
+        saved = turn.saved if turn is not None else {}
+        suggestions = turn.suggestions if turn is not None else []
         return {
             "reply": self._message(saved),
-            "suggestions": proposed,
+            "suggestions": suggestions,
             "memories_proposed": [],
             "mode": self._mode,
-            "chunks": _chunks(body),
+            "chunks": deltas,
             "brain": "harness",
         }
 
-    def _waiting_quote(self) -> str:
-        if self._fleet is None:
-            return ""
-        for row in self._fleet.list_records("quotes", 20):
-            waiting = row.get("needs_review") or row.get("status") == "needs_review"
-            if waiting and row.get("total_amount"):
-                return str(row.get("total_amount"))
-        return ""
+    @property
+    def legacy_graph(self) -> bool:
+        return self._legacy_graph
+
+    def live_payload(self) -> dict:
+        turn = self._last_live
+        saved = turn.saved if turn is not None else {}
+        suggestions = turn.suggestions if turn is not None else []
+        return {"reply": self._message(saved), "suggestions": suggestions}
+
+    def voice_session(self, role: str, user_id: str, thread_id: str, audio: bytes) -> dict:
+        self._require(role)
+        self._require_thread(user_id, thread_id)
+        if self._hearing is None and (not self._speech_key or not audio):
+            logger.warning("voice session unavailable key=%s audio=%s", bool(self._speech_key), bool(audio))
+            return {"available": False, "message": VOICE_UNAVAILABLE, "transcript": []}
+        heard = self._hear(audio)
+        if heard is None:
+            return {"available": False, "message": VOICE_UNAVAILABLE, "transcript": []}
+        reply = "".join(self.iter_live(role, user_id, thread_id, heard, "voice"))
+        return {
+            "available": True,
+            "message": "",
+            "transcript": [{"role": "owner", "text": heard}, {"role": "assistant", "text": reply}],
+        }
+
+    def _hear(self, audio: bytes) -> str | None:
+        from northcrest_harness.speech import speech_ports
+
+        try:
+            port = self._hearing if self._hearing is not None else speech_ports(self._speech_key)[0]
+            heard = port.transcribe(audio)
+        except Exception:
+            logger.exception("elevenlabs session failed")
+            return None
+        text = (heard.text or "").strip()
+        if not text or heard.mocked:
+            logger.warning("elevenlabs returned no usable transcript")
+            return None
+        return text
+
+    def _history(self, thread_id: str) -> list[dict[str, str]]:
+        rows = self._threads.list_messages(thread_id, _HISTORY_LIMIT)
+        history = []
+        for row in rows:
+            role = "assistant" if row.get("role") == "assistant" else "user"
+            body = str(row.get("body") or "")
+            if body:
+                history.append({"role": role, "content": body})
+        return history
 
     def _propose(self, thread_id: str) -> list:
         from northcrest_assistant.nodes.propose_next import ProposeNext
@@ -299,25 +360,6 @@ def _turn(row: dict) -> dict:
     created = row.get("created_at")
     stamp = created.isoformat() if hasattr(created, "isoformat") else created
     return {"id": str(row.get("id") or ""), "body": row.get("body") or "", "created_at": stamp}
-
-
-class _DeskModel:
-    def next_action(self, message: str, observations: tuple[str, ...]) -> dict:
-        if not observations:
-            return {"type": "tool", "name": "fleet_counts", "arguments": {}}
-        return {"type": "final", "text": f"Mock reply. You said: {message}"}
-
-
-class _FleetCounts:
-    def read(self, _arguments: dict) -> str:
-        return "desk"
-
-
-def _chunks(body: str) -> list[str]:
-    size = 24
-    if not body:
-        return []
-    return [body[index : index + size] for index in range(0, len(body), size)]
 
 
 class _EmptyDepartments:

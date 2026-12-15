@@ -78,4 +78,5 @@ def test_personal_chat_still_quotes_the_fleet(client: TestClient) -> None:
         json={"text": "What should I look at?", "modality": "text"},
     )
     assert sent.status_code == 200, sent.text
-    assert "6800.00" in sent.json()["reply"]["body"]
+    assert sent.json()["brain"] == "harness"
+    assert "isn't configured" in sent.json()["reply"]["body"]

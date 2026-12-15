@@ -6,6 +6,7 @@ import {
   Layers,
   LayoutDashboard,
   type LucideIcon,
+  MessageSquare,
   Receipt,
   Settings,
   Sparkles,
@@ -18,6 +19,7 @@ export type NavItem = { href: string; label: string; icon: LucideIcon };
 
 export const DESK_NAV: NavItem[] = [
   { href: "/dashboard", label: "Command Center", icon: LayoutDashboard },
+  { href: "/assistant", label: "Assistant", icon: MessageSquare },
   { href: "/agents", label: "Agents", icon: Bot },
   { href: "/fleets", label: "Fleets", icon: Layers },
   { href: "/engineers", label: "Engineers", icon: UsersRound },
