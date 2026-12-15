@@ -38,3 +38,9 @@ export function money(amount: string | null): string {
   if (!amount) return "—";
   return `$${amount}`;
 }
+
+export function hours(value: number | null): string {
+  if (value === null) return "—";
+  if (value < 1) return `${Math.round(value * 60)} min`;
+  return `${value} h`;
+}

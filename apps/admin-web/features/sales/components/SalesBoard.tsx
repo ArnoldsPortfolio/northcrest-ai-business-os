@@ -3,8 +3,9 @@
 import { PageHeader } from "@/components/page-header";
 import { api } from "@/lib/api";
 import { useEffect, useState } from "react";
-import { STAGES, money, percent, sourceLabel, stageLabel } from "../labels";
+import { STAGES, hours, money, percent, sourceLabel, stageLabel } from "../labels";
 import { ImportSheet } from "./ImportSheet";
+import { SpendForm } from "./SpendForm";
 
 type Lead = {
   id: string;
@@ -37,6 +38,8 @@ type Board = {
     quote_rate: number | null;
     close_rate: number | null;
     average_deal: string | null;
+    speed_to_lead_hours: number | null;
+    outstanding: string;
   };
 };
 
@@ -88,7 +91,10 @@ export function SalesBoard() {
         <Stat label="Money collected" value={money(board.kpis.collected)} detail="Paid invoices" />
         <Stat label="Quotes still open" value={money(board.kpis.pipeline)} detail="Not accepted yet" />
         <Stat label="Close rate" value={percent(board.kpis.close_rate)} detail={`Quote rate ${percent(board.kpis.quote_rate)}`} />
+        <Stat label="How fast we reply" value={hours(board.kpis.speed_to_lead_hours)} detail="Time until someone is marked talked to" />
+        <Stat label="Still owed" value={money(board.kpis.outstanding)} detail="Invoice balances" />
       </div>
+      <SpendForm />
       <ImportSheet />
       {notice ? <p className="text-sm">{notice}</p> : null}
       <ul className="space-y-3">

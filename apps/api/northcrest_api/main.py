@@ -38,6 +38,7 @@ from northcrest_api.onboarding_routes import router as onboarding_router
 from northcrest_api.platform_routes import router as platform_router
 from northcrest_api.sales_routes import router as sales_router
 from northcrest_api.serialize import jsonable
+from northcrest_api.spend_routes import router as spend_router
 from northcrest_api.workflow_routes import router as workflow_router
 
 _docs = ApiDocsPolicy.from_environ().urls()
@@ -64,6 +65,7 @@ app.include_router(harness_router)
 app.include_router(onboarding_router)
 app.include_router(platform_router)
 app.include_router(sales_router)
+app.include_router(spend_router)
 app.include_router(import_router)
 SETTINGS = None
 

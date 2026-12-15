@@ -25,6 +25,8 @@ class SalesKpis:
             "close_rate": _rate(len(won), len(won) + len(lost)),
             "average_deal": _average(won),
             "cycle_days": _cycle(window),
+            "speed_to_lead_hours": _speed(window),
+            "outstanding": _money(_outstanding(invoices)),
         }
 
 
@@ -47,6 +49,21 @@ def _collected(invoices: list[dict]) -> Decimal:
     for row in invoices:
         total += Decimal(row["total_amount"]) - Decimal(row["balance_amount"])
     return total
+
+
+def _outstanding(invoices: list[dict]) -> Decimal:
+    return sum((Decimal(row["balance_amount"]) for row in invoices), Decimal("0"))
+
+
+def _speed(leads: list[dict]) -> float | None:
+    hours = []
+    for row in leads:
+        created = row.get("created_at")
+        contacted = row.get("contacted_at")
+        if created is None or contacted is None:
+            continue
+        hours.append((contacted - created).total_seconds() / 3600)
+    return _median(hours)
 
 
 def _pipeline(leads: list[dict], loose_quotes: list[dict]) -> Decimal:
