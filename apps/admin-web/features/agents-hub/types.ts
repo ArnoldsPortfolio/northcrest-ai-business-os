@@ -6,6 +6,7 @@ export type Personality = {
   formality: number;
   verbosity: number;
   energy: number;
+  greeting: string;
 };
 
 export type PersonalityChoice = { preset: TonePreset } | { roleSummary: string };

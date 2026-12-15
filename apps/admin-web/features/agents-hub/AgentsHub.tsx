@@ -30,7 +30,7 @@ export function AgentsHub() {
         <h1 className="text-3xl font-semibold tracking-tight text-ink">
           Your <span className="font-serif italic">agents</span>
         </h1>
-        <p className="mt-1 text-sm text-muted">Tap an orb to open its chat. Tone sits in that chat.</p>
+        <p className="mt-1 text-sm text-muted">Tap an orb to open its chat.</p>
       </header>
       <div className="grid grid-cols-3 gap-3">
         {HUB_AGENTS.map((agent) => {

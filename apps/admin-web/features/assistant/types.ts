@@ -71,4 +71,5 @@ export type TurnResult = {
   suggestions: Suggestion[];
   memoriesProposed: unknown[];
   mode: AssistantMode;
+  outboundDraft?: { channel: "sms" | "email" | "voice"; body: string } | null;
 };

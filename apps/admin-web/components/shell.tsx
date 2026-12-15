@@ -7,7 +7,7 @@ import { AssistantRuntime } from "@/features/assistant/runtime";
 import { CommandPalette, usePaletteState } from "@/features/shell/CommandPalette";
 import { Sidebar } from "@/features/shell/Sidebar";
 import { TopBar } from "@/features/shell/TopBar";
-import { HOME_HREF } from "@/features/shell/nav";
+import { isFullBleed } from "@/features/shell/nav";
 import { cn } from "@/lib/utils";
 import { usePathname } from "next/navigation";
 import { SessionProvider } from "@/features/shell/session-context";
@@ -16,7 +16,7 @@ import { PortsProvider } from "@/lib/ports";
 function ShellFrame({ children }: { children: React.ReactNode }) {
   const palette = usePaletteState();
   const pathname = usePathname();
-  const home = pathname === HOME_HREF;
+  const home = isFullBleed(pathname);
   return (
     <VoiceHost>
       <div className="flex min-h-screen min-w-0">

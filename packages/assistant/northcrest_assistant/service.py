@@ -8,7 +8,7 @@ from northcrest_harness.errors import HarnessBlocked
 
 from northcrest_assistant.access import AssistantAccess
 from northcrest_assistant.agent_catalog import PERSONAL_KEY, AgentCatalog, AgentSpec
-from northcrest_assistant.agent_replies import offline_reply, outbound_draft, system_for
+from northcrest_assistant.agent_replies import merge_draft, offline_reply, outbound_draft, system_for
 from northcrest_assistant.context import ContextBuilder
 from northcrest_assistant.errors import AssistantForbidden, AssistantNotFound, AssistantRejected
 from northcrest_assistant.graph import AssistantGraph
@@ -194,6 +194,8 @@ class AssistantService:
             )
         except HarnessBlocked as exc:
             raise AssistantRejected(str(exc)) from exc
+        saved_body = str((turn.saved or {}).get("body") or "")
+        self._pending_draft = merge_draft(self._pending_draft, saved_body)
         self._last_live = turn
 
     def _collect_live(self, role: str, user_id: str, thread_id: str, text: str, modality: str) -> dict:

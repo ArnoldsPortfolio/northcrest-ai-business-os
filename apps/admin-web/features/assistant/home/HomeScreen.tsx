@@ -13,7 +13,6 @@ import { useResource } from "@/lib/use-resource";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { HOME_CHIPS, quickTarget } from "./actions";
-import { SendConfirm } from "@/features/agents-hub/SendConfirm";
 import { TonePanel } from "@/features/agents-hub/TonePanel";
 import type { Personality, TonePreset } from "@/features/agents-hub/types";
 import { useEffect, useState } from "react";
@@ -90,9 +89,6 @@ export function HomeScreen() {
             onError={setToneError}
           />
         ) : null}
-        <div className="mt-3">
-          <SendConfirm />
-        </div>
       <div className="mt-4 flex-1">
         {chatting ? (
           <div className="space-y-3">

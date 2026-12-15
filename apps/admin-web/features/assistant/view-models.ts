@@ -18,6 +18,11 @@ export function visibleMessages(messages: AssistantMessage[]): AssistantMessage[
 }
 
 export function appendTurn(detail: ThreadDetail, text: string, turn: TurnResult, modality: "text" | "voice" = "text"): ThreadDetail {
+  const prior = detail.messages[detail.messages.length - 2];
+  const last = detail.messages[detail.messages.length - 1];
+  if (prior?.role === "owner" && prior.body === text && last?.role === "assistant" && last.body === turn.reply.body) {
+    return detail;
+  }
   const owner: AssistantMessage = {
     id: `local-${detail.messages.length + 1}`,
     role: "owner",
@@ -26,6 +31,30 @@ export function appendTurn(detail: ThreadDetail, text: string, turn: TurnResult,
     model: null,
   };
   return { ...detail, messages: [...detail.messages, owner, turn.reply] };
+}
+
+/** One send is one owner line and one reply. An identical pair in a row is the same send. */
+export function oneReply(messages: AssistantMessage[]): AssistantMessage[] {
+  const kept: AssistantMessage[] = [];
+  for (let index = 0; index < messages.length; index += 1) {
+    const current = messages[index];
+    const next = messages[index + 1];
+    const previousOwner = kept[kept.length - 2];
+    const previousReply = kept[kept.length - 1];
+    const repeated =
+      current.role === "owner" &&
+      next?.role === "assistant" &&
+      previousOwner?.role === "owner" &&
+      previousReply?.role === "assistant" &&
+      previousOwner.body === current.body &&
+      previousReply.body === next.body;
+    if (repeated) {
+      index += 1;
+      continue;
+    }
+    kept.push(current);
+  }
+  return kept;
 }
 
 export async function loadAssistant(

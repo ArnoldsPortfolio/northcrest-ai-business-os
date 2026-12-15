@@ -5,10 +5,17 @@ import { useState } from "react";
 
 type Result = { sent: boolean; reason: string };
 
-export function SendConfirm() {
-  const [channel, setChannel] = useState("sms");
+/** Confirm writes a consent-checked row. It does not place a live SMS, email, or call. */
+export function SendConfirm({
+  initial,
+  onClose,
+}: {
+  initial: { channel: string; body: string };
+  onClose: () => void;
+}) {
+  const [channel, setChannel] = useState(initial.channel || "sms");
   const [address, setAddress] = useState("");
-  const [body, setBody] = useState("");
+  const [body, setBody] = useState(initial.body);
   const [confirm, setConfirm] = useState(false);
   const [result, setResult] = useState("");
   const [pending, setPending] = useState(false);
@@ -35,9 +42,16 @@ export function SendConfirm() {
   }
 
   return (
-    <form onSubmit={(event) => void submit(event)} className="glass-tile space-y-2 rounded-3xl p-3">
-      <p className="text-sm font-medium">Send a message</p>
-      <p className="text-xs text-muted">Nothing goes out until you confirm. A contact with no grant for that channel is not contacted.</p>
+    <form onSubmit={(event) => void submit(event)} className="glass-tile space-y-2 rounded-3xl p-3" aria-label="Review and send">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-sm font-medium">Review & send</p>
+          <p className="text-xs text-muted">Nothing goes out until you confirm. A contact with no grant for that channel is not contacted. This records the message. It does not place a live text, email, or call.</p>
+        </div>
+        <button type="button" className="text-sm text-muted" onClick={onClose}>
+          Close
+        </button>
+      </div>
       <div className="flex flex-wrap gap-2">
         <select
           aria-label="Channel"

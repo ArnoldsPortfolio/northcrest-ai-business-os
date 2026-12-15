@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { beginSpokenTurn, speakReply } from "../chat-voice";
 import type { AssistantPort } from "../ports";
-import type { AssistantStatus, Suggestion, ThreadDetail } from "../types";
+import type { AssistantStatus, Suggestion, ThreadDetail, TurnResult } from "../types";
 import { appendTurn, loadAssistant } from "../view-models";
 import type { ReplyPlayback } from "../voice/types";
 
@@ -18,6 +18,7 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
   const [sending, setSending] = useState(false);
   const [draft, setDraft] = useState("");
   const [live, setLive] = useState("");
+  const [outboundDraft, setOutboundDraft] = useState<TurnResult["outboundDraft"]>(null);
   const detailRef = useRef(detail);
   detailRef.current = detail;
   const sendingRef = useRef(false);
@@ -59,6 +60,7 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
       speakReply(playbackRef.current, turn.reply.body);
       const nextStatus = await port.status();
       setDetail(appendTurn(current, cleaned, turn, modality));
+      setOutboundDraft(turn.outboundDraft ?? null);
       setSuggestions(turn.suggestions);
       setStatus(nextStatus);
       setLive("");
@@ -84,5 +86,5 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
     await deliver(text, "voice");
   }
 
-  return { detail, status, suggestions, error, loading, sending, live, draft, setDraft, send, sendText, sendVoice };
+  return { detail, status, suggestions, error, loading, sending, live, draft, setDraft, send, sendText, sendVoice, outboundDraft };
 }

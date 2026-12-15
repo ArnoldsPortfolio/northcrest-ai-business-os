@@ -41,6 +41,28 @@ def outbound_draft(user_text: str) -> dict | None:
     }
 
 
+def draft_from_reply(body: str) -> dict | None:
+    """The sentence after Draft: is the message the owner can confirm. It is not a send."""
+    marker = "Draft:"
+    if marker not in (body or ""):
+        return None
+    sentence = body.split(marker, 1)[1]
+    if "Nothing is sent" in sentence:
+        sentence = sentence.split("Nothing is sent", 1)[0]
+    cleaned = sentence.strip()
+    if not cleaned:
+        return None
+    return {"channel": "sms", "body": cleaned}
+
+
+def merge_draft(proposed: dict | None, reply: str) -> dict | None:
+    found = draft_from_reply(reply)
+    if found is None:
+        return proposed
+    channel = proposed.get("channel") if proposed else found["channel"]
+    return {"channel": channel, "body": found["body"]}
+
+
 def _receptionist(asked: str, fleet: dict) -> str:
     lines = ["This is Alex, the Voice Receptionist."]
     if _role_play(asked):
