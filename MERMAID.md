@@ -253,6 +253,13 @@ Importing the API compiles the fleet graphs, which builds the builtin governance
 ```mermaid
 flowchart TD
   page["app/(desk)/agents/page.tsx"] --> hub["features/agents-hub/AgentsHub.tsx"]
+  hub --> chatPage["app/(desk)/agents/agentId/chat/page.tsx"]
+  chatPage --> agentChat["features/agents-hub/AgentChat.tsx"]
+  agentChat --> stream["POST /v1/assistant/threads/id/stream"]
+  agentChat --> outbound["POST /v1/assistant/outbound"]
+  outbound --> consent["ConsentRepository.granted"]
+  stream --> live["AssistantService.iter_live"]
+  live --> persona["AgentCatalog persona and LoadContext.records_for"]
   hub --> personality["GET and PUT /v1/assistant/agents/key/personality"]
   personality --> store["packages/adapters/northcrest_adapters/personality_store.py"]
   store --> pgPerson[("agent_personalities")]
@@ -277,7 +284,7 @@ flowchart TD
   access --> dept[("assistant_department_access")]
 ```
 
-`/assistant` is the live Personal Assistant chat. Department agents start disabled. A click expands that department's sub-agents. A turned-off department returns 403 on thread create. Chats are `assistant_threads` rows for the session user and `agent_key`. Revision 0008 indexes that list. Rename is PATCH and delete is a soft delete. The turn still runs on the assistant graph. Confirmed by `tests/test_agent_catalog.py`, `tests/test_agent_desk_api.py`, `tests/test_agent_chat_history.py`, `tests/test_agent_chat_api.py`, and `features/agents-desk/__tests__/tree.test.ts`. Dispatch stays on its own calendar path.
+Home `/` is the Personal Assistant chat. Each hub orb opens that agent's chat: Personal Assistant stays on `/`, and the others open `/agents/{agentId}/chat`. The stream uses that agent's catalog persona and the fleet rows its tools read (`LoadContext.records_for`). Without a model key, receptionist and sales follow-up answer from those rows; other catalog agents use a short default line plus the same persona when a model is connected. Department agents start disabled. Opening a department chat turns that department on for the tenant. A turned-off department still returns 403 on thread create until then. A send from the chat is `POST /v1/assistant/outbound`: the owner must confirm, then `ConsentRepository.granted` runs. A missing grant writes a blocked `messages` row and does not contact anyone. Chats are `assistant_threads` rows for the session user and `agent_key`. Confirmed by `tests/test_agent_replies.py`, `tests/test_outbound.py`, `tests/test_agent_catalog.py`, `tests/test_agent_desk_api.py`, `tests/test_agent_chat_history.py`, and `features/agents-hub/__tests__/chips.test.ts`.
 
 ## Agent containers
 
@@ -400,7 +407,10 @@ flowchart TD
 | `docs/adr/0015-personal-assistant-agent.md` | Personal Assistant Agent decision |
 | `apps/admin-web/app/(desk)/dashboard/page.tsx` | Command Center: KPIs, task volume, agent table, fleet and engineer feeds |
 | `apps/admin-web/app/(desk)/assistant/page.tsx` | Home: Personal Assistant chat |
-| `apps/admin-web/app/(desk)/agents/page.tsx` | Orb hub, tone panel, status line, activity feed |
+| `apps/admin-web/app/(desk)/agents/page.tsx` | Orb hub. A tap opens that agent's chat. Tone is in the chat header |
+| `apps/admin-web/app/(desk)/agents/[agentId]/chat/page.tsx` | Per-agent chat. Personal Assistant redirects to `/` |
+| `apps/admin-web/features/agents-hub/AgentChat.tsx` | Frosted chat, suggestion chips, tone menu, confirm-before-send |
+| `packages/assistant/northcrest_assistant/outbound.py` | Owner send. Confirm required. Missing consent is blocked |
 | `apps/admin-web/app/(desk)/fleets/page.tsx`, `engineers/page.tsx` | Redirect to `/agents` |
 | `apps/admin-web/lib/create-ports.ts` | Chooses API or mock adapters for the desk ports |
 | `apps/admin-web/features/onboarding/` | First-run setup for a company owner |

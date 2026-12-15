@@ -46,24 +46,35 @@ class LiveTurn:
         self.saved: dict = {}
         self.suggestions: list = []
 
-    def play(self, thread_id: str, text: str, modality: str, history: list[dict[str, str]], note: str = "") -> Iterator[str]:
+    def play(
+        self,
+        thread_id: str,
+        text: str,
+        modality: str,
+        history: list[dict[str, str]],
+        note: str = "",
+        system: str = "",
+        offline: str = "",
+    ) -> Iterator[str]:
         cleaned = self._gate.admit(text)
         self._threads.append_message(NewMessage(thread_id, "owner", modality, cleaned))  # type: ignore[arg-type]
         parts: list[str] = []
-        for delta in self._deltas(history, cleaned, note):
+        for delta in self._deltas(history, cleaned, note, system, offline):
             parts.append(delta)
             yield delta
         body = "".join(parts) or MISSING_MODEL
         self.saved = self._threads.append_message(NewMessage(thread_id, "assistant", modality, body, model="harness"))  # type: ignore[arg-type]
         self.suggestions = self._suggestions_for(thread_id)
 
-    def _deltas(self, history: list[dict[str, str]], text: str, note: str = "") -> Iterator[str]:
+    def _deltas(self, history: list[dict[str, str]], text: str, note: str = "", system: str = "", offline: str = "") -> Iterator[str]:
         if self._tokens is None:
             logger.warning("OPENAI_API_KEY is not set; the assistant reply is not a model answer")
-            yield MISSING_MODEL
+            yield offline.strip() or MISSING_MODEL
             return
-        system = _SYSTEM if not note.strip() else f"{_SYSTEM} {note.strip()}"
-        messages = [{"role": "system", "content": system}, *history, {"role": "user", "content": text}]
+        prompt = system.strip() or _SYSTEM
+        if note.strip() and note.strip() not in prompt:
+            prompt = f"{prompt} {note.strip()}"
+        messages = [{"role": "system", "content": prompt}, *history, {"role": "user", "content": text}]
         try:
             yield from self._tokens.stream(messages)
         except Exception:

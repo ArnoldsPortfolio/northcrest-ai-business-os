@@ -12,8 +12,9 @@ import { AgentTable } from "@/features/metrics/components/AgentTable";
 import { useSession } from "@/features/shell/session-context";
 import { usePorts } from "@/lib/ports";
 import { useResource } from "@/lib/use-resource";
+import { chatHref } from "@/features/agents-hub/chips";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, useEffect } from "react";
 
 const CATALOG_KEYS = new Set([
   "personal-assistant",
@@ -41,10 +42,15 @@ const CATALOG_KEYS = new Set([
 
 function AgentsView() {
   const params = useSearchParams();
+  const router = useRouter();
   const { session } = useSession();
   const query = params.get("agent");
   const hubKeys = new Set(["personal-assistant", "cs-voice-receptionist", "sales-lead-follow-up"]);
   const deskKey = query && CATALOG_KEYS.has(query) && !hubKeys.has(query) ? query : null;
+  useEffect(() => {
+    if (!canUseAssistant(session.role) || !query || !CATALOG_KEYS.has(query)) return;
+    router.replace(chatHref(query));
+  }, [query, router, session.role]);
   return (
     <div className="space-y-8">
       <AgentsHub />

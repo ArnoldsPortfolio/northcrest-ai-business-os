@@ -72,6 +72,9 @@ class LoadContext:
             update["pending"] = []
         return update
 
+    def records_for(self, agent_key: str, tool_names: tuple[str, ...], name: str) -> dict:
+        return self._snapshot(agent_key, tool_names, name)
+
     def _snapshot(self, agent_key: str, tool_names: tuple[str, ...], name: str) -> dict:
         if agent_key == PERSONAL_KEY:
             return self._personal()

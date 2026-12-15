@@ -1,3 +1,4 @@
+import { chatHref } from "@/features/agents-hub/chips";
 import type { AgentMetric } from "@/features/metrics/types";
 import { ALL_NAV } from "./nav";
 
@@ -10,7 +11,7 @@ export function buildEntries(agents: AgentMetric[]): PaletteEntry[] {
     group: "Agents",
     label: agent.displayName,
     hint: agent.sector,
-    href: `/agents?agent=${agent.agentKey}`,
+    href: chatHref(agent.agentKey),
   }));
   return [...pages, ...people];
 }

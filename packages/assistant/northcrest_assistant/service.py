@@ -8,6 +8,7 @@ from northcrest_harness.errors import HarnessBlocked
 
 from northcrest_assistant.access import AssistantAccess
 from northcrest_assistant.agent_catalog import PERSONAL_KEY, AgentCatalog, AgentSpec
+from northcrest_assistant.agent_replies import offline_reply, outbound_draft, system_for
 from northcrest_assistant.context import ContextBuilder
 from northcrest_assistant.errors import AssistantForbidden, AssistantNotFound, AssistantRejected
 from northcrest_assistant.graph import AssistantGraph
@@ -57,6 +58,7 @@ class AssistantService:
         self._speech_key = speech_key
         self._hearing = hearing
         self._last_live: LiveTurn | None = None
+        self._pending_draft: dict | None = None
         self._access = access or AssistantAccess()
         self._catalog = catalog or AgentCatalog()
         self._departments = departments or _EmptyDepartments()
@@ -170,15 +172,26 @@ class AssistantService:
         row = self._require_thread(user_id, thread_id)
         spec = self._known(row.agent_key)
         self._require_enabled(spec)
-        if self._legacy_graph or spec.key != PERSONAL_KEY:
+        if self._legacy_graph:
             raise AssistantRejected("This thread does not stream on the harness")
         cleaned = self._checked_text(text)
         if modality not in _MODALITIES:
             raise AssistantRejected("Modality must be text or voice")
         history = self._history(thread_id)
+        fleet = self._desk_rows()
+        offline = offline_reply(spec, cleaned, fleet)
+        self._pending_draft = outbound_draft(cleaned)
         turn = LiveTurn(self._threads, self._tokens, self._propose)
         try:
-            yield from turn.play(thread_id, cleaned, modality, history, self._personality_note(spec.key))
+            yield from turn.play(
+                thread_id,
+                cleaned,
+                modality,
+                history,
+                "",
+                self._live_system(spec),
+                offline,
+            )
         except HarnessBlocked as exc:
             raise AssistantRejected(str(exc)) from exc
         self._last_live = turn
@@ -205,7 +218,10 @@ class AssistantService:
         turn = self._last_live
         saved = turn.saved if turn is not None else {}
         suggestions = turn.suggestions if turn is not None else []
-        return {"reply": self._message(saved), "suggestions": suggestions}
+        payload = {"reply": self._message(saved), "suggestions": suggestions}
+        if self._pending_draft:
+            payload["outbound_draft"] = self._pending_draft
+        return payload
 
     def voice_session(self, role: str, user_id: str, thread_id: str, audio: bytes) -> dict:
         self._require(role)
@@ -261,6 +277,33 @@ class AssistantService:
                 "leads": self._fleet.list_records("leads", 20),
             }
         return ProposeNext(ChatNextSteps(), self._suggestions).run({"fleet": view, "thread_id": thread_id})["suggestions"]
+
+    def _live_system(self, spec: AgentSpec) -> str:
+        note = self._personality_note(spec.key)
+        if self._fleet is None:
+            return system_for(spec, note)
+        from northcrest_assistant.nodes.load_context import LoadContext
+
+        loader = LoadContext(
+            self._threads,
+            self._fleet,
+            self._builder,
+            catalog=self._catalog,
+            personalities=self._personalities,
+        )
+        rows = loader.records_for(spec.key, spec.tool_names, spec.name)
+        return self._builder.for_agent(spec.persona, rows, spec.key == PERSONAL_KEY, personality=note)
+
+    def _desk_rows(self) -> dict:
+        if self._fleet is None:
+            return {}
+        return {
+            "activity": self._fleet.activity(8),
+            "quotes": self._fleet.list_records("quotes", 5),
+            "leads": self._fleet.list_records("leads", 5),
+            "appointments": self._fleet.list_records("appointments", 5),
+            "escalations": self._fleet.list_records("escalations", 5),
+        }
 
     def _personality_note(self, agent_key: str) -> str:
         if self._personalities is None:
