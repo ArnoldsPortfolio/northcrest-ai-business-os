@@ -1,5 +1,7 @@
 "use client";
 
+import { AgentOrb } from "@/components/agent-orb/AgentOrb";
+import { type OrbAgent, orbStateFrom } from "@/components/agent-orb/orb";
 import { ErrorState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -31,6 +33,7 @@ export function ChatColumn({
   heading,
   title,
   askLabel,
+  orbAgent,
   speaker,
   listen,
 }: {
@@ -49,6 +52,7 @@ export function ChatColumn({
   heading: boolean;
   title?: string;
   askLabel?: string;
+  orbAgent?: OrbAgent | null;
   speaker?: { enabled: boolean; onToggle: () => void };
   listen?: {
     phase: ListenPhase;
@@ -63,14 +67,18 @@ export function ChatColumn({
   if (loading) return <Skeleton className="h-64" />;
   if (error && !detail) return <ErrorState what="The Personal Assistant Agent" onRetry={() => window.location.reload()} />;
   const lastAssistant = [...(detail?.messages ?? [])].reverse().find((message) => message.role === "assistant");
+  const orbState = listen ? orbStateFrom(listen.phase === "listening", listen.speaking) : "idle";
   return (
     <div className="flex min-h-[420px] flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          {heading ? <h1 className="display text-2xl leading-tight">{title ?? "Personal Assistant Agent"}</h1> : null}
-          {status?.mode === "mock" ? (
-            <p className="mt-1 text-xs text-muted">Mock mode uses fleet counts on this desk. No model is called.</p>
-          ) : null}
+        <div className="flex min-w-0 items-center gap-3">
+          {orbAgent ? <AgentOrb agent={orbAgent} state={orbState} size={40} /> : null}
+          <div className="min-w-0">
+            {heading ? <h1 className="display text-2xl leading-tight">{title ?? "Personal Assistant Agent"}</h1> : null}
+            {status?.mode === "mock" ? (
+              <p className="mt-1 text-xs text-muted">Mock mode uses fleet counts on this desk. No model is called.</p>
+            ) : null}
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {listen && (listen.speaking || listen.phase === "listening") ? (
@@ -81,7 +89,7 @@ export function ChatColumn({
               reducedMotion={listen.reducedMotion}
             />
           ) : null}
-          {listen ? <ListenButton phase={listen.phase} onToggle={listen.onToggle} /> : null}
+          {listen ? <ListenButton phase={listen.phase} onToggle={listen.onToggle} agent={orbAgent ?? undefined} /> : null}
           {speaker ? <SpeakerToggle enabled={speaker.enabled} onToggle={speaker.onToggle} /> : null}
           {onDeleteChat ? (
             <Button

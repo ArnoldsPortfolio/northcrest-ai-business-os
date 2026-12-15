@@ -4,5 +4,13 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   resolve: { alias: { "@": path.resolve(import.meta.dirname) } },
   oxc: { jsx: { runtime: "automatic" } },
+  plugins: [
+    {
+      name: "css-text-stub",
+      transform(_code, id) {
+        if (id.endsWith(".css")) return { code: "export default {}", map: null };
+      },
+    },
+  ],
   test: { environment: "node", include: ["**/*.test.ts", "**/*.test.tsx"], exclude: ["node_modules", ".next"] },
 });

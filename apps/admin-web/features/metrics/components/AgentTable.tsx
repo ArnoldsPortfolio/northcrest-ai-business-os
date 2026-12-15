@@ -1,5 +1,7 @@
 "use client";
 
+import { AgentOrb } from "@/components/agent-orb/AgentOrb";
+import { orbForAgentKey } from "@/components/agent-orb/orb";
 import { EmptyState } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { relativeTime } from "@/features/shared/time";
@@ -70,7 +72,10 @@ export function AgentTable({ rows, onOpen, activeKey }: Props) {
                   className="rounded-lg text-left hover:text-ink"
                   aria-label={`Open details for ${row.displayName}`}
                 >
-                  {row.displayName}
+                  <span className="inline-flex items-center gap-2">
+                    <RowOrb agentKey={row.agentKey} />
+                    {row.displayName}
+                  </span>
                 </button>
               </td>
               <td className="px-3 py-2.5 text-muted">{row.sector}</td>
@@ -88,6 +93,12 @@ export function AgentTable({ rows, onOpen, activeKey }: Props) {
       </table>
     </div>
   );
+}
+
+function RowOrb({ agentKey }: { agentKey: string }) {
+  const orb = orbForAgentKey(agentKey);
+  if (!orb) return null;
+  return <AgentOrb agent={orb} state="idle" size={24} decorative />;
 }
 
 function ariaSort(sort: { key: AgentSortKey; direction: SortDirection }, key: AgentSortKey): "ascending" | "descending" | "none" {

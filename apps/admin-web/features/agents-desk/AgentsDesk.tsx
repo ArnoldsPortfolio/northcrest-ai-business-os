@@ -1,5 +1,6 @@
 "use client";
 
+import { orbForAgentKey } from "@/components/agent-orb/orb";
 import { ChatColumn } from "@/features/assistant/components/ChatColumn";
 import { ListenButton } from "@/features/assistant/components/ListenButton";
 import { ListenGesturePrompt } from "@/features/assistant/components/ListenGesturePrompt";
@@ -110,6 +111,7 @@ export function AgentsDesk({ agentKey }: { agentKey: string }) {
   const selected = catalog ? findAgent(catalog, agentKey) : null;
   const canChat = !selected || selected.enabled;
   const title = selected?.name ?? "Personal Assistant Agent";
+  const orbAgent = orbForAgentKey(agentKey);
 
   async function toggleListen() {
     if (!canChat) return;
@@ -172,6 +174,7 @@ export function AgentsDesk({ agentKey }: { agentKey: string }) {
             heading
             title={title}
             askLabel={`Message ${title}`}
+            orbAgent={orbAgent}
             speaker={{ enabled: speaker.enabled, onToggle: speaker.toggle }}
             listen={{
               phase,
@@ -194,7 +197,7 @@ export function AgentsDesk({ agentKey }: { agentKey: string }) {
               readLevel={readLevel}
               reducedMotion={reducedMotion}
             />
-            <ListenButton phase={phase} onToggle={() => void toggleListen()} />
+            <ListenButton phase={phase} onToggle={() => void toggleListen()} agent={orbAgent ?? undefined} />
           </div>
         ) : null}
       </div>

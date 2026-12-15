@@ -1,5 +1,7 @@
 "use client";
 
+import { AgentOrb } from "@/components/agent-orb/AgentOrb";
+import { orbForAgentKey } from "@/components/agent-orb/orb";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import type { AgentProfile } from "@/features/assistant/types";
 
@@ -19,8 +21,10 @@ export function AgentProfileSheet({ profile, onClose }: { profile: AgentProfile 
 }
 
 function ProfileBody({ profile }: { profile: AgentProfile }) {
+  const orb = orbForAgentKey(profile.agent.key);
   return (
     <div className="space-y-4 text-sm">
+      {orb ? <AgentOrb agent={orb} state="idle" size={40} /> : null}
       <p>
         Status: <strong>{profile.status}</strong>
       </p>
