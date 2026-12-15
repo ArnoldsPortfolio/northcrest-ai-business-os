@@ -23,7 +23,7 @@ export function MonthGrid({
 }) {
   return (
     <div className="overflow-x-auto">
-      <div className="min-w-[320px]">
+      <div className="min-w-[24rem] md:min-w-0">
         <div className="grid grid-cols-7 gap-px text-center text-[10px] uppercase tracking-wide text-muted sm:text-xs">
           {WEEKDAYS.map((name) => (
             <div key={name} className="py-1">

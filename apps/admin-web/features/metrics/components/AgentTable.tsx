@@ -43,7 +43,7 @@ export function AgentTable({ rows, onOpen, activeKey }: Props) {
                 <button
                   type="button"
                   onClick={() => setSort((current) => nextSort(current, column.key))}
-                  className="inline-flex items-center gap-1 rounded-lg hover:text-ink"
+                  className="inline-flex min-h-11 items-center gap-1 rounded-lg hover:text-ink xl:min-h-0"
                 >
                   {column.label}
                   <SortIcon active={sort.key === column.key} direction={sort.direction} />

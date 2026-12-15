@@ -31,14 +31,14 @@ export default function InboxPage() {
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[320px_1fr]">
+    <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-[20rem_minmax(0,1fr)]">
       <form onSubmit={simulate} className="space-y-3 rounded-3xl border border-line bg-[var(--card)] p-4">
-        <h1 className="display text-3xl">Inbox</h1>
+        <h1 className="display text-3xl leading-tight">Inbox</h1>
         <p className="text-sm opacity-70">Simulate an inbound text. The telephony adapter is a mock.</p>
         <label className="block text-sm">
           Name
           <input
-            className="mt-1 w-full rounded-xl border border-line px-3 py-2"
+            className="mt-1 min-h-11 w-full rounded-xl border border-line px-3 py-2"
             value={name}
             onChange={(event) => setName(event.target.value)}
           />
@@ -46,7 +46,7 @@ export default function InboxPage() {
         <label className="block text-sm">
           Phone
           <input
-            className="mt-1 w-full rounded-xl border border-line px-3 py-2"
+            className="mt-1 min-h-11 w-full rounded-xl border border-line px-3 py-2"
             value={phone}
             onChange={(event) => setPhone(event.target.value)}
           />
@@ -54,7 +54,7 @@ export default function InboxPage() {
         <label className="block text-sm">
           Problem
           <input
-            className="mt-1 w-full rounded-xl border border-line px-3 py-2"
+            className="mt-1 min-h-11 w-full rounded-xl border border-line px-3 py-2"
             value={problem}
             onChange={(event) => setProblem(event.target.value)}
           />

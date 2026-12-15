@@ -21,7 +21,7 @@ export default function EngineersPage() {
   return (
     <>
       <PageHeader title="Engineers" hint="People on your team who changed settings or ran something by hand." />
-      <div className="grid gap-4 xl:grid-cols-[1fr_1.2fr]">
+      <div className="grid gap-4 lg:grid-cols-[1fr_1.2fr]">
         <Card>
           <h2 className="mb-3 text-sm font-semibold">Team</h2>
           {people.length === 0 ? (
@@ -30,7 +30,7 @@ export default function EngineersPage() {
             <ul className="space-y-2">
               {people.map((person) => (
                 <li key={person.name} className="rounded-xl bg-ink/[0.03] px-3 py-2.5">
-                  <div className="flex items-center justify-between text-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm">
                     <span className="font-medium">{person.name}</span>
                     <span className="text-xs text-muted">
                       {person.updateCount} update{person.updateCount === 1 ? "" : "s"} · {relativeTime(person.lastAt, now)}

@@ -30,7 +30,7 @@ export function Composer({
       </label>
       <input
         id={fieldId}
-        className="min-w-0 flex-1 rounded-2xl border border-line bg-paper px-3 py-2 text-sm text-ink"
+        className="min-h-11 min-w-0 flex-1 rounded-2xl border border-line bg-paper px-3 py-2 text-sm text-ink"
         value={draft}
         placeholder={placeholder}
         disabled={sending}

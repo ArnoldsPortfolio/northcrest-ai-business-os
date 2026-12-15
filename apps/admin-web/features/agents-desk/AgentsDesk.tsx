@@ -125,7 +125,12 @@ export function AgentsDesk({ agentKey }: { agentKey: string }) {
   const readLevel = useCallback(() => speaker.playbackLevel.current, [speaker.playbackLevel]);
 
   return (
-    <div className={cn("grid gap-4", canChat ? "lg:grid-cols-[220px_220px_minmax(0,1fr)]" : "lg:grid-cols-[220px_minmax(0,1fr)]")}>
+    <div
+      className={cn(
+        "grid gap-4",
+        canChat ? "md:grid-cols-2 lg:grid-cols-[220px_220px_minmax(0,1fr)]" : "md:grid-cols-[220px_minmax(0,1fr)]",
+      )}
+    >
       <AgentTree
         rows={rows}
         agentKey={agentKey}
@@ -144,7 +149,7 @@ export function AgentsDesk({ agentKey }: { agentKey: string }) {
           onDelete={(id) => chat.deleteThread(id)}
         />
       ) : null}
-      <div>
+      <div className={canChat ? "min-w-0 md:col-span-2 lg:col-span-1" : "min-w-0"}>
         {selected ? (
           <button type="button" className="mb-2 text-sm underline" onClick={() => void openProfile(selected.key)}>
             {selected.name} profile

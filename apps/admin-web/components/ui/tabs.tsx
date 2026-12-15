@@ -14,7 +14,7 @@ export function TabsTrigger({ className, ...props }: React.ComponentProps<typeof
   return (
     <TabsPrimitive.Trigger
       className={cn(
-        "rounded-xl px-3 py-1.5 text-xs font-medium text-muted transition-colors duration-200 hover:text-ink",
+        "min-h-11 rounded-xl px-3 py-1.5 text-xs font-medium text-muted transition-colors duration-200 hover:text-ink xl:min-h-0",
         "data-[state=active]:bg-ink data-[state=active]:text-paper data-[state=active]:shadow-[0_2px_8px_rgb(0_0_0/0.4)]",
         className,
       )}

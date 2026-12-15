@@ -3,17 +3,19 @@ import { civilLabel } from "../range";
 
 export function WeekMarks({ days, marksFor }: { days: string[]; marksFor: (day: string) => { id: string; label: string }[] }) {
   return (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
-      {days.map((day) => (
-        <div key={day} className="rounded-xl border border-line p-2">
-          <p className="text-xs text-muted">{civilLabel(day, { weekday: "short", day: "numeric" })}</p>
-          {marksFor(day).map((mark) => (
-            <p key={mark.id} className="mt-1 truncate text-xs">
-              {mark.label}
-            </p>
-          ))}
-        </div>
-      ))}
+    <div className="overflow-x-auto">
+      <div className="grid min-w-[40rem] grid-cols-7 gap-2 md:min-w-0">
+        {days.map((day) => (
+          <div key={day} className="rounded-xl border border-line p-2">
+            <p className="text-xs text-muted">{civilLabel(day, { weekday: "short", day: "numeric" })}</p>
+            {marksFor(day).map((mark) => (
+              <p key={mark.id} className="mt-1 truncate text-xs">
+                {mark.label}
+              </p>
+            ))}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -40,7 +42,7 @@ export function WeekGrid({
 }) {
   return (
     <div className="overflow-x-auto">
-      <div className="min-w-[720px]">
+      <div className="min-w-[40rem] md:min-w-0">
         <div className="grid grid-cols-[3.5rem_repeat(7,minmax(0,1fr))]">
           <div />
           {days.map((day) => (
