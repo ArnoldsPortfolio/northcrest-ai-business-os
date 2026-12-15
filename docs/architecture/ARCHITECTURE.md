@@ -160,7 +160,7 @@ C4Component
         Component(adapters, "Mock adapters", "Module", "In-memory or database-backed fakes. Wired here only")
         Component(repos, "Repositories", "Module", "One aggregate each. Tenant from the session setting")
         Component(outbox, "Outbox publisher", "Module", "Writes the side effect in the same transaction")
-        Component(assistant, "Personal Assistant Agent", "Python package", "One LangGraph chat turn per catalog agent. Threads are that agent's history. Not F1 to F23")
+        Component(assistant, "Personal Assistant Agent", "Python package", "Default desk chat is one harness turn. The LangGraph route stays behind ASSISTANT_LEGACY_GRAPH. Threads are that agent's history. Not F1 to F23")
         Component(dispatchcal, "Dispatch calendar", "Python package", "Technician jobs from appointments, team meetings, quarterly goals, tenant tab layout")
         Component(governance, "Governance", "Python package", "Versioned policy from packaged docs/agents, shared decisions, verifier, threat screen, retraction, lessons")
         Component(workflows, "Workflow engine", "Python package", "F-node contract, tenant DAG, F1 graph, F2 to F23 module entitlements")
@@ -291,6 +291,9 @@ classDiagram
     class AssistantGraph {
         +invoke(state) TurnState
     }
+    class AgentLoop {
+        +turn() RunResult
+    }
     class ModelPort {
         <<protocol>>
         +respond(request) ModelReply
@@ -303,7 +306,8 @@ classDiagram
     class ChatNextSteps {
         +propose(fleet, threadId) Suggestions
     }
-    AssistantService --> AssistantGraph : one turn
+    AssistantService --> AssistantGraph : only when ASSISTANT_LEGACY_GRAPH=1
+    AssistantService --> AgentLoop : default desk chat
     AssistantGraph --> FleetReadPort : snapshot for this tenant
     AssistantGraph --> ModelPort : mock or OpenAI
     AssistantGraph --> ChatNextSteps : up to three next steps

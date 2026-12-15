@@ -400,7 +400,15 @@ def _chat(model, judge=None):
     governance = GovernanceService(store, FileDocumentCatalog(), judge_adapter)
     tools = ToolRunner(FixedFleet(), SystemClock())
     graph = AssistantGraph(model=model, fleet=FixedFleet(), threads=threads, suggestions=suggestions, tools=tools, governance=governance)
-    service = AssistantService(graph=graph, threads=threads, suggestions=suggestions, mode="mock", model_name="fake", voice_mode="push_to_talk")
+    service = AssistantService(
+        graph=graph,
+        threads=threads,
+        suggestions=suggestions,
+        mode="mock",
+        model_name="fake",
+        voice_mode="push_to_talk",
+        legacy_graph=True,
+    )
     service._governance = governance
     return service, threads
 

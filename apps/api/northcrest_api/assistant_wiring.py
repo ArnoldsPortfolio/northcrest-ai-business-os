@@ -146,5 +146,7 @@ def build_assistant(conn: Connection, binding: ModelBinding | None = None) -> As
         mode=chosen.mode,
         model_name=chosen.model_name,
         voice_mode=voice_mode,
+        legacy_graph=os.environ.get("ASSISTANT_LEGACY_GRAPH", "").strip() == "1",
+        fleet=fleet,
         departments=PostgresDepartmentAccess(conn),
     )
