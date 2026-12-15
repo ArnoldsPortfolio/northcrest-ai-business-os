@@ -18,6 +18,7 @@ from northcrest_workflows.service import (
     list_runs,
     list_versions,
     list_workflows,
+    read_activity,
     read_diagram,
     read_run,
     read_steps,
@@ -25,6 +26,7 @@ from northcrest_workflows.service import (
     remove_workflow,
     rollback_workflow,
     save_step_setting,
+    start_demo,
     start_run,
     update_workflow,
 )
@@ -194,6 +196,18 @@ def trigger(workflow_id: str, body: RunBody, request: Request) -> dict:
     except WorkflowRejected as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return jsonable(result)
+
+
+@router.get("/{workflow_id}/live", summary="Latest run status for the canvas")
+def live(workflow_id: str, request: Request) -> dict:
+    checked = _uuid(workflow_id)
+    return _read(request, lambda conn, _user: read_activity(conn, checked))
+
+
+@router.post("/{workflow_id}/demo", summary="Start a labeled demo run")
+def demo(workflow_id: str, request: Request) -> dict:
+    checked = _uuid(workflow_id)
+    return _manage(request, None, lambda conn, user: start_demo(conn, checked, user.role, user.user_id))
 
 
 @router.get("/{workflow_id}/runs", summary="List runs for a workflow")

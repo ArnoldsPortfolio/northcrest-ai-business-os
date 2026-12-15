@@ -1,10 +1,13 @@
 """Use cases the HTTP layer calls. Authz is checked before any write."""
 
+from uuid import uuid4
+
 from northcrest_workflows.access import manage_refusal, read_refusal
 from northcrest_workflows.dag import validate_graph
 from northcrest_workflows.entitlements import list_entitlements, require_enabled, set_entitlement
 from northcrest_workflows.errors import WorkflowForbidden, WorkflowRejected
 from northcrest_workflows.executor import execute
+from northcrest_workflows.live import activity, demo_step
 from northcrest_workflows.registry import NodeRegistry, production_registry
 from northcrest_workflows.spec import (
     WorkflowSpec,
@@ -177,6 +180,30 @@ def _base(base_version: int | None, current: dict) -> int:
     if base_version is None:
         return int(current["version"])
     return base_version
+
+
+def read_activity(conn, workflow_id: str) -> dict:
+    return activity(WorkflowStore(conn).latest_run(workflow_id))
+
+
+def start_demo(conn, workflow_id: str, role: str, actor: str) -> dict:
+    if role != "platform_admin":
+        raise WorkflowForbidden("Only the platform admin can start a demo run")
+    store = WorkflowStore(conn)
+    graph = store.get_workflow(workflow_id)
+    step_id = _demo_target(graph["spec"])
+    payload = {"demo": True, "label": "Demo run", "current_step": step_id, "step_status": "running"}
+    run, _claimed = store.claim_run(workflow_id, f"demo-{uuid4()}", payload, actor)
+    loaded = store.get_run(str(run["id"]))
+    loaded["steps"] = store.list_steps(str(run["id"]))
+    return activity(loaded)
+
+
+def _demo_target(spec: dict) -> str:
+    try:
+        return demo_step(list(spec.get("nodes") or []))
+    except ValueError as exc:
+        raise WorkflowRejected(str(exc)) from exc
 
 
 def _activatable(graph: dict) -> None:

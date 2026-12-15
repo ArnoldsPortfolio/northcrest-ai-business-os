@@ -317,7 +317,7 @@ flowchart TD
 | `packages/workflows/northcrest_workflows/diagrams.py` | F1–F23 diagram steps and image hit boxes |
 | `apps/admin-web/public/workflows/` | Diagram PNG and Excalidraw files |
 | `apps/admin-web/features/workflows/components/DiagramView.tsx` | Diagram modal and step editor |
-| `apps/api/northcrest_api/workflow_routes.py` | `/v1/workflows` catalog, CRUD, versions, diff, rollback, activate, run |
+| `apps/api/northcrest_api/workflow_routes.py` | `/v1/workflows` catalog, CRUD, versions, diff, rollback, activate, run, `GET /{id}/live`, `POST /{id}/demo` |
 | `packages/workflows/northcrest_workflows/spec.py` | WorkflowSpec, code adapter, hash, diff, projection |
 | `alembic/versions/0012_workflow_specs.py` | `workflow_spec_versions`. Forced RLS |
 | `apps/admin-web/features/workflows/` | Palette, canvas, config, test run, run history |

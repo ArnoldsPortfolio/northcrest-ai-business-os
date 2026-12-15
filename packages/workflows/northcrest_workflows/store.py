@@ -140,6 +140,15 @@ class WorkflowStore:
         row = self._one(_GET_RUN, {"id": run_id}, "Run not found")
         return _public_run(dict(row))
 
+    def latest_run(self, workflow_id: str) -> dict | None:
+        self.get_workflow(workflow_id)
+        row = self._conn.execute(_LATEST_RUN, {"id": workflow_id}).fetchone()
+        if row is None:
+            return None
+        run = _public_run(dict(row))
+        run["steps"] = self.list_steps(str(run["id"]))
+        return run
+
     def list_runs(self, workflow_id: str, limit: int, cursor: str | None) -> dict:
         self.get_workflow(workflow_id)
         stamp, ident = _cursor(cursor)
@@ -491,6 +500,14 @@ _GET_RUN = """
 SELECT id, workflow_id, idempotency_key, status, input, output, error, handoff_target, created_at, finished_at
 FROM workflow_runs
 WHERE id = %(id)s AND deleted_at IS NULL
+"""
+
+_LATEST_RUN = """
+SELECT id, workflow_id, idempotency_key, status, input, output, error, handoff_target, created_at, finished_at
+FROM workflow_runs
+WHERE workflow_id = %(id)s AND deleted_at IS NULL
+ORDER BY created_at DESC, id DESC
+LIMIT 1
 """
 
 _LIST_RUNS = """

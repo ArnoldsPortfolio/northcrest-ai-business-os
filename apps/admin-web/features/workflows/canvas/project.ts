@@ -14,6 +14,7 @@ export function projectFlow(
   issues: Map<string, string>,
   outgoing: Set<string>,
   onAdd: (id: string) => void,
+  options?: { marks?: Record<string, string>; allowAdd?: boolean },
 ): FlowNode[] {
   const previous = new Map(current.map((node) => [node.id, node]));
   return spec.map((node) => {
@@ -33,7 +34,8 @@ export function projectFlow(
         subtitle: node.kind === "flow" ? node.node_key : node.kind,
         kind: node.kind,
         issue: issues.get(node.id) ?? "",
-        showAdd: !outgoing.has(node.id),
+        live: options?.marks?.[node.id],
+        showAdd: options?.allowAdd !== false && !outgoing.has(node.id),
         onAdd,
       },
     };
