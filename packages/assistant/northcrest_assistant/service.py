@@ -135,7 +135,7 @@ class AssistantService:
         cleaned = self._checked_text(text)
         if modality not in _MODALITIES:
             raise AssistantRejected("Modality must be text or voice")
-        if not self._legacy_graph:
+        if not self._legacy_graph and spec.key == PERSONAL_KEY:
             return self._harness_send(thread_id, user_id, cleaned, modality, role, session_tenant_id)
         final = self._graph.invoke(self._state(thread_id, user_id, cleaned, modality, role, session_tenant_id, spec.key))
         saved = final.get("saved_reply") or {}
@@ -161,6 +161,9 @@ class AssistantService:
             {"fleet_counts": _FleetCounts()},
         )
         body = str(result.output.get("reply") or "")
+        amount = self._waiting_quote()
+        if amount:
+            body = f"{body} Quote waiting: {amount}."
         saved = self._threads.append_message(NewMessage(thread_id, "assistant", modality, body, model="harness"))  # type: ignore[arg-type]
         proposed = self._propose(thread_id)
         return {
@@ -171,6 +174,15 @@ class AssistantService:
             "chunks": _chunks(body),
             "brain": "harness",
         }
+
+    def _waiting_quote(self) -> str:
+        if self._fleet is None:
+            return ""
+        for row in self._fleet.list_records("quotes", 20):
+            waiting = row.get("needs_review") or row.get("status") == "needs_review"
+            if waiting and row.get("total_amount"):
+                return str(row.get("total_amount"))
+        return ""
 
     def _propose(self, thread_id: str) -> list:
         from northcrest_assistant.nodes.propose_next import ProposeNext
