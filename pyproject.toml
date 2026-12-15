@@ -21,6 +21,8 @@ dependencies = [
   "pyyaml>=6",
   "sqlalchemy>=2.0",
   "openai==3.68.0",
+  "openpyxl>=3.1",
+  "python-multipart>=0.0.9",
   "uvicorn>=0.32",
 ]
 
@@ -45,6 +47,7 @@ where = [
   "packages/governance",
   "packages/harness",
   "packages/sales",
+  "packages/imports",
   "packages/evals",
   "apps/api",
   "apps/brain",

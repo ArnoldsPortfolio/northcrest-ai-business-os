@@ -33,6 +33,7 @@ from northcrest_api.docs_policy import ApiDocsPolicy
 from northcrest_api.governance_routes import router as governance_router
 from northcrest_api.harness_routes import router as harness_router
 from northcrest_api.health import HealthStatusFactory
+from northcrest_api.import_routes import router as import_router
 from northcrest_api.onboarding_routes import router as onboarding_router
 from northcrest_api.platform_routes import router as platform_router
 from northcrest_api.sales_routes import router as sales_router
@@ -63,6 +64,7 @@ app.include_router(harness_router)
 app.include_router(onboarding_router)
 app.include_router(platform_router)
 app.include_router(sales_router)
+app.include_router(import_router)
 SETTINGS = None
 
 
