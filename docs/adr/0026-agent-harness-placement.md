@@ -1,7 +1,7 @@
 # ADR 0026: One harness library, and a module per flow
 
 Date: 2026-12-15
-Status: Proposed — waiting for Arnold's design review. This record does not change product code, does not deploy, and does not merge itself.
+Status: Proposed. Arnold approved the bucket rules below on 2026-12-15. This record still does not deploy, and it does not by itself change product code.
 
 ## Context
 
@@ -24,6 +24,18 @@ What already exists, and what staging actually runs:
 
 The follow-ups in [docs/ux-roadmap.md](../ux-roadmap.md) (agent-pattern picker, semantic memory, knowledge-graph retrieval, fan-out) stay later items. They are not this runtime.
 
+## Arnold's approved buckets
+
+These rules replace the earlier "almost no model" reading where they differ. The tables below are updated to match.
+
+- A real tool-using agent exists for three roles only: the Voice Receptionist (F3), the Personal Assistant Agent (desk chat, not an F-flow), and Sales Follow-up conversations (an open customer reply on the follow-up loop). Everything else is a script, one wording call, or one RAG answer.
+- Speed-to-lead (F2) is a deterministic chain, plus the emergency-keyword check, plus one model call that only writes reply wording. The first-touch template auto-sends after that check is clear. An AI-written reply stays in Ask until a person approves it. This matches ADR 0025.
+- Scheduling, invoicing, reminders, and routing are deterministic scripts. No model. That covers F1, F4, F5, F6, F7, F8, F9, F10, and F11, and the same rule is applied to the other scripted flows named in the table.
+- FAQ and knowledge answers are pgvector retrieval plus one model call. Not a tool loop. Not GraphRAG.
+- GraphRAG is not used. Relationships that already have foreign keys stay in Postgres.
+
+Where this record disagrees with a looser reading, the disagreement is stated in "Where this can be wrong" and the approved rule is the one implemented.
+
 ## Decision
 
 Ship **one Python harness package**, `packages/harness`, **hosted by the API process**. The worker imports that same package when it drains due work. The voice gateway does not import it. `apps/brain` stays a library inside the API image and does not become a Railway service.
@@ -44,7 +56,7 @@ Each class does one thing. Construction happens in the API (and in the worker en
 | `AutonomyGate` | Applies `NodePolicy`. Auto only for a template whose `after_node` already returned `after_result`. A model send stays in Ask. `agent` is refused unless that step id is in the module's code list. |
 | `ToolRegistry` | The tools for one step: the intersection of the catalog ports, the module allow-list, and the single port on that step. |
 | `ContextWindow` | Builds the prompt slice from the module's `MemoryMap`. Drops every other field. |
-| `SingleCall` | One `ModelPort` call, schema-checked. It does not send, book, price, or call a second tool. Used only by the five bucket-2 steps below. |
+| `SingleCall` | One `ModelPort` call, schema-checked. It does not send, book, price, or call a second tool. Used by F2's wording step and by the FAQ answer. |
 | `RetryBudget` | The F23 rule: classify the typed error, back off 2s, 8s, 30s, same idempotency key, three tries, then dead-letter. It does not run F23's diagram. Booking, payment, and emergency failures also open an F22 task. |
 | `RunObserver` | Trace id, flow, node, duration, token count, tenant from the session setting. No message body. |
 | `EvalHook` | Records the fixture id for the rubric in `docs/agents/EVALUATION.md`. It does not grade with a model on the request path. |
@@ -62,13 +74,13 @@ Each flow is exactly one of these. The simplest bucket that does the job is the 
 5. A full agent. The model picks tools and loops inside the harness.
 6. A hybrid. A scripted backbone with named agent steps inside it.
 
-Counts: **18 in bucket 1, 5 in bucket 2, and none in 3, 4, 5, or 6.**
+Counts: **20 in bucket 1, F2 alone in bucket 2, the knowledge-answer module in bucket 3, F3 in bucket 5, F13's open reply in bucket 6, and nothing in bucket 4.** The Personal Assistant is bucket 5 and is not an F-flow.
 
-GraphRAG is the wrong tool for this product. Customer, job, invoice, technician, and consent are foreign keys in Postgres, behind row-level security. A graph index would be a second copy of those links, without that security, and it can connect two contacts. None of F1–F23 need it.
+GraphRAG stays unused. Customer, job, invoice, technician, and consent are foreign keys under row-level security. A graph index would copy those links without that security.
 
-pgvector RAG is also unused. The knowledge the flows need is the business snapshot (hours, service area, emergency keywords, thresholds, quiet hours, catalog summary, on-call) plus one SQL row. `knowledge_articles` feeds that snapshot. Lookup that has to tolerate wording uses the `tsvector` indexes that already exist. Add pgvector only after a recorded eval shows the snapshot and `tsvector` missing questions callers actually ask, and then only as a tenant-scoped read inside F3. That would move F3's answer step to bucket 3. It would still not be GraphRAG.
+pgvector is the FAQ path Arnold approved. It retrieves `knowledge_articles` chunks for this tenant, then one model call answers from those chunks only. It is not the memory of jobs or invoices. Those stay SQL. The embedder in tests and in staging is a deterministic local function, so a missing API key never calls a paid model and never sends mail.
 
-A full tool loop is unused on purpose. The desk radio is ahead of the runtime. Wiring it up because the control exists would let a saved spec call `PaymentsPort` or skip consent. The assistant's existing loop stays on the desk, with read-only tools, and is not a pattern for these flows.
+A tool loop is allowed only for the three approved agents. The desk's `agent` radio does not grant it to any other step. A saved spec that sets `agent` on F2, F5, or F10 fails closed.
 
 ### Placement
 
@@ -76,21 +88,21 @@ A full tool loop is unused on purpose. The desk radio is ahead of the runtime. W
 |---|---|---|---|---|---|---|---|
 | F1 | One tenant-scoped lead from any source. Unknown tenant stops. Duplicate merges. | 1 | API request | Webhook, form, call, referral | manual | Ack on the request | High, as the pipe. Already runs. |
 | F2 | First reply. Ack now, send the template from the worker. Emergency words go to F22. | 2 | API ack, worker send | Handoff from F1 | `a4` auto template after `d2` is clear. `a3` ask. Else manual. | Ack under 1s. Template inside 60s. The draft is not on the webhook. | High conversion. First money module. |
-| F3 | Answer the call. One slot at a time, read it back, delegate anything that changes a record. | 2 | Voice gateway speaks. API decides. | Inbound call | manual script. One extract per turn when a key is set. | One slot per spoken turn. No tool loop on the call. | High conversion. Voice minutes are the meter. Gateway is not on staging. |
+| F3 | Voice Receptionist. Speaks, listens, and may call the approved tools. Booking, price, and payment stay scripted handoffs. | 5 | Voice gateway speaks. The agent loop runs in the API. | Inbound call | agent, with a fixed tool list. Sends stay mocked. | One spoken turn. The loop is capped. | High conversion. Gateway is not a new Railway service. |
 | F4 | Score 0–100 in `LeadScorer`. Tier A/B book. Tier C is nurtured. | 1 | API | Reply, or an F1 re-score | manual | Same turn as the reply | High conversion. An LLM scorer would be the wrong model. |
 | F5 | Offer three slots. Hold under the exclusion constraint. Calendar write goes to the outbox. | 1 | API hold, worker calendar write | Tier A/B, or a reschedule | manual. Confirmation template is auto only after the hold and F19. | Hold on the request | High. A booked job is the unit of work. |
 | F6 | T-24h, T-2h, T+15m. A reply is confirm, reschedule, cancel, stop, a slot number, or a rating. Ambiguous is a clarification, not a yes. | 1 | Worker | Appointment created | Template auto after F19. Parse is manual. | The clocks above | Medium. Protects the booking. |
-| F7 | Lines are `{sku, qty}`. The server prices them. Over the threshold, the owner decides. | 2 | API, then a staff interrupt | Notes or a remote quote | manual for price and send. One extract, in Ask, only when the input is prose. | Staff turn. The interrupt can wait hours. | High. The quote is the sale. |
+| F7 | Lines are `{sku, qty}` from the form. The server prices them. Over the threshold, the owner decides. | 1 | API, then a staff interrupt | A quote form | manual. No model. | Staff turn. The interrupt can wait hours. | High. The quote is the sale. |
 | F8 | Send the link, chase, capture acceptance, take the deposit. | 1 | API, worker chases | Approved quote | Chase templates auto after F19. Payment failures stay manual at the third miss (F22). | Send after approval. Chases at 48h, day 5, day 9. Expiry 14 days. | High cash. The deposit. |
 | F9 | Match a technician by skill, area, and window. A person handles parts and a widened search. | 1 | API match, worker notify | Deposit paid, or no deposit required | manual. ETA template auto after F19. | Minutes. Emergency preempts. | High. An unassigned job does not get done. |
 | F10 | Close the job, credit the deposit, compute tax from tenant config, send the invoice. | 1 | API | Technician completes the job | manual. Invoice template auto after sign-off and F19. Change-order lines need the customer's yes. | When the job closes | High cash. Creates the receivable. |
 | F11 | Retry a declined card, then the reminder ladder. The owner writes off or sends to collections. | 1 | Worker | Balance due from F10 | Reminder templates auto after F19. Write-off and collections are manual. | Days 1, 3, 5, then day 3, 7, and 14 | High cash. Collects the balance. |
 | F12 | Private rating first. 4 or 5 may get the public link. Below 4 goes to the owner. | 1 | Worker | Paid job | Template auto after F19. The branch is the number. | Ask after 2 hours. Recovery call within 4 hours. | Medium. Reputation, then F14. |
-| F13 | Plan offer, daily recall, win-back. Consent is checked again before every send. | 1 | Worker | Tier C, cancel, no-show, lost quote, or the daily scan | Template auto after a fresh F19 pass. | Daily scan. Season reminders at 60, 30, and 7 days. | Medium. Repeat work. |
+| F13 | Sales follow-up. Clocks and eligibility are a script. An open reply is the follow-up agent. | 6 | API. Timers are rows, not a new service. | Tier C, cancel, no-show, lost quote, or a customer reply | Script auto for templates after F19. Agent only for an open reply. | Daily scan for the script. The agent is one capped loop. | Medium. Repeat work. |
 | F14 | Ask a happy customer. A paid referred job can record a credit. | 1 | Worker, then F1 for the new lead | Happy rating, program on | Template auto after F19. Reward copy stays the legal placeholder. | When the referred job is paid | Medium. |
-| F15 | Owner picks the offer and the cap. A draft waits. Nothing launches until the owner says so. | 2 | Worker, staff approval | Monthly or seasonal plan. Phase 2. | ask for the draft. Launch is manual. | Weekly review. Launch waits. | Phase 2. This one can spend ad budget. |
+| F15 | Owner supplies the offer and the cap. Nothing launches until the owner says so. | 1 | API, staff approval | Monthly or seasonal plan. Phase 2. | manual. Launch is `launch_ad`, which the verifier holds for a person. | Weekly review. Launch waits. | Phase 2. This one can spend ad budget. |
 | F16 | Reconcile, preview payroll, remind on filing dates. A person submits and files. | 1 | Worker | Daily sync. Phase 2. | manual | Daily, quiet hours | Phase 2. An automated payment here is the risk. |
-| F17 | Draft a post and a checklist. A person hires. The roster update is after a 30-day review. | 2 | API, staff approval | Approved hiring need. Phase 2. | ask for the draft. The hire is manual. | A sitting, not a phone turn | Phase 2. Low direct cash. |
+| F17 | A person writes the post. The module tracks the checklist. A person hires. The roster update follows a 30-day review. | 1 | API | Approved hiring need. Phase 2. | manual. No model. | A sitting, not a phone turn | Phase 2. Low direct cash. |
 | F18 | Create the tenant, prove isolation, import the profile, and refuse go-live until the test call passes. | 1 | API | Signed client. Platform admin. | manual | A sitting. Go-live is blocked on the isolation test. | Platform. One-time. |
 | F19 | Consent, quiet hours, do-not-contact, recording flag. Every outbound enters here. | 1 | Inline, in the send port, before it returns | Any SMS, email, or call | manual. A tenant cannot turn the gate off. | Same turn as the send | Compliance. The cost of skipping it is the product. |
 | F20 | Verify, honor a hold, export, or delete. The audit row has no contact columns. | 1 | API, staff confirm | Deletion or export request | manual | Ack inside 24 hours. The 30-day clock. Export link expires in 7 days. | Compliance. |
@@ -104,21 +116,21 @@ One line each, including where an agent would be the wrong tool:
 |---|---|
 | F1 | Bucket 1. Resolving the tenant or merging the lead in a model would break ADR 0005. |
 | F2 | Bucket 2. The money path is the template. `a3` is one Ask draft and cannot send. A tool loop on the webhook misses the 60-second budget and can skip `d2`. |
-| F3 | Bucket 2. One extract fills the current slot. The script calls geo, CRM, and tenancy. Giving the realtime session those tools is how a call books or prices on its own. |
+| F3 | Bucket 5, because Arnold approved the Voice Receptionist as a real agent. The loop's tools are read-snapshot, search-knowledge, and confirm-slot. Book, price, and pay are handoffs to the scripts. I would still refuse a loop that holds those tools. |
 | F4 | Bucket 1. The factors and the thresholds are `LeadScorer` and tenant config. A model score is not auditable. |
 | F5 | Bucket 1. The hold is the exclusion constraint. A model must not invent a third time. |
 | F6 | Bucket 1. The charter treats an ambiguous reply as a clarification, not as a yes. A classifier will sometimes hear yes. |
-| F7 | Bucket 2. Prose notes need one extract that returns `{sku, qty}` only. The field form skips that call. The pricer types every cent. A quoting agent with a send tool is ADR 0006's failure. |
+| F7 | Bucket 1. Arnold kept invoicing and the quote path free of a model. The form submits `{sku, qty}` and the pricer types every cent. Free-text notes wait for a person to pick the SKU. An extract call would be easier and can pick a real but wrong SKU, so it stays out. |
 | F8 | Bucket 1. Chases are clocks and a link. An agent that "handles the objection" will negotiate the price. The objection is logged for a person, then F7 or lost. |
 | F9 | Bucket 1. Skill, area, and window are a query. A model match can ignore a skill. |
 | F10 | Bucket 1. Tax and the deposit credit are the invoice row. The change order is catalog lines the customer accepts. A model total is forbidden. |
 | F11 | Bucket 1. The ladder is dates. The agent does not write off money and does not choose a collections agency. |
 | F12 | Bucket 1. The branch is a number. A model must not post a rating under 4 to a public site. |
-| F13 | Bucket 1. Eligibility, the daily scan, and the three-strike pause are queries. A model must not invent the plan price. |
+| F13 | Bucket 6. The daily scan, consent check, and plan price are a script. An open reply is the Sales Follow-up agent. A loop that also sets the price or the eligibility flag would be the wrong reading of that approval. |
 | F14 | Bucket 1. The code, the duplicate check, and the paid-job credit are rows. Reward sentences stay the legal placeholder. |
-| F15 | Bucket 2, phase 2. One draft from the owner's offer. `AdsPort` stays out of the model's hands. A loop here spends the cap. |
+| F15 | Bucket 1. The owner writes the offer. A draft model was in an earlier pass of this ADR. Arnold limited model calls to speed-to-lead wording, FAQ answers, and the three agents, so the draft call is removed. The trade-off is a plainer campaign until he asks for that call back. |
 | F16 | Bucket 1. Variance over the threshold waits for the owner. A narrative model can invent a figure a person then files. |
-| F17 | Bucket 2, phase 2. One draft of the post and the checklist. Ranking candidates, or writing the background-check sentence, is the risky agent. |
+| F17 | Bucket 1. The checklist is a script and a person hires. A draft model for the job post was in an earlier pass. It is removed under the same limit as F15. The background-check sentence stays the legal placeholder either way. |
 | F18 | Bucket 1. Go-live is the isolation test. An agent that marks the flag is how a second tenant shares a phone number. |
 | F19 | Bucket 1. Consent is a flag. This is the worst place to put a model. |
 | F20 | Bucket 1. Eval S12 fails if a deletion ask deletes from the chat turn. The model does not get a delete tool. |
@@ -296,7 +308,7 @@ flowchart TD
 
 #### F3 Inbound call
 
-Bucket 2. Python folder `f3/`. TypeScript stays in `apps/voice-gateway`: a `SlotScript` that collects one detail, reads it back, and calls `BrainDelegate`.
+Bucket 5. The agent loop runs in the API. TypeScript in `apps/voice-gateway` only speaks and delegates. It is not a new service.
 
 - Ports on the API: `TenancyPort`, `CrmPort`, `GeoPort`, `KnowledgePort` as the snapshot, `TelephonyPort` only to return the transfer the script already chose.
 - Adapters: mock telephony. The realtime SDK, when a key exists, speaks the line the API returns. It is not given tools.
@@ -332,11 +344,11 @@ Bucket 1. Folder `f6/`.
 
 #### F7 Quote build and approval
 
-Bucket 2. Folder `f7/`.
+Bucket 1. Folder `f7/`. No model. The form supplies `{sku, qty}`.
 
 - Ports: `CatalogPort`, `CrmPort`, `DocPort`, `FieldPort`, `NotifyPort`, `ModelPort` for the prose path only.
 - Adapters: mock catalog and documents. The pricer is domain.
-- Scripted: bounds check, margin floor, approval interrupt, proposal after approval. Single call: `LineExtract` returns `{sku, qty}` from notes. Unknown SKU repairs once, then the owner. The field form skips `LineExtract`.
+- Scripted: bounds check, margin floor, approval interrupt, proposal after approval. Unknown SKU repairs once, then the owner. There is no extract call.
 - Tables: `catalog_items`, `quotes`, `quote_lines`.
 
 #### F8 Quote delivery, acceptance, deposit
@@ -377,7 +389,7 @@ Bucket 1. Folder `f10/`.
 
 - Ports: `AccountingPort`, `CatalogPort`, `FieldPort`, `PaymentsPort`.
 - Adapters: mocks. Tax comes from tenant config applied in domain code.
-- Steps: checklist, change-order lines the customer accepts, invoice with the deposit credited. No `call_ids`. A prose extra uses F7's extract only if that module is entitled, and the customer still has to accept the priced line.
+- Steps: checklist, change-order lines the customer accepts, invoice with the deposit credited. No model. A prose extra waits until a person picks the SKU.
 - Tables: `jobs`, `invoices`, `quote_lines`, `payments`.
 
 #### F11 Payment and collections
@@ -411,7 +423,7 @@ Bucket 1. Folder `f12/`.
 
 #### F13 Upsell, maintenance, recall, win-back
 
-Bucket 1. Folder `f13/`.
+Bucket 6. Folder `f13/`. The scan is a script. An open reply is the Sales Follow-up agent.
 
 - Ports: `CrmPort`, `NotifyPort`, `PaymentsPort`, `SchedulerPort`, `SmsPort`.
 - Adapters: mocks.
@@ -429,11 +441,11 @@ Bucket 1. Folder `f14/`.
 
 #### F15 Marketing campaign loop
 
-Bucket 2. Folder `f15/`. Phase 2. Not in the first build.
+Bucket 1. Folder `f15/`. Phase 2. The owner supplies the offer text. No draft model.
 
 - Ports: `NotifyPort`, `AnalyticsPort`. `AdsPort` and `SocialPort` are callable only from a scripted step after the owner approves, never from `ModelPort`.
 - Adapters: mocks, later.
-- Scripted: cap check, pause, weekly join of spend to leads. Single call: `AssetDraft` from the owner's offer. Launch is a staff action.
+- Scripted: cap check, pause, weekly join of spend to leads. Launch is a staff action. `AdsPort` is not on a model.
 - Tables: a new tenant-scoped campaign table in that PR. Until it exists, this module does not run.
 
 #### F16 Finance back office
@@ -447,11 +459,11 @@ Bucket 1. Folder `f16/`. Phase 2.
 
 #### F17 HR
 
-Bucket 2. Folder `f17/`. Phase 2.
+Bucket 1. Folder `f17/`. Phase 2. No draft model.
 
-- Ports: `DocPort`, `EmailPort`, `FieldPort`, `NotifyPort`, `ModelPort` for the draft. `ATSPort` is a later adapter and is not given to the model.
+- Ports: `DocPort`, `EmailPort`, `FieldPort`, `NotifyPort`. No model port.
 - Adapters: mocks.
-- Scripted: checklist, roster update after the human 30-day review. Single call: the post and the checklist text. Background-check wording stays the placeholder, so the draft is not shown as that wording.
+- Scripted: checklist, roster update after the human 30-day review. The post text is the person's. Background-check wording stays the placeholder.
 - Tables: `technicians`, `users`.
 
 #### F18 Tenant onboarding
@@ -540,33 +552,32 @@ A tenant-edited tool list, or a tenant-edited prompt that adds a port, is the ve
 
 ### Where this can be wrong
 
-These are the choices most likely to be the wrong ones, and the trade-off if they are.
+Arnold's rules are the ones to build. These are the places a strict reading can still be the wrong product, and the trade-off of following him anyway.
 
-1. **F3 as a single extract, not a bounded agent.** Callers do not follow a slot script. A loop with read-only tools (snapshot, geo, the current contact) may book more calls. The trade-off is that the same loop, if it ever receives `CalendarPort` or `PaymentsPort`, confirms a visit or a price the guardrails exist to prevent. Upgrade path: one read-only loop in the middle of F3, iteration caps from `LoopGuard` (12 tool calls, 2 clarifications), booking still a scripted handoff. Do not start there. The gateway is not deployed, and voice minutes are the expensive meter.
-2. **F6 as keywords.** Paraphrases ("yeah Tuesday is fine") become clarifications, and some bookings get slower. A single classify call, defaulting to `unsure`, is the upgrade, and it is still bucket 2. The trade-off of doing it now is a model that treats mushy language as confirm. The charter says that is not a yes.
-3. **F7's extract.** A real SKU that is the wrong SKU still prices. The form path avoids that. The trade-off of skipping the extract is that remote notes need a person to pick lines. Prefer the person for the first PR. Add `LineExtract` when the fixture set shows staff retyping the same notes.
-4. **F21 as a template.** Owners may want a narrative. A prose call reads better and can name a cause the counts do not support, which the charter forbids. Upgrade path: bucket 2 with a checker that rejects any number absent from the query, and sends the template when the checker fails.
-5. **No pgvector and no GraphRAG.** A demo that "asks anything about this customer" will tempt both. GraphRAG duplicates foreign keys and is easy to get wrong across contacts. pgvector over `messages` has the same leak if the filter is not this tenant and this contact. `tsvector` and the snapshot are enough until an eval says otherwise. The trade-off is a weaker answer to an odd FAQ on a live call. That FAQ belongs in `knowledge_articles` and the snapshot first, which is cheaper than an embedding index.
-6. **Refusing the desk's `agent` radio.** Someone will wire it because the control is on screen. Leaving it live and unimplemented is confusing. The first code PR should make a step with `autonomy: agent` fail validation unless `call_ids` contains it, and the desk should say the step cannot act on its own. The trade-off is a control that looks disabled. That is the honest state.
-7. **Building F2's send before the worker drains ports.** The library can write `scheduled_work` from the API and look done, while the row sits there, because staging has no worker and the worker does not call a port. The wrong repair is a brain service or an in-request send. The in-request send puts the model and the vendor call on the webhook, which F2 forbids, and it loses the send on a crash after the vendor accepts. The right repair is the worker entry point calling the harness. Turning that process on in Railway is Arnold's decision, separate from this record, and separate from merging it.
-8. **Moving the harness into the voice gateway for latency.** A Python loop next to the audio would need secrets and, under pressure, a database URL. ADR 0001 exists so that does not happen. If a delegate round-trip is too slow, the first cut is a smaller extract and a snapshot cached on the API, not a second brain in the gateway.
-9. **Compiling all 23 flows before the first template sends.** ADR 0004 can be read as "build every subgraph now." That spends the budget on phase-2 HR and ads while no speed-to-lead message leaves the database. The end state can still be a supervisor that routes to a module. The next PR is the harness and F2's template.
+1. **F3 is a real agent.** Callers wander off a script, so the approval matches the job. The wrong build gives that loop `CalendarPort` or `PaymentsPort`. The build keeps those as handoffs to F5 and F8. The gateway stays a speaker and does not become a new Railway service. Voice minutes stay the expensive meter, and staging does not run the gateway today.
+2. **F6 stays keywords.** "Yeah Tuesday is fine" becomes a clarification, not a booking. A classify call would catch more replies and would also turn mush into a yes, which the follow-up charter forbids. Open sentences go to the Sales Follow-up agent instead of a hidden classifier inside F6.
+3. **F7 has no extract call.** Remote notes need a person to pick the SKU. That is slower than one extract, and it avoids pricing a real but wrong SKU. Arnold put this with invoicing, which stays free of a model.
+4. **F13's agent is only the open reply.** The scan, the consent check, and the plan price stay a script. Folding those into the agent would let it invent a price. The trade-off is two mechanisms in one flow.
+5. **F15 and F17 lost their draft calls.** Campaigns and job posts are only as good as the text a person typed. That is the cost of keeping model use to the approved list. A later approval can add one Ask draft without making either flow an agent.
+6. **FAQ answers use pgvector.** An earlier pass of this ADR preferred `tsvector` until an eval failed. Arnold chose pgvector plus one call for knowledge answers. The risk is a retrieval leak across tenants or contacts. Chunks are stored with the session tenant, and the query uses that row-level setting. Embeddings in this build are a local deterministic function, so the path does not spend model money and does not call Gmail. GraphRAG remains the wrong tool: the entity links are already foreign keys.
+7. **The desk `agent` radio.** It still says a step can act on its own. The harness allows that only for F3, the Personal Assistant, and an open F13 reply. Every other `agent` value fails the run.
+8. **F2's send runs in the API process.** Staging has no worker. A separate worker or brain service would match ADR 0001's second entry point and would also be a new Railway service, which this work will not add. The harness writes the send through the mock port inside the API. The trade-off is a slow mock send on the API process. The mock returns immediately, so the webhook can still ack and the send stays out of the model path. Turning on the existing worker process later is a deploy decision for Arnold, not a new service definition.
+9. **The harness stays in the API.** Moving it into the voice gateway for latency would put secrets next to audio. If a delegate is slow, shrink the tool list before moving the process.
 
 ### Rollout
 
-Small PRs, after this one is accepted. Highest money first. None of them deploy. None of them add a Railway service. F19, F22, and F23 are harness behavior the money flows call, so they land before the first unattended send, not as their own agents.
+Separate pull requests, highest money first. Each one branches from latest main. The harness runs in the existing API process. No new Railway service. Every SMS, email, and call is a mock. Gmail stays a mock.
 
-1. `packages/harness` with the classes above, imported by the API. Policy tests. The desk copy for `agent` matches the refusal. No flow runs differently yet.
-2. F19's gate on the send ports, with the existing consent tests.
-3. F22's task and `handoff_state`, and `RetryBudget`, so F2 has somewhere to put an emergency and a failed send.
-4. F2's module: template auto after `d2`, Ask draft that cannot send. The API writes `scheduled_work`. This is the money PR.
-5. The worker's drain calls the harness and the port, idempotently, instead of marking the row sent. Shipping that code is this PR. Running the process on staging waits for Arnold.
-6. F8's deposit chain, then F10's invoice and F11's ladder. Write-off stays manual.
-7. F5's hold, then F4's scorer and F7's form path. F7's extract is a later PR, behind fixtures.
-8. F1 enqueues F2 only when the module is entitled for the session tenant.
-9. F6, F9, F12, then F13, F14, and the F21 template.
-10. F3's slot script only alongside a decision to run the voice gateway. Not before.
-11. F18 and F20 as scripts when onboarding and deletion are in scope. F15, F16, and F17 stay phase 2, each still bucket 2 or bucket 1 as above, each still unable to launch, pay, file, or hire.
+| PR | What lands | Flows |
+|---|---|---|
+| 1 | Harness core, plus speed-to-lead as the hybrid | F2. F19, F22, and F23 ship here as the gate, the escalation, and the retry the hybrid calls. |
+| 2 | Deterministic modules on the same run events | F1, F4, F5, F6, F7, F8, F9, F10, F11, F12, F14, F15, F16, F17, F18, F20, F21 |
+| 3 | pgvector knowledge answer, one model call | The FAQ module. F3 and F13 call it later. No F-number is only an FAQ. |
+| 4 | Sales Follow-up agent | F13. Clocks and eligibility use the scripted runner. The open reply uses the agent loop. |
+| 5 | Personal Assistant on the same harness | No F-number. The desk agent. |
+| 6 | Voice Receptionist | F3 |
+
+F8 and F11 are the cash scripts, so they lead PR 2. F5 and F1 sit in that same PR because a deposit without a booking, and a booking without a lead, cannot be exercised. Splitting them further would stack more pull requests than the approval asked for.
 
 ### Coding rules this keeps
 
