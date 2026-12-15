@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { canvasNodeForFocus } from "../canvas-focus";
 import { NodeInspector } from "../studio/NodeInspector";
 import { sectorColor } from "../studio/sectors";
 import { type PillStatus, stepStatus } from "../studio/status";
@@ -39,7 +40,7 @@ type RunRecord = {
   steps?: Array<{ id: string; node_key: string; status: string; attempt: number; error: string }>;
 };
 
-export function WorkflowEditor({ workflowId }: { workflowId: string }) {
+export function WorkflowEditor({ workflowId, focus = "" }: { workflowId: string; focus?: string }) {
   const router = useRouter();
   const { session } = useSession();
   const [catalog, setCatalog] = useState<CatalogNode[]>([]);
@@ -54,7 +55,7 @@ export function WorkflowEditor({ workflowId }: { workflowId: string }) {
   const [notice, setNotice] = useState("");
   const [diagramKey, setDiagramKey] = useState<string | null>(null);
   const [diagramStep, setDiagramStep] = useState<string | null>(null);
-  const [selectedFlow, setSelectedFlow] = useState("F1");
+  const [selectedFlow, setSelectedFlow] = useState(() => canvasNodeForFocus(focus));
   const [moduleFlags, setModuleFlags] = useState<Record<string, ModuleInfo>>({});
   const [viewMode, setViewMode] = useState<"2d" | "3d">("2d");
   const [live, setLive] = useState(false);

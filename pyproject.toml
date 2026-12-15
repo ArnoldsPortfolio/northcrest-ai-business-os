@@ -40,6 +40,7 @@ where = [
   "packages/dispatch",
   "packages/verticals",
   "packages/workflows",
+  "packages/onboarding",
   "packages/observability",
   "packages/governance",
   "packages/evals",

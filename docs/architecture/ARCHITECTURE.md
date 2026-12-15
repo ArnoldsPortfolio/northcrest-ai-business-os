@@ -164,6 +164,7 @@ C4Component
         Component(dispatchcal, "Dispatch calendar", "Python package", "Technician jobs from appointments, team meetings, quarterly goals, tenant tab layout")
         Component(governance, "Governance", "Python package", "Versioned policy from packaged docs/agents, shared decisions, verifier, threat screen, retraction, lessons")
         Component(workflows, "Workflow engine", "Python package", "F-node contract, tenant DAG, F1 graph, F2 to F23 module entitlements")
+        Component(onboarding, "Client first-run", "Python package", "Owner setup for one company. Creates the first draft through the workflow engine")
         Component(speech, "Reply speech", "Module", "Voice catalog, character cap, per-tenant rate limit")
         Component(eleven, "ElevenLabsSynthesizer", "Adapter", "Streaming text-to-speech. The key stays on the API")
     }
@@ -189,6 +190,8 @@ C4Component
     Rel(dispatchcal, repos, "Appointments, jobs, meetings, goals, tenant config")
     Rel(assistant, ports, "ModelPort and FleetReadPort")
     Rel(routes, workflows, "Catalog, save, activate, and run")
+    Rel(routes, onboarding, "Read, save, skip, or finish first-run setup")
+    Rel(onboarding, workflows, "Creates the first draft graph")
     Rel(workflows, domain, "Preliminary lead score")
     Rel(workflows, repos, "Leads, consent, escalations, run rows")
     Rel(routes, governance, "Owner policy, terms, lessons, kill switch, cost cap")
@@ -489,7 +492,7 @@ Node ids from the flow specification are frozen. The build uses those ids so the
 
 ### 8.4 Flows F1–F23
 
-Twenty-three graphs, 118 decision points. The first implementation slice runs F1–F14 for real, and includes F19, F22, and F23 because the core journey already hands off to them. F15–F17 are specified here and built after the core. F18 (tenant onboarding), F20, and F21 are in the design; they land as soon as the core is solid, and the UI for onboarding and the digest is part of the desk even if some later branches are still thin.
+Twenty-three graphs, 118 decision points. The first implementation slice runs F1–F14 for real, and includes F19, F22, and F23 because the core journey already hands off to them. F15–F17 are specified here and built after the core. F18 (tenant onboarding), F20, and F21 are in the design; they land as soon as the core is solid. The digest UI is part of the desk even if some later branches are still thin. The owner-facing first-run is [ADR 0025](../adr/0025-client-first-run.md). It starts after the owner can sign in. F18, creating the company and the login, is a different step and is not that screen.
 
 **F1 Lead capture and routing** — `f1_lead_capture_and_routing`. Every source becomes one tenant-scoped lead. Resolve the tenant from the number, form key, or webhook secret. Unknown tenant: reject, log, alert, stop. Duplicate open lead: merge a note and re-score in F4. Otherwise create the contact and lead idempotently on `external_id`. A live call continues at F3. SMS consent on file continues at F2 by text. Missing SMS consent flags email-only and continues at F2 by email.
 
@@ -624,7 +627,7 @@ Seed data and mock adapters use fictional companies and people only.
 
 | Screen | Who | What they do |
 |---|---|---|
-| Login | All staff | Email and password. The tenant comes from the user, not a dropdown of other companies. |
+| Login | All staff | Email and password on a branded North Crest page. Errors are plain sentences. The page does not show addresses, environment names, or ids. The company comes from the user, not a dropdown of other companies. |
 | Dashboard (Command Center) | Owner, dispatcher | Today's calls, speed-to-lead, jobs booked, open quotes, money outstanding, urgent escalations, and the latest digest. |
 | Inbox | Dispatcher, owner | Live threads for calls and texts. Buttons to simulate an inbound call or SMS against the mock. A thread shows the customer side, the agent side, and a marker when the brain was asked to decide. |
 | Pipeline | Dispatcher, owner | Kanban of jobs and quotes: new, qualified, quoted, awaiting approval, scheduled, in progress, paid, lost. Moving a card calls the API. |
@@ -633,7 +636,7 @@ Seed data and mock adapters use fictional companies and people only.
 | Invoices | Owner, dispatcher | Balances, the collections ladder (day 3, 7, 14), and a mock "record payment" for local development. |
 | Reviews | Owner | Private ratings, public-link status, and the recovery queue. Low ratings are visually distinct and are not marked public. |
 | Agents | Owner, dispatcher | Personal Assistant opens first. Department agents are folders; a click shows their sub-agents. Each agent has its own chat and a history of conversations for this staff user. Journey metrics stay on this route when the selected key is not in the catalog. |
-| Onboarding | Platform admin, owner | Wizard for F18: tenant, isolation test, profile, mock number, adapter tests, knowledge, pack, test call, test text, sign-off. |
+| Onboarding | Owner | First-run setup for a company that has not finished or skipped it. Confirm the business, pick the first job in plain language, see the steps, then open that draft on the workflow canvas. Dispatchers and technicians are not walked through it. See [ADR 0025](../adr/0025-client-first-run.md). |
 | Settings | Owner | Hours, service area, quiet hours, catalog, approval threshold, margin floor, rate limits, vertical pack, consent and disclosure placeholders, users. The dispatch calendar tab list, order, and default tab are saved here for the whole company. A dispatcher may save that layout too. |
 | Agent metrics | Owner | Status, tasks, success and error rates, latency, cost, tokens, handoffs, escalations, last activity. Mocked behind the metrics read model until real telemetry is wired. |
 | Fleet activity | Owner, dispatcher | Recent updates grouped by Marketing, Sales, Operations, Finance, and Customer Service, with an engineer or agent on each line. |
@@ -645,7 +648,7 @@ The inbox simulator is a first-class v1 feature. It is how Arnold demos the jour
 
 ### 9.4 Desk code structure
 
-`apps/admin-web` is organized by feature: `features/metrics`, `features/fleet`, `features/session`, `features/shell`, `features/shared`, `features/assistant`, `features/agents-desk`, `features/dispatch`, `features/workflows`. Each holds its types, a port, adapters, pure view models, and components. The dispatch calendar is a custom day, week, and month grid in `features/dispatch`. It stays on the black-and-white tokens. See [ADR 0018](../adr/0018-dispatch-calendar.md).
+`apps/admin-web` is organized by feature: `features/metrics`, `features/fleet`, `features/session`, `features/shell`, `features/shared`, `features/assistant`, `features/agents-desk`, `features/dispatch`, `features/workflows`, `features/onboarding`. Each holds its types, a port, adapters, pure view models, and components. The dispatch calendar is a custom day, week, and month grid in `features/dispatch`. It stays on the black-and-white tokens. See [ADR 0018](../adr/0018-dispatch-calendar.md).
 
 The screens never call `fetch` directly except through a port adapter. Metrics, fleet, and session are read ports. The Personal Assistant Agent port also sends a chat turn:
 
@@ -658,6 +661,7 @@ The screens never call `fetch` directly except through a port adapter. Metrics, 
 | `VoicePort` | Whether speech is available, and one audio clip for an assistant reply | `GET` and `POST /v1/assistant/voice` | unavailable, so the browser speaks |
 | `ListenPreferencePort` | Whether this user wants the assistant to listen when the desk opens | `GET` and `PUT /v1/assistant/listen` | off until this session turns it on |
 | `DispatchPort` | The visible range of jobs, meetings, and goals, plus the company tab layout | `GET /v1/dispatch/calendar`, `GET` and `PUT /v1/dispatch/tabs`, `POST` and `PATCH` for meetings and goals | seeded Summit Peak visits, one huddle, one quarterly goal |
+| `OnboardingPort` | Whether this company still needs first-run setup, the plain-language jobs, and the draft that finish creates | `GET /v1/onboarding`, `PUT /v1/onboarding/profile`, `PUT /v1/onboarding/choice`, `POST /v1/onboarding/finish`, `POST /v1/onboarding/skip`, `POST /v1/onboarding/reopen` | skipped, so the mock desk opens on the command center |
 
 `NEXT_PUBLIC_DESK_ADAPTER=mock` swaps in the seeded adapters. Anything else uses the API. Metrics and fleet still add no endpoints of their own. The Personal Assistant Agent calls `/v1/assistant`. The API has no history the metrics screen can read, so the API `MetricsPort` returns empty sparklines and buckets the latest 80 activity rows for the volume chart.
 
@@ -746,8 +750,9 @@ Every table below except the pure platform functions carries `tenant_id`, a fore
 | `workflow_run_steps` | One attempt of one canvas node. Input, output, and error |
 | `leads.assigned_user_id` | Owner assigned when F1 creates a lead. Revision 0009 |
 | `workflow_step_settings` | Email, timeframe, delay, and notes for one diagram step on one tenant workflow. Revision 0010. Forced RLS |
+| `client_onboarding` | One row per company: needed, completed, or skipped; confirmed name, city, and trade; the plain-language job id; the draft workflow id. Revision 0012. Forced RLS. The session tenant is `app_tenant()` |
 
-`knowledge_articles`, `deletion_requests`, `referral_codes`, and `business_hours` are still specified for later revisions. Revision 0001 holds the operational tables above. Revision 0003 adds the four Personal Assistant Agent tables. Revision 0004 adds `assistant_listen_preferences`. Revision 0005 adds `team_meetings` and `quarterly_goals`, and `technicians.user_id`. Revision 0006 adds the governance tables: policy versions and documents, agent runs, decisions, verdicts, violations, banned terms, lessons, eval cases, tenant and agent controls, usage charges, owner alerts, and quarantine. Revision 0007 adds `agent_key` on threads and `assistant_department_access`. Revision 0008 adds the history index and the title length check. Revision 0009 adds the workflow tables and `leads.assigned_user_id`. Revision 0010 adds `workflow_step_settings`. Apply 0006, then 0007, then 0008, then 0009, then 0010.
+`knowledge_articles`, `deletion_requests`, `referral_codes`, and `business_hours` are still specified for later revisions. Revision 0001 holds the operational tables above. Revision 0003 adds the four Personal Assistant Agent tables. Revision 0004 adds `assistant_listen_preferences`. Revision 0005 adds `team_meetings` and `quarterly_goals`, and `technicians.user_id`. Revision 0006 adds the governance tables: policy versions and documents, agent runs, decisions, verdicts, violations, banned terms, lessons, eval cases, tenant and agent controls, usage charges, owner alerts, and quarantine. Revision 0007 adds `agent_key` on threads and `assistant_department_access`. Revision 0008 adds the history index and the title length check. Revision 0009 adds the workflow tables and `leads.assigned_user_id`. Revision 0010 adds `workflow_step_settings`. Revision 0011 adds `tenant_workflow_modules`. Revision 0012 adds `client_onboarding`. Apply them in order through 0012.
 
 Technician jobs on the dispatch calendar are `appointments` joined to `technicians`, plus the `jobs` row when `jobs.appointment_id` is set. A job with no visit time is not placed on the grid. Meetings and goals are their own tables. Which tabs appear, their order, and the default tab live in `tenants.config.dispatch_calendar`. That layout is per tenant: the dispatch board is one shared surface, so two dispatchers at the same company see the same tabs. A missing key shows jobs, then meetings, then goals, and opens on jobs. The external calendar port in section 11 is unchanged. This screen reads the product's own tables.
 

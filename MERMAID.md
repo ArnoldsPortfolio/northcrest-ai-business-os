@@ -52,6 +52,25 @@ flowchart TD
 
 Confirmed by `tests/test_api.py` and `tests/test_postgres.py`.
 
+## Runtime: first-run setup
+
+```mermaid
+flowchart TD
+  gate["apps/admin-web/features/onboarding/components/FirstRunGate.tsx"] --> read["GET /v1/onboarding"]
+  read --> routes["apps/api/northcrest_api/onboarding_routes.py"]
+  routes --> svc["packages/onboarding/northcrest_onboarding/service.py OnboardingService"]
+  svc --> store["packages/onboarding/northcrest_onboarding/store.py"]
+  store --> row[("client_onboarding")]
+  svc --> rename["UPDATE tenants name and config"]
+  finish["POST /v1/onboarding/finish"] --> svc
+  svc --> create["packages/workflows/northcrest_workflows/service.py create_workflow"]
+  create --> graph[("tenant_workflows")]
+  open["Show me"] --> editor["apps/admin-web/features/workflows/components/WorkflowEditor.tsx"]
+  editor --> focus["apps/admin-web/features/workflows/canvas-focus.ts"]
+```
+
+Confirmed by `tests/test_onboarding.py` and `tests/test_onboarding_api.py`. The body `tenant_id` is ignored. A company that already has a row marked skipped or completed does not see the welcome again. Finish creates one draft and a second finish returns that same draft. Only the owner role can write. The lead job places catalog node F1. The other three jobs are drafts with no runnable node, and the canvas opens that catalog diagram.
+
 ## Runtime: simulated lead
 
 ```mermaid
@@ -344,7 +363,11 @@ flowchart TD
 | `docs/adr/0015-personal-assistant-agent.md` | Personal Assistant Agent decision |
 | `apps/admin-web/app/(desk)/dashboard/page.tsx` | Command Center: KPIs, task volume, agent table, fleet and engineer feeds |
 | `apps/admin-web/app/(desk)/agents/page.tsx`, `fleets/page.tsx`, `engineers/page.tsx` | Agents, Fleets, Engineers |
-| `apps/admin-web/lib/create-ports.ts` | Chooses API or mock adapters for the three ports |
+| `apps/admin-web/lib/create-ports.ts` | Chooses API or mock adapters for the desk ports |
+| `apps/admin-web/features/onboarding/` | First-run setup for a company owner |
+| `packages/onboarding/northcrest_onboarding/` | Setup service, plain-language jobs, and the client_onboarding store |
+| `apps/api/northcrest_api/onboarding_routes.py` | GET and writes for /v1/onboarding |
+| `alembic/versions/0012_client_onboarding.py` | client_onboarding table, forced RLS, skip backfill |
 | `docker-compose.yml` | Local multi-container run |
 | `docs/adr/0013-postgres-system-of-record.md` | Data decision |
 

@@ -48,6 +48,9 @@ def seed(migrate_dsn: str, password: str, admin: PlatformAdminAccount | None = N
         _modules(conn, summit, "summit-peak")
         _modules(conn, red, "red-mesa")
         _modules(conn, platform, "north-crest")
+        _skip_client_setup(conn, summit)
+        _skip_client_setup(conn, red)
+        _skip_client_setup(conn, platform)
 
 
 _MODULE_KEYS = tuple(f"F{number}" for number in range(2, 24))
@@ -65,6 +68,18 @@ def _modules(conn: psycopg.Connection, tenant_id: str, slug: str) -> None:
             """,
             (tenant_id, key, enabled),
         )
+
+
+def _skip_client_setup(conn: psycopg.Connection, tenant_id: str) -> None:
+    """Demo companies already have a desk. A later company with no row sees first-run setup."""
+    conn.execute(
+        """
+        INSERT INTO client_onboarding (tenant_id, status)
+        VALUES (%s, 'skipped')
+        ON CONFLICT (tenant_id) DO NOTHING
+        """,
+        (tenant_id,),
+    )
 
 
 def _slug_exists(conn: psycopg.Connection, slug: str) -> bool:

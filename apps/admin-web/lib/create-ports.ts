@@ -16,6 +16,9 @@ import type { FleetFeedPort } from "@/features/fleet/ports";
 import { ApiMetricsAdapter } from "@/features/metrics/adapters/api-metrics-adapter";
 import { MockMetricsAdapter } from "@/features/metrics/adapters/mock-metrics-adapter";
 import type { MetricsPort } from "@/features/metrics/ports";
+import { ApiOnboardingAdapter } from "@/features/onboarding/adapters/api-onboarding-adapter";
+import { MockOnboardingAdapter } from "@/features/onboarding/adapters/mock-onboarding-adapter";
+import type { OnboardingPort } from "@/features/onboarding/ports";
 import { ApiSessionAdapter } from "@/features/session/adapters/api-session-adapter";
 import { MockSessionAdapter } from "@/features/session/adapters/mock-session-adapter";
 import type { SessionPort } from "@/features/session/ports";
@@ -28,6 +31,7 @@ export type Ports = {
   voice: VoicePort;
   listenPreference: ListenPreferencePort;
   dispatch: DispatchPort;
+  onboarding: OnboardingPort;
   mock: boolean;
 };
 
@@ -42,6 +46,7 @@ export function createPorts(mode: string | undefined): Ports {
       voice: new MockVoiceAdapter(),
       listenPreference: new MockListenPreferenceAdapter(),
       dispatch: new MockDispatchAdapter(),
+      onboarding: new MockOnboardingAdapter(),
       mock: true,
     };
   }
@@ -54,6 +59,7 @@ export function createPorts(mode: string | undefined): Ports {
     voice: new ApiVoiceAdapter(),
     listenPreference: new ApiListenPreferenceAdapter(),
     dispatch: new ApiDispatchAdapter(),
+    onboarding: new ApiOnboardingAdapter(),
     mock: false,
   };
 }
