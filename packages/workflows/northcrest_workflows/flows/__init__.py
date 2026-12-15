@@ -12,6 +12,7 @@ from northcrest_workflows.flows.digest import DigestModule
 from northcrest_workflows.flows.dispatch import DispatchModule
 from northcrest_workflows.flows.escalation import EscalationModule
 from northcrest_workflows.flows.finance import FinanceModule
+from northcrest_workflows.flows.follow_up import FollowUpModule
 from northcrest_workflows.flows.hiring import HiringModule
 from northcrest_workflows.flows.invoice import InvoiceModule
 from northcrest_workflows.flows.onboarding import OnboardingModule
@@ -36,6 +37,7 @@ _MODULES: dict[str, type[ChainModule]] = {
     "F10": InvoiceModule,
     "F11": CollectionsModule,
     "F12": ReviewModule,
+    "F13": FollowUpModule,
     "F14": ReferralModule,
     "F15": CampaignModule,
     "F16": FinanceModule,
