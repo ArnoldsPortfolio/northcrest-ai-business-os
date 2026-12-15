@@ -1,5 +1,6 @@
 "use client";
 
+import { ownerTitle } from "../plain-labels";
 import { sectorColor } from "../studio/sectors";
 import { type PaletteItem, groupBySector } from "../view-model";
 
@@ -37,6 +38,7 @@ export function WorkflowPicker({
   enabled,
   canToggle,
   onToggle,
+  technical = false,
 }: {
   items: PaletteItem[];
   selected: string;
@@ -44,6 +46,7 @@ export function WorkflowPicker({
   enabled?: Record<string, boolean>;
   canToggle?: boolean;
   onToggle?: (nodeKey: string, next: boolean) => void;
+  technical?: boolean;
 }) {
   const groups = groupBySector(items);
   return (
@@ -68,8 +71,8 @@ export function WorkflowPicker({
                       onClick={() => onSelect(item.id)}
                       className={`w-full rounded-xl border px-2 py-1.5 text-left text-sm ${active ? "border-ink bg-ink/10" : "border-transparent hover:border-line"}`}
                     >
-                      <span className="block text-[10px] uppercase tracking-[0.14em] text-muted">{item.id}</span>
-                      <span className="block">{item.name}</span>
+                      {technical ? <span className="block text-[10px] uppercase tracking-[0.14em] text-muted">{item.id}</span> : null}
+                      <span className="block whitespace-normal break-words">{ownerTitle(item.name, technical)}</span>
                     </button>
                     {known ? (
                       <ModuleMark id={item.id} on={on} canToggle={Boolean(canToggle) && item.id !== "F1"} onToggle={onToggle} />

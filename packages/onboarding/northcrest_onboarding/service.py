@@ -5,6 +5,7 @@ from collections.abc import Callable
 from northcrest_workflows.service import create_workflow
 
 from northcrest_onboarding.errors import OnboardingForbidden, OnboardingRejected
+from northcrest_onboarding.guide import GuideFacts, guide_for
 from northcrest_onboarding.offers import clean_profile, graph_for, public_offers, public_trades, require_offer
 from northcrest_onboarding.store import OnboardingStore
 
@@ -17,6 +18,22 @@ class OnboardingService:
 
     def read(self) -> dict:
         return self._present(self._store.read())
+
+    def guide(self, role: str) -> dict:
+        saved = self._store.read() or {}
+        company = self._store.company_facts()
+        facts = GuideFacts(
+            business_name=str(saved.get("business_name") or ""),
+            city=str(saved.get("city") or ""),
+            trade=str(saved.get("trade") or ""),
+            offer_id=str(saved.get("offer_id") or ""),
+            workflow_id=str(saved.get("workflow_id") or ""),
+            go_live=bool(company.get("go_live")),
+            vertical=str(company.get("vertical") or ""),
+            telephony=str(company.get("telephony") or ""),
+            has_customer_message=bool(company.get("has_customer_message")),
+        )
+        return guide_for(facts, role)
 
     def save_profile(self, role: str, name: str, city: str, trade: str) -> dict:
         self._owner(role)

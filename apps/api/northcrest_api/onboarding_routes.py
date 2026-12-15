@@ -31,6 +31,11 @@ def read_setup(request: Request) -> dict:
     return _call(request, None, lambda service, _user: service.read())
 
 
+@router.get("/guide")
+def read_guide(request: Request) -> dict:
+    return _call(request, None, lambda service, user: service.guide(user.role))
+
+
 @router.put("/profile")
 def save_profile(body: ProfileBody, request: Request) -> dict:
     payload = body.model_dump()
