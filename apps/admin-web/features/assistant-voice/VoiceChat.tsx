@@ -1,5 +1,7 @@
 "use client";
 
+import { AgentOrb } from "@/components/agent-orb/AgentOrb";
+import { orbStateFrom } from "@/components/agent-orb/orb";
 import { canUseAssistant } from "@/features/assistant/access";
 import { useAssistantRuntime } from "@/features/assistant/runtime";
 import { useSession } from "@/features/shell/session-context";
@@ -67,11 +69,18 @@ export function VoiceChatPanel({ open, onClose }: { open: boolean; onClose: () =
       aria-label="Assistant voice chat"
       className="fixed bottom-24 right-3 z-50 w-[min(24rem,calc(100%-1.5rem))] rounded-2xl border border-white/15 bg-[#161616] p-3 text-paper shadow-xl md:bottom-6"
     >
-      <p className="text-xs uppercase tracking-[0.16em] text-white/60">{PHASE_LABEL[phase]}</p>
+      <div className="flex items-center gap-2">
+        <AgentOrb agent="assistant" state={orbStateFrom(phase === "listening", phase === "speaking")} size={40} />
+        <p className="text-xs uppercase tracking-[0.16em] text-white/60">{PHASE_LABEL[phase]}</p>
+      </div>
       {notice ? <p className="mt-2 text-sm">{notice}</p> : null}
       <div className="mt-2 flex gap-2">
         <button type="button" onClick={() => void talk()} className="rounded-xl bg-ink px-3 py-2 text-sm">
-          <Mic className="mr-1 inline h-4 w-4" aria-hidden />
+          {phase === "listening" ? (
+            <AgentOrb agent="assistant" state="listening" size={24} decorative />
+          ) : (
+            <Mic className="mr-1 inline h-4 w-4" aria-hidden />
+          )}
           Talk to my assistant
         </button>
         <button

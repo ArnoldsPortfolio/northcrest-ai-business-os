@@ -55,7 +55,7 @@ export function AssistantHost() {
               />
             </div>
           ) : null}
-          <ListenButton phase={runtime.phase} onToggle={runtime.toggleListen} />
+          <ListenButton phase={runtime.phase} onToggle={runtime.toggleListen} agent="assistant" />
         </div>
       )}
       {runtime.panelOpen ? null : <AssistantLauncher count={count} onOpen={() => runtime.setPanelOpen(true)} />}

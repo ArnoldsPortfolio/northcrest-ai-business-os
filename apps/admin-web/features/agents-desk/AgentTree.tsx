@@ -1,5 +1,7 @@
 "use client";
 
+import { AgentOrb } from "@/components/agent-orb/AgentOrb";
+import { orbForAgentKey } from "@/components/agent-orb/orb";
 import { cn } from "@/lib/utils";
 import type { AgentRow } from "./tree";
 
@@ -60,7 +62,7 @@ function AgentTreeRow({
           row.enabled ? "" : "opacity-60",
         )}
       >
-        <FolderMark folder={row.folder} open={open} depth={row.depth} />
+        <FolderMark folder={row.folder} open={open} depth={row.depth} agentKey={row.key} />
         <span className="min-w-0">
           <span className="block truncate font-medium">{row.name}</span>
           <span className="block text-[11px] opacity-80">{row.enabled ? "Chat" : "Off in Settings"}</span>
@@ -76,7 +78,8 @@ function choose(row: AgentRow, onSelect: (key: string) => void, onToggle: (key: 
   onToggle(row.key);
 }
 
-function FolderMark({ folder, open, depth }: { folder: boolean; open: boolean; depth: number }) {
+function FolderMark({ folder, open, depth, agentKey }: { folder: boolean; open: boolean; depth: number; agentKey: string }) {
+  const orb = orbForAgentKey(agentKey);
   if (folder) {
     return (
       <span aria-hidden className="w-3 shrink-0 text-center text-xs">
@@ -84,6 +87,7 @@ function FolderMark({ folder, open, depth }: { folder: boolean; open: boolean; d
       </span>
     );
   }
+  if (orb) return <AgentOrb agent={orb} state="idle" size={24} decorative />;
   if (depth === 0) return <span className="w-3 shrink-0" />;
   return <span className="w-3 shrink-0 text-center text-[10px] opacity-70">–</span>;
 }

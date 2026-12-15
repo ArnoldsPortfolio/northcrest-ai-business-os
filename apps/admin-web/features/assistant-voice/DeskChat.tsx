@@ -1,5 +1,7 @@
 "use client";
 
+import { AgentOrb } from "@/components/agent-orb/AgentOrb";
+import { orbStateFrom } from "@/components/agent-orb/orb";
 import { Button } from "@/components/ui/button";
 import { canUseAssistant } from "@/features/assistant/access";
 import { useAssistantRuntime } from "@/features/assistant/runtime";
@@ -10,7 +12,8 @@ import { QUICK_CHIPS, decideCard } from "./desk-chat";
 
 export function DeskChat({ onMic }: { onMic: () => void }) {
   const { session } = useSession();
-  const { thread } = useAssistantRuntime();
+  const { thread, phase, speaker } = useAssistantRuntime();
+  const orbState = orbStateFrom(phase === "listening", speaker.speaking);
   const [cards, setCards] = useState(thread.suggestions);
   const messages = thread.detail?.messages.filter((message) => message.role !== "tool") ?? [];
   useEffect(() => {
@@ -22,9 +25,12 @@ export function DeskChat({ onMic }: { onMic: () => void }) {
   return (
     <div className="flex min-h-[420px] flex-col gap-3">
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold">Assistant</h2>
+        <div className="flex items-center gap-2">
+          <AgentOrb agent="assistant" state={orbState} size={40} />
+          <h2 className="text-lg font-semibold">Assistant</h2>
+        </div>
         <Button type="button" variant="outline" onClick={onMic} aria-label="Switch to voice">
-          <Mic className="h-4 w-4" />
+          {phase === "listening" ? <AgentOrb agent="assistant" state="listening" size={24} decorative /> : <Mic className="h-4 w-4" />}
         </Button>
       </div>
       <ul className="flex flex-1 flex-col gap-2 overflow-y-auto" aria-live="polite">

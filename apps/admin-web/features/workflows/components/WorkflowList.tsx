@@ -1,5 +1,7 @@
 "use client";
 
+import { AgentOrb } from "@/components/agent-orb/AgentOrb";
+import { orbForAgentKey } from "@/components/agent-orb/orb";
 import { api } from "@/lib/api";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -66,6 +68,16 @@ export function WorkflowList() {
   );
 }
 
+function PinnedTitle({ agentKey, title }: { agentKey: string; title: string }) {
+  const orb = orbForAgentKey(agentKey);
+  return (
+    <span className="flex items-center gap-2">
+      {orb ? <AgentOrb agent={orb} state="idle" size={40} decorative /> : null}
+      <span className="text-lg">{title}</span>
+    </span>
+  );
+}
+
 function PinnedAgents({ items }: { items: WorkflowSummary[] }) {
   const { pinned } = arrangeWorkflows(items);
   return (
@@ -76,17 +88,17 @@ function PinnedAgents({ items }: { items: WorkflowSummary[] }) {
           <li key={agent.key}>
             {agent.available && "href" in agent ? (
               <a href={agent.href} className="block rounded-3xl border border-ink bg-[var(--card)] p-4">
-                <p className="text-lg">{agent.title}</p>
+                <PinnedTitle agentKey={agent.key} title={agent.title} />
                 <p className="mt-1 text-xs uppercase tracking-wide text-muted">Open</p>
               </a>
             ) : agent.available ? (
               <a href={`/workflows/${agent.workflow.id}`} className="block rounded-3xl border border-ink bg-[var(--card)] p-4">
-                <p className="text-lg">{agent.title}</p>
+                <PinnedTitle agentKey={agent.key} title={agent.title} />
                 <p className="mt-1 text-xs text-muted">{savedLine(agent.workflow.status, agent.workflow.revision)}</p>
               </a>
             ) : (
               <div className="rounded-3xl border border-ink bg-[var(--card)] p-4">
-                <p className="text-lg">{agent.title}</p>
+                <PinnedTitle agentKey={agent.key} title={agent.title} />
                 <p className="mt-1 text-xs uppercase tracking-wide text-muted">Coming soon</p>
               </div>
             )}

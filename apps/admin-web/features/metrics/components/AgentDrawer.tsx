@@ -1,5 +1,7 @@
 "use client";
 
+import { AgentOrb } from "@/components/agent-orb/AgentOrb";
+import { orbForAgentKey } from "@/components/agent-orb/orb";
 import { EmptyState } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
@@ -52,12 +54,16 @@ function Stat({ label, value }: { label: string; value: string }) {
 function DetailView({ detail }: { detail: AgentDetail }) {
   const { metric, recentRuns, trend } = detail;
   const now = Date.now();
+  const orb = orbForAgentKey(metric.agentKey);
   return (
     <div className="space-y-5">
-      <div>
-        <h3 className="text-xl font-semibold">{metric.displayName}</h3>
-        <div className="mt-1 flex items-center gap-2 text-xs text-muted">
-          {metric.sector} <Badge tone={statusTone(metric.status)}>{metric.status}</Badge>
+      <div className="flex items-center gap-3">
+        {orb ? <AgentOrb agent={orb} state="idle" size={40} /> : null}
+        <div>
+          <h3 className="text-xl font-semibold">{metric.displayName}</h3>
+          <div className="mt-1 flex items-center gap-2 text-xs text-muted">
+            {metric.sector} <Badge tone={statusTone(metric.status)}>{metric.status}</Badge>
+          </div>
         </div>
       </div>
       <dl className="grid grid-cols-2 gap-2">

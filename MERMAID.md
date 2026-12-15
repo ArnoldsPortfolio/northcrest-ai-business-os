@@ -211,7 +211,7 @@ flowchart TD
   runtime --> thread["features/assistant/hooks/use-assistant-thread.ts"]
 ```
 
-`SpeechToTextPort` in `packages/assistant/northcrest_assistant/ports.py` is still unimplemented. The desk uses `BrowserSpeechInput`. A missing recognizer returns `unsupported`. A `NotAllowedError` from `getUserMedia` returns `needs-gesture`, and `ListenGesturePrompt` asks for one tap. `auto_activate` defaults to false. The insert uses `app_tenant()`. Another tenant's session cannot read the row. Confirmed by `tests/test_listen_preference.py`, `tests/test_listen_preference_api.py`, and `apps/admin-web/features/assistant/__tests__/listen.test.ts`. The phaser reads `AnalyserNode` time-domain levels. While a reply plays, it shows the speaking orb. `prefers-reduced-motion: reduce` uses `phaserMotion` `static`.
+`SpeechToTextPort` in `packages/assistant/northcrest_assistant/ports.py` is still unimplemented. The desk uses `BrowserSpeechInput`. A missing recognizer returns `unsupported`. A `NotAllowedError` from `getUserMedia` returns `needs-gesture`, and `ListenGesturePrompt` asks for one tap. `auto_activate` defaults to false. The insert uses `app_tenant()`. Another tenant's session cannot read the row. Confirmed by `tests/test_listen_preference.py`, `tests/test_listen_preference_api.py`, and `apps/admin-web/features/assistant/__tests__/listen.test.ts`. The phaser reads `AnalyserNode` time-domain levels and draws bars while listening. `components/agent-orb/AgentOrb.tsx` draws the mascot from `public/agents/*.svg`. Idle drift, the listening ring, and the speaking glow are CSS on transform and opacity. `prefers-reduced-motion: reduce` stops those animations and uses `phaserMotion` `static` for the bars.
 
 ## Runtime: governing policy on a fleet hop and a desk chat
 
@@ -389,6 +389,7 @@ flowchart TD
 | `apps/admin-web/features/governance/GovernancePanel.tsx` | Owner settings for policy, terms, lessons, quarantine, kill switch |
 | `apps/worker/northcrest_worker/main.py` | Claims outbox rows through claim_pending_outbox |
 | `docs/adr/0019-agent-self-governance.md` | Self-governance decision |
+| `apps/admin-web/components/agent-orb/` | Agent mascot. CSS motion only. SVGs in `public/agents/` |
 | `apps/admin-web/features/assistant/` | Desk port, panel, launcher, `/assistant` page |
 | `docs/adr/0015-personal-assistant-agent.md` | Personal Assistant Agent decision |
 | `apps/admin-web/app/(desk)/dashboard/page.tsx` | Command Center: KPIs, task volume, agent table, fleet and engineer feeds |
