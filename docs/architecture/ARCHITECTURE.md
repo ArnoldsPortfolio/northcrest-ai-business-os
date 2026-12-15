@@ -598,35 +598,35 @@ F23 is the policy. The ports return a typed error (`timeout`, `rate_limited`, `u
 
 ## 9. Frontend design
 
-The staff desk is a Next.js App Router application in `apps/admin-web`, styled with Tailwind and shadcn/ui. It is an operations tool for people running a trades company. It should feel calm, dense, and specific. It should not look like a generic chat product.
+The staff desk is a Next.js App Router application in `apps/admin-web`, styled with Tailwind and shadcn/ui. Home is the Personal Assistant chat. The rest of the desk stays an operations tool for people running a trades company.
 
 ### 9.1 App structure
 
 ```text
 app/(sign-in)/login
 app/(desk)/layout          shell: nav, tenant, role, theme
+app/(desk)/assistant       Home: Personal Assistant chat
 app/(desk)/dashboard       Command Center
-app/(desk)/agents
-app/(desk)/fleets
-app/(desk)/engineers
+app/(desk)/agents          orb hub; fleets and engineers redirect here
+app/(desk)/fleets          redirect to /agents
+app/(desk)/engineers       redirect to /agents
 app/(desk)/inbox
 app/(desk)/pipeline
-app/(desk)/workflows
+app/(desk)/workflows       redirect to /assistant; canvas code stays
 app/(desk)/dispatch
 app/(desk)/invoices
-app/(desk)/reviews
+app/(desk)/reviews         redirect to /assistant
 app/(desk)/onboarding
 app/(desk)/settings
-app/(desk)/assistant    Personal Assistant Agent
 ```
 
 The browser talks to the Next.js app. Server-side route handlers proxy to the Python API so the session cookie stays on one origin. The proxy forwards request and response bodies as bytes (`features/desk-proxy/forward.ts`) so an assistant audio clip is not read as text. It only forwards `/health` and `/v1/*` (`features/desk-proxy/allowlist.ts`). Any other path, including `/docs`, returns 404 and is not sent upstream. The desk does not contain scoring, pricing, or consent rules. If a screen needs a decision, it calls the API. `GET /api/health` is the desk healthcheck. It returns 200 with `{ok, version}` and does not read the session.
 
 ### 9.2 Visual language
 
-The desk is black and white only, in a light and a dark theme. A toggle in the top bar switches them and the choice persists on the device; dark is the default. Status never relies on color: badges use outline, dashed, and solid fills plus a word. This replaces the earlier warm-paper and copper proposal and the short-lived indigo and teal pass.
+The desk is a dark graphite glass surface, with a light theme still available from the top bar on pages other than Home. The choice persists on the device; dark is the default. Status never relies on color alone: badges use outline, dashed, and solid fills plus a word.
 
-- One token pair, `--bg` and `--fg` (plus `--muted` and `--card-rgb`), defined in `app/globals.css` and mapped in `tailwind.config.ts`. Dark: near-black `#080808` with `#F5F5F5` ink. Light: white with `#0A0A0A` ink.
+- One token pair, `--bg` and `--fg` (plus `--muted` and `--card-rgb`), defined in `app/globals.css` and mapped in `tailwind.config.ts`. Dark: graphite `#1C1C1E` with white ink. Light: white with `#0A0A0A` ink. Cards are frosted glass (`backdrop-filter`, a hairline border). Headings may use an italic Fraunces accent. Motion is transform and opacity, and `prefers-reduced-motion` turns it off.
 - Legacy names `paper`, `ink`, `copper`, `pine`, `card`, and `line` map onto the same pair, so screens that have not been rebuilt inherit both themes.
 - Outfit for text and numbers. shadcn-style primitives (button, card, badge, sheet, tabs, dialog, dropdown, popover) live under `components/ui`. `rounded-2xl`, glassy surfaces, 150–250 ms transitions, and `prefers-reduced-motion` turns them off.
 - Charts use the ink and muted tokens, not hues.
@@ -642,7 +642,7 @@ Seed data and mock adapters use fictional companies and people only.
 | Screen | Who | What they do |
 |---|---|---|
 | Login | All staff | Email and password on a branded North Crest page. Errors are plain sentences. The page does not show addresses, environment names, or ids. The company comes from the user, not a dropdown of other companies. |
-| Dashboard (Command Center) | Owner, dispatcher | Today's calls, speed-to-lead, jobs booked, open quotes, money outstanding, urgent escalations, and the latest digest. |
+| Home (`/assistant`) | Owner, dispatcher | The page after sign-in. Greeting, three glance tiles (leads today, quotes out, owed), a 2×2 of quick actions, suggestion chips, the three-orb status line, and a pill ask bar. Owed is hidden when the role cannot see money. A conversation collapses the tiles into frosted bubbles and moves the assistant orb into the header. |
 | Inbox | Dispatcher, owner | Live threads for calls and texts. Buttons to simulate an inbound call or SMS against the mock. A thread shows the customer side, the agent side, and a marker when the brain was asked to decide. |
 | Pipeline | Dispatcher, owner | Kanban of jobs and quotes: new, qualified, quoted, awaiting approval, scheduled, in progress, paid, lost. Moving a card calls the API. |
 | Sales | Owner, dispatcher | Lead board. Stage is New, Talked to, Quote sent, Won, or Lost. Quotes link to a lead. The job kanban stays on Pipeline. |
@@ -650,12 +650,12 @@ Seed data and mock adapters use fictional companies and people only.
 | Dispatch | Owner, dispatcher, technician | Day, week, and month calendar. Technician jobs come from scheduled visits. Owners and dispatchers add team meetings and quarterly goals. A technician sees only visits linked to their login. |
 | Invoices | Owner, dispatcher | Balances, the collections ladder (day 3, 7, 14), and a mock "record payment" for local development. |
 | Reviews | Owner | Private ratings, public-link status, and the recovery queue. Low ratings are visually distinct and are not marked public. |
-| Agents | Owner, dispatcher | Personal Assistant opens first. Department agents are folders; a click shows their sub-agents. The Voice Receptionist, Personal Assistant Agent, and Sales Follow-up show their orb in the list, the chat header, and the profile. Each agent has its own chat and a history of conversations for this staff user. Journey metrics stay on this route when the selected key is not in the catalog. The Voice receptionist and Follow-up rows in that table show the same orbs. |
+| Agents | Owner, dispatcher | Three orbs. A tap opens tone presets (warmer, more formal, more casual) or a short descriptor, saved on that agent's personality. A status line names the agent that is not idle. A short feed lists recent agent actions, team changes, and the latest workflow run. Journey metrics stay on this route for roles that cannot use the assistant. |
 | Onboarding | Owner | First-run setup for a company that has not finished or skipped it, then a checklist with a done or pending state and a button to the screen that finishes each step. Internal checks stay on that list for a platform admin only. See [ADR 0029](../adr/0029-client-first-run.md). |
 | Settings | Owner | Hours, service area, quiet hours, catalog, approval threshold, margin floor, rate limits, vertical pack, consent and disclosure placeholders, users. The dispatch calendar tab list, order, and default tab are saved here for the whole company. A dispatcher may save that layout too. |
 | Agent metrics | Owner | Status, tasks, success and error rates, latency, cost, tokens, handoffs, escalations, last activity. Mocked behind the metrics read model until real telemetry is wired. |
-| Fleet activity | Owner, dispatcher | Recent updates grouped by Marketing, Sales, Operations, Finance, and Customer Service, with an engineer or agent on each line. |
-| Personal Assistant Agent | Owner, dispatcher | Chat on every desk page and on `/assistant`. Replies use this tenant's fleet counts and money. Next steps show the open quote, unpaid invoice, and escalation. A speaker toggle plays the reply with ElevenLabs when a key is set, and with the browser's speech synthesis when it is not. Listen starts and stops the microphone. A phaser shows the mic level. The assistant orb sits in the chat header. It shows listening on the mic button while recording, and a glow while a reply plays. Settings has "Auto-activate assistant when the app opens", off by default. Technicians and platform admins do not see it. |
+| Fleet activity | Owner, dispatcher | The old fleet and engineer pages redirect to Agents. The same `agent_activity` rows feed the Agents hub. |
+| Personal Assistant Agent | Owner, dispatcher | Home, and a chat sheet on the other desk pages. Replies use this tenant's fleet counts and money. Listen starts and stops the microphone. The assistant orb shows listening while recording and a glow while a reply plays. Settings has "Auto-activate assistant when the app opens", off by default. Technicians and platform admins do not see it. |
 
 Technicians get a narrower desk: their own scheduled jobs on the dispatch calendar, the checklist, and time. They can open the calendar tabs the company turned on, and they cannot create meetings, edit goals, or change the tab layout. The API refuses those writes. The nav hides the Personal Assistant Agent from technicians and platform admins.
 
@@ -676,7 +676,9 @@ The screens never call `fetch` directly except through a port adapter. Metrics, 
 | `VoicePort` | Whether speech is available, and one audio clip for an assistant reply | `GET` and `POST /v1/assistant/voice` | unavailable, so the browser speaks |
 | `ListenPreferencePort` | Whether this user wants the assistant to listen when the desk opens | `GET` and `PUT /v1/assistant/listen` | off until this session turns it on |
 | `DispatchPort` | The visible range of jobs, meetings, and goals, plus the company tab layout | `GET /v1/dispatch/calendar`, `GET` and `PUT /v1/dispatch/tabs`, `POST` and `PATCH` for meetings and goals | seeded Summit Peak visits, one huddle, one quarterly goal |
-| `OnboardingPort` | Whether this company still needs first-run setup, the plain-language jobs, and the draft that finish creates | `GET /v1/onboarding`, `PUT /v1/onboarding/profile`, `PUT /v1/onboarding/choice`, `POST /v1/onboarding/finish`, `POST /v1/onboarding/skip`, `POST /v1/onboarding/reopen` | skipped, so the mock desk opens on the command center |
+| `OnboardingPort` | Whether this company still needs first-run setup, the plain-language jobs, and the draft that finish creates | `GET /v1/onboarding`, `PUT /v1/onboarding/profile`, `PUT /v1/onboarding/choice`, `POST /v1/onboarding/finish`, `POST /v1/onboarding/skip`, `POST /v1/onboarding/reopen` | skipped, so the mock desk opens on Home |
+| `GlancePort` | Leads today, quotes outstanding, and unpaid invoice balances for the home tiles | `GET /v1/dashboard` leads, `GET /v1/quotes`, `GET /v1/invoices` | fictional Summit Peak figures |
+| `AgentHubPort` | Personality read and save, and the latest workflow run notes | `GET` and `PUT /v1/assistant/agents/{key}/personality`, `GET /v1/workflows` and `GET /v1/workflows/{id}/runs` | product defaults and one fictional lead-capture run |
 
 `NEXT_PUBLIC_DESK_ADAPTER=mock` swaps in the seeded adapters. Anything else uses the API. Metrics and fleet still add no endpoints of their own. The Personal Assistant Agent calls `/v1/assistant`. The API has no history the metrics screen can read, so the API `MetricsPort` returns empty sparklines and buckets the latest 80 activity rows for the volume chart.
 

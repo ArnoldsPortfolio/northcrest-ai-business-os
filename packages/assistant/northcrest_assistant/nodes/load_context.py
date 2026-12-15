@@ -4,6 +4,7 @@ from northcrest_governance.service import GovernanceService
 
 from northcrest_assistant.agent_catalog import PERSONAL_KEY, PLACEHOLDER_TOOLS, AgentCatalog
 from northcrest_assistant.context import ContextBuilder
+from northcrest_assistant.personality import prompt_note
 from northcrest_assistant.ports import FleetReadPort, ThreadStorePort
 
 _HISTORY = 12
@@ -28,18 +29,21 @@ class LoadContext:
         builder: ContextBuilder,
         governance: GovernanceService | None = None,
         catalog: AgentCatalog | None = None,
+        personalities=None,
     ) -> None:
         self._threads = threads
         self._fleet = fleet
         self._builder = builder
         self._governance = governance
         self._catalog = catalog or AgentCatalog()
+        self._personalities = personalities
 
     def run(self, state: dict) -> dict:
         spec = self._catalog.get(state.get("agent_key"))
         history = self._threads.list_messages(state["thread_id"], _HISTORY)
         fleet = self._snapshot(spec.key, spec.tool_names, spec.name)
-        instructions = self._builder.for_agent(spec.persona, fleet, spec.key == PERSONAL_KEY)
+        note = self._note(spec.key)
+        instructions = self._builder.for_agent(spec.persona, fleet, spec.key == PERSONAL_KEY, personality=note)
         if self._governance is None:
             return {
                 "history": history,
@@ -49,7 +53,7 @@ class LoadContext:
                 "agent_key": spec.key,
             }
         prepared = self._governance.prepare_turn(_governance_agent(spec.key), state.get("user_text") or "", "chat")
-        governed = self._builder.for_agent(spec.persona, fleet, spec.key == PERSONAL_KEY, prepared.prompt)
+        governed = self._builder.for_agent(spec.persona, fleet, spec.key == PERSONAL_KEY, prepared.prompt, note)
         update = {
             "history": history,
             "fleet": fleet,
@@ -78,6 +82,11 @@ class LoadContext:
                 continue
             fleet[kind] = self._fleet.list_records(kind, _RECORDS)
         return fleet
+
+    def _note(self, agent_key: str) -> str:
+        if self._personalities is None:
+            return ""
+        return prompt_note(self._personalities.effective(agent_key))
 
     def _personal(self) -> dict:
         return {

@@ -4,6 +4,7 @@ export type DashboardDto = {
   counts: { leads: number; open_jobs: number; quotes_waiting: number; open_escalations: number };
   metrics: MetricDto[];
   activity: ActivityDto[];
+  leads?: { created_at: string }[];
 };
 
 export type MetricDto = {

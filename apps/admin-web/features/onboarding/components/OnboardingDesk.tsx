@@ -112,17 +112,12 @@ export function OnboardingDesk() {
   function skip() {
     void run(async () => {
       await port.skip();
-      router.replace("/dashboard");
+      router.replace("/");
     });
   }
 
   function openBoard() {
-    if (!record?.workflowId) {
-      router.push("/workflows");
-      return;
-    }
-    const focus = record.offerId ? `?focus=${record.offerId}` : "";
-    router.push(`/workflows/${record.workflowId}${focus}`);
+    router.push("/");
   }
 
   if (session.role !== "owner") {
@@ -131,7 +126,7 @@ export function OnboardingDesk() {
         <div className="max-w-xl">
           <h1 className="display text-4xl tracking-tight">The owner sets this up</h1>
           <p className="mt-4 text-base text-muted">You can keep using the desk.</p>
-          <button type="button" className={`${quietButton} mt-8`} onClick={() => router.push("/dashboard")}>
+          <button type="button" className={`${quietButton} mt-8`} onClick={() => router.push("/")}>
             Go to the desk
           </button>
           <SetupGuide guide={guide} />
@@ -167,7 +162,7 @@ export function OnboardingDesk() {
           error={error}
           pending={pending}
           onOpen={openBoard}
-          onDesk={() => router.push("/dashboard")}
+          onDesk={() => router.push("/")}
           onReopen={() =>
             void run(async () => {
               const saved = await port.reopen();

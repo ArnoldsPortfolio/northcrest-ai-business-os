@@ -25,9 +25,10 @@ class AssistantGraph:
         suggestions: SuggestionStorePort,
         tools: ToolRunner,
         governance: GovernanceService | None = None,
+        personalities=None,
     ) -> None:
         chosen = governance or GovernanceService.builtin()
-        self._load = LoadContext(threads, fleet, ContextBuilder(), chosen)
+        self._load = LoadContext(threads, fleet, ContextBuilder(), chosen, personalities=personalities)
         self._model = CallModel(model, tools, chosen)
         self._tool = RunTool(tools, chosen)
         self._save = SaveTurn(threads, chosen)

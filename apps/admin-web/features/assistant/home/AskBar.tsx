@@ -1,0 +1,44 @@
+"use client";
+
+import type { OrbAgent } from "@/components/agent-orb/orb";
+import { ListenButton } from "@/features/assistant/components/ListenButton";
+import type { ListenPhase } from "@/features/assistant/listen/opening";
+
+export function AskBar({
+  draft,
+  sending,
+  phase,
+  onDraft,
+  onSend,
+  onListen,
+}: {
+  draft: string;
+  sending: boolean;
+  phase: ListenPhase;
+  onDraft: (value: string) => void;
+  onSend: () => void;
+  onListen: () => void;
+}) {
+  return (
+    <form
+      className="glass-tile sticky bottom-0 z-20 mt-3 flex items-center gap-2 rounded-full py-1.5 pl-4 pr-1.5"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSend();
+      }}
+    >
+      <label className="sr-only" htmlFor="home-ask">
+        Ask your assistant
+      </label>
+      <input
+        id="home-ask"
+        value={draft}
+        disabled={sending}
+        onChange={(event) => onDraft(event.target.value)}
+        placeholder="Ask your assistant…"
+        className="min-w-0 flex-1 bg-transparent py-2 text-sm text-ink outline-none placeholder:text-muted"
+      />
+      <ListenButton phase={phase} onToggle={onListen} agent={"assistant" satisfies OrbAgent} appearance="mic" />
+    </form>
+  );
+}

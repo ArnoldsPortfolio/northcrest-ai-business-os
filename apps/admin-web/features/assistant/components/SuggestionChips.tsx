@@ -21,7 +21,7 @@ export function SuggestionChips({
           key={suggestion.id || suggestion.dedupeKey}
           type="button"
           disabled={disabled}
-          className="rounded-full border border-line bg-paper px-3 py-1 text-left text-sm text-ink hover:bg-ink/5 disabled:opacity-50"
+          className="rounded-full border border-ink/15 bg-ink/10 px-3 py-1 text-left text-sm text-ink disabled:opacity-50"
           onClick={() => choose(suggestion, onChoose)}
         >
           {suggestion.title}

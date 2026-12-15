@@ -79,11 +79,10 @@ flowchart TD
   create --> graph[("tenant_workflows")]
   guide["GET /v1/onboarding/guide"] --> svc
   svc --> facts["packages/onboarding/northcrest_onboarding/guide.py"]
-  open["Show me"] --> editor["apps/admin-web/features/workflows/components/WorkflowEditor.tsx"]
-  editor --> focus["apps/admin-web/features/workflows/canvas-focus.ts"]
+  open["Show me"] --> home["app/(desk)/assistant/page.tsx"]
 ```
 
-Confirmed by `tests/test_onboarding.py`, `tests/test_onboarding_guide.py`, and `tests/test_onboarding_api.py`. The guide hides internal checks from anyone who is not a platform admin. The body `tenant_id` is ignored. A company that already has a row marked skipped or completed does not see the welcome again. Finish creates one draft and a second finish returns that same draft. Only the owner role can write. The lead job places catalog node F1. The other three jobs are drafts with no runnable node, and the canvas opens that catalog diagram.
+Confirmed by `tests/test_onboarding.py`, `tests/test_onboarding_guide.py`, and `tests/test_onboarding_api.py`. The guide hides internal checks from anyone who is not a platform admin. The body `tenant_id` is ignored. A company that already has a row marked skipped or completed does not see the welcome again. Finish creates one draft and a second finish returns that same draft. Only the owner role can write. The lead job places catalog node F1. The other three jobs are drafts with no runnable node. `/workflows` and `/workflows/{id}` redirect to Home. The canvas components remain in `features/workflows` and are not linked from the desk.
 
 ## Runtime: simulated lead
 
@@ -106,7 +105,7 @@ The body `tenant_id` is ignored. `reject_body_tenant` keeps the session tenant. 
 
 ```mermaid
 flowchart TD
-  page["Command Center, Agents, Fleets, Engineers"] --> ports["lib/create-ports.ts"]
+  page["Home, Command Center, Agents"] --> ports["lib/create-ports.ts"]
   ports --> api["API adapters"]
   ports --> mock["Mock adapters (NEXT_PUBLIC_DESK_ADAPTER=mock)"]
   api --> proxy["apps/admin-web/app/api/backend/[...path]/route.ts"]
@@ -253,7 +252,14 @@ Importing the API compiles the fleet graphs, which builds the builtin governance
 
 ```mermaid
 flowchart TD
-  page["app/(desk)/agents/page.tsx"] --> desk["features/agents-desk/AgentsDesk.tsx"]
+  page["app/(desk)/agents/page.tsx"] --> hub["features/agents-hub/AgentsHub.tsx"]
+  hub --> personality["GET and PUT /v1/assistant/agents/key/personality"]
+  personality --> store["packages/adapters/northcrest_adapters/personality_store.py"]
+  store --> pgPerson[("agent_personalities")]
+  hub --> feed["features/agents-hub/activity.ts"]
+  feed --> fleetPort["FleetFeedPort.getUpdates"]
+  feed --> runs["GET /v1/workflows and GET /v1/workflows/id/runs"]
+  page --> desk["features/agents-desk/AgentsDesk.tsx"]
   desk --> tree["features/agents-desk/AgentTree.tsx"]
   desk --> history["features/agents-desk/ChatHistory.tsx"]
   desk --> chat["features/assistant/components/ChatColumn.tsx"]
@@ -393,7 +399,9 @@ flowchart TD
 | `apps/admin-web/features/assistant/` | Desk port, panel, launcher, `/assistant` page |
 | `docs/adr/0015-personal-assistant-agent.md` | Personal Assistant Agent decision |
 | `apps/admin-web/app/(desk)/dashboard/page.tsx` | Command Center: KPIs, task volume, agent table, fleet and engineer feeds |
-| `apps/admin-web/app/(desk)/agents/page.tsx`, `fleets/page.tsx`, `engineers/page.tsx` | Agents, Fleets, Engineers |
+| `apps/admin-web/app/(desk)/assistant/page.tsx` | Home: Personal Assistant chat |
+| `apps/admin-web/app/(desk)/agents/page.tsx` | Orb hub, tone panel, status line, activity feed |
+| `apps/admin-web/app/(desk)/fleets/page.tsx`, `engineers/page.tsx` | Redirect to `/agents` |
 | `apps/admin-web/lib/create-ports.ts` | Chooses API or mock adapters for the desk ports |
 | `apps/admin-web/features/onboarding/` | First-run setup for a company owner |
 | `packages/onboarding/northcrest_onboarding/` | Setup service, plain-language jobs, and the client_onboarding store |

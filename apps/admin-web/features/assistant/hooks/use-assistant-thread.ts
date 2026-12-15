@@ -76,9 +76,13 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
     await deliver(draft, "text");
   }
 
+  async function sendText(text: string) {
+    await deliver(text, "text");
+  }
+
   async function sendVoice(text: string) {
     await deliver(text, "voice");
   }
 
-  return { detail, status, suggestions, error, loading, sending, live, draft, setDraft, send, sendVoice };
+  return { detail, status, suggestions, error, loading, sending, live, draft, setDraft, send, sendText, sendVoice };
 }

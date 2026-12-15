@@ -54,7 +54,7 @@ export function listenControls(runtime: AssistantRuntimeValue) {
 export function AssistantRuntime({ children }: { children: React.ReactNode }) {
   const { assistant, voice, listenPreference } = usePorts();
   const pathname = usePathname();
-  const deskOwnsVoice = pathname === "/assistant" || pathname.startsWith("/agents");
+  const deskOwnsVoice = pathname === "/" || pathname === "/assistant" || pathname.startsWith("/agents");
   const { session } = useSession();
   const allowed = canUseAssistant(session.role);
   const speaker = useReplySpeaker(voice);

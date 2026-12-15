@@ -9,7 +9,8 @@ import { ChevronLeft, ChevronRight, Hexagon, Mic, PanelLeftClose, PanelLeftOpen 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { DESK_NAV, type NavItem, isActive, navForRole } from "./nav";
+import { onDeskNav } from "./desk-nav";
+import { DESK_NAV, HOME_HREF, type NavItem, isActive, navForRole } from "./nav";
 import { readCollapsed, writeCollapsed } from "./sidebar-preference";
 
 const NARROW = "(max-width: 767px)";
@@ -102,6 +103,7 @@ export function Sidebar() {
   const pathname = usePathname();
   const voice = useVoiceHost();
   const { session } = useSession();
+  const home = pathname === HOME_HREF;
   const canTalk = canUseAssistant(session.role);
   const workNav = navForRole(session.role).work;
   const [collapsed, setCollapsed] = useState(false);
@@ -117,6 +119,7 @@ export function Sidebar() {
     if (!ready) return;
     writeCollapsed(window.localStorage, collapsed);
   }, [collapsed, ready]);
+  useEffect(() => onDeskNav(() => setPhoneOpen(true)), []);
   useEffect(() => {
     if (!phoneOpen) return undefined;
     return releaseScrollLock();
@@ -132,7 +135,7 @@ export function Sidebar() {
 
   return (
     <>
-      {phoneOpen ? <div className="w-[4.25rem] shrink-0 md:hidden" aria-hidden /> : null}
+      {phoneOpen && !home ? <div className="w-[4.25rem] shrink-0 md:hidden" aria-hidden /> : null}
       {phoneOpen ? (
         <button type="button" aria-label="Close navigation" className="fixed inset-0 z-40 bg-ink/40 md:hidden" onClick={collapsePhone} />
       ) : null}
@@ -140,6 +143,7 @@ export function Sidebar() {
         id="desk-sidebar"
         className={cn(
           "glass flex shrink-0 flex-col border-y-0 border-l-0 py-3",
+          home && !phoneOpen && "max-md:hidden",
           phoneOpen ? "fixed inset-y-0 left-0 z-50 w-60 px-3 shadow-2xl" : "sticky top-0 z-40 h-dvh w-[4.25rem] px-1.5",
           "md:static md:z-auto md:h-auto md:min-h-screen md:py-4 md:shadow-[8px_0_32px_-12px_rgb(0_0_0/0.45)]",
           collapsed ? "md:w-[4.5rem] md:px-2" : "md:w-60 md:px-3",
@@ -159,7 +163,7 @@ export function Sidebar() {
           <span className={phoneOpen ? undefined : "sr-only"}>{phoneOpen ? "Collapse" : "Expand navigation"}</span>
         </button>
         <Link
-          href="/dashboard"
+          href={HOME_HREF}
           onClick={collapsePhone}
           className={cn(
             "flex min-h-11 items-center gap-2.5 rounded-xl px-3 xl:min-h-0",

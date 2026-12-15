@@ -2,38 +2,32 @@ import {
   Bot,
   CalendarRange,
   Handshake,
-  Hexagon,
   Inbox,
-  Layers,
   LayoutDashboard,
   type LucideIcon,
   MessageSquare,
   Receipt,
   Settings,
   Sparkles,
-  Star,
   UsersRound,
-  Workflow,
 } from "lucide-react";
 
 export type NavItem = { href: string; label: string; icon: LucideIcon };
 
+export const HOME_HREF = "/";
+
 export const DESK_NAV: NavItem[] = [
+  { href: HOME_HREF, label: "Home", icon: MessageSquare },
   { href: "/dashboard", label: "Command Center", icon: LayoutDashboard },
-  { href: "/assistant", label: "Assistant", icon: MessageSquare },
   { href: "/agents", label: "Agents", icon: Bot },
-  { href: "/fleets", label: "Fleets", icon: Layers },
-  { href: "/engineers", label: "Engineers", icon: UsersRound },
+  { href: "/teammates", label: "Teammates", icon: UsersRound },
 ];
 
 export const WORK_NAV: NavItem[] = [
   { href: "/inbox", label: "Inbox", icon: Inbox },
-  { href: "/pipeline", label: "Pipeline", icon: Hexagon },
   { href: "/sales", label: "Sales", icon: Handshake },
-  { href: "/workflows", label: "Workflows", icon: Workflow },
-  { href: "/dispatch", label: "Dispatch", icon: CalendarRange },
+  { href: "/dispatch", label: "Calendar", icon: CalendarRange },
   { href: "/invoices", label: "Invoices", icon: Receipt },
-  { href: "/reviews", label: "Reviews", icon: Star },
   { href: "/onboarding", label: "Onboarding", icon: Sparkles },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
@@ -47,5 +41,6 @@ export function navForRole(role: string): { desk: NavItem[]; work: NavItem[] } {
 }
 
 export function isActive(pathname: string, href: string): boolean {
+  if (href === "/") return pathname === "/";
   return pathname === href || pathname.startsWith(`${href}/`);
 }
