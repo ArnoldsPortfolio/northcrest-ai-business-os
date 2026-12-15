@@ -8,6 +8,7 @@ import { readDepartmentGate } from "../open-chat";
 describe("agent chats", () => {
   it("keeps the personal assistant on home and gives the others their own route", () => {
     expect(chatHref("personal-assistant")).toBe("/");
+    expect(chatHref("assistant")).toBe("/");
     expect(chatHref("cs-voice-receptionist")).toBe("/agents/cs-voice-receptionist/chat");
     expect(chatHref("sales-lead-follow-up")).toBe("/agents/sales-lead-follow-up/chat");
   });

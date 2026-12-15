@@ -3,6 +3,7 @@
 import type { OrbAgent } from "@/components/agent-orb/orb";
 import { ListenButton } from "@/features/assistant/components/ListenButton";
 import type { ListenPhase } from "@/features/assistant/listen/opening";
+import { useEffect, useRef } from "react";
 
 export function AskBar({
   draft,
@@ -19,6 +20,10 @@ export function AskBar({
   onSend: () => void;
   onListen: () => void;
 }) {
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    field.current?.focus();
+  }, []);
   return (
     <form
       className="glass-tile sticky bottom-0 z-20 mt-3 flex items-center gap-2 rounded-full py-1.5 pl-4 pr-1.5"
@@ -32,6 +37,7 @@ export function AskBar({
       </label>
       <input
         id="home-ask"
+        ref={field}
         value={draft}
         disabled={sending}
         onChange={(event) => onDraft(event.target.value)}

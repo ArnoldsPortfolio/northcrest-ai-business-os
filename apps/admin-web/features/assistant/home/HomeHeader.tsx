@@ -7,7 +7,7 @@ import { useSession } from "@/features/shell/session-context";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { LogOut, Menu as MenuIcon } from "lucide-react";
 
-export function HomeHeader({ orb, state, extra }: { orb: boolean; state: OrbState; extra?: React.ReactNode }) {
+export function HomeHeader({ state, status, extra }: { state: OrbState; status: string; extra?: React.ReactNode }) {
   const { session, signOut } = useSession();
   const initials = session.userName
     .split(" ")
@@ -16,27 +16,26 @@ export function HomeHeader({ orb, state, extra }: { orb: boolean; state: OrbStat
     .join("");
 
   return (
-    <header className="grid grid-cols-[2.75rem_1fr_2.75rem] items-center">
+    <header className="flex items-center gap-2">
       <button
         type="button"
-        className="grid h-11 w-11 place-items-center rounded-full text-ink md:hidden"
+        className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-ink md:hidden"
         aria-label="Open navigation"
         aria-controls="desk-sidebar"
         onClick={() => requestDeskNav()}
       >
         <MenuIcon size={20} aria-hidden />
       </button>
-      <span className="hidden md:block" aria-hidden />
-      <div className="flex items-center justify-center gap-2">
-        {orb ? <AgentOrb agent="assistant" state={state} size={40} /> : null}
-        <p className="text-sm font-semibold tracking-wide text-ink">North Crest</p>
+      <AgentOrb agent="assistant" state={state} size={40} />
+      <div className="min-w-0 flex-1">
+        <h1 className="truncate text-lg font-semibold text-ink">Personal Assistant</h1>
+        <p className="text-xs text-muted">{status}</p>
       </div>
-      <div className="flex items-center justify-end gap-2">
-        {extra}
+      {extra}
       <Menu.Root>
         <Menu.Trigger
           aria-label={`Account menu for ${session.userName}`}
-          className="grid h-11 w-11 place-items-center justify-self-end rounded-full border border-ink/20 text-xs font-semibold text-ink"
+          className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-ink/20 text-xs font-semibold text-ink"
         >
           {initials}
         </Menu.Trigger>
@@ -54,8 +53,7 @@ export function HomeHeader({ orb, state, extra }: { orb: boolean; state: OrbStat
             </Menu.Item>
           </Menu.Content>
         </Menu.Portal>
-        </Menu.Root>
-      </div>
+      </Menu.Root>
     </header>
   );
 }
