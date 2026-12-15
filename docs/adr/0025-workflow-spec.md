@@ -1,7 +1,7 @@
 # ADR 0025: One versioned workflow spec for code and the canvas
 
 Date: 2026-12-15
-Status: Proposed — waiting for Arnold's design review
+Status: **Superseded/Cancelled** on 2026-12-15. The node canvas is out of the product plan. It was too complex for owners. The decision is [Agent personas and avatars](../requirements/agent-personas-and-avatars.md). The text below is the old decision. It is not the plan. The code it names stays until a cleanup pass.
 
 ## Context
 

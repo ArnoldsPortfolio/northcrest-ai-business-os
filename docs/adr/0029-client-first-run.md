@@ -1,7 +1,7 @@
 # ADR 0029: A new company owner gets a plain first-run, then one draft on the canvas
 
 Date: 2026-12-14
-Status: Proposed — waiting for Arnold's design review
+Status: The canvas ending is **Superseded/Cancelled** on 2026-12-15. Opening a draft on the node canvas is out of the product plan. See [Agent personas and avatars](../requirements/agent-personas-and-avatars.md). The sign-in page and the setup questions in the text below are not the canvas. The code stays until a cleanup pass.
 
 ## Context
 

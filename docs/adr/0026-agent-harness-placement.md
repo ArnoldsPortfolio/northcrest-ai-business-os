@@ -1,7 +1,7 @@
 # ADR 0026: One harness library, and a module per flow
 
 Date: 2026-12-15
-Status: Proposed. Arnold approved the bucket rules below on 2026-12-15. This record still does not deploy, and it does not by itself change product code.
+Status: Proposed. Arnold approved the bucket rules below on 2026-12-15. This record still does not deploy, and it does not by itself change product code. The node canvas named later in this record was cancelled the same day. See [Agent personas and avatars](../requirements/agent-personas-and-avatars.md). That cancellation does not change the harness placement.
 
 ## Context
 

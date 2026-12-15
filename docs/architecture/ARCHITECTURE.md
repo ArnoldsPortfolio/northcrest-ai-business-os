@@ -39,7 +39,7 @@ Confirmed by Arnold on 2026-12-12. The full record is [docs/BUSINESS_REQUIREMENT
 |---|---|
 | Goal | Multi-tenant SaaS. Agents run the home-services journey and the back office. |
 | People | Caller, owner, dispatcher, technician, North Crest platform admin. |
-| Workflows | F1–F23. |
+| Workflows | F1–F23 were confirmed on 2026-12-12. The node canvas for them was cancelled on 2026-12-15. |
 | Must-have | 23 P0 features. P1 and P2 can wait. |
 | First slice | P0, F1–F14 end to end, full UI, plus the consent, escalation, and error gates those flows already use. |
 | Phone and SMS | Mock. Port shaped for Twilio or Telnyx later. No real vendor adapter now. |
@@ -503,6 +503,8 @@ Node ids from the flow specification are frozen. The build uses those ids so the
 
 ### 8.4 Flows F1–F23
 
+The node-canvas plan for these flows is **Superseded/Cancelled** on 2026-12-15. It was too complex for owners. Owners use the agent orbs, a tone panel, and a status strip. There is no graph in the product plan. The decision is [Agent personas and avatars](../requirements/agent-personas-and-avatars.md). The paragraphs below describe the code that is still in the tree. A cleanup pass removes the canvas. They are not instructions to build more of it.
+
 Twenty-three graphs, 118 decision points. The first implementation slice runs F1–F14 for real, and includes F19, F22, and F23 because the core journey already hands off to them. F15–F17 are specified here and built after the core. F18 (tenant onboarding), F20, and F21 are in the design; they land as soon as the core is solid. The digest UI is part of the desk even if some later branches are still thin. The owner-facing first-run is [ADR 0029](../adr/0029-client-first-run.md). It starts after the owner can sign in. F18, creating the company and the login, is a different step and is not that screen.
 
 **F1 Lead capture and routing** — `f1_lead_capture_and_routing`. Every source becomes one tenant-scoped lead. Resolve the tenant from the number, form key, or webhook secret. Unknown tenant: reject, log, alert, stop. Duplicate open lead: merge a note and re-score in F4. Otherwise create the contact and lead idempotently on `external_id`. A live call continues at F3. SMS consent on file continues at F2 by text. Missing SMS consent flags email-only and continues at F2 by email.
@@ -643,7 +645,7 @@ Seed data and mock adapters use fictional companies and people only.
 | Inbox | Dispatcher, owner | Live threads for calls and texts. Buttons to simulate an inbound call or SMS against the mock. A thread shows the customer side, the agent side, and a marker when the brain was asked to decide. |
 | Pipeline | Dispatcher, owner | Kanban of jobs and quotes: new, qualified, quoted, awaiting approval, scheduled, in progress, paid, lost. Moving a card calls the API. |
 | Sales | Owner, dispatcher | Lead board. Stage is New, Talked to, Quote sent, Won, or Lost. Quotes link to a lead. The job kanban stays on Pipeline. |
-| Workflows | Owner, dispatcher, platform admin | A full-height canvas for one tenant spec. It opens in monitor mode: steps are not draggable, connectable, or deletable, and pan and zoom stay on. Only a platform admin can turn on Edit. The latest run paints a traveling border on the running step, a check on a finished step, red on a failure, and amber while a step is waiting. No run means idle. Run demo writes a labeled demo run for that session tenant. Voice Receptionist, Personal Assistant Agent, and Sales Follow-up stay pinned above the list; a missing workflow is marked coming soon. Drag, tidy, and delete stay behind Edit. The start step cannot be deleted. An automatic send whose check is gone waits for approval. The spec is versioned. A stale save is rejected. Lead capture runs. Other steps can sit on a draft and cannot activate. Each step has its own autonomy. See [ADR 0025](../adr/0025-workflow-spec.md). |
+| Workflows | Owner, dispatcher, platform admin | Cancelled on 2026-12-15. The node canvas is not the product. The route still opens the old canvas until a cleanup pass. Owners use the agent orbs. See [Agent personas and avatars](../requirements/agent-personas-and-avatars.md). The old screen was a full-height canvas for one tenant spec. It opens in monitor mode: steps are not draggable, connectable, or deletable, and pan and zoom stay on. Only a platform admin can turn on Edit. The latest run paints a traveling border on the running step, a check on a finished step, red on a failure, and amber while a step is waiting. No run means idle. Run demo writes a labeled demo run for that session tenant. Voice Receptionist, Personal Assistant Agent, and Sales Follow-up stay pinned above the list; a missing workflow is marked coming soon. Drag, tidy, and delete stay behind Edit. The start step cannot be deleted. An automatic send whose check is gone waits for approval. The spec is versioned. A stale save is rejected. Lead capture runs. Other steps can sit on a draft and cannot activate. Each step has its own autonomy. See [ADR 0025](../adr/0025-workflow-spec.md). |
 | Dispatch | Owner, dispatcher, technician | Day, week, and month calendar. Technician jobs come from scheduled visits. Owners and dispatchers add team meetings and quarterly goals. A technician sees only visits linked to their login. |
 | Invoices | Owner, dispatcher | Balances, the collections ladder (day 3, 7, 14), and a mock "record payment" for local development. |
 | Reviews | Owner | Private ratings, public-link status, and the recovery queue. Low ratings are visually distinct and are not marked public. |
@@ -762,7 +764,7 @@ Every table below except the pure platform functions carries `tenant_id`, a fore
 | `workflow_run_steps` | One attempt of one canvas node. Input, output, and error |
 | `leads.assigned_user_id` | Owner assigned when F1 creates a lead. Revision 0009 |
 | `workflow_step_settings` | Email, timeframe, delay, and notes for one diagram step on one tenant workflow. Revision 0010. Forced RLS |
-| `workflow_spec_versions` | One saved `WorkflowSpec` per version, with a content hash. Revision 0012. Forced RLS. The canvas and the engine read this row. Instance rows are rewritten from it on save |
+| `workflow_spec_versions` | One saved `WorkflowSpec` per version, with a content hash. Revision 0012. Forced RLS. The canvas plan that read this row was cancelled on 2026-12-15. The table remains until cleanup |
 | `client_onboarding` | One row per company: needed, completed, or skipped; confirmed name, city, and trade; the plain-language job id; the draft workflow id. Revision 0017. Forced RLS. The session tenant is `app_tenant()` |
 
 `knowledge_articles`, `deletion_requests`, `referral_codes`, and `business_hours` are still specified for later revisions. Revision 0001 holds the operational tables above. Revision 0003 adds the four Personal Assistant Agent tables. Revision 0004 adds `assistant_listen_preferences`. Revision 0005 adds `team_meetings` and `quarterly_goals`, and `technicians.user_id`. Revision 0006 adds the governance tables: policy versions and documents, agent runs, decisions, verdicts, violations, banned terms, lessons, eval cases, tenant and agent controls, usage charges, owner alerts, and quarantine. Revision 0007 adds `agent_key` on threads and `assistant_department_access`. Revision 0008 adds the history index and the title length check. Revision 0009 adds the workflow tables and `leads.assigned_user_id`. Revision 0010 adds `workflow_step_settings`. Revision 0016 adds the sales stage on leads and a quote's link to its lead. Revision 0017 adds `client_onboarding`. Apply them in order through 0017.
@@ -959,13 +961,13 @@ This design copies no third-party source. When the build starts, MIT, Apache-2.0
 | [0020](../adr/0020-agents-tab.md) | Agents tab, department catalog, per-agent chat |
 | [0021](../adr/0021-agent-chat-history.md) | Nested department folders and per-agent chat history |
 | [0022](../adr/0022-suggestion-chips-and-spoken-replies.md) | Suggestion chips, delete confirmation, spoken replies on the Agents tab |
-| [0023](../adr/0023-langgraph-workflow-nodes.md) | LangGraph node contract, tenant DAG, run steps instead of the Postgres checkpointer |
-| [0024](../adr/0024-workflow-module-entitlements.md) | F2–F23 are per-tenant modules. Only the platform admin can turn them on |
-| [0025](../adr/0025-workflow-spec.md) | One versioned workflow spec for the canvas and the engine. Per-step speed-to-lead policy |
+| [0023](../adr/0023-langgraph-workflow-nodes.md) | Superseded/Cancelled 2026-12-15. F1–F23 node canvas. Too complex for owners |
+| [0024](../adr/0024-workflow-module-entitlements.md) | Superseded/Cancelled 2026-12-15 with the node canvas |
+| [0025](../adr/0025-workflow-spec.md) | Superseded/Cancelled 2026-12-15. Versioned WorkflowSpec for the canvas |
 | [0026](../adr/0026-agent-harness-placement.md) | Proposed. One harness library in the API image, and a module per flow. Most of F1–F23 stay scripts. |
 | [0027](../adr/0027-personal-assistant-agent-expansion.md) | Proposed. Personal Assistant stays suggest-only. No merge until Arnold approves. |
 | [0028](../adr/0028-sales-crm-import-and-spend.md) | Proposed. Sales CRM, operator import, and marketing spend. An imported contact is not contacted until that channel has a recorded grant. |
-| [0029](../adr/0029-client-first-run.md) | Proposed. A new owner confirms the company, picks a first job in plain language, and opens that draft. |
+| [0029](../adr/0029-client-first-run.md) | Sign-in and setup questions stay. The ending that opens a canvas draft was cancelled on 2026-12-15. |
 | [0030](../adr/0030-team-member-access.md) | Fixed Owner, Admin, and Technician roles on the user row. Invites are single-use outbox mail. |
 
 ## 21. Agent governing documents

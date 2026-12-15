@@ -1,6 +1,6 @@
 # Agent personas and avatars
 
-Status: proposal for the personality store. Arnold decided the avatar on 2026-12-15. Nothing in this file is deployed. This file does not add product code.
+Status: proposal for the personality store. Arnold decided the avatar on 2026-12-15, and the same day cancelled the node canvas. Nothing in this file is deployed. This file does not add product code.
 
 How agents may behave is in [docs/agents](../agents/README.md). The constitution wins if a personality and a rule disagree. Tenant id comes only from a trusted session ([ADR 0005](../adr/0005-tenant-from-trusted-session.md)). Imported contacts stay blocked until a channel grant exists ([Sales CRM, operator import, and marketing spend](../sales-crm-import-and-spend.md)).
 
@@ -42,6 +42,8 @@ Hard rule, repeated here so a prompt cannot talk past it: an imported contact is
 ### What the owner can tune
 
 The owner can change every field in the table, inside those limits. Tone traits stay at three to five. The three scales stay whole numbers from 1 to 5. Lists stay short plain lines.
+
+The owner does that from the orb panel below, not from a node canvas. A preset writes the tone fields. A short descriptor is stored as the role summary. Neither one changes safety or consent.
 
 The owner cannot edit safety, consent, isolation, or pricing from this screen. Reset does not change those either.
 
@@ -151,6 +153,249 @@ C. Monogram glass badges. An italic serif initial (R, A, S) on a frosted disc wi
 - It stays legible on the light theme and the dark theme.
 - It is never a real person's likeness.
 - Reduced motion turns the animation off.
+
+## Owner desk, decided 2026-12-15
+
+Arnold cancelled the node canvas on this date. It was too complex for owners. It is out of the product plan. The code is still in the tree. This change does not delete it. A later pass removes it. The list is under Deprecated components.
+
+The agent orbs are the main UI for agents. The three orbs are the Voice Receptionist, the Personal Assistant Agent, and the Sales Follow-up Agent. Tapping an orb opens a simple panel for that agent. The owner sets the tone there. The panel offers three presets — warmer, more formal, more casual — or a short descriptor. The choice is stored on that agent's personality profile. Warmer raises energy and warmth. More formal raises formality. More casual lowers formality. The short descriptor is the role summary. The panel cannot turn off consent, safety, or the imported-contact rule.
+
+Activity monitoring is a compact status strip and a short feed. The strip shows which agent is running and the action it is on now. The feed lists recent agent actions. There is no graph.
+
+The journey flows still exist as agent behavior. Owners do not edit them as nodes.
+
+## Deprecated components
+
+Everything below is tied to the node canvas or to `WorkflowSpec`. Each item is flagged for a follow-up cleanup pass. Nothing here was deleted in this change.
+
+`packages/workflows/northcrest_workflows/flows/` and `packages/workflows/northcrest_workflows/f1/` are also imported by `apps/api/northcrest_api/harness_routes.py`. The cleanup pass must move or keep that journey path before it deletes the package. Those files are listed so the pass can see them. They are not the owner canvas by themselves.
+
+Run logs the activity feed can reuse, instead of building a second history:
+
+- Tables `workflow_runs` and `workflow_run_steps` in `alembic/versions/0009_workflow_engine.py`
+- `GET /v1/workflows/runs/{run_id}` and `GET /v1/workflows/runs/{run_id}/steps`
+- `GET /v1/workflows/{workflow_id}/runs` and `GET /v1/workflows/{workflow_id}/live`
+- `packages/workflows/northcrest_workflows/live.py`
+- `tests/test_workflow_live.py`
+
+The feed reads actions. It does not draw a graph. `packages/db/northcrest_db/seed.py` also writes fleet `agent_activity` rows. Those rows are a feed already. The workflow inserts in the same file (`_ensure_code_workflows`, `_ensure_one_spec`) are canvas seed and should go in the cleanup. The rest of `seed.py` stays.
+
+### Canvas UI
+
+Flag: remove in the cleanup pass.
+
+- `apps/admin-web/app/(desk)/workflows/page.tsx`
+- `apps/admin-web/app/(desk)/workflows/[id]/page.tsx`
+- `apps/admin-web/features/shell/nav.ts` — `WORK_NAV` entry `{ href: "/workflows", label: "Workflows" }`. `Sidebar.tsx` renders that list. There is no separate bottom-bar component.
+- `apps/admin-web/features/shell/Sidebar.tsx` — draws the Workflows link. The file also draws the rest of the desk nav, so the cleanup removes the link, not the sidebar.
+- `apps/admin-web/features/workflows/components/AutonomyControl.tsx`
+- `apps/admin-web/features/workflows/components/DiagramView.tsx`
+- `apps/admin-web/features/workflows/components/GraphNode.tsx`
+- `apps/admin-web/features/workflows/components/ModuleDesk.tsx`
+- `apps/admin-web/features/workflows/components/NodeCatalog.tsx`
+- `apps/admin-web/features/workflows/components/WorkflowCanvas.tsx`
+- `apps/admin-web/features/workflows/components/WorkflowEditor.tsx`
+- `apps/admin-web/features/workflows/components/WorkflowList.tsx`
+- `apps/admin-web/features/workflows/components/WorkflowPicker.tsx`
+- `apps/admin-web/features/workflows/components/canvas-interactions.test.tsx`
+- `apps/admin-web/features/workflows/canvas-focus.ts`
+- `apps/admin-web/features/workflows/canvas/project.ts`
+- `apps/admin-web/features/workflows/layout/drag.ts`
+- `apps/admin-web/features/workflows/layout/layout.test.ts`
+- `apps/admin-web/features/workflows/layout/tidy.ts`
+- `apps/admin-web/features/workflows/monitor/monitor.test.ts`
+- `apps/admin-web/features/workflows/monitor/pins.ts`
+- `apps/admin-web/features/workflows/plain-labels.ts`
+- `apps/admin-web/features/workflows/plain-labels.test.ts`
+- `apps/admin-web/features/workflows/monitor/status.ts`
+- `apps/admin-web/features/workflows/spec/model.ts` — desk `WorkflowSpec` type
+- `apps/admin-web/features/workflows/spec/model.test.ts`
+- `apps/admin-web/features/workflows/studio/IsoView.tsx`
+- `apps/admin-web/features/workflows/studio/NodeHandles.tsx`
+- `apps/admin-web/features/workflows/studio/NodeInspector.tsx`
+- `apps/admin-web/features/workflows/studio/StudioEdge.tsx`
+- `apps/admin-web/features/workflows/studio/StudioNode.tsx`
+- `apps/admin-web/features/workflows/studio/__tests__/node-handles.test.tsx`
+- `apps/admin-web/features/workflows/studio/__tests__/status.test.ts`
+- `apps/admin-web/features/workflows/studio/sectors.ts`
+- `apps/admin-web/features/workflows/studio/status.ts`
+- `apps/admin-web/features/workflows/view-model.ts`
+- `apps/admin-web/features/workflows/__tests__/view-model.test.ts`
+- `apps/admin-web/public/workflows/F1.excalidraw`
+- `apps/admin-web/public/workflows/F1.png`
+- `apps/admin-web/public/workflows/F2.excalidraw`
+- `apps/admin-web/public/workflows/F2.png`
+- `apps/admin-web/public/workflows/F3.excalidraw`
+- `apps/admin-web/public/workflows/F3.png`
+- `apps/admin-web/public/workflows/F4.excalidraw`
+- `apps/admin-web/public/workflows/F4.png`
+- `apps/admin-web/public/workflows/F5.excalidraw`
+- `apps/admin-web/public/workflows/F5.png`
+- `apps/admin-web/public/workflows/F6.excalidraw`
+- `apps/admin-web/public/workflows/F6.png`
+- `apps/admin-web/public/workflows/F7.excalidraw`
+- `apps/admin-web/public/workflows/F7.png`
+- `apps/admin-web/public/workflows/F8.excalidraw`
+- `apps/admin-web/public/workflows/F8.png`
+- `apps/admin-web/public/workflows/F9.excalidraw`
+- `apps/admin-web/public/workflows/F9.png`
+- `apps/admin-web/public/workflows/F10.excalidraw`
+- `apps/admin-web/public/workflows/F10.png`
+- `apps/admin-web/public/workflows/F11.excalidraw`
+- `apps/admin-web/public/workflows/F11.png`
+- `apps/admin-web/public/workflows/F12.excalidraw`
+- `apps/admin-web/public/workflows/F12.png`
+- `apps/admin-web/public/workflows/F13.excalidraw`
+- `apps/admin-web/public/workflows/F13.png`
+- `apps/admin-web/public/workflows/F14.excalidraw`
+- `apps/admin-web/public/workflows/F14.png`
+- `apps/admin-web/public/workflows/F15.excalidraw`
+- `apps/admin-web/public/workflows/F15.png`
+- `apps/admin-web/public/workflows/F16.excalidraw`
+- `apps/admin-web/public/workflows/F16.png`
+- `apps/admin-web/public/workflows/F17.excalidraw`
+- `apps/admin-web/public/workflows/F17.png`
+- `apps/admin-web/public/workflows/F18.excalidraw`
+- `apps/admin-web/public/workflows/F18.png`
+- `apps/admin-web/public/workflows/F19.excalidraw`
+- `apps/admin-web/public/workflows/F19.png`
+- `apps/admin-web/public/workflows/F20.excalidraw`
+- `apps/admin-web/public/workflows/F20.png`
+- `apps/admin-web/public/workflows/F21.excalidraw`
+- `apps/admin-web/public/workflows/F21.png`
+- `apps/admin-web/public/workflows/F22.excalidraw`
+- `apps/admin-web/public/workflows/F22.png`
+- `apps/admin-web/public/workflows/F23.excalidraw`
+- `apps/admin-web/public/workflows/F23.png`
+
+Desk dependencies used only by that UI, in `apps/admin-web/package.json`: `@xyflow/react`, `@dagrejs/dagre`, `@react-three/fiber`, `@react-three/drei`, `three`, `@types/three`.
+
+### WorkflowSpec, API, and tables
+
+Flag: remove in the cleanup pass, after the journey no longer needs the pieces noted above.
+
+Model: `WorkflowSpec` in `packages/workflows/northcrest_workflows/spec.py`. Desk copy: `apps/admin-web/features/workflows/spec/model.ts`.
+
+Routes in `apps/api/northcrest_api/workflow_routes.py`, mounted from `apps/api/northcrest_api/main.py`. Prefix `/v1/workflows`:
+
+- `GET /modules`
+- `POST /modules/{module_key}/trigger`
+- `GET /nodes`
+- `GET /`
+- `POST /`
+- `GET /runs/{run_id}` — feed can reuse
+- `GET /runs/{run_id}/steps` — feed can reuse
+- `GET /{workflow_id}/diagrams/{node_key}`
+- `PUT /{workflow_id}/diagrams/{node_key}/steps/{step_id}`
+- `GET /{workflow_id}`
+- `PUT /{workflow_id}`
+- `GET /{workflow_id}/versions`
+- `GET /{workflow_id}/diff`
+- `POST /{workflow_id}/rollback`
+- `DELETE /{workflow_id}`
+- `POST /{workflow_id}/activate`
+- `POST /{workflow_id}/deactivate`
+- `POST /{workflow_id}/runs`
+- `GET /{workflow_id}/live` — feed can reuse
+- `POST /{workflow_id}/demo`
+- `GET /{workflow_id}/runs` — feed can reuse
+
+`PUT /v1/platform/workflow-modules/{tenant_id}/{module_key}` in `apps/api/northcrest_api/platform_routes.py`.
+
+- `packages/workflows/northcrest_workflows/__init__.py`
+- `packages/workflows/northcrest_workflows/access.py`
+- `packages/workflows/northcrest_workflows/catalog_data.py`
+- `packages/workflows/northcrest_workflows/contract.py`
+- `packages/workflows/northcrest_workflows/dag.py`
+- `packages/workflows/northcrest_workflows/deadline.py`
+- `packages/workflows/northcrest_workflows/diagram_edges.py`
+- `packages/workflows/northcrest_workflows/diagrams.py`
+- `packages/workflows/northcrest_workflows/entitlements.py`
+- `packages/workflows/northcrest_workflows/errors.py`
+- `packages/workflows/northcrest_workflows/executor.py`
+- `packages/workflows/northcrest_workflows/flow_graph.py`
+- `packages/workflows/northcrest_workflows/graph_build.py`
+- `packages/workflows/northcrest_workflows/live.py` — feed can reuse
+- `packages/workflows/northcrest_workflows/modules.py`
+- `packages/workflows/northcrest_workflows/registry.py`
+- `packages/workflows/northcrest_workflows/service.py`
+- `packages/workflows/northcrest_workflows/spec.py`
+- `packages/workflows/northcrest_workflows/step_settings.py`
+- `packages/workflows/northcrest_workflows/store.py`
+- `packages/workflows/northcrest_workflows/specs/f1_lead_capture.json`
+- `packages/workflows/northcrest_workflows/specs/f2_speed_to_lead.json`
+- `packages/workflows/northcrest_workflows/f1/__init__.py`
+- `packages/workflows/northcrest_workflows/f1/actions.py`
+- `packages/workflows/northcrest_workflows/f1/db_ports.py`
+- `packages/workflows/northcrest_workflows/f1/memory.py`
+- `packages/workflows/northcrest_workflows/f1/node.py`
+- `packages/workflows/northcrest_workflows/f1/normalize.py`
+- `packages/workflows/northcrest_workflows/f1/schemas.py`
+- `packages/workflows/northcrest_workflows/f1/score.py`
+- `packages/workflows/northcrest_workflows/f1/spec.py`
+- `packages/workflows/northcrest_workflows/flows/__init__.py`
+- `packages/workflows/northcrest_workflows/flows/booking.py`
+- `packages/workflows/northcrest_workflows/flows/campaign.py`
+- `packages/workflows/northcrest_workflows/flows/collections.py`
+- `packages/workflows/northcrest_workflows/flows/consent.py`
+- `packages/workflows/northcrest_workflows/flows/deletion.py`
+- `packages/workflows/northcrest_workflows/flows/deposit.py`
+- `packages/workflows/northcrest_workflows/flows/digest.py`
+- `packages/workflows/northcrest_workflows/flows/dispatch.py`
+- `packages/workflows/northcrest_workflows/flows/escalation.py`
+- `packages/workflows/northcrest_workflows/flows/finance.py`
+- `packages/workflows/northcrest_workflows/flows/follow_up.py`
+- `packages/workflows/northcrest_workflows/flows/hiring.py`
+- `packages/workflows/northcrest_workflows/flows/invoice.py`
+- `packages/workflows/northcrest_workflows/flows/onboarding.py`
+- `packages/workflows/northcrest_workflows/flows/qualification.py`
+- `packages/workflows/northcrest_workflows/flows/quoting.py`
+- `packages/workflows/northcrest_workflows/flows/referral.py`
+- `packages/workflows/northcrest_workflows/flows/reminders.py`
+- `packages/workflows/northcrest_workflows/flows/reply_intent.py`
+- `packages/workflows/northcrest_workflows/flows/retry_flow.py`
+- `packages/workflows/northcrest_workflows/flows/reviews.py`
+- `packages/workflows/northcrest_workflows/flows/routing.py`
+- `packages/workflows/northcrest_workflows/flows/runner.py`
+- `packages/workflows/northcrest_workflows/flows/schedule_book.py`
+- `packages/workflows/northcrest_workflows/flows/speed_to_lead.py`
+- `packages/workflows/northcrest_workflows/flows/tools.py`
+- `packages/workflows/northcrest_workflows/flows/voice.py`
+
+Migrations:
+
+- `alembic/versions/0009_workflow_engine.py` — `workflow_node_definitions`, `tenant_workflows`, `workflow_node_instances`, `workflow_edges`, `workflow_runs`, `workflow_run_steps`. The run tables can feed the activity strip.
+- `alembic/versions/0010_workflow_step_settings.py`
+- `alembic/versions/0011_workflow_modules.py` — `tenant_workflow_modules`
+- `alembic/versions/0012_workflow_specs.py` — `workflow_spec_versions`
+
+Tests:
+
+- `tests/test_workflow_api.py`
+- `tests/test_workflow_contract.py`
+- `tests/test_workflow_live.py` — feed can reuse the run assertions
+- `tests/test_workflow_modules.py`
+- `tests/test_workflow_rls.py`
+- `tests/test_workflow_spec.py`
+- `tests/test_step_settings.py`
+
+Plan documents, marked superseded or cancelled in this change:
+
+- `docs/adr/0023-langgraph-workflow-nodes.md` — F1–F23 node-canvas plan
+- `docs/adr/0024-workflow-module-entitlements.md` — module switches for that canvas
+- `docs/adr/0025-workflow-spec.md` — versioned `WorkflowSpec`
+- `docs/ux-roadmap.md` — follow-ups written for the canvas
+- `docs/adr/0029-client-first-run.md` — the ending that opens a draft on the canvas. The sign-in page and the setup questions are not the canvas.
+
+The first-run finish still creates that draft. Flag the canvas ending for cleanup. Leave the checklist.
+
+- `POST /v1/onboarding/finish` in `apps/api/northcrest_api/onboarding_routes.py` calls `OnboardingService.finish`
+- `packages/onboarding/northcrest_onboarding/service.py` — `finish` calls `create_workflow`
+- `packages/onboarding/northcrest_onboarding/offers.py` — `graph_for` builds the canvas nodes
+- `alembic/versions/0017_client_onboarding.py` — stores `workflow_id` on `client_onboarding`
+- `tests/test_onboarding_api.py` — covers that finish
+
+`docs/architecture/ARCHITECTURE.md` section 8.4 and the Workflows screen row described that plan. They now point here. `MERMAID.md` still traces the code that is in the tree. It is not a second plan.
 
 ## Open questions
 
