@@ -31,6 +31,7 @@ from northcrest_api.auth import issue_token, load_settings, read_token
 from northcrest_api.dispatch_routes import router as dispatch_router
 from northcrest_api.docs_policy import ApiDocsPolicy
 from northcrest_api.governance_routes import router as governance_router
+from northcrest_api.harness_routes import router as harness_router
 from northcrest_api.health import HealthStatusFactory
 from northcrest_api.platform_routes import router as platform_router
 from northcrest_api.serialize import jsonable
@@ -56,6 +57,7 @@ app.include_router(assistant_router)
 app.include_router(dispatch_router)
 app.include_router(governance_router)
 app.include_router(workflow_router)
+app.include_router(harness_router)
 app.include_router(platform_router)
 SETTINGS = None
 
