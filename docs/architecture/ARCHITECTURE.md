@@ -482,7 +482,7 @@ Each flow is one compiled subgraph named as in the build specification.
 - A decision is a pure function `route_<flow>_<node>(state) -> label`. Every label has a test.
 - A terminal writes `workflow_status` and an event.
 - A human-owned step creates an inbox task through `NotifyPort` and interrupts. The graph resumes when that person decides.
-- Any outbound SMS, email, or call goes through the consent gate (F19 / `ConsentPort`) first. The send ports call the gate themselves so a forgotten node cannot skip it.
+- Any outbound SMS, email, or call goes through the consent gate (F19 / `ConsentPort`) first. The send ports call the gate themselves so a forgotten node cannot skip it. A missing flag is not consent. SMS, email, voice, a nudge, a queued message, a payment link, and a bulk send are allowed only when `consent_records` has `granted` true for that channel and address. A caller flag, an override key, and owner approval do not grant it.
 - Customer-facing failures also hand off to F22. Tool failures hand off to F23.
 
 Node ids from the flow specification are frozen. The build uses those ids so the map and the graph stay the same thing.

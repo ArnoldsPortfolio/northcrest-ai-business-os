@@ -16,6 +16,8 @@ class MemoryWorld:
     tier_a: int = 70
     tier_b: int = 40
     sms_consent: dict[str, bool] = field(default_factory=dict)
+    email_consent: dict[str, bool] = field(default_factory=dict)
+    voice_consent: dict[str, bool] = field(default_factory=dict)
     stopped: set[str] = field(default_factory=set)
     leads: list[dict] = field(default_factory=list)
     messages: list[dict] = field(default_factory=list)
@@ -102,12 +104,10 @@ class MemoryConsent:
         self._world = world
         self._gate = ConsentGate(QuietHours(world.quiet_start, world.quiet_end))
 
-    def allows(self, channel: str, phone: str) -> dict:
-        _ = channel
-        suppressed = phone in self._world.stopped
-        consented = self._world.sms_consent.get(phone, False)
+    def allows(self, channel: str, address: str) -> dict:
+        suppressed = address in self._world.stopped
         decision = self._gate.evaluate(
-            consented=consented,
+            consented=self._consented(channel, address),
             suppressed=suppressed,
             local_now=self._world.now,
         )
@@ -117,9 +117,21 @@ class MemoryConsent:
             "reason": decision.reason,
         }
 
-    def stop(self, phone: str) -> None:
-        self._world.stopped.add(phone)
-        self._world.sms_consent[phone] = False
+    def stop(self, address: str) -> None:
+        self._world.stopped.add(address)
+        self._world.sms_consent[address] = False
+        self._world.email_consent[address] = False
+        self._world.voice_consent[address] = False
+
+    def _consented(self, channel: str, address: str) -> bool:
+        book = _channel_books(self._world).get(channel)
+        if book is None:
+            return False
+        return book.get(address) is True
+
+
+def _channel_books(world: MemoryWorld) -> dict[str, dict[str, bool]]:
+    return {"sms": world.sms_consent, "email": world.email_consent, "voice": world.voice_consent}
 
 
 class MemorySms:

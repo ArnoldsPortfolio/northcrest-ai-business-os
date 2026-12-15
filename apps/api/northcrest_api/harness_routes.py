@@ -21,8 +21,8 @@ class HarnessBody(BaseModel):
     phone: str = ""
     email: str = ""
     after_hours: bool = False
-    sms_consent: bool = True
-    email_consent: bool = True
+    sms_consent: bool = False
+    email_consent: bool = False
     quiet_hours: bool = False
     do_not_contact: bool = False
     draft_approved: bool = False
@@ -64,7 +64,18 @@ def _run(flow: str, payload: dict, session: StaffSession):
         from northcrest_harness.assistant_turn import run_assistant
 
         return run_assistant(payload, session, _AssistantModel(), {"fleet_counts": _PlanSnapshot()})
-    return run_flow(flow, payload, session)
+    return _flow_with_records(flow, payload, session)
+
+
+def _flow_with_records(flow: str, payload: dict, session: StaffSession):
+    from northcrest_db.consent_records import ConsentRepository
+    from northcrest_db.session import tenant_connection
+    from northcrest_harness.registry import default_tools
+
+    from northcrest_api.main import settings
+
+    with tenant_connection(settings().database_url, session.tenant_id) as conn:
+        return run_flow(flow, payload, session, default_tools(ConsentRepository(conn)))
 
 
 class _FollowUpModel:

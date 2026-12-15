@@ -61,7 +61,6 @@ def test_simulated_lead_ignores_body_tenant(client: TestClient) -> None:
         },
     )
     assert created.status_code == 200, created.text
-    assert created.json()["tier"] == "A"
     with psycopg.connect(os.environ["DATABASE_URL_MIGRATE"], row_factory=dict_row) as conn:
         row = conn.execute(
             """
@@ -71,7 +70,45 @@ def test_simulated_lead_ignores_body_tenant(client: TestClient) -> None:
             WHERE l.problem = 'Thermostat blank'
             """
         ).fetchone()
+        message = conn.execute(
+            """
+            SELECT blocked, block_reason
+            FROM messages
+            WHERE body LIKE '%Drew Patel%'
+            ORDER BY created_at DESC
+            LIMIT 1
+            """
+        ).fetchone()
     assert row["slug"] == "summit-peak"
+    assert message["blocked"] is True
+    assert message["block_reason"] == "no_consent"
+
+
+def test_simulated_lead_with_a_grant_can_text(client: TestClient) -> None:
+    _login(client, "jordan.hale@summitpeak.example")
+    created = client.post(
+        "/v1/simulator/leads",
+        json={
+            "name": "Morgan Ellis",
+            "phone": "7025550101",
+            "problem": "AC not cooling again",
+            "postal_code": "89101",
+            "budget_amount": "240.00",
+        },
+    )
+    assert created.status_code == 200, created.text
+    assert created.json()["tier"] == "A"
+    with psycopg.connect(os.environ["DATABASE_URL_MIGRATE"], row_factory=dict_row) as conn:
+        message = conn.execute(
+            """
+            SELECT blocked, block_reason
+            FROM messages
+            WHERE body LIKE '%Morgan Ellis%'
+            ORDER BY created_at DESC
+            LIMIT 1
+            """
+        ).fetchone()
+    assert message["blocked"] is False
     activity = client.get("/v1/dashboard").json()["activity"]
     assert any("f4_qualification_and_scoring" in item["summary"] for item in activity)
 

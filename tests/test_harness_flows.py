@@ -1,6 +1,7 @@
 """Harness gates and the speed-to-lead hybrid. Sends are mocks."""
 
 import pytest
+from northcrest_core.consent import GrantBook
 from northcrest_harness.errors import HarnessRefused
 from northcrest_harness.loop import AgentLoop
 from northcrest_harness.registry import MockChannel, default_tools
@@ -22,8 +23,15 @@ def _run(payload: dict, tools: dict | None = None, flow: str = "F2"):
     return run_flow(flow, payload, _SESSION, tools)
 
 
+def _granted(phone: str = "7025550100", email: str = "casey@example.com") -> tuple[GrantBook, dict]:
+    book = GrantBook()
+    book.record("sms", phone)
+    book.record("email", email)
+    return book, default_tools(book)
+
+
 def test_template_sends_after_a_clear_emergency_check() -> None:
-    tools = default_tools()
+    _book, tools = _granted()
     result = _run(_LEAD, tools)
     sms = tools["SmsPort"]
     assert isinstance(sms, MockChannel)
@@ -50,7 +58,7 @@ def test_emergency_keywords_do_not_send() -> None:
 
 
 def test_model_reply_sends_only_after_approval() -> None:
-    tools = default_tools()
+    _book, tools = _granted()
     result = _run({**_LEAD, "draft_approved": True}, tools)
     sms = tools["SmsPort"]
     assert isinstance(sms, MockChannel)
@@ -68,14 +76,32 @@ def test_missing_consent_does_not_send() -> None:
 
 
 def test_email_fallback_is_still_a_mock() -> None:
-    tools = default_tools()
-    result = _run({**_LEAD, "sms_consent": False, "phone": "7025550100"}, tools)
+    book = GrantBook()
+    book.record("email", "casey@example.com")
+    tools = default_tools(book)
+    result = _run({**_LEAD, "sms_consent": False, "email_consent": True, "phone": "7025550100"}, tools)
     email = tools["EmailPort"]
     assert isinstance(email, MockChannel)
     assert email.name == "email"
     assert email.sent[0]["channel"] == "email"
+    assert email.sent[0]["to"] == "casey@example.com"
     assert result.output["mocked"] is True
     assert tools["SmsPort"].sent == []  # type: ignore[attr-defined]
+
+
+def test_missing_email_consent_does_not_fall_back() -> None:
+    tools = default_tools()
+    result = _run({**_LEAD, "sms_consent": False, "phone": "7025550100"}, tools)
+    assert tools["EmailPort"].sent == []  # type: ignore[attr-defined]
+    assert tools["SmsPort"].sent == []  # type: ignore[attr-defined]
+    assert result.output["sent"] is False
+
+
+def test_true_flag_without_a_grant_does_not_send() -> None:
+    tools = default_tools()
+    result = _run(_LEAD, tools)
+    assert tools["SmsPort"].sent == []  # type: ignore[attr-defined]
+    assert result.output["sent"] is False
 
 
 def test_quiet_hours_defer_the_send() -> None:
@@ -106,8 +132,8 @@ def test_client_tenant_id_is_replaced_by_the_session() -> None:
 
 
 def test_a_failed_send_retries_then_dead_letters() -> None:
-    tools = default_tools()
-    tools["SmsPort"] = MockChannel("sms", fail_times=3)
+    book, tools = _granted()
+    tools["SmsPort"] = MockChannel("sms", fail_times=3, records=book)
     result = _run(_LEAD, tools)
     assert result.status == "dead_letter"
     assert result.output["handoff"] == "F23"
@@ -115,8 +141,8 @@ def test_a_failed_send_retries_then_dead_letters() -> None:
 
 
 def test_one_unavailable_send_is_retried() -> None:
-    tools = default_tools()
-    tools["SmsPort"] = MockChannel("sms", fail_times=1)
+    book, tools = _granted()
+    tools["SmsPort"] = MockChannel("sms", fail_times=1, records=book)
     result = _run(_LEAD, tools)
     assert result.status == "succeeded"
     assert len(tools["SmsPort"].sent) == 1

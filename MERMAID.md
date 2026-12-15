@@ -273,7 +273,8 @@ flowchart TD
 | `packages/db/northcrest_db/seed.py` | Fictional demo data |
 | `packages/core-domain/northcrest_core/scoring.py` | Lead score |
 | `packages/core-domain/northcrest_core/quoting.py` | Catalog pricing |
-| `packages/core-domain/northcrest_core/consent.py` | Consent and quiet hours |
+| `packages/core-domain/northcrest_core/consent.py` | Consent and quiet hours. A missing flag is not a grant |
+| `packages/db/northcrest_db/consent_records.py` | Reads consent_records for one channel. Fail closed |
 | `packages/agents/northcrest_agents/lead_graph.py` | LangGraph lead capture |
 | `packages/agents/northcrest_agents/studio.py` | Studio graph payload (backend only; the desk no longer uses it) |
 | `packages/agents/northcrest_agents/serve.py` | Per-agent HTTP process |

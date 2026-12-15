@@ -3,6 +3,8 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from northcrest_core.consent import ConsentLookup
+
 from northcrest_harness.errors import Exhausted, HarnessBlocked, HarnessRefused
 from northcrest_harness.events import RunEvent, RunResult
 from northcrest_harness.gates import AutonomyGate, ConsentGate, InputGate, StepPolicy, VerifierGate
@@ -38,10 +40,10 @@ class ChainModule:
 class ChainHarness:
     """Hosted by the API process. The same object runs every scripted flow."""
 
-    def __init__(self) -> None:
+    def __init__(self, records: ConsentLookup | None = None) -> None:
         self._input = InputGate()
         self._autonomy = AutonomyGate()
-        self._verifier = VerifierGate()
+        self._verifier = VerifierGate(records)
         self._consent = ConsentGate()
         self._retry = RetryBudget()
 
@@ -72,6 +74,7 @@ class ChainHarness:
             refusal = self._verifier.refusal(session, checked, state, _arguments(state))
             if refusal:
                 state["error"] = refusal
+                state["sent"] = False
                 return RunEvent(step.policy.step_id, "failed", detail=refusal), True
         try:
             output, attempt = self._retry.call(lambda attempt: step.run(state, registry))
@@ -90,7 +93,14 @@ def consent_of(state: dict) -> str:
 
 
 def _arguments(state: dict) -> dict:
-    return {"body": str(state.get("pending_body") or ""), "channel": str(state.get("channel") or "")}
+    return {
+        "body": str(state.get("pending_body") or ""),
+        "channel": str(state.get("channel") or ""),
+        "phone": str(state.get("phone") or ""),
+        "email": str(state.get("email") or ""),
+        "to": str(state.get("phone") or state.get("email") or ""),
+        "handoff_reason": str(state.get("handoff_reason") or ""),
+    }
 
 
 def _status(state: dict, events: list[RunEvent]) -> str:

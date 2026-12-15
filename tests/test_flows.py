@@ -4,6 +4,10 @@ import pytest
 from northcrest_agents.catalog import F2, F4, F5, F7, F19, F22, F23, FLOWS
 from northcrest_agents.routes import ROUTE_CASES, ROUTES
 from northcrest_agents.supervisor import _GRAPHS, JourneyRunner
+from northcrest_core.consent import GrantBook
+from northcrest_governance.documents import FileDocumentCatalog
+from northcrest_governance.memory import MemoryGovernanceStore
+from northcrest_governance.service import GovernanceService
 
 
 def test_every_flow_compiles_with_its_nodes() -> None:
@@ -26,14 +30,29 @@ def test_catalog_routes_are_tested() -> None:
     assert used <= set(ROUTE_CASES)
 
 
+def _with_sms(phone: str) -> JourneyRunner:
+    book = GrantBook()
+    book.record("sms", phone)
+    service = GovernanceService(MemoryGovernanceStore(), FileDocumentCatalog(), records=book)
+    return JourneyRunner(service)
+
+
 def test_f2_emergency_keyword_escalates() -> None:
-    state, _events = JourneyRunner().run({"problem_description": "I smell a gas leak", "tenant_id": "t"}, start=F2, max_hops=1)
+    state, _events = _with_sms("7025550100").run(
+        {"problem_description": "I smell a gas leak", "tenant_id": "t", "phone": "7025550100", "channel": "sms"},
+        start=F2,
+        max_hops=1,
+    )
     assert state["handoff_flow"] == F22
     assert state.get("emergency") is True
 
 
 def test_f2_cold_after_three_nudges() -> None:
-    state, _events = JourneyRunner().run({"no_reply": True, "lead_replied": False, "tenant_id": "t"}, start=F2, max_hops=1)
+    state, _events = _with_sms("7025550100").run(
+        {"no_reply": True, "lead_replied": False, "tenant_id": "t", "phone": "7025550100", "channel": "sms"},
+        start=F2,
+        max_hops=1,
+    )
     assert state["workflow_status"] == "cold"
     assert int(state["touch_count"]) >= 3
 
@@ -122,11 +141,12 @@ def test_f23_dead_letters_after_retries() -> None:
 
 
 def test_supervisor_records_one_event_per_hop() -> None:
-    _state, events = JourneyRunner().run(
+    _state, events = _with_sms("7025550177").run(
         {
             "tenant_id": "t",
             "name": "Drew Patel",
             "phone": "7025550177",
+            "channel": "sms",
             "problem_description": "Thermostat blank",
             "postal_code": "89117",
             "timeline": "this_week",
