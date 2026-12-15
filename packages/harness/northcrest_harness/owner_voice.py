@@ -6,7 +6,7 @@ from northcrest_harness.speech import speech_ports
 from northcrest_harness.voice_meter import VoiceMeter
 
 logger = logging.getLogger("northcrest.assistant")
-_ROLES = frozenset({"owner", "dispatcher"})
+_ROLES = frozenset({"owner", "admin", "dispatcher", "technician", "platform_admin"})
 _GREETING = "I'm here. What do you need?"
 VOICE_UNAVAILABLE = "Voice isn't available right now — you can type instead."
 

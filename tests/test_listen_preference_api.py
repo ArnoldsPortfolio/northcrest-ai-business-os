@@ -86,11 +86,10 @@ def test_dispatcher_has_a_separate_preference_and_other_roles_are_refused(client
     assert client.get("/v1/assistant/listen").json()["auto_activate"] is True
     technician = TestClient(app)
     _login(technician, TECHNICIAN)
-    assert technician.get("/v1/assistant/listen").status_code == 403
-    assert technician.put("/v1/assistant/listen", json={"auto_activate": True}).status_code == 403
+    assert technician.get("/v1/assistant/listen").status_code == 200
     admin = TestClient(app)
     _login(admin, ADMIN)
-    assert admin.get("/v1/assistant/listen").status_code == 403
+    assert admin.get("/v1/assistant/listen").status_code == 200
     other = TestClient(app)
     _login(other, OTHER)
     assert other.get("/v1/assistant/listen").json()["auto_activate"] is False

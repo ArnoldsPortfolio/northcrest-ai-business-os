@@ -6,11 +6,13 @@ import type { Suggestion } from "../types";
 import { appendTurn, gateNote, loadAssistant, moneyLabel } from "../view-models";
 
 describe("assistant access", () => {
-  it("lets the owner and dispatcher chat", () => {
+  it("lets every desk role open the chat", () => {
     expect(canUseAssistant("owner")).toBe(true);
+    expect(canUseAssistant("admin")).toBe(true);
     expect(canUseAssistant("dispatcher")).toBe(true);
-    expect(canUseAssistant("technician")).toBe(false);
-    expect(canUseAssistant("platform_admin")).toBe(false);
+    expect(canUseAssistant("technician")).toBe(true);
+    expect(canUseAssistant("platform_admin")).toBe(true);
+    expect(canUseAssistant("guest")).toBe(false);
   });
 });
 

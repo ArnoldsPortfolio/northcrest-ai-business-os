@@ -20,13 +20,21 @@ def test_empty_key_selects_the_mock(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_assistant_model_is_passed_to_the_live_adapter(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test-not-used")
+    monkeypatch.setenv("ASSISTANT_MODEL", "gpt-4.1-mini")
+    binding = build_model_binding()
+    assert binding.mode == "live"
+    assert binding.model_name == "gpt-4.1-mini"
+    assert isinstance(binding.port, OpenAIModelAdapter)
+    assert binding.port.model_name == "gpt-4.1-mini"
+    assert "sk-test-not-used" not in repr(binding.port)
+
+
+def test_placeholder_model_is_replaced_on_a_live_call(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-not-used")
     monkeypatch.setenv("ASSISTANT_MODEL", "gpt-6-luna")
     binding = build_model_binding()
     assert binding.mode == "live"
-    assert binding.model_name == "gpt-6-luna"
-    assert isinstance(binding.port, OpenAIModelAdapter)
-    assert binding.port.model_name == "gpt-6-luna"
-    assert "sk-test-not-used" not in repr(binding.port)
+    assert binding.model_name == "gpt-4.1-mini"
 
 
 def test_mock_reply_uses_fleet_amounts() -> None:

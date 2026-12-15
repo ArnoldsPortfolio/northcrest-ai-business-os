@@ -3,11 +3,13 @@ import { SAMPLE_FIXES, SAMPLE_SUGGESTIONS, decideFix, decideSuggestion } from ".
 import { advance, appendLine, beginTalk, canTalk, hangUp } from "./voice-session";
 
 describe("voice session", () => {
-  it("lets only the owner and dispatcher start", () => {
+  it("lets every desk role start", () => {
     expect(canTalk("owner")).toBe(true);
     expect(canTalk("dispatcher")).toBe(true);
-    expect(beginTalk("technician", false)).toBe("idle");
-    expect(beginTalk("platform_admin", false)).toBe("idle");
+    expect(canTalk("admin")).toBe(true);
+    expect(beginTalk("technician", false)).toBe("listening");
+    expect(beginTalk("platform_admin", false)).toBe("listening");
+    expect(beginTalk("guest", false)).toBe("idle");
   });
 
   it("moves through listening, thinking, and speaking, then hangs up", () => {

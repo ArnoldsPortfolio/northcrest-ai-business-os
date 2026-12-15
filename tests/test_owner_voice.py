@@ -19,10 +19,16 @@ def test_owner_hears_the_mock_only_when_a_test_allows_it() -> None:
     assert result["transcript"][1]["role"] == "assistant"
 
 
-def test_a_technician_cannot_start_voice_chat() -> None:
-    result = start_owner_voice("technician", "starter", 0, b"clip", "")
+def test_a_guest_cannot_start_voice_chat() -> None:
+    result = start_owner_voice("guest", "starter", 0, b"clip", "")
     assert result["phase"] == "idle"
     assert result["transcript"] == []
+    assert "not available" in result["message"]
+
+
+def test_a_technician_reaches_the_same_missing_key_path() -> None:
+    result = start_owner_voice("technician", "starter", 0, b"clip", "")
+    assert "type instead" in result["message"]
 
 
 def test_the_cap_stops_the_call_before_speech() -> None:

@@ -25,10 +25,11 @@ def test_preference_defaults_off_and_is_per_user() -> None:
     assert service.read("dispatcher", "user-a") == {"auto_activate": True}
 
 
-def test_technician_and_admin_cannot_read_or_save() -> None:
+def test_a_guest_cannot_read_or_save() -> None:
     service = ListenPreferenceService(_Store())
-    for role in ("technician", "platform_admin"):
-        with pytest.raises(AssistantForbidden):
-            service.read(role, "user-a")
-        with pytest.raises(AssistantForbidden):
-            service.save(role, "user-a", True)
+    with pytest.raises(AssistantForbidden):
+        service.read("guest", "user-a")
+    with pytest.raises(AssistantForbidden):
+        service.save("guest", "user-a", True)
+    assert service.read("technician", "user-a") == {"auto_activate": False}
+    assert service.read("platform_admin", "user-a") == {"auto_activate": False}

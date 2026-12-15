@@ -40,6 +40,19 @@ from psycopg import Connection
 
 logger = logging.getLogger("northcrest.assistant")
 _warned: set[str] = set()
+PLACEHOLDER_MODEL = "gpt-6-luna"
+LIVE_MODEL = "gpt-4.1-mini"
+
+
+def configured_model() -> str:
+    return os.environ.get("ASSISTANT_MODEL", PLACEHOLDER_MODEL).strip() or PLACEHOLDER_MODEL
+
+
+def live_model_name(configured: str) -> str:
+    """The repo placeholder is not an OpenAI model. A named model is used as set."""
+    if configured == PLACEHOLDER_MODEL:
+        return LIVE_MODEL
+    return configured
 
 
 @dataclass(frozen=True)
@@ -51,9 +64,12 @@ class ModelBinding:
 
 def build_model_binding() -> ModelBinding:
     key = os.environ.get("OPENAI_API_KEY", "").strip()
-    model = os.environ.get("ASSISTANT_MODEL", "gpt-6-luna").strip() or "gpt-6-luna"
+    configured = configured_model()
     if not key:
-        return ModelBinding(port=MockModelAdapter(), mode="mock", model_name=model)
+        return ModelBinding(port=MockModelAdapter(), mode="mock", model_name=configured)
+    model = live_model_name(configured)
+    if model != configured:
+        logger.warning("ASSISTANT_MODEL %s is a placeholder; the live call uses %s", configured, model)
     effort = os.environ.get("ASSISTANT_REASONING_EFFORT", "low").strip() or "low"
     port = OpenAIModelAdapter(model=model, api_key=key, reasoning_effort=effort)
     return ModelBinding(port=port, mode="live", model_name=model)
@@ -179,8 +195,7 @@ def build_token_stream() -> OpenAITokenStream | None:
     key = _optional_secret("OPENAI_API_KEY")
     if not key:
         return None
-    model = os.environ.get("ASSISTANT_MODEL", "gpt-6-luna").strip() or "gpt-6-luna"
-    return OpenAITokenStream(key, model)
+    return OpenAITokenStream(key, live_model_name(configured_model()))
 
 
 def _optional_secret(name: str) -> str:

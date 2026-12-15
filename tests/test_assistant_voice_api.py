@@ -90,19 +90,17 @@ def test_missing_key_reports_voice_unavailable(client: TestClient) -> None:
     assert "xi-" not in spoken.text
 
 
-def test_voice_requires_a_session_and_refuses_technician_and_admin(client: TestClient) -> None:
+def test_voice_requires_a_session_and_desk_roles_can_read_it(client: TestClient) -> None:
     assert client.get("/v1/assistant/voice").status_code == 401
     _login(client, DISPATCHER)
     assert client.get("/v1/assistant/voice").status_code == 200
     assert client.post("/v1/assistant/voice", json={"text": "Hello"}).status_code == 503
     technician = TestClient(app)
     _login(technician, TECHNICIAN)
-    assert technician.get("/v1/assistant/voice").status_code == 403
-    assert technician.post("/v1/assistant/voice", json={"text": "Hello"}).status_code == 403
+    assert technician.get("/v1/assistant/voice").status_code == 200
     admin = TestClient(app)
     _login(admin, ADMIN)
-    assert admin.get("/v1/assistant/voice").status_code == 403
-    assert admin.post("/v1/assistant/voice", json={"text": "Hello"}).status_code == 403
+    assert admin.get("/v1/assistant/voice").status_code == 200
 
 
 def test_owner_receives_audio_for_the_catalog_voice(live_voice: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:

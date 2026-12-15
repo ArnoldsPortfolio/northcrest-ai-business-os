@@ -27,7 +27,9 @@ def test_owner_has_team_and_money_and_everyone_else_is_narrow() -> None:
     assert not policy.allows("dispatcher", Action.INVITE)
     assert policy.allows("dispatcher", Action.READ_FINANCIALS)
     assert not policy.allows("platform_admin", Action.INVITE)
-    assert not policy.allows("platform_admin", Action.USE_ASSISTANT)
+    assert policy.allows("platform_admin", Action.USE_ASSISTANT)
+    assert policy.allows("technician", Action.USE_ASSISTANT)
+    assert policy.allows("admin", Action.USE_ASSISTANT)
     assert not policy.allows("guest", Action.READ_LEADS)
 
 
