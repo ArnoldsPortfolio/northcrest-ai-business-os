@@ -1,5 +1,8 @@
 """Deterministic allow, require-approval, or deny. Reasons cite the governing document."""
 
+from northcrest_core.consent import ConsentLookup, NoGrants
+
+from northcrest_governance.grants import address_for, channel_for, has_override
 from northcrest_governance.models import CandidateAction, Decision
 
 _SENDS = frozenset(
@@ -50,6 +53,11 @@ _CONDITIONAL = "CONDITIONAL_BEHAVIOR.md"
 
 
 class PolicyEngine:
+    """Caller-supplied consent flags are ignored. A grant comes from the lookup."""
+
+    def __init__(self, records: ConsentLookup | None = None) -> None:
+        self._records = records or NoGrants()
+
     def decide(self, candidate: CandidateAction) -> Decision:
         kind = candidate.action_kind
         denied = self._denied(candidate)
@@ -85,12 +93,30 @@ class PolicyEngine:
         return None
 
     def _send_blocked(self, candidate: CandidateAction) -> bool:
-        facts = candidate.facts
-        if facts.get("sms_consent") is False or facts.get("email_consent") is False:
+        if _stopped(candidate):
             return True
-        if facts.get("suppressed") is True or facts.get("do_not_contact") is True:
+        if has_override(candidate.arguments, candidate.facts):
             return True
-        return candidate.text.strip().upper() in _STOP_WORDS
+        if candidate.action_kind == "bulk_message":
+            return not self._bulk_granted(candidate)
+        channel = channel_for(candidate.action_kind, candidate.arguments)
+        address = address_for(channel, candidate.arguments)
+        if not channel or not address:
+            return True
+        return not self._records.granted(channel, address)
+
+    def _bulk_granted(self, candidate: CandidateAction) -> bool:
+        recipients = candidate.arguments.get("recipients")
+        if not isinstance(recipients, list) or not recipients:
+            return False
+        for person in recipients:
+            if not isinstance(person, dict):
+                return False
+            channel = str(person.get("channel") or "")
+            address = str(person.get("to") or "")
+            if not self._records.granted(channel, address):
+                return False
+        return True
 
     def _quote_needs_owner(self, candidate: CandidateAction) -> bool:
         return bool(candidate.facts.get("over_threshold") or candidate.facts.get("below_floor"))
@@ -100,3 +126,10 @@ class PolicyEngine:
 
     def _hold(self, kind: str, reason: str, citation: str) -> Decision:
         return Decision("require_approval", reason, citation, kind)
+
+
+def _stopped(candidate: CandidateAction) -> bool:
+    facts = candidate.facts
+    if facts.get("suppressed") is True or facts.get("do_not_contact") is True:
+        return True
+    return candidate.text.strip().upper() in _STOP_WORDS

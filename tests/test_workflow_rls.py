@@ -8,6 +8,7 @@ import pytest
 from northcrest_db.session import tenant_connection
 from northcrest_workflows.errors import WorkflowNotFound
 from northcrest_workflows.registry import production_registry
+from northcrest_workflows.service import read_activity
 from northcrest_workflows.store import WorkflowStore
 from psycopg.rows import dict_row
 
@@ -52,6 +53,8 @@ def test_workflows_and_runs_stay_inside_the_tenant() -> None:
             store.get_workflow(created["id"])
         with pytest.raises(WorkflowNotFound):
             store.get_run(str(run["id"]))
+        with pytest.raises(WorkflowNotFound):
+            read_activity(conn, created["id"])
         visible = conn.execute("SELECT id FROM workflow_runs WHERE id = %(id)s", {"id": run["id"]}).fetchall()
         assert visible == []
         store.sync(registry)

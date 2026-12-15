@@ -3,37 +3,29 @@
 import {
   Background,
   type Connection,
-  Controls,
   type Edge,
+  type EdgeChange,
   type Node,
+  type NodeChange,
   type NodeProps,
   ReactFlow,
   ReactFlowProvider,
-  addEdge,
-  useEdgesState,
-  useNodesState,
   useReactFlow,
 } from "@xyflow/react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect } from "react";
 import { NodeHandles } from "../studio/NodeHandles";
-import { StudioEdge } from "../studio/StudioEdge";
-import { StudioNode } from "../studio/StudioNode";
+import { GraphNode, type GraphNodeData } from "./GraphNode";
 import "@xyflow/react/dist/style.css";
 
 export type FlowNodeData = {
   nodeKey: string;
   label: string;
   config: Record<string, string | number | boolean>;
-  sector?: string;
-  accent?: string;
-  subtitle?: string;
-  status?: "running" | "waiting" | "error" | "idle";
-  live?: boolean;
 };
 
-type FlowNode = Node<FlowNodeData, "flow" | "studio">;
+type LegacyNode = Node<FlowNodeData, "flow">;
 
-export function FlowCard({ data, isConnectable }: NodeProps<FlowNode>) {
+export function FlowCard({ data, isConnectable }: NodeProps<LegacyNode>) {
   return (
     <div className="relative min-w-40 rounded-2xl border border-line bg-[var(--card)] px-3 py-2 text-ink shadow-sm">
       <NodeHandles connectable={isConnectable} />
@@ -43,37 +35,30 @@ export function FlowCard({ data, isConnectable }: NodeProps<FlowNode>) {
   );
 }
 
-const nodeTypes = { flow: FlowCard, studio: StudioNode };
-const edgeTypes = { studio: StudioEdge };
+const nodeTypes = { flow: FlowCard, graph: GraphNode };
 
 type CanvasProps = {
-  nodes: FlowNode[];
+  nodes: Node<GraphNodeData, "graph">[];
   edges: Edge[];
-  onNodesChange: ReturnType<typeof useNodesState<FlowNode>>[2];
-  onEdgesChange: ReturnType<typeof useEdgesState<Edge>>[2];
+  onNodesChange: (changes: NodeChange[]) => void;
+  onEdgesChange: (changes: EdgeChange[]) => void;
   onConnect: (connection: Connection) => void;
+  onDropNode: (nodeKey: string, title: string, position: { x: number; y: number }) => void;
   onSelect: (id: string | null) => void;
-  onDropNode: (nodeKey: string, label: string, position: { x: number; y: number }) => void;
+  onTidy: () => void;
+  fitToken: number;
+  editing: boolean;
 };
 
 function CanvasSurface(props: CanvasProps) {
   const flow = useReactFlow();
-  const [colorMode, setColorMode] = useState<"dark" | "light">("dark");
   useEffect(() => {
-    const root = document.documentElement;
-    const read = () => setColorMode(root.classList.contains("dark") ? "dark" : "light");
-    read();
-    const observer = new MutationObserver(read);
-    observer.observe(root, { attributes: true, attributeFilter: ["class"] });
-    return () => observer.disconnect();
-  }, []);
-  useEffect(() => {
-    if (!props.nodes.length) return;
+    if (!props.fitToken) return;
     const handle = window.setTimeout(() => {
-      void flow.fitView({ padding: 0.16, duration: 0 });
+      void flow.fitView({ padding: 0.2, duration: 200 });
     }, 40);
     return () => window.clearTimeout(handle);
-  }, [flow, props.nodes]);
+  }, [flow, props.fitToken]);
   const onDragOver = useCallback((event: React.DragEvent) => {
     event.preventDefault();
     event.dataTransfer.dropEffect = "move";
@@ -82,14 +67,12 @@ function CanvasSurface(props: CanvasProps) {
     (event: React.DragEvent) => {
       event.preventDefault();
       const nodeKey = event.dataTransfer.getData("application/northcrest-node");
-      const label = event.dataTransfer.getData("application/northcrest-label");
+      const title = event.dataTransfer.getData("application/northcrest-label");
       if (!nodeKey) return;
-      const position = flow.screenToFlowPosition({ x: event.clientX, y: event.clientY });
-      props.onDropNode(nodeKey, label, position);
+      props.onDropNode(nodeKey, title, flow.screenToFlowPosition({ x: event.clientX, y: event.clientY }));
     },
     [flow, props],
   );
-
   return (
     <ReactFlow
       nodes={props.nodes}
@@ -100,33 +83,69 @@ function CanvasSurface(props: CanvasProps) {
       onDrop={onDrop}
       onDragOver={onDragOver}
       nodeTypes={nodeTypes}
-      edgeTypes={edgeTypes}
       onNodeClick={(_event, node) => props.onSelect(node.id)}
       onPaneClick={() => props.onSelect(null)}
+      deleteKeyCode={null}
+      nodesDraggable={props.editing}
+      nodesConnectable={props.editing}
+      elementsSelectable
       fitView
-      colorMode={colorMode}
+      style={{ width: "100%", height: "100%" }}
+      colorMode="dark"
       proOptions={{ hideAttribution: false }}
-      className="workflow-canvas bg-[var(--card)]"
+      className="bg-[#0e0e0e]"
+      aria-label="Workflow canvas"
     >
-      <Background gap={16} />
-      <Controls showInteractive={false} />
+      <Background gap={18} color="#3a3a3a" />
+      <CanvasControls onTidy={props.onTidy} editing={props.editing} />
     </ReactFlow>
+  );
+}
+
+function CanvasControls({ onTidy, editing }: { onTidy: () => void; editing: boolean }) {
+  const flow = useReactFlow();
+  return (
+    <div className="absolute bottom-3 left-3 z-10 flex gap-1">
+      <button
+        type="button"
+        className="rounded-lg border border-white/20 bg-[#1b1b1b] px-2 py-1 text-xs text-white"
+        onClick={() => void flow.fitView({ padding: 0.2 })}
+      >
+        Fit
+      </button>
+      {editing ? (
+        <button type="button" className="rounded-lg border border-white/20 bg-[#1b1b1b] px-2 py-1 text-xs text-white" onClick={onTidy}>
+          Tidy
+        </button>
+      ) : null}
+      <button
+        type="button"
+        aria-label="Zoom in"
+        className="rounded-lg border border-white/20 bg-[#1b1b1b] px-2 py-1 text-xs text-white"
+        onClick={() => void flow.zoomIn()}
+      >
+        +
+      </button>
+      <button
+        type="button"
+        aria-label="Zoom out"
+        className="rounded-lg border border-white/20 bg-[#1b1b1b] px-2 py-1 text-xs text-white"
+        onClick={() => void flow.zoomOut()}
+      >
+        −
+      </button>
+    </div>
   );
 }
 
 export function WorkflowCanvas(props: CanvasProps) {
   return (
     <ReactFlowProvider>
-      <div className="h-[640px] overflow-hidden rounded-3xl border border-line">
+      <div className="absolute inset-0" data-testid="workflow-canvas">
         <CanvasSurface {...props} />
       </div>
     </ReactFlowProvider>
   );
 }
 
-export function connectEdges(edges: Edge[], connection: Connection): Edge[] {
-  return addEdge({ ...connection, id: `${connection.source}-${connection.target}` }, edges);
-}
-
-export type { Edge, FlowNode };
-export { useEdgesState, useNodesState };
+export type { Edge };

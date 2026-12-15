@@ -87,8 +87,9 @@ def test_owner_creates_activates_and_runs_f1(client: TestClient) -> None:
         row = conn.execute("SELECT tenant_id FROM tenant_workflows WHERE id = %s", (workflow_id,)).fetchone()
     assert str(row["tenant_id"]) == summit
 
-    refused = client.post("/v1/workflows", json={"name": "Soon", "nodes": [{"instance_key": "a", "node_key": "F2"}], "edges": []})
-    assert refused.status_code == 400
+    draft = client.post("/v1/workflows", json={"name": "Soon", "nodes": [{"instance_key": "a", "node_key": "F2"}], "edges": []})
+    assert draft.status_code == 201, draft.text
+    assert client.post(f"/v1/workflows/{draft.json()['id']}/activate").status_code == 400
 
     active = client.post(f"/v1/workflows/{workflow_id}/activate")
     assert active.status_code == 200, active.text
@@ -135,13 +136,83 @@ def test_owner_creates_activates_and_runs_f1(client: TestClient) -> None:
     assert failed.json()["handoff_target"] == "F23"
 
 
+def test_a_stale_save_is_rejected_and_rollback_appends_a_version(client: TestClient) -> None:
+    _login(client, "jordan.hale@summitpeak.example")
+    created = client.post("/v1/workflows", json={"name": "Desk", "nodes": [], "edges": []})
+    assert created.status_code == 201, created.text
+    workflow_id = created.json()["id"]
+    assert created.json()["version"] == 1
+    node = {
+        "id": "soon",
+        "node_key": "F2",
+        "kind": "flow",
+        "title": "Speed-to-lead",
+        "config": {},
+        "policy": {"autonomy": "manual", "sends": "none", "after_node": "", "after_result": ""},
+        "x": 10,
+        "y": 20,
+    }
+    saved = client.put(
+        f"/v1/workflows/{workflow_id}",
+        json={"name": "Desk", "base_version": 1, "spec": {"key": "", "name": "Desk", "nodes": [node], "edges": []}},
+    )
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["version"] == 2
+    stale = client.put(
+        f"/v1/workflows/{workflow_id}",
+        json={"name": "Desk", "base_version": 1, "spec": {"key": "", "name": "Desk", "nodes": [], "edges": []}},
+    )
+    assert stale.status_code == 409
+    assert stale.json()["detail"]["version"] == 2
+    assert "changed elsewhere" in stale.json()["detail"]["message"]
+    diff = client.get(f"/v1/workflows/{workflow_id}/diff?left=1&right=2")
+    assert diff.status_code == 200, diff.text
+    assert diff.json()["added_nodes"] == ["Speed-to-lead"]
+    rolled = client.post(f"/v1/workflows/{workflow_id}/rollback", json={"version": 1, "base_version": 2})
+    assert rolled.status_code == 200, rolled.text
+    assert rolled.json()["version"] == 3
+    assert rolled.json()["spec"]["nodes"] == []
+
+
+def test_owner_cannot_start_a_demo_and_another_tenant_cannot_see_it(client: TestClient) -> None:
+    _login(client, "jordan.hale@summitpeak.example")
+    created = client.post(
+        "/v1/workflows",
+        json={"name": "Monitor draft", "nodes": [{"instance_key": "n1", "node_key": "F1"}], "edges": []},
+    )
+    assert created.status_code == 201, created.text
+    workflow_id = created.json()["id"]
+    assert client.get(f"/v1/workflows/{workflow_id}/live").json()["status"] == "idle"
+    assert client.post(f"/v1/workflows/{workflow_id}/demo").status_code == 403
+    admin = TestClient(app)
+    _login(admin, PlatformAdminAccount.EMAIL)
+    assert admin.get(f"/v1/workflows/{workflow_id}/live").status_code == 404
+    own = admin.post("/v1/workflows", json={"name": "Admin monitor", "nodes": [{"instance_key": "n1", "node_key": "F1"}], "edges": []})
+    assert own.status_code == 201, own.text
+    started = admin.post(f"/v1/workflows/{own.json()['id']}/demo")
+    assert started.status_code == 200, started.text
+    assert started.json()["demo"] is True
+    assert started.json()["steps"][0]["status"] == "running"
+    assert client.get(f"/v1/workflows/{own.json()['id']}/live").status_code == 404
+
+
 def test_technician_cannot_run_a_workflow(client: TestClient) -> None:
     _login(client, "riley.brooks@summitpeak.example")
     refused = client.get("/v1/workflows/nodes")
     assert refused.status_code == 403
 
 
-def test_platform_admin_cannot_create_a_workflow(client: TestClient) -> None:
+def test_platform_admin_saves_a_draft_on_the_session_tenant(client: TestClient) -> None:
     _login(client, PlatformAdminAccount.EMAIL)
-    refused = client.post("/v1/workflows", json={"name": "Nope", "nodes": [], "edges": []})
-    assert refused.status_code == 403
+    created = client.post(
+        "/v1/workflows",
+        json={"name": "Admin draft", "tenant_id": RED_TENANT, "nodes": [{"instance_key": "soon", "node_key": "F2"}], "edges": []},
+    )
+    assert created.status_code == 201, created.text
+    workflow_id = created.json()["id"]
+    with psycopg.connect(MIGRATE, row_factory=dict_row) as conn:
+        row = conn.execute("SELECT tenant_id FROM tenant_workflows WHERE id = %s", (workflow_id,)).fetchone()
+        crest = conn.execute("SELECT id FROM tenants WHERE slug = 'north-crest'").fetchone()
+    assert str(row["tenant_id"]) == str(crest["id"])
+    assert str(row["tenant_id"]) != RED_TENANT
+    assert client.post(f"/v1/workflows/{workflow_id}/activate").status_code == 400

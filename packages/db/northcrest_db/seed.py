@@ -33,24 +33,24 @@ _CONFIG = {
 
 def seed(migrate_dsn: str, password: str, admin: PlatformAdminAccount | None = None) -> None:
     with psycopg.connect(migrate_dsn, row_factory=dict_row) as conn:
-        if _slug_exists(conn, "summit-peak"):
-            return
-        account = admin if admin is not None else PlatformAdminAccount.from_environ()
-        summit = _insert_tenant(conn, "summit-peak", "Summit Peak Home Services", _CONFIG)
-        red = _insert_tenant(conn, "red-mesa", "Red Mesa Plumbing", _CONFIG)
-        platform = _insert_tenant(conn, "north-crest", "North Crest Ventures", _CONFIG)
-        riley = _staff(conn, summit, password)
-        _staff_red(conn, red, password)
-        _user(conn, platform, account.email, account.full_name, "platform_admin", account.password)
-        _pipeline(conn, summit, riley)
-        _pipeline_collision(conn, red)
-        _metrics_and_activity(conn, summit)
-        _modules(conn, summit, "summit-peak")
-        _modules(conn, red, "red-mesa")
-        _modules(conn, platform, "north-crest")
-        _skip_client_setup(conn, summit)
-        _skip_client_setup(conn, red)
-        _skip_client_setup(conn, platform)
+        if not _slug_exists(conn, "summit-peak"):
+            account = admin if admin is not None else PlatformAdminAccount.from_environ()
+            summit = _insert_tenant(conn, "summit-peak", "Summit Peak Home Services", _CONFIG)
+            red = _insert_tenant(conn, "red-mesa", "Red Mesa Plumbing", _CONFIG)
+            platform = _insert_tenant(conn, "north-crest", "North Crest Ventures", _CONFIG)
+            riley = _staff(conn, summit, password)
+            _staff_red(conn, red, password)
+            _user(conn, platform, account.email, account.full_name, "platform_admin", account.password)
+            _pipeline(conn, summit, riley)
+            _pipeline_collision(conn, red)
+            _metrics_and_activity(conn, summit)
+            _modules(conn, summit, "summit-peak")
+            _modules(conn, red, "red-mesa")
+            _modules(conn, platform, "north-crest")
+            _skip_client_setup(conn, summit)
+            _skip_client_setup(conn, red)
+            _skip_client_setup(conn, platform)
+        _ensure_code_workflows(conn)
 
 
 _MODULE_KEYS = tuple(f"F{number}" for number in range(2, 24))
@@ -79,6 +79,48 @@ def _skip_client_setup(conn: psycopg.Connection, tenant_id: str) -> None:
         ON CONFLICT (tenant_id) DO NOTHING
         """,
         (tenant_id,),
+    )
+
+
+def _ensure_code_workflows(conn: psycopg.Connection) -> None:
+    from northcrest_workflows.spec import code_keys, load_seeded_spec
+
+    tenants = conn.execute("SELECT id FROM tenants").fetchall()
+    for tenant in tenants:
+        for key in code_keys():
+            spec, digest = load_seeded_spec(key)
+            _ensure_one_spec(conn, str(tenant["id"]), spec.key, spec.name, digest, spec.model_dump(mode="json"))
+
+
+def _ensure_one_spec(conn: psycopg.Connection, tenant_id: str, key: str, name: str, digest: str, spec: dict) -> None:
+    import json
+
+    found = conn.execute(
+        """
+        SELECT w.id
+        FROM tenant_workflows w
+        JOIN workflow_spec_versions v ON v.workflow_id = w.id AND v.deleted_at IS NULL
+        WHERE w.tenant_id = %s AND w.deleted_at IS NULL AND v.spec->>'key' = %s
+        LIMIT 1
+        """,
+        (tenant_id, key),
+    ).fetchone()
+    if found is not None:
+        return
+    row = conn.execute(
+        """
+        INSERT INTO tenant_workflows (tenant_id, name, status, revision)
+        VALUES (%s, %s, 'draft', 1)
+        RETURNING id
+        """,
+        (tenant_id, name),
+    ).fetchone()
+    conn.execute(
+        """
+        INSERT INTO workflow_spec_versions (tenant_id, workflow_id, version, content_hash, spec)
+        VALUES (%s, %s, 1, %s, %s::jsonb)
+        """,
+        (tenant_id, row["id"], digest, json.dumps(spec)),
     )
 
 

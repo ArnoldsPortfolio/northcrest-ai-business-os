@@ -24,6 +24,7 @@ def _service(fleet, model=None):
         mode="mock",
         model_name="gpt-6-luna",
         voice_mode="push_to_talk",
+        legacy_graph=True,
     )
     return service, threads, suggestions
 
@@ -125,6 +126,22 @@ def test_tool_loop_stops_at_six_calls() -> None:
     tools = [row for row in threads.messages if row["role"] == "tool"]
     assert len(tools) == 6
     assert "Open leads: 2." in result["reply"]["body"]
+
+
+def test_default_chat_uses_the_harness_and_keeps_history() -> None:
+    service, threads, _ = _service(FixedFleet())
+    service._legacy_graph = False
+    opened = service.open_thread("owner", "user-1", "text")
+    result = service.send("owner", "user-1", opened["id"], "What needs me?", "text", session_tenant_id="tenant-1")
+    assert result["brain"] == "harness"
+    assert result["reply"]["body"].startswith("Mock reply. You said:")
+    assert "".join(result["chunks"]) == result["reply"]["body"]
+    roles = [row["role"] for row in threads.messages]
+    assert roles == ["owner", "assistant"]
+    other = service.open_thread("dispatcher", "user-9", "text")
+    service.send("dispatcher", "user-9", other["id"], "Separate desk", "text", session_tenant_id="tenant-1")
+    first = service.thread("owner", "user-1", opened["id"])
+    assert [item["body"] for item in first["messages"] if item["role"] == "owner"] == ["What needs me?"]
 
 
 def test_status_names_the_model_and_not_a_key() -> None:

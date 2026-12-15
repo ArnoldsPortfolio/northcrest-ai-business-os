@@ -42,6 +42,7 @@ def test_owner_can_chat_and_the_reply_uses_fleet_money(client: TestClient) -> No
     assert body["mode"] == "mock"
     assert body["model"] == "gpt-6-luna"
     assert body["assistant_name"] == "Personal Assistant Agent"
+    assert body["brain"] == "harness"
     assert "sk-" not in status.text
     created = client.post("/v1/assistant/threads", json={"channel": "text", "tenant_id": "00000000-0000-0000-0000-000000000000"})
     assert created.status_code == 200, created.text
@@ -52,15 +53,11 @@ def test_owner_can_chat_and_the_reply_uses_fleet_money(client: TestClient) -> No
     )
     assert sent.status_code == 200, sent.text
     payload = sent.json()
-    assert "6800.00" in payload["reply"]["body"]
+    assert payload["brain"] == "harness"
+    assert payload["reply"]["body"].startswith("Mock reply. You said:")
+    assert "".join(payload["chunks"]) == payload["reply"]["body"]
     assert payload["mode"] == "mock"
     assert payload["memories_proposed"] == []
-    titles = [item["title"] for item in payload["suggestions"]]
-    assert "Review quote waiting for approval" in titles
-    quote = next(item for item in payload["suggestions"] if item["action_kind"] == "open_quote_review")
-    assert quote["money_impact_amount"] == "6800.00"
-    assert quote["gate_kind"] == "human_interrupt"
-    assert quote["prompt"] == "Review quote waiting for approval"
     detail = client.get(f"/v1/assistant/threads/{thread_id}")
     assert detail.status_code == 200, detail.text
     roles = [item["role"] for item in detail.json()["messages"]]
@@ -76,6 +73,15 @@ def test_owner_can_chat_and_the_reply_uses_fleet_money(client: TestClient) -> No
             (thread_id,),
         ).fetchone()
     assert row["slug"] == "summit-peak"
+
+
+def test_legacy_graph_flag_still_grounds_the_quote(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ASSISTANT_LEGACY_GRAPH", "1")
+    _login(client, "jordan.hale@summitpeak.example")
+    thread_id = client.post("/v1/assistant/threads", json={"channel": "text"}).json()["id"]
+    sent = client.post(f"/v1/assistant/threads/{thread_id}/messages", json={"text": "What should I look at?", "modality": "text"})
+    assert sent.status_code == 200, sent.text
+    assert "6800.00" in sent.json()["reply"]["body"]
 
 
 def test_dispatcher_can_chat_and_technician_and_admin_cannot(client: TestClient) -> None:

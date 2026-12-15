@@ -1,0 +1,362 @@
+{
+  "content_hash": "109040f1948bcb16acc37bd89f21ff4c01f594ec86d80877de8bdd344f7cd00c",
+  "spec": {
+    "edges": [
+      {
+        "label": "",
+        "source": "s",
+        "target": "n1"
+      },
+      {
+        "label": "",
+        "source": "n1",
+        "target": "n2"
+      },
+      {
+        "label": "",
+        "source": "n2",
+        "target": "d1"
+      },
+      {
+        "label": "No",
+        "source": "d1",
+        "target": "x1"
+      },
+      {
+        "label": "Yes",
+        "source": "d1",
+        "target": "d2"
+      },
+      {
+        "label": "",
+        "source": "x1",
+        "target": "e1"
+      },
+      {
+        "label": "Yes",
+        "source": "d2",
+        "target": "n3"
+      },
+      {
+        "label": "No",
+        "source": "d2",
+        "target": "n4"
+      },
+      {
+        "label": "",
+        "source": "n3",
+        "target": "f4a"
+      },
+      {
+        "label": "",
+        "source": "n4",
+        "target": "d3"
+      },
+      {
+        "label": "Yes",
+        "source": "d3",
+        "target": "f3"
+      },
+      {
+        "label": "No",
+        "source": "d3",
+        "target": "d4"
+      },
+      {
+        "label": "Yes",
+        "source": "d4",
+        "target": "f2"
+      },
+      {
+        "label": "No",
+        "source": "d4",
+        "target": "n5"
+      },
+      {
+        "label": "",
+        "source": "n5",
+        "target": "f2b"
+      }
+    ],
+    "key": "f1_lead_capture",
+    "name": "Lead capture and routing",
+    "nodes": [
+      {
+        "config": {},
+        "id": "s",
+        "kind": "start",
+        "node_key": "s",
+        "policy": {
+          "after_node": "",
+          "after_result": "",
+          "autonomy": "manual",
+          "sends": "none"
+        },
+        "title": "Lead signal: ad, web form, call, referral, walk-in",
+        "x": 51.81,
+        "y": 252.78
+      },
+      {
+        "config": {
+          "owner": "Intake Agent",
+          "port": "LeadSourcePort"
+        },
+        "id": "n1",
+        "kind": "action",
+        "node_key": "n1",
+        "policy": {
+          "after_node": "",
+          "after_result": "",
+          "autonomy": "manual",
+          "sends": "none"
+        },
+        "title": "Normalize payload, tag source, campaign, referral code",
+        "x": 197.67,
+        "y": 241.92
+      },
+      {
+        "config": {
+          "owner": "Supervisor",
+          "port": "TenancyPort"
+        },
+        "id": "n2",
+        "kind": "action",
+        "node_key": "n2",
+        "policy": {
+          "after_node": "",
+          "after_result": "",
+          "autonomy": "manual",
+          "sends": "none"
+        },
+        "title": "Resolve tenant from number, form key or webhook secret",
+        "x": 347.93,
+        "y": 241.92
+      },
+      {
+        "config": {},
+        "id": "d1",
+        "kind": "decision",
+        "node_key": "d1",
+        "policy": {
+          "after_node": "",
+          "after_result": "",
+          "autonomy": "manual",
+          "sends": "none"
+        },
+        "title": "tenant found?",
+        "x": 491.81,
+        "y": 226.26
+      },
+      {
+        "config": {
+          "owner": "Escalation Agent",
+          "port": "NotifyPort"
+        },
+        "id": "x1",
+        "kind": "action",
+        "node_key": "x1",
+        "policy": {
+          "after_node": "",
+          "after_result": "",
+          "autonomy": "manual",
+          "sends": "none"
+        },
+        "title": "Reject, log, alert platform",
+        "x": 498.19,
+        "y": 367.14
+      },
+      {
+        "config": {
+          "terminal_status": "rejected"
+        },
+        "id": "e1",
+        "kind": "end",
+        "node_key": "e1",
+        "policy": {
+          "after_node": "",
+          "after_result": "",
+          "autonomy": "manual",
+          "sends": "none"
+        },
+        "title": "End: rejected",
+        "x": 502.48,
+        "y": 501.36
+      },
+      {
+        "config": {},
+        "id": "d2",
+        "kind": "decision",
+        "node_key": "d2",
+        "policy": {
+          "after_node": "",
+          "after_result": "",
+          "autonomy": "manual",
+          "sends": "none"
+        },
+        "title": "duplicate of open lead?",
+        "x": 642.07,
+        "y": 226.26
+      },
+      {
+        "config": {
+          "owner": "CRM Sync Agent",
+          "port": "CrmPort"
+        },
+        "id": "n3",
+        "kind": "action",
+        "node_key": "n3",
+        "policy": {
+          "after_node": "",
+          "after_result": "",
+          "autonomy": "manual",
+          "sends": "none"
+        },
+        "title": "Merge into existing contact, add note",
+        "x": 648.34,
+        "y": 366.24
+      },
+      {
+        "config": {
+          "channel": "rescore",
+          "handoff_reason": "re_score",
+          "handoff_target": "F4"
+        },
+        "id": "f4a",
+        "kind": "handoff",
+        "node_key": "f4a",
+        "policy": {
+          "after_node": "",
+          "after_result": "",
+          "autonomy": "manual",
+          "sends": "none"
+        },
+        "title": "F4 Qualification (re-score)",
+        "x": 648.34,
+        "y": 503.04
+      },
+      {
+        "config": {
+          "owner": "CRM Sync Agent",
+          "port": "CrmPort"
+        },
+        "id": "n4",
+        "kind": "action",
+        "node_key": "n4",
+        "policy": {
+          "after_node": "",
+          "after_result": "",
+          "autonomy": "manual",
+          "sends": "none"
+        },
+        "title": "Create contact and lead, idempotent on external_id",
+        "x": 798.6,
+        "y": 241.92
+      },
+      {
+        "config": {},
+        "id": "d3",
+        "kind": "decision",
+        "node_key": "d3",
+        "policy": {
+          "after_node": "",
+          "after_result": "",
+          "autonomy": "manual",
+          "sends": "none"
+        },
+        "title": "live call in progress?",
+        "x": 942.48,
+        "y": 226.26
+      },
+      {
+        "config": {
+          "channel": "voice",
+          "handoff_reason": "live_call",
+          "handoff_target": "F3"
+        },
+        "id": "f3",
+        "kind": "handoff",
+        "node_key": "f3",
+        "policy": {
+          "after_node": "",
+          "after_result": "",
+          "autonomy": "manual",
+          "sends": "none"
+        },
+        "title": "F3 Inbound call handling",
+        "x": 948.86,
+        "y": 130.14
+      },
+      {
+        "config": {},
+        "id": "d4",
+        "kind": "decision",
+        "node_key": "d4",
+        "policy": {
+          "after_node": "",
+          "after_result": "",
+          "autonomy": "manual",
+          "sends": "none"
+        },
+        "title": "SMS consent on file?",
+        "x": 942.48,
+        "y": 350.58
+      },
+      {
+        "config": {
+          "channel": "sms",
+          "handoff_reason": "sms",
+          "handoff_target": "F2"
+        },
+        "id": "f2",
+        "kind": "handoff",
+        "node_key": "f2",
+        "policy": {
+          "after_node": "",
+          "after_result": "",
+          "autonomy": "manual",
+          "sends": "none"
+        },
+        "title": "F2 Speed-to-lead (SMS)",
+        "x": 948.86,
+        "y": 503.04
+      },
+      {
+        "config": {
+          "owner": "Follow-up Agent",
+          "port": "ConsentPort"
+        },
+        "id": "n5",
+        "kind": "action",
+        "node_key": "n5",
+        "policy": {
+          "after_node": "",
+          "after_result": "",
+          "autonomy": "manual",
+          "sends": "none"
+        },
+        "title": "Email-only path, flag no SMS consent",
+        "x": 798.6,
+        "y": 366.24
+      },
+      {
+        "config": {
+          "channel": "email",
+          "handoff_reason": "email",
+          "handoff_target": "F2"
+        },
+        "id": "f2b",
+        "kind": "handoff",
+        "node_key": "f2b",
+        "policy": {
+          "after_node": "",
+          "after_result": "",
+          "autonomy": "manual",
+          "sends": "none"
+        },
+        "title": "F2 Speed-to-lead (email)",
+        "x": 798.6,
+        "y": 503.04
+      }
+    ]
+  }
+}

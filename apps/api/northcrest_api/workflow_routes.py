@@ -5,23 +5,28 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, Request
 from northcrest_db.session import tenant_connection
 from northcrest_tenancy.binding import reject_body_tenant
-from northcrest_workflows.errors import WorkflowForbidden, WorkflowNotFound, WorkflowRejected
+from northcrest_workflows.errors import WorkflowConflict, WorkflowForbidden, WorkflowNotFound, WorkflowRejected
 from northcrest_workflows.service import (
     accept_module,
     activate,
     create_workflow,
     deactivate,
+    diff_versions,
     guard,
     list_modules,
     list_node_types,
     list_runs,
+    list_versions,
     list_workflows,
+    read_activity,
     read_diagram,
     read_run,
     read_steps,
     read_workflow,
     remove_workflow,
+    rollback_workflow,
     save_step_setting,
+    start_demo,
     start_run,
     update_workflow,
 )
@@ -50,6 +55,14 @@ class WorkflowBody(BaseModel):
     name: str
     nodes: list[NodeBody] = Field(default_factory=list)
     edges: list[EdgeBody] = Field(default_factory=list)
+    spec: dict | None = None
+    base_version: int | None = None
+    tenant_id: str | None = None
+
+
+class RollbackBody(BaseModel):
+    version: int
+    base_version: int
     tenant_id: str | None = None
 
 
@@ -81,7 +94,11 @@ def index(request: Request, limit: int = 20, cursor: str | None = None) -> dict:
 
 @router.post("", summary="Create a tenant workflow", status_code=201)
 def create(body: WorkflowBody, request: Request) -> dict:
-    return _manage(request, body.model_dump(), lambda conn, user: create_workflow(conn, body.name, _nodes(body), _edges(body), user.user_id))
+    return _manage(
+        request,
+        body.model_dump(),
+        lambda conn, user: create_workflow(conn, body.name, _nodes(body), _edges(body), user.user_id, body.spec),
+    )
 
 
 @router.get("/runs/{run_id}", summary="Get one run and its steps")
@@ -117,7 +134,33 @@ def show(workflow_id: str, request: Request) -> dict:
 @router.put("/{workflow_id}", summary="Replace a draft workflow graph")
 def replace(workflow_id: str, body: WorkflowBody, request: Request) -> dict:
     checked = _uuid(workflow_id)
-    return _manage(request, body.model_dump(), lambda conn, _user: update_workflow(conn, checked, body.name, _nodes(body), _edges(body)))
+    return _manage(
+        request,
+        body.model_dump(),
+        lambda conn, user: update_workflow(conn, checked, body.name, _nodes(body), _edges(body), user.user_id, body.spec, body.base_version),
+    )
+
+
+@router.get("/{workflow_id}/versions", summary="List saved spec versions")
+def versions(workflow_id: str, request: Request) -> dict:
+    checked = _uuid(workflow_id)
+    return _read(request, lambda conn, _user: list_versions(conn, checked))
+
+
+@router.get("/{workflow_id}/diff", summary="Diff two saved spec versions")
+def diff(workflow_id: str, request: Request, left: int, right: int) -> dict:
+    checked = _uuid(workflow_id)
+    return _read(request, lambda conn, _user: diff_versions(conn, checked, left, right))
+
+
+@router.post("/{workflow_id}/rollback", summary="Save an older spec as the next version")
+def rollback(workflow_id: str, body: RollbackBody, request: Request) -> dict:
+    checked = _uuid(workflow_id)
+    return _manage(
+        request,
+        body.model_dump(),
+        lambda conn, user: rollback_workflow(conn, checked, body.version, body.base_version, user.user_id),
+    )
 
 
 @router.delete("/{workflow_id}", summary="Soft-delete a workflow")
@@ -155,6 +198,18 @@ def trigger(workflow_id: str, body: RunBody, request: Request) -> dict:
     return jsonable(result)
 
 
+@router.get("/{workflow_id}/live", summary="Latest run status for the canvas")
+def live(workflow_id: str, request: Request) -> dict:
+    checked = _uuid(workflow_id)
+    return _read(request, lambda conn, _user: read_activity(conn, checked))
+
+
+@router.post("/{workflow_id}/demo", summary="Start a labeled demo run")
+def demo(workflow_id: str, request: Request) -> dict:
+    checked = _uuid(workflow_id)
+    return _manage(request, None, lambda conn, user: start_demo(conn, checked, user.role, user.user_id))
+
+
 @router.get("/{workflow_id}/runs", summary="List runs for a workflow")
 def runs(workflow_id: str, request: Request, limit: int = 20, cursor: str | None = None) -> dict:
     checked = _uuid(workflow_id)
@@ -185,6 +240,8 @@ def _call(request: Request, manage: bool, body: dict | None, action) -> dict:
         guard(user.role, manage=manage)
         with tenant_connection(dsn, user.tenant_id) as conn:
             result = action(conn, user)
+    except WorkflowConflict as exc:
+        raise HTTPException(status_code=409, detail={"message": str(exc), "version": exc.version}) from exc
     except WorkflowForbidden as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     except WorkflowNotFound as exc:

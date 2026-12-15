@@ -8,6 +8,7 @@ from northcrest_assistant.graph import AssistantGraph
 from northcrest_assistant.schemas import ModelReply, ToolCall
 from northcrest_assistant.service import AssistantService
 from northcrest_assistant.tools import ToolRunner
+from northcrest_core.consent import GrantBook
 from northcrest_governance.documents import FileDocumentCatalog
 from northcrest_governance.errors import GovernanceForbidden, GovernanceRejected
 from northcrest_governance.memory import MemoryGovernanceStore
@@ -332,8 +333,14 @@ def test_fleet_records_a_policy_version_and_a_verdict() -> None:
     from northcrest_agents.catalog import F2
     from northcrest_agents.supervisor import JourneyRunner
 
-    service = _service()
-    state, events = JourneyRunner(service).run({"tenant_id": "tenant-a", "problem_description": "Thermostat blank"}, start=F2, max_hops=1)
+    book = GrantBook()
+    book.record("sms", "7025550100")
+    service = GovernanceService(MemoryGovernanceStore(), FileDocumentCatalog(), records=book)
+    state, events = JourneyRunner(service).run(
+        {"tenant_id": "tenant-a", "problem_description": "Thermostat blank", "phone": "7025550100", "channel": "sms"},
+        start=F2,
+        max_hops=1,
+    )
     assert events[0]["policy_version"] == 1
     assert state["policy_version"] == 1
     assert any(line.startswith("pass ") or line.startswith("allow ") for line in state["verifier_trace"])
@@ -393,7 +400,15 @@ def _chat(model, judge=None):
     governance = GovernanceService(store, FileDocumentCatalog(), judge_adapter)
     tools = ToolRunner(FixedFleet(), SystemClock())
     graph = AssistantGraph(model=model, fleet=FixedFleet(), threads=threads, suggestions=suggestions, tools=tools, governance=governance)
-    service = AssistantService(graph=graph, threads=threads, suggestions=suggestions, mode="mock", model_name="fake", voice_mode="push_to_talk")
+    service = AssistantService(
+        graph=graph,
+        threads=threads,
+        suggestions=suggestions,
+        mode="mock",
+        model_name="fake",
+        voice_mode="push_to_talk",
+        legacy_graph=True,
+    )
     service._governance = governance
     return service, threads
 

@@ -2,8 +2,8 @@
 
 from alembic import op
 
-revision = "0012_client_onboarding"
-down_revision = "0011_workflow_modules"
+revision = "0015_client_onboarding"
+down_revision = "0014_embedding_dimensions"
 branch_labels = None
 depends_on = None
 

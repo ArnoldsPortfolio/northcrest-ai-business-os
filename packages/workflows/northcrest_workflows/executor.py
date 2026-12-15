@@ -45,7 +45,14 @@ def execute(
         run, claimed = store.claim_run(workflow_id, key, payload, _actor(actor_id))
     if not claimed:
         return _load(dsn, tenant_id, str(run["id"]))
-    return _drive(dsn, tenant_id, registry, graph, run, payload, factory)
+    token = _bind_saved_steps(graph)
+    try:
+        return _drive(dsn, tenant_id, registry, _driving_graph(graph), run, payload, factory)
+    finally:
+        if token is not None:
+            from northcrest_workflows.f1.node import reset_saved_steps
+
+            reset_saved_steps(token)
 
 
 def _drive(dsn: str, tenant_id: str, registry: NodeRegistry, graph: dict, run: dict, payload: dict, factory) -> dict:
@@ -181,6 +188,24 @@ def _schema(exc: ValidationError) -> str:
     if loc:
         return f"{loc}: {err['msg']}"[:300]
     return str(err["msg"])[:300]
+
+
+def _bind_saved_steps(graph: dict):
+    spec = graph.get("spec") or {}
+    if spec.get("key") != "f1_lead_capture":
+        return None
+    from northcrest_workflows.f1.node import use_saved_steps
+    from northcrest_workflows.spec import WorkflowSpec, WorkflowSpecAdapter
+
+    steps = WorkflowSpecAdapter().load_steps(WorkflowSpec.model_validate(spec))
+    return use_saved_steps(steps)
+
+
+def _driving_graph(graph: dict) -> dict:
+    spec = graph.get("spec") or {}
+    if spec.get("key") != "f1_lead_capture":
+        return graph
+    return {**graph, "nodes": [{"instance_key": "lead", "node_key": "F1", "config": {}}], "edges": []}
 
 
 def _require_modules(dsn: str, tenant_id: str, graph: dict) -> None:

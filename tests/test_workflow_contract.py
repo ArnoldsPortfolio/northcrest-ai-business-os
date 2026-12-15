@@ -149,8 +149,9 @@ def test_dag_rejects_a_cycle_a_schema_mismatch_and_a_stub() -> None:
     ]
     with pytest.raises(WorkflowRejected, match="does not satisfy"):
         validate_graph(two, [{"source_key": "a", "target_key": "b"}], registry, activating=False)
+    validate_graph([{"instance_key": "a", "node_key": "F2", "config": {}}], [], registry, activating=False)
     with pytest.raises(WorkflowRejected, match="coming soon"):
-        validate_graph([{"instance_key": "a", "node_key": "F2", "config": {}}], [], registry, activating=False)
+        validate_graph([{"instance_key": "a", "node_key": "F2", "config": {}}], [], registry, activating=True)
     echo = _echo()
     from northcrest_workflows.registry import NodeRegistry
 
