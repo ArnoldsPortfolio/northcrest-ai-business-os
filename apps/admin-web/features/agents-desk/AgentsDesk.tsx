@@ -135,7 +135,7 @@ export function AgentsDesk({ agentKey }: { agentKey: string }) {
         rows={rows}
         agentKey={agentKey}
         expanded={expanded}
-        onSelect={(key) => router.replace(`/agents?agent=${key}`)}
+        onSelect={(key) => router.replace(key === "personal-assistant" ? "/assistant" : `/agents?agent=${key}`)}
         onToggle={(key) => setExpanded((current) => toggleFolder(current, key))}
       />
       {canChat ? (

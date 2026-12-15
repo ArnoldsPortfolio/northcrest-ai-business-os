@@ -1,5 +1,9 @@
-import { redirect } from "next/navigation";
+"use client";
+
+import { DeskChat } from "@/features/assistant-voice/DeskChat";
+import { useVoiceHost } from "@/features/assistant-voice/voice-host";
 
 export default function AssistantPage() {
-  redirect("/agents?agent=personal-assistant");
+  const voice = useVoiceHost();
+  return <DeskChat onMic={voice.openVoice} />;
 }

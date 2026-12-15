@@ -12,7 +12,7 @@ import { useSession } from "@/features/shell/session-context";
 import { usePorts } from "@/lib/ports";
 import { useResource } from "@/lib/use-resource";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, useEffect } from "react";
 
 const CATALOG_KEYS = new Set([
   "personal-assistant",
@@ -40,15 +40,21 @@ const CATALOG_KEYS = new Set([
 
 function AgentsView() {
   const params = useSearchParams();
+  const router = useRouter();
   const { session } = useSession();
-  const selected = params.get("agent") ?? "personal-assistant";
+  const query = params.get("agent");
+  useEffect(() => {
+    if (query === "personal-assistant" && canUseAssistant(session.role)) router.replace("/assistant");
+  }, [query, router, session.role]);
+  if (query === "personal-assistant" && !canUseAssistant(session.role)) {
+    return <PageHeader title="Assistant" hint="The Personal Assistant is not available for this role." />;
+  }
+  if (query === "personal-assistant") return <Skeleton className="h-72" />;
+  const selected = query && CATALOG_KEYS.has(query) ? query : "sales";
   if (canUseAssistant(session.role) && CATALOG_KEYS.has(selected)) {
     return (
       <>
-        <PageHeader
-          title="Agents"
-          hint="Personal Assistant opens first. Click a department to show its sub-agents. Each agent keeps its own chats."
-        />
+        <PageHeader title="Agents" hint="Open Assistant in the sidebar for the personal chat. Click a department to show its sub-agents." />
         <AgentsDesk agentKey={selected} />
       </>
     );
