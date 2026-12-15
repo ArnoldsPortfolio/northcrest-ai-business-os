@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/page-header";
 import { ErrorState } from "@/components/states";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { AgentsHub } from "@/features/agents-hub/AgentsHub";
 import { AgentsDesk } from "@/features/agents-desk/AgentsDesk";
 import { canUseAssistant } from "@/features/assistant/access";
 import { AgentDrawer } from "@/features/metrics/components/AgentDrawer";
@@ -12,7 +13,7 @@ import { useSession } from "@/features/shell/session-context";
 import { usePorts } from "@/lib/ports";
 import { useResource } from "@/lib/use-resource";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect } from "react";
+import { Suspense } from "react";
 
 const CATALOG_KEYS = new Set([
   "personal-assistant",
@@ -40,26 +41,17 @@ const CATALOG_KEYS = new Set([
 
 function AgentsView() {
   const params = useSearchParams();
-  const router = useRouter();
   const { session } = useSession();
   const query = params.get("agent");
-  useEffect(() => {
-    if (query === "personal-assistant" && canUseAssistant(session.role)) router.replace("/assistant");
-  }, [query, router, session.role]);
-  if (query === "personal-assistant" && !canUseAssistant(session.role)) {
-    return <PageHeader title="Assistant" hint="The Personal Assistant is not available for this role." />;
-  }
-  if (query === "personal-assistant") return <Skeleton className="h-72" />;
-  const selected = query && CATALOG_KEYS.has(query) ? query : "sales";
-  if (canUseAssistant(session.role) && CATALOG_KEYS.has(selected)) {
-    return (
-      <>
-        <PageHeader title="Agents" hint="Open Assistant in the sidebar for the personal chat. Click a department to show its sub-agents." />
-        <AgentsDesk agentKey={selected} />
-      </>
-    );
-  }
-  return <JourneyMetrics />;
+  const hubKeys = new Set(["personal-assistant", "cs-voice-receptionist", "sales-lead-follow-up"]);
+  const deskKey = query && CATALOG_KEYS.has(query) && !hubKeys.has(query) ? query : null;
+  return (
+    <div className="space-y-8">
+      <AgentsHub />
+      {canUseAssistant(session.role) && deskKey ? <AgentsDesk agentKey={deskKey} /> : null}
+      {canUseAssistant(session.role) ? null : <JourneyMetrics />}
+    </div>
+  );
 }
 
 function JourneyMetrics() {

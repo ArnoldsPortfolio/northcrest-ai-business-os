@@ -19,7 +19,7 @@ export function Composer({
 }) {
   return (
     <form
-      className="flex gap-2 border-t border-line pt-3"
+      className="glass-tile flex items-center gap-2 rounded-full py-1.5 pl-4 pr-2"
       onSubmit={(event) => {
         event.preventDefault();
         onSend();
@@ -30,7 +30,7 @@ export function Composer({
       </label>
       <input
         id={fieldId}
-        className="min-h-11 min-w-0 flex-1 rounded-2xl border border-line bg-paper px-3 py-2 text-sm text-ink"
+        className="min-h-11 min-w-0 flex-1 bg-transparent py-2 text-sm text-ink outline-none"
         value={draft}
         placeholder={placeholder}
         disabled={sending}

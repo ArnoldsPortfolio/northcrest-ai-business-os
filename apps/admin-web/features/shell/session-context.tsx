@@ -44,7 +44,7 @@ export function SessionProvider({ children, fallback }: { children: React.ReactN
 
   const signOut = useCallback(async () => {
     await port.signOut().catch(() => undefined);
-    router.replace(mock ? "/dashboard" : "/login");
+    router.replace(mock ? "/" : "/login");
   }, [port, router, mock]);
 
   const value = useMemo(() => (session ? { session, switchTenant, signOut } : null), [session, switchTenant, signOut]);

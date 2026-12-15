@@ -16,7 +16,7 @@ export function JoinDesk({ token }: { token: string }) {
         method: "POST",
         body: JSON.stringify({ token, password: input.password, full_name: input.fullName }),
       });
-      router.push("/dashboard");
+      router.push("/");
     } catch {
       setError("This invitation could not be used. It may have expired or already been used.");
     }

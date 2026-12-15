@@ -23,7 +23,7 @@ export default function LoginPage() {
     setPending(true);
     try {
       await api("/v1/session/login", { method: "POST", body: JSON.stringify(fields) });
-      router.push("/dashboard");
+      router.push("/");
     } catch (reason) {
       setError(signInError(reason));
       setPending(false);

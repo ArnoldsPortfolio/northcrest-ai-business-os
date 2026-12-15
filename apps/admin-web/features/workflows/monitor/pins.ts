@@ -26,7 +26,7 @@ export function arrangeWorkflows(items: ListedWorkflow[]): { pinned: Pinned[]; r
 }
 
 function pinOne(agent: MainAgent, items: ListedWorkflow[], used: Set<string>): Pinned {
-  if (agent.key === "personal-assistant") return { key: agent.key, title: agent.title, available: true, href: "/assistant" };
+  if (agent.key === "personal-assistant") return { key: agent.key, title: agent.title, available: true, href: "/" };
   const names = new Set(WORKFLOW_NAMES[agent.key] ?? [agent.title]);
   const found = items.find((item) => !used.has(item.id) && names.has(item.name));
   if (!found) return { key: agent.key, title: agent.title, available: false };

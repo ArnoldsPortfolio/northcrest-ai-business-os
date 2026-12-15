@@ -13,10 +13,12 @@ from northcrest_adapters.listen_preference import PostgresListenPreference
 from northcrest_adapters.mock_model import MockModelAdapter
 from northcrest_adapters.openai_model import OpenAIModelAdapter
 from northcrest_adapters.openai_stream import OpenAITokenStream
+from northcrest_adapters.personality_store import PostgresPersonality
 from northcrest_assistant.clock import SystemClock
 from northcrest_assistant.graph import AssistantGraph
 from northcrest_assistant.judge import AssistantJudge
 from northcrest_assistant.listen_preference import ListenPreferenceService
+from northcrest_assistant.personality import PersonalityService
 from northcrest_assistant.ports import ModelPort, VoiceSynthesizer
 from northcrest_assistant.service import AssistantService
 from northcrest_assistant.speech import ReplySpeech, UnavailableSynthesizer
@@ -126,6 +128,10 @@ def build_listen_preference(conn: Connection) -> ListenPreferenceService:
     return ListenPreferenceService(PostgresListenPreference(conn))
 
 
+def build_personality(conn: Connection) -> PersonalityService:
+    return PersonalityService(PostgresPersonality(conn))
+
+
 def build_governance(conn: Connection, model: ModelPort | None = None, *, use_judge: bool = False) -> GovernanceService:
     from northcrest_db.consent_records import ConsentRepository
 
@@ -142,7 +148,16 @@ def build_assistant(conn: Connection, binding: ModelBinding | None = None) -> As
     suggestions = AssistantSuggestionRepository(conn)
     tools = ToolRunner(fleet, SystemClock())
     governance = build_governance(conn, chosen.port, use_judge=chosen.mode == "live")
-    graph = AssistantGraph(model=chosen.port, fleet=fleet, threads=threads, suggestions=suggestions, tools=tools, governance=governance)
+    personalities = build_personality(conn)
+    graph = AssistantGraph(
+        model=chosen.port,
+        fleet=fleet,
+        threads=threads,
+        suggestions=suggestions,
+        tools=tools,
+        governance=governance,
+        personalities=personalities,
+    )
     voice_mode = os.environ.get("ASSISTANT_VOICE_MODE", "push_to_talk").strip() or "push_to_talk"
     return AssistantService(
         graph=graph,
@@ -156,6 +171,7 @@ def build_assistant(conn: Connection, binding: ModelBinding | None = None) -> As
         tokens=build_token_stream(),
         speech_key=_optional_secret("ELEVENLABS_API_KEY"),
         departments=PostgresDepartmentAccess(conn),
+        personalities=personalities,
     )
 
 

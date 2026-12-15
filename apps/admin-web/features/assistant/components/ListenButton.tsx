@@ -10,13 +10,31 @@ export function ListenButton({
   phase,
   onToggle,
   agent,
+  appearance = "label",
 }: {
   phase: ListenPhase;
   onToggle: () => void;
   agent?: OrbAgent;
+  appearance?: "label" | "mic";
 }) {
   const listening = phase === "listening";
   const label = listening ? "Stop listening" : "Start listening";
+  if (appearance === "mic") {
+    return (
+      <button
+        type="button"
+        aria-pressed={listening}
+        aria-label={label}
+        aria-keyshortcuts="Alt+L"
+        title={`${label} (Alt+L)`}
+        data-listen-phase={phase}
+        className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-ink text-paper shadow-[0_0_18px_rgb(126_182_255/0.75)]"
+        onClick={onToggle}
+      >
+        <ListenMark listening={listening} agent={agent ?? "assistant"} />
+      </button>
+    );
+  }
   return (
     <Button
       type="button"

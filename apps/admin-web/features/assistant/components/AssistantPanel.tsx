@@ -18,7 +18,7 @@ export function AssistantPanel({ open, onOpenChange }: { open: boolean; onOpenCh
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent title="Personal Assistant Agent" className="flex w-full max-w-md flex-col">
-        <Link href="/assistant" className="mb-3 inline-block text-xs text-muted underline" onClick={() => onOpenChange(false)}>
+        <Link href="/" className="mb-3 inline-block text-xs text-muted underline" onClick={() => onOpenChange(false)}>
           Open full page
         </Link>
         <DeskChat onMic={voice.openVoice} />

@@ -21,7 +21,7 @@ from northcrest_db.session import tenant_connection
 from northcrest_tenancy.binding import reject_body_tenant
 from pydantic import BaseModel
 
-from northcrest_api.assistant_wiring import build_assistant, build_listen_preference, build_voice_binding
+from northcrest_api.assistant_wiring import build_assistant, build_listen_preference, build_personality, build_voice_binding
 from northcrest_api.serialize import jsonable
 
 router = APIRouter(prefix="/v1/assistant", tags=["assistant"])
@@ -65,6 +65,12 @@ class ListenBody(BaseModel):
     tenant_id: str | None = None
 
 
+class PersonalityBody(BaseModel):
+    preset: str | None = None
+    role_summary: str | None = None
+    tenant_id: str | None = None
+
+
 @router.get("/status")
 def assistant_status(request: Request) -> dict:
     return _call(request, None, lambda service, user: service.status(user.role))
@@ -84,6 +90,21 @@ def save_departments(body: DepartmentBody, request: Request) -> dict:
 @router.get("/agents/{agent_key}/profile")
 def agent_profile(agent_key: str, request: Request) -> dict:
     return _call(request, None, lambda service, user: service.profile(user.role, user.user_id, agent_key))
+
+
+@router.get("/agents/{agent_key}/personality")
+def read_personality(agent_key: str, request: Request) -> dict:
+    return _personality(request, None, lambda service, user: service.read(user.role, agent_key))
+
+
+@router.put("/agents/{agent_key}/personality")
+def save_personality(agent_key: str, body: PersonalityBody, request: Request) -> dict:
+    payload = body.model_dump()
+    return _personality(
+        request,
+        payload,
+        lambda service, user: service.save(user.role, agent_key, body.preset, body.role_summary),
+    )
 
 
 @router.get("/threads")
@@ -237,6 +258,23 @@ def _call(request: Request, body: dict | None, action) -> dict:
     if not isinstance(payload, dict):
         raise HTTPException(status_code=500, detail="The Personal Assistant Agent returned an unexpected response")
     return payload
+
+
+def _personality(request: Request, body: dict | None, action) -> dict:
+    user, database_url = _session(request)
+    _guard(user.role)
+    if body is not None:
+        reject_body_tenant(body, user)
+    try:
+        with tenant_connection(database_url, user.tenant_id) as conn:
+            result = action(build_personality(conn), user)
+    except AssistantNotFound as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except AssistantForbidden as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except AssistantRejected as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return jsonable(result)
 
 
 def _preference(request: Request, body: dict | None, action) -> dict:

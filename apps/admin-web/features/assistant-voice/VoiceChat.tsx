@@ -67,7 +67,7 @@ export function VoiceChatPanel({ open, onClose }: { open: boolean; onClose: () =
   return (
     <section
       aria-label="Assistant voice chat"
-      className="fixed bottom-24 right-3 z-50 w-[min(24rem,calc(100%-1.5rem))] rounded-2xl border border-white/15 bg-[#161616] p-3 text-paper shadow-xl md:bottom-6"
+      className="glass-tile fixed bottom-24 right-3 z-50 w-[min(24rem,calc(100%-1.5rem))] rounded-3xl p-3 text-ink md:bottom-6"
     >
       <div className="flex items-center gap-2">
         <AgentOrb agent="assistant" state={orbStateFrom(phase === "listening", phase === "speaking")} size={40} />

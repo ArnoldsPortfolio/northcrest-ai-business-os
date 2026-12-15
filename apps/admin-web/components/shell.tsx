@@ -7,18 +7,23 @@ import { AssistantRuntime } from "@/features/assistant/runtime";
 import { CommandPalette, usePaletteState } from "@/features/shell/CommandPalette";
 import { Sidebar } from "@/features/shell/Sidebar";
 import { TopBar } from "@/features/shell/TopBar";
+import { HOME_HREF } from "@/features/shell/nav";
+import { cn } from "@/lib/utils";
+import { usePathname } from "next/navigation";
 import { SessionProvider } from "@/features/shell/session-context";
 import { PortsProvider } from "@/lib/ports";
 
 function ShellFrame({ children }: { children: React.ReactNode }) {
   const palette = usePaletteState();
+  const pathname = usePathname();
+  const home = pathname === HOME_HREF;
   return (
     <VoiceHost>
       <div className="flex min-h-screen min-w-0">
         <Sidebar />
         <div className="flex min-w-0 flex-1 flex-col">
-          <TopBar onOpenPalette={() => palette.setOpen(true)} />
-          <main className="min-w-0 flex-1 p-3 sm:p-4 md:p-6">{children}</main>
+          {home ? null : <TopBar onOpenPalette={() => palette.setOpen(true)} />}
+          <main className={cn("min-w-0 flex-1", home ? "px-4 pb-3 pt-3" : "p-3 sm:p-4 md:p-6")}>{children}</main>
         </div>
         <AssistantHost />
         <CommandPalette open={palette.open} onOpenChange={palette.setOpen} />

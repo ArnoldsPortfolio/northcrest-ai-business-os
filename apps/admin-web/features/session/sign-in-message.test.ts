@@ -28,7 +28,7 @@ describe("sign-in page", () => {
     const screen = readFileSync(path.join(root, "features/session/components/SignInScreen.tsx"), "utf8");
     const source = `${page}\n${screen}`;
     expect(page).toContain('api("/v1/session/login"');
-    expect(page).toContain('router.push("/dashboard")');
+    expect(page).toContain('router.push("/")');
     for (const word of ["localhost", "http://", "https://", "DEMO_", "NEXT_PUBLIC_", "tenant", "webhook", "F1", "env"]) {
       expect(source.toLowerCase()).not.toContain(word.toLowerCase());
     }

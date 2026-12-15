@@ -12,6 +12,7 @@ from northcrest_assistant.context import ContextBuilder
 from northcrest_assistant.errors import AssistantForbidden, AssistantNotFound, AssistantRejected
 from northcrest_assistant.graph import AssistantGraph
 from northcrest_assistant.live_turn import VOICE_UNAVAILABLE, LiveTurn, TokenSource
+from northcrest_assistant.personality import prompt_note
 from northcrest_assistant.ports import SuggestionStorePort, ThreadStorePort
 from northcrest_assistant.schemas import NewThread, ThreadRecord
 from northcrest_assistant.suggestions.present import SuggestionPresenter
@@ -42,6 +43,7 @@ class AssistantService:
         access: AssistantAccess | None = None,
         catalog: AgentCatalog | None = None,
         departments=None,
+        personalities=None,
     ) -> None:
         self._graph = graph
         self._threads = threads
@@ -58,6 +60,7 @@ class AssistantService:
         self._access = access or AssistantAccess()
         self._catalog = catalog or AgentCatalog()
         self._departments = departments or _EmptyDepartments()
+        self._personalities = personalities
         self._builder = ContextBuilder()
         self._presenter = SuggestionPresenter()
 
@@ -175,7 +178,7 @@ class AssistantService:
         history = self._history(thread_id)
         turn = LiveTurn(self._threads, self._tokens, self._propose)
         try:
-            yield from turn.play(thread_id, cleaned, modality, history)
+            yield from turn.play(thread_id, cleaned, modality, history, self._personality_note(spec.key))
         except HarnessBlocked as exc:
             raise AssistantRejected(str(exc)) from exc
         self._last_live = turn
@@ -258,6 +261,11 @@ class AssistantService:
                 "leads": self._fleet.list_records("leads", 20),
             }
         return ProposeNext(ChatNextSteps(), self._suggestions).run({"fleet": view, "thread_id": thread_id})["suggestions"]
+
+    def _personality_note(self, agent_key: str) -> str:
+        if self._personalities is None:
+            return ""
+        return prompt_note(self._personalities.effective(agent_key))
 
     def _require(self, role: str) -> None:
         detail = self._access.refusal(role)

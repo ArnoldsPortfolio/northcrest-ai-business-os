@@ -1,5 +1,5 @@
-import { RecordList } from "@/components/record-list";
+import { redirect } from "next/navigation";
 
 export default function ReviewsPage() {
-  return <RecordList title="Reviews" path="/v1/reviews" empty="No ratings yet." />;
+  redirect("/");
 }

@@ -19,7 +19,7 @@ def test_a_finished_company_is_done_except_going_live() -> None:
     shown = {step["id"]: step for step in guide_for(_OWNER, "owner")["steps"]}
     assert shown["company"]["state"] == "done"
     assert shown["job"]["state"] == "done"
-    assert shown["board"]["href"] == "/workflows/wf-1"
+    assert shown["board"]["href"] == "/"
     assert shown["inbox"]["state"] == "done"
     assert shown["customers"]["state"] == "pending"
     assert guide_for(_OWNER, "owner")["note"] == ""

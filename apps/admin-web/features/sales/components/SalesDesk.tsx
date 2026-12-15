@@ -1,0 +1,44 @@
+"use client";
+
+import { PipelineBoard } from "@/features/pipeline/components/PipelineBoard";
+import { cn } from "@/lib/utils";
+import { useRouter, useSearchParams } from "next/navigation";
+import { salesHref, salesView } from "../view";
+import { SalesBoard } from "./SalesBoard";
+
+const VIEWS = [
+  { id: "leads", label: "Leads" },
+  { id: "pipeline", label: "Pipeline" },
+] as const;
+
+export function SalesDesk() {
+  const params = useSearchParams();
+  const router = useRouter();
+  const view = salesView(params.get("view"));
+
+  return (
+    <div className="space-y-4">
+      <div role="tablist" aria-label="Sales" className="glass-tile inline-flex rounded-full p-1">
+        {VIEWS.map((item) => {
+          const selected = view === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              className={cn(
+                "rounded-full px-4 py-1.5 text-sm transition-opacity duration-200",
+                selected ? "bg-ink text-paper" : "text-muted",
+              )}
+              onClick={() => router.replace(salesHref(item.id))}
+            >
+              {item.label}
+            </button>
+          );
+        })}
+      </div>
+      {view === "pipeline" ? <PipelineBoard /> : <SalesBoard />}
+    </div>
+  );
+}

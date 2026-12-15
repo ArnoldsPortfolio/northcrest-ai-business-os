@@ -1,5 +1,11 @@
+import { ApiAgentHubAdapter } from "@/features/agents-hub/api-hub-adapter";
+import { MockAgentHubAdapter } from "@/features/agents-hub/mock-hub-adapter";
+import type { AgentHubPort } from "@/features/agents-hub/ports";
 import { ApiAssistantAdapter } from "@/features/assistant/adapters/api-assistant-adapter";
 import { MockAssistantAdapter } from "@/features/assistant/adapters/mock-assistant-adapter";
+import { ApiGlanceAdapter } from "@/features/assistant/home/api-glance-adapter";
+import { MockGlanceAdapter } from "@/features/assistant/home/mock-glance-adapter";
+import type { GlancePort } from "@/features/assistant/home/ports";
 import { ApiListenPreferenceAdapter } from "@/features/assistant/listen/api-listen-adapter";
 import { MockListenPreferenceAdapter } from "@/features/assistant/listen/mock-listen-adapter";
 import type { ListenPreferencePort } from "@/features/assistant/listen/ports";
@@ -32,6 +38,8 @@ export type Ports = {
   listenPreference: ListenPreferencePort;
   dispatch: DispatchPort;
   onboarding: OnboardingPort;
+  glance: GlancePort;
+  hub: AgentHubPort;
   mock: boolean;
 };
 
@@ -47,6 +55,8 @@ export function createPorts(mode: string | undefined): Ports {
       listenPreference: new MockListenPreferenceAdapter(),
       dispatch: new MockDispatchAdapter(),
       onboarding: new MockOnboardingAdapter(),
+      glance: new MockGlanceAdapter(),
+      hub: new MockAgentHubAdapter(),
       mock: true,
     };
   }
@@ -60,6 +70,8 @@ export function createPorts(mode: string | undefined): Ports {
     listenPreference: new ApiListenPreferenceAdapter(),
     dispatch: new ApiDispatchAdapter(),
     onboarding: new ApiOnboardingAdapter(),
+    glance: new ApiGlanceAdapter(source),
+    hub: new ApiAgentHubAdapter(),
     mock: false,
   };
 }

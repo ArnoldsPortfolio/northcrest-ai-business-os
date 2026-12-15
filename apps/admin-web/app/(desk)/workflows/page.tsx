@@ -1,7 +1,5 @@
-"use client";
-
-import { WorkflowList } from "@/features/workflows/components/WorkflowList";
+import { redirect } from "next/navigation";
 
 export default function WorkflowsPage() {
-  return <WorkflowList />;
+  redirect("/");
 }

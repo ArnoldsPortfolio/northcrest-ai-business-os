@@ -8,6 +8,7 @@ const config: Config = {
       fontFamily: {
         display: ["Outfit", "ui-sans-serif", "system-ui", "sans-serif"],
         sans: ["Outfit", "ui-sans-serif", "system-ui", "sans-serif"],
+        serif: ["Fraunces", "ui-serif", "Georgia", "serif"],
       },
       colors: {
         paper: "rgb(var(--bg) / <alpha-value>)",

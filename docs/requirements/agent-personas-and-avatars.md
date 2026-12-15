@@ -166,7 +166,15 @@ The journey flows still exist as agent behavior. Owners do not edit them as node
 
 ## Deprecated components
 
-Everything below is tied to the node canvas or to `WorkflowSpec`. Each item is flagged for a follow-up cleanup pass. Nothing here was deleted in this change.
+Everything below is tied to the node canvas, to `WorkflowSpec`, or to the Reviews screen. Each item is flagged for a follow-up cleanup pass. Nothing here was deleted in this change.
+
+Taken off the desk on 2026-12-15. The sidebar no longer lists Workflows or Reviews. These routes redirect to `/assistant` (Home). The components and the APIs stay until the cleanup pass.
+
+- `apps/admin-web/app/(desk)/reviews/page.tsx` — redirect. The screen was `RecordList` on `GET /v1/reviews`.
+- `apps/admin-web/app/(desk)/workflows/page.tsx` — redirect. It used to render `WorkflowList`.
+- `apps/admin-web/app/(desk)/workflows/[id]/page.tsx` — redirect. It used to render `WorkflowEditor`.
+- `GET /v1/reviews` in `apps/api/northcrest_api/main.py` — still served. Do not delete it in this pass.
+- `apps/admin-web/features/shell/nav.ts` — the Workflows and Reviews entries are gone. `Sidebar.tsx` only draws `DESK_NAV` and `WORK_NAV`, on the phone rail and the desktop rail. There is no separate bottom bar.
 
 `packages/workflows/northcrest_workflows/flows/` and `packages/workflows/northcrest_workflows/f1/` are also imported by `apps/api/northcrest_api/harness_routes.py`. The cleanup pass must move or keep that journey path before it deletes the package. Those files are listed so the pass can see them. They are not the owner canvas by themselves.
 
@@ -186,8 +194,7 @@ Flag: remove in the cleanup pass.
 
 - `apps/admin-web/app/(desk)/workflows/page.tsx`
 - `apps/admin-web/app/(desk)/workflows/[id]/page.tsx`
-- `apps/admin-web/features/shell/nav.ts` — `WORK_NAV` entry `{ href: "/workflows", label: "Workflows" }`. `Sidebar.tsx` renders that list. There is no separate bottom-bar component.
-- `apps/admin-web/features/shell/Sidebar.tsx` — draws the Workflows link. The file also draws the rest of the desk nav, so the cleanup removes the link, not the sidebar.
+- `apps/admin-web/features/shell/Sidebar.tsx` — the Workflows link is already gone. The cleanup must not delete the sidebar.
 - `apps/admin-web/features/workflows/components/AutonomyControl.tsx`
 - `apps/admin-web/features/workflows/components/DiagramView.tsx`
 - `apps/admin-web/features/workflows/components/GraphNode.tsx`

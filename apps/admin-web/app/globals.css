@@ -23,10 +23,10 @@
 }
 
 .dark {
-  --bg: 8 8 8;
-  --fg: 245 245 245;
-  --muted: 150 150 150;
-  --card-rgb: 20 20 20;
+  --bg: 28 28 30;
+  --fg: 255 255 255;
+  --muted: 186 186 192;
+  --card-rgb: 44 44 48;
   --hi: 255 255 255;
   --shadow-a: 0.5;
   --shadow-b: 0.7;
@@ -130,9 +130,16 @@ body {
 }
 
 .glass {
-  background: var(--glass);
-  border: 1px solid var(--line);
-  backdrop-filter: blur(14px);
+  background: rgb(var(--fg) / 0.06);
+  border: 1px solid rgb(var(--fg) / 0.14);
+  backdrop-filter: blur(18px);
+}
+
+.glass-tile {
+  background: rgb(var(--fg) / 0.08);
+  border: 1px solid rgb(var(--fg) / 0.14);
+  backdrop-filter: blur(18px);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08);
 }
 
 /* Elevation: layered shadow + lit top edge + faint gradient, like paper stacked above the page. */
@@ -144,7 +151,7 @@ body {
     0 1px 2px rgb(var(--shade) / var(--shadow-a)),
     0 8px 24px -8px rgb(var(--shade) / var(--shadow-a)),
     0 24px 48px -24px rgb(var(--shade) / var(--shadow-b));
-  transition: transform 200ms ease, box-shadow 200ms ease;
+  transition: transform 200ms ease, opacity 200ms ease;
 }
 
 .raised-hover:hover {

@@ -66,7 +66,7 @@ export function DispatchBoard() {
 
   return (
     <div>
-      <PageHeader title="Dispatch" hint="Technician visits, team meetings, and the quarter." />
+      <PageHeader title="Calendar" hint="Technician visits, team meetings, and the quarter." />
       <CalendarChrome
         anchor={anchor}
         view={view}

@@ -1,0 +1,29 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { DESK_NAV, WORK_NAV, isActive } from "./nav";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+
+describe("desk nav", () => {
+  it("opens on Home and keeps Calendar on /dispatch", () => {
+    expect(DESK_NAV[0]).toMatchObject({ href: "/", label: "Home" });
+    expect(DESK_NAV.map((item) => item.label)).toEqual(["Home", "Command Center", "Agents", "Teammates"]);
+    expect(WORK_NAV.map((item) => item.label)).toContain("Calendar");
+    expect(WORK_NAV.find((item) => item.label === "Calendar")?.href).toBe("/dispatch");
+    const labels = [...DESK_NAV, ...WORK_NAV].map((item) => item.label);
+    for (const label of ["Fleets", "Engineers", "Workflows", "Reviews", "Pipeline", "Dispatch", "Assistant"]) {
+      expect(labels).not.toContain(label);
+    }
+    expect(isActive("/dashboard", "/")).toBe(false);
+    expect(isActive("/", "/")).toBe(true);
+    const fleets = readFileSync(path.join(root, "app/(desk)/fleets/page.tsx"), "utf8");
+    const engineers = readFileSync(path.join(root, "app/(desk)/engineers/page.tsx"), "utf8");
+    const dispatch = readFileSync(path.join(root, "app/(desk)/dispatch/page.tsx"), "utf8");
+    expect(fleets).toContain('redirect("/agents")');
+    expect(engineers).toContain('redirect("/teammates")');
+    expect(dispatch).toContain("DispatchBoard");
+    expect(dispatch).not.toContain("redirect");
+  });
+});

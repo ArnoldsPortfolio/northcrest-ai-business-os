@@ -30,7 +30,7 @@ def guide_for(facts: GuideFacts, role: str) -> dict:
 
 def _owner_steps(facts: GuideFacts) -> list[dict]:
     company = bool(facts.business_name and facts.city and facts.trade)
-    board = f"/workflows/{facts.workflow_id}" if facts.workflow_id else "/workflows"
+    board = "/"
     return [
         _step("company", "Confirm your company", "Name, city, and the work you do.", company, "/onboarding", "Confirm company"),
         _step("job", "Choose the first job", "What the desk should handle first.", bool(facts.offer_id), "/onboarding", "Choose a job"),
