@@ -2,8 +2,8 @@
 
 from alembic import op
 
-revision = "0015_sales_stage"
-down_revision = "0014_embedding_dimensions"
+revision = "0016_sales_stage"
+down_revision = "0015_personal_assistant_agent"
 branch_labels = None
 depends_on = None
 
