@@ -1,23 +1,10 @@
 """FAQ answers. pgvector retrieval, then one model call. Not a tool loop."""
 
-import hashlib
-import math
 from dataclasses import dataclass
 
-_DIM = 32
+from northcrest_harness.embedding import EmbeddingPort, HashEmbedder
 
-
-class HashEmbedder:
-    """A local 32-dimension embedding. It does not call a paid model."""
-
-    dim = _DIM
-
-    def embed(self, text: str) -> list[float]:
-        vector = [0.0] * _DIM
-        for token in (text or "").lower().split():
-            digest = hashlib.sha256(token.encode()).digest()
-            vector[digest[0] % _DIM] += 1.0
-        return _unit(vector)
+__all__ = ["Chunk", "ChunkModel", "HashEmbedder", "KnowledgeAnswer", "MemoryIndex"]
 
 
 @dataclass(frozen=True)
@@ -59,7 +46,7 @@ class ChunkModel:
 class KnowledgeAnswer:
     """One retrieval and at most one model call."""
 
-    def __init__(self, index: MemoryIndex, embedder: HashEmbedder | None = None, model: ChunkModel | None = None) -> None:
+    def __init__(self, index: MemoryIndex, embedder: EmbeddingPort | None = None, model: ChunkModel | None = None) -> None:
         self._index = index
         self._embedder = embedder or HashEmbedder()
         self._model = model or ChunkModel()
@@ -70,11 +57,6 @@ class KnowledgeAnswer:
             return {"text": "I don't have that in the knowledge base.", "calls": 0, "chunks": []}
         text = self._model.answer(question, chunks)
         return {"text": text, "calls": 1, "chunks": chunks}
-
-
-def _unit(vector: list[float]) -> list[float]:
-    norm = math.sqrt(sum(value * value for value in vector)) or 1.0
-    return [value / norm for value in vector]
 
 
 def _dot(left: tuple[float, ...], right: list[float]) -> float:
