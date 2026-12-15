@@ -946,6 +946,7 @@ This design copies no third-party source. When the build starts, MIT, Apache-2.0
 | [0025](../adr/0025-workflow-spec.md) | One versioned workflow spec for the canvas and the engine. Per-step speed-to-lead policy |
 | [0026](../adr/0026-agent-harness-placement.md) | Proposed. One harness library in the API image, and a module per flow. Most of F1–F23 stay scripts. |
 | [0027](../adr/0027-personal-assistant-agent-expansion.md) | Proposed. Personal Assistant stays suggest-only. No merge until Arnold approves. |
+| [0028](../adr/0028-sales-crm-import-and-spend.md) | Proposed. Sales CRM, operator import, and marketing spend. An imported contact is not contacted until that channel has a recorded grant. |
 
 ## 21. Agent governing documents
 
