@@ -944,6 +944,7 @@ This design copies no third-party source. When the build starts, MIT, Apache-2.0
 | [0023](../adr/0023-langgraph-workflow-nodes.md) | LangGraph node contract, tenant DAG, run steps instead of the Postgres checkpointer |
 | [0024](../adr/0024-workflow-module-entitlements.md) | F2–F23 are per-tenant modules. Only the platform admin can turn them on |
 | [0025](../adr/0025-workflow-spec.md) | One versioned workflow spec for the canvas and the engine. Per-step speed-to-lead policy |
+| [0026](../adr/0026-agent-harness-placement.md) | Proposed. One harness library in the API image, and a module per flow. Most of F1–F23 stay scripts. |
 
 ## 21. Agent governing documents
 
