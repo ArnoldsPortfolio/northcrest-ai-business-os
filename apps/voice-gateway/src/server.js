@@ -1,7 +1,10 @@
 import { createServer } from "node:http";
 
+import { speechPorts } from "./speech.js";
+
 const port = Number(process.env.PORT || 8090);
 const brain = process.env.BRAIN_URL || "http://api:8000";
+const speech = speechPorts(process.env.ELEVENLABS_API_KEY);
 
 const server = createServer(async (request, response) => {
   if (request.url === "/health") {
@@ -15,7 +18,8 @@ const server = createServer(async (request, response) => {
     const upstream = await fetch(`${brain}/health`);
     const health = await upstream.json();
     response.writeHead(200, { "content-type": "application/json" });
-    response.end(JSON.stringify({ spoken: "Mock receptionist is ready.", brain: health.ok, bytes: Buffer.concat(chunks).length }));
+    const line = speech.tts.speak("Mock receptionist is ready.");
+    response.end(JSON.stringify({ spoken: line.audio.toString(), mocked: line.mocked, brain: health.ok, bytes: Buffer.concat(chunks).length }));
     return;
   }
   response.writeHead(404);
