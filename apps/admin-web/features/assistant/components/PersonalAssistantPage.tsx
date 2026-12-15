@@ -1,11 +1,13 @@
 "use client";
 
-import { listenControls, useAssistantRuntime } from "../runtime";
-import { ChatColumn } from "./ChatColumn";
+import { DeskChat } from "@/features/assistant-voice/DeskChat";
+import { useVoiceHost } from "@/features/assistant-voice/voice-host";
+import { useAssistantRuntime } from "../runtime";
 import { NextStepsStrip } from "./NextStepsStrip";
 
 export function PersonalAssistantPage() {
   const runtime = useAssistantRuntime();
+  const voice = useVoiceHost();
   if (!runtime.allowed) {
     return (
       <div className="rounded-2xl border border-line p-6">
@@ -14,24 +16,10 @@ export function PersonalAssistantPage() {
       </div>
     );
   }
-  const { thread, speaker } = runtime;
+  const { thread } = runtime;
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,20rem)]">
-      <ChatColumn
-        detail={thread.detail}
-        status={thread.status}
-        suggestions={thread.suggestions}
-        error={thread.error}
-        loading={thread.loading}
-        sending={thread.sending}
-        draft={thread.draft}
-        onDraft={thread.setDraft}
-        onSend={() => void thread.send()}
-        showSteps={false}
-        heading
-        speaker={{ enabled: speaker.enabled, onToggle: speaker.toggle }}
-        listen={listenControls(runtime)}
-      />
+    <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,20rem)]">
+      <DeskChat onMic={voice.openVoice} />
       <aside className="raised h-fit rounded-2xl p-4">
         <NextStepsStrip suggestions={thread.suggestions} />
       </aside>

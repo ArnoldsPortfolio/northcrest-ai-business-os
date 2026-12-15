@@ -2,6 +2,7 @@
 
 from decimal import Decimal
 
+from northcrest_core.consent import ConsentLookup
 from northcrest_observability import redact_prompt
 
 from northcrest_governance.documents import AGENT_KEYS, FileDocumentCatalog, priority_for
@@ -54,10 +55,11 @@ class GovernanceService:
         store: GovernanceStore,
         catalog: FileDocumentCatalog,
         judge: ModelJudgeVerifier | None = None,
+        records: ConsentLookup | None = None,
     ) -> None:
         self._store = store
         self._catalog = catalog
-        self._engine = PolicyEngine()
+        self._engine = PolicyEngine(records)
         self._verifier = CompositeVerifier(DeterministicVerifier(self._engine, ToolPermissions()), judge)
         self._threats = CompositeThreatScreen(RuleThreatScreen())
         self._prompts = PromptAssembler()
@@ -461,12 +463,18 @@ def _state_text(state: dict) -> str:
 
 
 def _payload_arguments(state: dict) -> dict:
+    arguments: dict = {}
     payload = state.get("raw_payload")
-    if not isinstance(payload, dict):
-        return {}
-    if "tenant_id" not in payload:
-        return {}
-    return {"tenant_id": payload.get("tenant_id")}
+    if isinstance(payload, dict) and "tenant_id" in payload:
+        arguments["tenant_id"] = payload.get("tenant_id")
+    for key in ("phone", "email", "channel", "handoff_reason"):
+        value = state.get(key)
+        if value:
+            arguments[key] = value
+    recipients = state.get("recipients")
+    if isinstance(recipients, list):
+        arguments["recipients"] = recipients
+    return arguments
 
 
 def _known_money(state: dict) -> tuple[str, ...]:

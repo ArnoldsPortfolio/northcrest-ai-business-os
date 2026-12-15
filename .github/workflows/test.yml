@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16
+        image: pgvector/pgvector:pg16
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -32,6 +32,8 @@ jobs:
       NORTHCREST_ENV: local
       SESSION_SECRET: local-dev-only-change-me
       DEMO_PASSWORD: summit-peak-demo
+      # Ephemeral CI database only. Staging sets its own value outside git.
+      PLATFORM_ADMIN_PASSWORD: ci-platform-admin
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

@@ -122,10 +122,12 @@ def build_listen_preference(conn: Connection) -> ListenPreferenceService:
 
 
 def build_governance(conn: Connection, model: ModelPort | None = None, *, use_judge: bool = False) -> GovernanceService:
+    from northcrest_db.consent_records import ConsentRepository
+
     judge = None
     if use_judge and model is not None:
         judge = ModelJudgeVerifier(AssistantJudge(model))
-    return GovernanceService(PostgresGovernanceStore(conn), FileDocumentCatalog(), judge)
+    return GovernanceService(PostgresGovernanceStore(conn), FileDocumentCatalog(), judge, ConsentRepository(conn))
 
 
 def build_assistant(conn: Connection, binding: ModelBinding | None = None) -> AssistantService:
@@ -144,5 +146,7 @@ def build_assistant(conn: Connection, binding: ModelBinding | None = None) -> As
         mode=chosen.mode,
         model_name=chosen.model_name,
         voice_mode=voice_mode,
+        legacy_graph=os.environ.get("ASSISTANT_LEGACY_GRAPH", "").strip() == "1",
+        fleet=fleet,
         departments=PostgresDepartmentAccess(conn),
     )

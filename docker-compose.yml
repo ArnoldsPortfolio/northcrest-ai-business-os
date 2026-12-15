@@ -17,7 +17,7 @@ x-agent: &agent
 
 services:
   postgres:
-    image: postgres:16
+    image: pgvector/pgvector:pg16
     environment:
       POSTGRES_USER: northcrest
       POSTGRES_PASSWORD: northcrest
@@ -46,6 +46,7 @@ services:
     environment:
       DATABASE_URL_MIGRATE: postgresql://northcrest:northcrest@postgres:5432/northcrest
       DEMO_PASSWORD: summit-peak-demo
+      PLATFORM_ADMIN_PASSWORD: ${PLATFORM_ADMIN_PASSWORD:-}
       NORTHCREST_PLATFORM_DB_PASSWORD: northcrest_platform
     command: ["sh", "-c", "python -m northcrest_db.migrate && python -m northcrest_db.seed"]
     depends_on:
@@ -61,6 +62,7 @@ services:
       NORTHCREST_ENV: local
       SESSION_SECRET: local-dev-only-change-me
       DEMO_PASSWORD: summit-peak-demo
+      PLATFORM_ADMIN_PASSWORD: ${PLATFORM_ADMIN_PASSWORD:-}
       HOSTING_TARGET: budget_vm
       AGENT_RUNTIME: http
       AGENT_URL_INTAKE: http://agent-intake:8080
