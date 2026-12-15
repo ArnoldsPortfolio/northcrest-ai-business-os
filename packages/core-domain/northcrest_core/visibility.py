@@ -15,8 +15,11 @@ _MONEY_KEYS = (
 )
 
 
+_HIDE_MONEY = frozenset({"technician", "admin"})
+
+
 def redact_money(row: dict, role: str) -> dict:
-    if role != "technician":
+    if role not in _HIDE_MONEY:
         return dict(row)
     hidden = {key: None for key in _MONEY_KEYS if key in row}
     return {**row, **hidden, "money_hidden": True}

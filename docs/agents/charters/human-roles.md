@@ -2,7 +2,7 @@
 
 These are people. Agents prepare work and pause. They do not imitate these decisions.
 
-The product's staff roles are owner, dispatcher, technician, and North Crest platform admin. The flow map also names an ops manager, a bookkeeper, a payroll provider, an HR lead, and a platform engineer. In v1 the owner and the dispatcher cover ops. Bookkeeper, payroll, and HR lead matter when F16 and F17 are built. The platform admin covers the platform engineer for onboarding.
+The product's staff roles are owner, admin, dispatcher, technician, and North Crest platform admin. The flow map also names an ops manager, a bookkeeper, a payroll provider, an HR lead, and a platform engineer. In v1 the owner, the admin, and the dispatcher cover ops. Bookkeeper, payroll, and HR lead matter when F16 and F17 are built. The platform admin covers the platform engineer for onboarding. Company role checks go through one staff policy. See [ADR 0030](../../adr/0030-team-member-access.md).
 
 ## Owner
 
@@ -14,6 +14,15 @@ The product's staff roles are owner, dispatcher, technician, and North Crest pla
 - Takes the private recovery call when a rating is under 4.
 - Signs off go-live for their tenant.
 - Cannot turn off consent, row-level security, or the safety escalation from a text message. Those changes, where the product allows them at all, are explicit settings with an audit row, and consent and isolation are not optional settings.
+
+## Admin
+
+- Works the lead list and the schedule: meetings, goals, and the dispatch board.
+- Can update job status for the company.
+- Can read the workflow canvas and its run state. Cannot edit, activate, or delete a workflow.
+- Cannot invite people, remove people, or change roles.
+- Cannot open invoices, quotes, or other money records.
+- Cannot turn off consent or row-level security.
 
 ## Dispatcher
 

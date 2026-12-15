@@ -12,6 +12,12 @@ flowchart LR
   api --> dispatch["packages/dispatch/northcrest_dispatch/service.py"]
   api --> gov["packages/governance/northcrest_governance/service.py"]
   api --> wf["packages/workflows/northcrest_workflows"]
+  api --> sales["packages/sales/northcrest_sales"]
+  api --> team["packages/team/northcrest_team"]
+  team --> pg
+  wf --> team
+  dispatch --> team
+  assistant --> team
   wf --> pg
   assistant --> gov
   api --> repos["packages/db/northcrest_db/repositories.py"]
@@ -25,6 +31,12 @@ flowchart LR
   alembic5["alembic/versions/0005_dispatch_calendar.py"] --> pg
   alembic6["alembic/versions/0006_governance.py"] --> pg
   alembic9["alembic/versions/0009_workflow_engine.py"] --> pg
+  alembic15["alembic/versions/0015_personal_assistant_agent.py"] --> pg
+  alembic16["alembic/versions/0016_sales_stage.py"] --> pg
+  alembic17["alembic/versions/0017_client_onboarding.py"] --> pg
+  alembic18["alembic/versions/0018_import_batches.py"] --> pg
+  alembic19["alembic/versions/0019_marketing_spend.py"] --> pg
+  alembic20["alembic/versions/0020_team_access.py"] --> pg
   agents["packages/agents"] --> ports["packages/ports/northcrest_ports/protocols.py"]
   agents --> gov
   assistant --> aport["packages/assistant/northcrest_assistant/ports.py"]
@@ -305,6 +317,14 @@ flowchart TD
 | `packages/agents/northcrest_agents/studio.py` | Studio graph payload (backend only; the desk no longer uses it) |
 | `packages/agents/northcrest_agents/serve.py` | Per-agent HTTP process |
 | `apps/api/northcrest_api/main.py` | HTTP API |
+| `apps/api/northcrest_api/team_routes.py` | Invite, accept, role change, remove. Company from the session |
+| `apps/api/northcrest_api/job_routes.py` | Job status. Technician limited to assigned jobs |
+| `packages/team/northcrest_team/permissions.py` | StaffPolicy. Deny by default |
+| `packages/db/northcrest_db/team_store.py` | Invite rows and the outbox letter |
+| `alembic/versions/0015_personal_assistant_agent.py` | Personal Assistant row for every company |
+| `alembic/versions/0020_team_access.py` | Admin role, staff_invites, last-owner trigger, claim function |
+| `apps/admin-web/features/team/` | Team screen and join form |
+| `docs/adr/0030-team-member-access.md` | Role stays on the user row |
 | `apps/api/northcrest_api/dispatch_routes.py` | Dispatch calendar routes. Tenant from the session |
 | `packages/dispatch/northcrest_dispatch/service.py` | Jobs, meetings, goals, and the company tab layout |
 | `packages/db/northcrest_db/dispatch_store.py` | SQL for appointments, meetings, goals, and tenant config |
@@ -461,6 +481,23 @@ flowchart TD
 ```
 
 `GET /health` and `GET /api/health` return `{ok, version}`. Confirmed by `tests/test_public_surface.py` and `apps/admin-web/features/desk-health/__tests__/status.test.ts`. The proxy returns 404 for `/docs`, `/redoc`, and `/openapi.json` without calling the API. Confirmed by `apps/admin-web/features/desk-proxy/__tests__/allowlist.test.ts`. Docs stay unmounted unless `ENABLE_API_DOCS` is true and `NORTHCREST_ENV` is `local`, `dev`, or `development`.
+
+## Runtime: invite a team member
+
+```mermaid
+flowchart TD
+  settings["apps/admin-web settings TeamSettings"] --> post["POST /v1/team/invites"]
+  post --> policy["packages/team StaffPolicy"]
+  policy --> store["packages/db team_store TeamStore"]
+  store --> invites[("staff_invites RLS")]
+  store --> outbox[("outbox topic staff.invite")]
+  join["apps/admin-web/app/join"] --> accept["POST /v1/team/accept"]
+  accept --> claim["app_claim_invite"]
+  claim --> users[("users in the invite company")]
+  claim --> cookie["issue_token same session cookie"]
+```
+
+Confirmed by `tests/test_team_api.py` and `tests/test_team_permissions.py`. The accept call ignores a company id in the body. The outbox row is the only mail write. No SMTP adapter is wired.
 
 ## Maintenance
 

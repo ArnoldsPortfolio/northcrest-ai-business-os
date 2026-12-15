@@ -3,6 +3,9 @@
 const COLUMNS: Record<string, string> = {
   scheduled: "Scheduled",
   quoted: "Quoted",
+  en_route: "On the way",
+  arrived: "Arrived",
+  completed: "Finished",
   in_progress: "In progress",
   paid: "Paid",
   lost: "Lost",

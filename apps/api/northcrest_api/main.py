@@ -21,6 +21,9 @@ from northcrest_db.repositories import (
     MessageRepository,
 )
 from northcrest_db.session import tenant_connection
+from northcrest_team.errors import TeamForbidden
+from northcrest_team.jobs import JobStatus
+from northcrest_team.permissions import Action, StaffPolicy
 from northcrest_tenancy.binding import bind_staff, reject_body_tenant
 from psycopg.rows import dict_row
 from pydantic import BaseModel
@@ -34,11 +37,13 @@ from northcrest_api.governance_routes import router as governance_router
 from northcrest_api.harness_routes import router as harness_router
 from northcrest_api.health import HealthStatusFactory
 from northcrest_api.import_routes import router as import_router
+from northcrest_api.job_routes import router as job_router
 from northcrest_api.onboarding_routes import router as onboarding_router
 from northcrest_api.platform_routes import router as platform_router
 from northcrest_api.sales_routes import router as sales_router
 from northcrest_api.serialize import jsonable
 from northcrest_api.spend_routes import router as spend_router
+from northcrest_api.team_routes import router as team_router
 from northcrest_api.workflow_routes import router as workflow_router
 
 _docs = ApiDocsPolicy.from_environ().urls()
@@ -67,6 +72,10 @@ app.include_router(platform_router)
 app.include_router(sales_router)
 app.include_router(spend_router)
 app.include_router(import_router)
+app.include_router(team_router)
+app.include_router(job_router)
+_POLICY = StaffPolicy()
+_JOBS = JobStatus()
 SETTINGS = None
 
 
@@ -97,7 +106,27 @@ def current_user(request: Request):
     trusted = read_token(token, settings().session_secret)
     if trusted is None:
         raise HTTPException(status_code=401, detail="Sign in required")
-    return trusted
+    return _live_user(trusted.user_id)
+
+
+def _live_user(user_id: str):
+    with psycopg.connect(settings().database_url, row_factory=dict_row) as conn:
+        row = conn.execute("SELECT * FROM app_session_user(%s::uuid)", (user_id,)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=401, detail="Sign in required")
+    return bind_staff(
+        tenant_id=str(row["tenant_id"]),
+        user_id=str(row["user_id"]),
+        role=str(row["role"]),
+        full_name=str(row["full_name"] or ""),
+    )
+
+
+def _require(role: str, action: Action) -> None:
+    try:
+        _POLICY.require(role, action)
+    except TeamForbidden as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
 
 
 @app.get("/health")
@@ -145,6 +174,11 @@ def dashboard(request: Request) -> dict:
             "activity": desk.activity(),
             "leads": desk.leads(),
         }
+    if not _POLICY.allows(user.role, Action.READ_LEADS):
+        payload["leads"] = []
+    if not _POLICY.allows(user.role, Action.READ_FINANCIALS):
+        payload["metrics"] = [redact_money(row, user.role) for row in payload["metrics"]]
+        payload["counts"]["quotes_waiting"] = 0
     return jsonable(payload)
 
 
@@ -157,27 +191,40 @@ def studio(request: Request) -> dict:
 @app.get("/v1/search")
 def search(request: Request, q: str) -> dict:
     user = current_user(request)
+    _require(user.role, Action.READ_LEADS)
     with tenant_connection(settings().database_url, user.tenant_id) as conn:
         found = DeskRepository(conn).search(q)
     return jsonable(found)
 
 
+@app.get("/v1/leads")
+def leads(request: Request) -> dict:
+    user = current_user(request)
+    _require(user.role, Action.READ_LEADS)
+    with tenant_connection(settings().database_url, user.tenant_id) as conn:
+        rows = DeskRepository(conn).leads()
+    return jsonable({"items": rows})
+
+
 @app.get("/v1/jobs")
 def jobs(request: Request) -> dict:
-    return _desk_list(request, "jobs")
+    user = current_user(request)
+    try:
+        with tenant_connection(settings().database_url, user.tenant_id) as conn:
+            rows = _JOBS.list_jobs(user.role, user.user_id, DeskRepository(conn))
+    except TeamForbidden as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    return jsonable({"items": rows})
 
 
 @app.get("/v1/quotes")
 def quotes(request: Request) -> dict:
-    return _desk_list(request, "quotes")
+    return _money_list(request, "quotes")
 
 
 @app.get("/v1/invoices")
 def invoices(request: Request) -> dict:
-    user = current_user(request)
-    with tenant_connection(settings().database_url, user.tenant_id) as conn:
-        rows = [redact_money(row, user.role) for row in DeskRepository(conn).invoices()]
-    return jsonable({"items": rows})
+    return _money_list(request, "invoices")
 
 
 @app.get("/v1/appointments")
@@ -206,6 +253,7 @@ def get_settings(request: Request) -> dict:
 @app.post("/v1/simulator/leads")
 def simulate_lead(body: LeadBody, request: Request) -> dict:
     user = current_user(request)
+    _require(user.role, Action.MANAGE_LEADS)
     tenant_id = reject_body_tenant(body.model_dump(), user)
     state = {
         "tenant_id": tenant_id,
@@ -277,4 +325,12 @@ def _desk_list(request: Request, name: str) -> dict:
     user = current_user(request)
     with tenant_connection(settings().database_url, user.tenant_id) as conn:
         rows = getattr(DeskRepository(conn), name)()
+    return jsonable({"items": rows})
+
+
+def _money_list(request: Request, name: str) -> dict:
+    user = current_user(request)
+    _require(user.role, Action.READ_FINANCIALS)
+    with tenant_connection(settings().database_url, user.tenant_id) as conn:
+        rows = [redact_money(row, user.role) for row in getattr(DeskRepository(conn), name)()]
     return jsonable({"items": rows})

@@ -45,6 +45,7 @@ where = [
   "packages/onboarding",
   "packages/observability",
   "packages/governance",
+  "packages/team",
   "packages/harness",
   "packages/sales",
   "packages/spend",

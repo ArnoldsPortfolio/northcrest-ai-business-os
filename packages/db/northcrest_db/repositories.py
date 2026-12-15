@@ -203,6 +203,9 @@ class DeskRepository:
         )
 
     def jobs(self) -> list[dict]:
+        return self.list_company()
+
+    def list_company(self) -> list[dict]:
         return self._rows(
             """
             SELECT id, title, status, priority, created_at
@@ -211,6 +214,37 @@ class DeskRepository:
             ORDER BY created_at DESC
             LIMIT 50
             """
+        )
+
+    def list_assigned(self, user_id: str) -> list[dict]:
+        return self._rows(
+            """
+            SELECT j.id, j.title, j.status, j.priority, j.created_at
+            FROM jobs j
+            JOIN technicians t ON t.id = j.technician_id AND t.deleted_at IS NULL
+            WHERE j.deleted_at IS NULL AND t.user_id = %(user_id)s
+            ORDER BY j.created_at DESC
+            LIMIT 50
+            """,
+            {"user_id": user_id},
+        )
+
+    def get(self, job_id: str) -> dict | None:
+        row = self._conn.execute(
+            """
+            SELECT j.id, j.title, j.status, t.user_id AS technician_user_id
+            FROM jobs j
+            LEFT JOIN technicians t ON t.id = j.technician_id AND t.deleted_at IS NULL
+            WHERE j.id = %(id)s AND j.deleted_at IS NULL
+            """,
+            {"id": job_id},
+        ).fetchone()
+        return dict(row) if row else None
+
+    def set_status(self, job_id: str, status: str) -> None:
+        self._conn.execute(
+            "UPDATE jobs SET status = %(status)s WHERE id = %(id)s AND deleted_at IS NULL",
+            {"status": status, "id": job_id},
         )
 
     def quotes(self) -> list[dict]:

@@ -40,6 +40,12 @@ export const WORK_NAV: NavItem[] = [
 
 export const ALL_NAV: NavItem[] = [...DESK_NAV, ...WORK_NAV];
 
+export function navForRole(role: string): { desk: NavItem[]; work: NavItem[] } {
+  const hideMoney = role === "admin" || role === "technician";
+  const work = hideMoney ? WORK_NAV.filter((item) => item.href !== "/invoices") : WORK_NAV;
+  return { desk: DESK_NAV, work };
+}
+
 export function isActive(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }

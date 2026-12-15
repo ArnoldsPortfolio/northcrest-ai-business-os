@@ -61,6 +61,10 @@ def test_webhook_uses_raw_body() -> None:
 def test_technician_money_hidden() -> None:
     shown = redact_money({"total_amount": Decimal("89.00"), "status": "paid"}, "owner")
     hidden = redact_money({"total_amount": Decimal("89.00"), "status": "paid"}, "technician")
+    admin = redact_money({"total_amount": Decimal("89.00"), "status": "paid"}, "admin")
+    dispatcher = redact_money({"total_amount": Decimal("89.00"), "status": "paid"}, "dispatcher")
     assert shown["total_amount"] == Decimal("89.00")
+    assert dispatcher["total_amount"] == Decimal("89.00")
     assert hidden["total_amount"] is None
     assert hidden["money_hidden"] is True
+    assert admin["money_hidden"] is True

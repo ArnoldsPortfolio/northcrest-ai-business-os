@@ -9,7 +9,7 @@ import { ChevronLeft, ChevronRight, Hexagon, Mic, PanelLeftClose, PanelLeftOpen 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { DESK_NAV, type NavItem, WORK_NAV, isActive } from "./nav";
+import { DESK_NAV, type NavItem, isActive, navForRole } from "./nav";
 import { readCollapsed, writeCollapsed } from "./sidebar-preference";
 
 const NARROW = "(max-width: 767px)";
@@ -103,6 +103,7 @@ export function Sidebar() {
   const voice = useVoiceHost();
   const { session } = useSession();
   const canTalk = canUseAssistant(session.role);
+  const workNav = navForRole(session.role).work;
   const [collapsed, setCollapsed] = useState(false);
   const [ready, setReady] = useState(false);
   const [phoneOpen, setPhoneOpen] = useState(false);
@@ -186,7 +187,7 @@ export function Sidebar() {
           />
           <NavGroup
             title="Work"
-            items={WORK_NAV}
+            items={workNav}
             pathname={pathname}
             phoneOpen={phoneOpen}
             collapsed={collapsed}
