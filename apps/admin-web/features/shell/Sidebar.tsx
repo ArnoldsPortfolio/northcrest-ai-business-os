@@ -90,14 +90,7 @@ function NavGroup({
       </p>
       <ul className="space-y-0.5">
         {items.map((item) => (
-          <NavLink
-            key={item.href}
-            item={item}
-            pathname={pathname}
-            phoneOpen={phoneOpen}
-            collapsed={collapsed}
-            onNavigate={onNavigate}
-          />
+          <NavLink key={item.href} item={item} pathname={pathname} phoneOpen={phoneOpen} collapsed={collapsed} onNavigate={onNavigate} />
         ))}
       </ul>
     </div>
@@ -183,8 +176,22 @@ export function Sidebar() {
           </span>
         </Link>
         <nav aria-label="Primary" className="min-h-0 flex-1 overflow-y-auto">
-          <NavGroup title="Desk" items={DESK_NAV} pathname={pathname} phoneOpen={phoneOpen} collapsed={collapsed} onNavigate={collapsePhone} />
-          <NavGroup title="Work" items={WORK_NAV} pathname={pathname} phoneOpen={phoneOpen} collapsed={collapsed} onNavigate={collapsePhone} />
+          <NavGroup
+            title="Desk"
+            items={DESK_NAV}
+            pathname={pathname}
+            phoneOpen={phoneOpen}
+            collapsed={collapsed}
+            onNavigate={collapsePhone}
+          />
+          <NavGroup
+            title="Work"
+            items={WORK_NAV}
+            pathname={pathname}
+            phoneOpen={phoneOpen}
+            collapsed={collapsed}
+            onNavigate={collapsePhone}
+          />
         </nav>
         <div className={cn(!phoneOpen && "max-md:hidden", collapsed && "md:hidden")}>
           <TalkToAssistantButton onTalk={voice.openVoice} />
