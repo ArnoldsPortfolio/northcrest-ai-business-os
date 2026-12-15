@@ -1,3 +1,4 @@
+import type { SetupGuide } from "../guide-view";
 import type { OnboardingPort } from "../ports";
 import { sampleState } from "../sample";
 import type { CompanyProfile, SetupState } from "../types";
@@ -11,6 +12,24 @@ export class MockOnboardingAdapter implements OnboardingPort {
 
   async read(): Promise<SetupState> {
     return this.state;
+  }
+
+  async guide(): Promise<SetupGuide> {
+    const ready = Boolean(this.state.profile.businessName && this.state.profile.city && this.state.profile.trade);
+    return {
+      note: "",
+      steps: [
+        {
+          id: "company",
+          label: "Confirm your company",
+          detail: "Name, city, and the work you do.",
+          state: ready ? "done" : "pending",
+          href: "/onboarding",
+          action: "Confirm company",
+          internal: false,
+        },
+      ],
+    };
   }
 
   async saveProfile(profile: CompanyProfile): Promise<SetupState> {

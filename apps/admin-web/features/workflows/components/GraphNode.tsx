@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 import { Handle, type Node, type NodeProps, Position } from "@xyflow/react";
 import { AlertTriangle, Check, GitBranch, Zap } from "lucide-react";
 import { useEffect, useState } from "react";
-import { motionClass, visualFor } from "../monitor/status";
+import { frameClass, motionClass, visualFor } from "../monitor/status";
 
 export type GraphNodeData = {
   title: string;
@@ -23,7 +23,7 @@ export function GraphNode({ id, data, selected }: NodeProps<GraphNodeType>) {
   const reduced = useReducedMotion();
   const visual = visualFor(data.live);
   return (
-    <div className="relative w-[108px]">
+    <div className="relative w-[168px]">
       {trigger ? <Zap className="absolute -left-5 top-8 text-amber-200" size={16} aria-hidden /> : null}
       <Handle type="target" position={Position.Left} className="!-left-1 !h-3 !w-3 !border-0 !bg-[#d4d4d4]" />
       <div
@@ -31,6 +31,7 @@ export function GraphNode({ id, data, selected }: NodeProps<GraphNodeType>) {
           "grid h-[88px] w-[88px] place-items-center border bg-[#2a2a2a] text-white",
           trigger ? "rounded-l-[28px] rounded-r-2xl" : "rounded-2xl",
           data.issue ? "border-red-500" : selected ? "border-white" : "border-white/25",
+          frameClass(visual),
           motionClass(visual, reduced),
         )}
       >
@@ -57,8 +58,8 @@ export function GraphNode({ id, data, selected }: NodeProps<GraphNodeType>) {
           +
         </button>
       ) : null}
-      <p className="mt-2 line-clamp-2 text-center text-[11px] leading-tight text-white">{data.title}</p>
-      <p className="truncate text-center text-[10px] text-white/50">{data.subtitle}</p>
+      <p className="mt-2 whitespace-normal break-words text-center text-[12px] leading-snug text-white">{data.title}</p>
+      <p className="whitespace-normal break-words text-center text-[11px] leading-snug text-white/60">{data.subtitle}</p>
     </div>
   );
 }

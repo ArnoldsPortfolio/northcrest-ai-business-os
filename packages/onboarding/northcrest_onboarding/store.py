@@ -8,6 +8,13 @@ _READ = f"SELECT {_COLUMNS} FROM client_onboarding WHERE tenant_id = app_tenant(
 
 _NAME = "SELECT name FROM tenants WHERE id = app_tenant() AND deleted_at IS NULL"
 
+_COMPANY = """
+SELECT vertical, config, go_live,
+       EXISTS (SELECT 1 FROM leads WHERE deleted_at IS NULL) AS has_customer_message
+FROM tenants
+WHERE id = app_tenant() AND deleted_at IS NULL
+"""
+
 _RENAME = """
 UPDATE tenants
 SET name = %(name)s,
@@ -69,6 +76,18 @@ class OnboardingStore:
         if found is None:
             return ""
         return str(found["name"] or "")
+
+    def company_facts(self) -> dict:
+        found = self._conn.execute(_COMPANY).fetchone()
+        if found is None:
+            return {"go_live": False, "vertical": "", "telephony": "", "has_customer_message": False}
+        config = found["config"] if isinstance(found["config"], dict) else {}
+        return {
+            "go_live": bool(found["go_live"]),
+            "vertical": str(found["vertical"] or ""),
+            "telephony": str(config.get("telephony") or ""),
+            "has_customer_message": bool(found["has_customer_message"]),
+        }
 
     def rename(self, name: str, city: str, trade: str) -> None:
         self._conn.execute(_RENAME, {"name": name, "city": city, "trade": trade})

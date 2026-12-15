@@ -14,6 +14,14 @@ export function visualFor(status: string | undefined): StepVisual {
   return "idle";
 }
 
+export function frameClass(visual: StepVisual): string {
+  if (visual === "running") return "outline outline-2 outline-offset-2 outline-white";
+  if (visual === "done") return "outline outline-2 outline-offset-2 outline-emerald-300";
+  if (visual === "failed") return "outline outline-2 outline-offset-2 outline-red-400";
+  if (visual === "waiting") return "outline outline-2 outline-offset-2 outline-amber-400";
+  return "";
+}
+
 export function motionClass(visual: StepVisual, reduced: boolean): string {
   if (visual !== "running") return visual === "idle" ? "" : `step-${visual}`;
   if (reduced) return "step-running step-running-still";

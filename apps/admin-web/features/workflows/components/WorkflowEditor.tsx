@@ -5,11 +5,12 @@ import { api } from "@/lib/api";
 import { type Connection, type Edge, type Node, type NodeChange, applyEdgeChanges } from "@xyflow/react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { projectEdges, projectFlow } from "../canvas/project";
 import { canvasNodeForFocus } from "../canvas-focus";
+import { projectEdges, projectFlow } from "../canvas/project";
 import { applyCanvasChanges } from "../layout/drag";
 import { needsLayout, tidyPositions } from "../layout/tidy";
 import { canEditCanvas } from "../monitor/status";
+import { canvasHeadline, stepCaption } from "../plain-labels";
 import {
   type Autonomy,
   type GraphSnapshot,
@@ -101,9 +102,9 @@ export function WorkflowEditor({ workflowId, focus = "" }: { workflowId: string;
 
   useEffect(() => {
     const structural = editing && status !== "active";
-    setFlowNodes((current) => projectFlow(current, nodes, issues, outgoing, addFrom, { marks, allowAdd: structural }));
+    setFlowNodes((current) => projectFlow(current, nodes, issues, outgoing, addFrom, { marks, allowAdd: structural, technical: admin }));
     setFlowEdges(projectEdges(edges));
-  }, [addFrom, edges, issues, nodes, outgoing, marks, editing, status]);
+  }, [addFrom, admin, edges, issues, nodes, outgoing, marks, editing, status]);
 
   useEffect(() => {
     let stop = false;
@@ -379,10 +380,7 @@ export function WorkflowEditor({ workflowId, focus = "" }: { workflowId: string;
           }}
           className="min-w-40 flex-1 bg-transparent text-sm outline-none"
         />
-        <span className="text-xs uppercase tracking-wide text-white/50">
-          {editing ? "Editing" : "Monitor"} · v{version || "—"} · {status}
-          {demoRun ? " · Demo run" : ""}
-        </span>
+        <span className="text-xs text-white/70">{canvasHeadline({ editing, version, status, demo: demoRun })}</span>
         {admin ? (
           <button
             type="button"
@@ -498,9 +496,7 @@ export function WorkflowEditor({ workflowId, focus = "" }: { workflowId: string;
         {selectedNode ? (
           <aside className="absolute bottom-16 right-3 z-20 w-72 max-w-[calc(100%-1.5rem)] space-y-3 rounded-2xl border border-white/15 bg-[#161616] p-3 md:bottom-auto md:top-16">
             <h2 className="text-sm">{selectedNode.title}</h2>
-            <p className="text-xs uppercase tracking-wide text-white/45">
-              {selectedNode.node_key} · {selectedNode.kind}
-            </p>
+            <p className="text-xs text-white/60">{stepCaption(selectedNode.node_key, selectedNode.kind, admin)}</p>
             {issues.get(selectedNode.id) ? (
               <p role="alert" className="text-sm text-red-300">
                 {issues.get(selectedNode.id)}

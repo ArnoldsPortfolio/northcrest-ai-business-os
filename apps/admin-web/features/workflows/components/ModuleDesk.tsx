@@ -3,6 +3,8 @@
 import { useSession } from "@/features/shell/session-context";
 import { api } from "@/lib/api";
 import { useEffect, useState } from "react";
+import { canEditCanvas } from "../monitor/status";
+import { channelLabel, ownerTitle } from "../plain-labels";
 import type { PaletteItem } from "../view-model";
 import { WorkflowPicker } from "./WorkflowPicker";
 
@@ -22,6 +24,7 @@ export function ModuleDesk() {
   const [selected, setSelected] = useState("F2");
   const [error, setError] = useState("");
   const canToggle = session.role === "platform_admin";
+  const technical = canEditCanvas(session.role);
 
   useEffect(() => {
     api<{ items: ModuleInfo[] }>("/v1/workflows/modules")
@@ -52,9 +55,16 @@ export function ModuleDesk() {
         onSelect={setSelected}
         enabled={flags}
         canToggle={canToggle}
+        technical={technical}
         onToggle={(id, next) => void toggle(id, next)}
       />
-      <ModulePanel module={current} canToggle={canToggle} onToggle={(id, next) => void toggle(id, next)} error={error} />
+      <ModulePanel
+        module={current}
+        canToggle={canToggle}
+        technical={technical}
+        onToggle={(id, next) => void toggle(id, next)}
+        error={error}
+      />
     </div>
   );
 }
@@ -62,11 +72,13 @@ export function ModuleDesk() {
 export function ModulePanel({
   module,
   canToggle,
+  technical = false,
   onToggle,
   error,
 }: {
   module: ModuleInfo | undefined;
   canToggle: boolean;
+  technical?: boolean;
   onToggle?: (id: string, next: boolean) => void;
   error?: string;
 }) {
@@ -75,13 +87,13 @@ export function ModulePanel({
   }
   return (
     <section className="rounded-3xl border border-line bg-[var(--card)] p-4">
-      <h2 className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">Module</h2>
-      <p className="mt-2 text-lg">{module.name}</p>
+      <h2 className="text-xs font-semibold text-muted">{technical ? "Module" : "Job"}</h2>
+      <p className="mt-2 whitespace-normal break-words text-lg">{ownerTitle(module.name, technical)}</p>
       <p className="mt-1 text-sm text-muted">{module.summary}</p>
       <dl className="mt-3 space-y-2 text-xs">
         <div>
-          <dt className="uppercase tracking-wide text-muted">Port</dt>
-          <dd>{module.port}</dd>
+          <dt className="text-muted">{technical ? "Port" : "How it sends"}</dt>
+          <dd>{channelLabel(module.port, technical)}</dd>
         </div>
         <div>
           <dt className="uppercase tracking-wide text-muted">Status</dt>

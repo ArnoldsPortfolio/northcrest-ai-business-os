@@ -4,10 +4,12 @@ import { useSession } from "@/features/shell/session-context";
 import { usePorts } from "@/lib/ports";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import type { SetupGuide as Guide } from "../guide-view";
 import { SetupJourney, choiceReady, profileReady, selectedOffer } from "../journey";
 import { plainFailure } from "../plain-failure";
 import type { CompanyProfile, JourneyStep, SetupState } from "../types";
 import { SetupFrame, quietButton } from "./SetupFrame";
+import { SetupGuide } from "./SetupGuide";
 import { BusinessScreen, ChoiceScreen, DoneScreen, PreviewScreen, RecapScreen, WelcomeScreen } from "./screens";
 
 const EMPTY_PROFILE: CompanyProfile = { businessName: "", city: "", trade: "" };
@@ -22,6 +24,7 @@ export function OnboardingDesk() {
   const [offerId, setOfferId] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  const [guide, setGuide] = useState<Guide | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -41,6 +44,19 @@ export function OnboardingDesk() {
     };
   }, [port]);
 
+  useEffect(() => {
+    let cancelled = false;
+    port
+      .guide()
+      .then((next) => {
+        if (!cancelled) setGuide(next);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [port]);
+
   const journey = new SetupJourney(step);
   const showRecap = record !== null && record.status !== "needed" && step === "welcome";
 
@@ -49,6 +65,8 @@ export function OnboardingDesk() {
     setError("");
     try {
       await action();
+      const next = await port.guide().catch(() => null);
+      if (next) setGuide(next);
     } catch (reason) {
       setError(plainFailure(reason));
     } finally {
@@ -116,6 +134,7 @@ export function OnboardingDesk() {
           <button type="button" className={`${quietButton} mt-8`} onClick={() => router.push("/dashboard")}>
             Go to the desk
           </button>
+          <SetupGuide guide={guide} />
         </div>
       </SetupFrame>
     );
@@ -189,6 +208,7 @@ export function OnboardingDesk() {
         <PreviewScreen offer={offer} error={error} pending={pending} onBack={() => setStep(journey.back().current())} onFinish={finish} />
       ) : null}
       {!showRecap && step === "done" ? <DoneScreen title={offer?.title ?? "Your first job"} pending={pending} onOpen={openBoard} /> : null}
+      {showRecap || step === "done" ? <SetupGuide guide={guide} /> : null}
     </SetupFrame>
   );
 }

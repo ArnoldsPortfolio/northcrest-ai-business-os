@@ -1,4 +1,5 @@
 import { api } from "@/lib/api";
+import type { SetupGuide } from "../guide-view";
 import type { OnboardingPort } from "../ports";
 import type { CompanyProfile, SetupState, SetupStatus } from "../types";
 
@@ -16,6 +17,10 @@ export class ApiOnboardingAdapter implements OnboardingPort {
 
   read(): Promise<SetupState> {
     return this.request<SetupDto>("/v1/onboarding").then(toState);
+  }
+
+  guide(): Promise<SetupGuide> {
+    return this.request<SetupGuide>("/v1/onboarding/guide");
   }
 
   saveProfile(profile: CompanyProfile): Promise<SetupState> {

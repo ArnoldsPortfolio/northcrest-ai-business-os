@@ -65,11 +65,13 @@ flowchart TD
   finish["POST /v1/onboarding/finish"] --> svc
   svc --> create["packages/workflows/northcrest_workflows/service.py create_workflow"]
   create --> graph[("tenant_workflows")]
+  guide["GET /v1/onboarding/guide"] --> svc
+  svc --> facts["packages/onboarding/northcrest_onboarding/guide.py"]
   open["Show me"] --> editor["apps/admin-web/features/workflows/components/WorkflowEditor.tsx"]
   editor --> focus["apps/admin-web/features/workflows/canvas-focus.ts"]
 ```
 
-Confirmed by `tests/test_onboarding.py` and `tests/test_onboarding_api.py`. The body `tenant_id` is ignored. A company that already has a row marked skipped or completed does not see the welcome again. Finish creates one draft and a second finish returns that same draft. Only the owner role can write. The lead job places catalog node F1. The other three jobs are drafts with no runnable node, and the canvas opens that catalog diagram.
+Confirmed by `tests/test_onboarding.py`, `tests/test_onboarding_guide.py`, and `tests/test_onboarding_api.py`. The guide hides internal checks from anyone who is not a platform admin. The body `tenant_id` is ignored. A company that already has a row marked skipped or completed does not see the welcome again. Finish creates one draft and a second finish returns that same draft. Only the owner role can write. The lead job places catalog node F1. The other three jobs are drafts with no runnable node, and the canvas opens that catalog diagram.
 
 ## Runtime: simulated lead
 

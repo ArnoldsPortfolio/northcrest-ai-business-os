@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { arrangeWorkflows } from "./pins";
-import { canEditCanvas, motionClass, visualFor } from "./status";
+import { canEditCanvas, frameClass, motionClass, visualFor } from "./status";
 
 describe("canvas lock", () => {
   it("lets only the platform admin edit", () => {
@@ -19,6 +19,13 @@ describe("run status", () => {
     expect(visualFor("failed")).toBe("failed");
     expect(visualFor("dead_letter")).toBe("failed");
     expect(visualFor("waiting")).toBe("waiting");
+  });
+
+  it("gives the running, finished, and failed steps a visible frame", () => {
+    expect(frameClass("running")).toContain("outline-white");
+    expect(frameClass("done")).toContain("outline-emerald-300");
+    expect(frameClass("failed")).toContain("outline-red-400");
+    expect(frameClass("idle")).toBe("");
   });
 
   it("uses a static highlight when motion is reduced", () => {

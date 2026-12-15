@@ -1,5 +1,6 @@
 "use client";
 
+import { pipelineColumn } from "@/features/pipeline/labels";
 import { api } from "@/lib/api";
 import { useEffect, useState } from "react";
 
@@ -21,7 +22,7 @@ export default function PipelinePage() {
         <div className="grid min-w-[52rem] grid-cols-5 gap-3 xl:min-w-0">
           {columns.map((status) => (
             <section key={status} className="rounded-3xl border border-line bg-[var(--card)] p-3">
-              <h2 className="mb-2 text-sm uppercase tracking-wide opacity-60">{status}</h2>
+              <h2 className="mb-2 text-sm font-medium">{pipelineColumn(status)}</h2>
               {jobs
                 .filter((job) => job.status === status)
                 .map((job) => (
