@@ -1,5 +1,7 @@
 "use client";
 
+import { TalkToAssistantButton } from "@/features/assistant-voice/VoiceChat";
+import { useVoiceHost } from "@/features/assistant-voice/voice-host";
 import { cn } from "@/lib/utils";
 import { ChevronLeft, ChevronRight, Hexagon } from "lucide-react";
 import Link from "next/link";
@@ -48,6 +50,7 @@ function NavGroup({ title, items, pathname, collapsed }: { title: string; items:
 
 export function Sidebar() {
   const pathname = usePathname();
+  const voice = useVoiceHost();
   const [collapsed, setCollapsed] = useState(false);
   const [ready, setReady] = useState(false);
   useEffect(() => {
@@ -85,6 +88,7 @@ export function Sidebar() {
         <NavGroup title="Desk" items={DESK_NAV} pathname={pathname} collapsed={collapsed} />
         <NavGroup title="Work" items={WORK_NAV} pathname={pathname} collapsed={collapsed} />
       </nav>
+      <TalkToAssistantButton onTalk={voice.openVoice} />
       <button
         type="button"
         aria-expanded={!collapsed}
@@ -102,6 +106,7 @@ export function Sidebar() {
 
 export function MobileNav() {
   const pathname = usePathname();
+  const voice = useVoiceHost();
   return (
     <nav
       aria-label="Primary"
@@ -124,6 +129,7 @@ export function MobileNav() {
           </Link>
         );
       })}
+      <TalkToAssistantButton compact onTalk={voice.openVoice} />
     </nav>
   );
 }

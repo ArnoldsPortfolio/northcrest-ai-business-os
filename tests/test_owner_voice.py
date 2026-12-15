@@ -1,0 +1,24 @@
+"""Owner voice uses the speech ports and stops at the tier cap."""
+
+from northcrest_harness.owner_voice import start_owner_voice
+
+
+def test_owner_hears_the_mock_when_there_is_no_key() -> None:
+    result = start_owner_voice("owner", "starter", 0, b"clip", "")
+    assert result["phase"] == "speaking"
+    assert result["mocked"] is True
+    assert result["transcript"][0]["text"] == "mock transcript"
+    assert result["transcript"][1]["role"] == "assistant"
+
+
+def test_a_technician_cannot_start_voice_chat() -> None:
+    result = start_owner_voice("technician", "starter", 0, b"clip", "")
+    assert result["phase"] == "idle"
+    assert result["transcript"] == []
+
+
+def test_the_cap_stops_the_call_before_speech() -> None:
+    result = start_owner_voice("dispatcher", "starter", 100, b"clip", "")
+    assert result["phase"] == "capped"
+    assert "paused" in result["message"].lower()
+    assert result["transcript"] == []

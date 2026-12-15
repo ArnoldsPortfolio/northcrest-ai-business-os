@@ -1,13 +1,15 @@
 "use client";
 
+import { DeskChat } from "@/features/assistant-voice/DeskChat";
+import { useVoiceHost } from "@/features/assistant-voice/voice-host";
 import { cn } from "@/lib/utils";
 import { useState } from "react";
-import { listenControls, useAssistantRuntime } from "../runtime";
-import { ChatColumn } from "./ChatColumn";
+import { useAssistantRuntime } from "../runtime";
 import { NextStepsStrip } from "./NextStepsStrip";
 
 export function PersonalAssistantPage() {
   const runtime = useAssistantRuntime();
+  const voice = useVoiceHost();
   const [pane, setPane] = useState<"chat" | "next">("chat");
   if (!runtime.allowed) {
     return (
@@ -17,7 +19,7 @@ export function PersonalAssistantPage() {
       </div>
     );
   }
-  const { thread, speaker } = runtime;
+  const { thread } = runtime;
   return (
     <div>
       <div className="mb-4 flex gap-1 lg:hidden">
@@ -30,21 +32,7 @@ export function PersonalAssistantPage() {
       </div>
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className={pane === "chat" ? "block" : "hidden lg:block"}>
-          <ChatColumn
-            detail={thread.detail}
-            status={thread.status}
-            suggestions={thread.suggestions}
-            error={thread.error}
-            loading={thread.loading}
-            sending={thread.sending}
-            draft={thread.draft}
-            onDraft={thread.setDraft}
-            onSend={() => void thread.send()}
-            showSteps={false}
-            heading
-            speaker={{ enabled: speaker.enabled, onToggle: speaker.toggle }}
-            listen={listenControls(runtime)}
-          />
+          <DeskChat onMic={voice.openVoice} />
         </div>
         <aside className={cn("raised h-fit rounded-2xl p-4", pane === "next" ? "block" : "hidden lg:block")}>
           <NextStepsStrip suggestions={thread.suggestions} />

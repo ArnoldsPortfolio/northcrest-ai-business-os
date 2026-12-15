@@ -8,7 +8,7 @@ from northcrest_assistant.context import ContextBuilder
 from northcrest_assistant.errors import AssistantForbidden, AssistantNotFound, AssistantRejected
 from northcrest_assistant.graph import AssistantGraph
 from northcrest_assistant.ports import SuggestionStorePort, ThreadStorePort
-from northcrest_assistant.schemas import NewThread, ThreadRecord
+from northcrest_assistant.schemas import NewMessage, NewThread, ThreadRecord
 from northcrest_assistant.suggestions.present import SuggestionPresenter
 
 _NAME = "Personal Assistant Agent"
@@ -28,6 +28,8 @@ class AssistantService:
         mode: str,
         model_name: str,
         voice_mode: str,
+        legacy_graph: bool = False,
+        fleet=None,
         access: AssistantAccess | None = None,
         catalog: AgentCatalog | None = None,
         departments=None,
@@ -38,6 +40,8 @@ class AssistantService:
         self._mode = mode
         self._model_name = model_name
         self._voice_mode = voice_mode
+        self._legacy_graph = legacy_graph
+        self._fleet = fleet
         self._access = access or AssistantAccess()
         self._catalog = catalog or AgentCatalog()
         self._departments = departments or _EmptyDepartments()
@@ -53,6 +57,7 @@ class AssistantService:
             "voice_mode": self._voice_mode,
             "open_suggestion_count": len(open_rows),
             "assistant_name": _NAME,
+            "brain": "legacy" if self._legacy_graph else "harness",
         }
 
     def list_threads(self, role: str, user_id: str, agent_key: str | None = None) -> dict:
@@ -130,6 +135,8 @@ class AssistantService:
         cleaned = self._checked_text(text)
         if modality not in _MODALITIES:
             raise AssistantRejected("Modality must be text or voice")
+        if not self._legacy_graph and spec.key == PERSONAL_KEY:
+            return self._harness_send(thread_id, user_id, cleaned, modality, role, session_tenant_id)
         final = self._graph.invoke(self._state(thread_id, user_id, cleaned, modality, role, session_tenant_id, spec.key))
         saved = final.get("saved_reply") or {}
         reply = self._message(saved) if saved else self._unsaved_reply(final)
@@ -141,6 +148,55 @@ class AssistantService:
             "policy_version": final.get("policy_version"),
             "trace": list(final.get("verifier_trace") or []),
         }
+
+    def _harness_send(self, thread_id: str, user_id: str, text: str, modality: str, role: str, session_tenant_id: str) -> dict:
+        from northcrest_harness.assistant_turn import run_assistant
+        from northcrest_harness.session import StaffSession
+
+        self._threads.append_message(NewMessage(thread_id, "owner", modality, text))  # type: ignore[arg-type]
+        result = run_assistant(
+            {"text": text},
+            StaffSession(session_tenant_id or "session", role, user_id),
+            _DeskModel(),
+            {"fleet_counts": _FleetCounts()},
+        )
+        body = str(result.output.get("reply") or "")
+        amount = self._waiting_quote()
+        if amount:
+            body = f"{body} Quote waiting: {amount}."
+        saved = self._threads.append_message(NewMessage(thread_id, "assistant", modality, body, model="harness"))  # type: ignore[arg-type]
+        proposed = self._propose(thread_id)
+        return {
+            "reply": self._message(saved),
+            "suggestions": proposed,
+            "memories_proposed": [],
+            "mode": self._mode,
+            "chunks": _chunks(body),
+            "brain": "harness",
+        }
+
+    def _waiting_quote(self) -> str:
+        if self._fleet is None:
+            return ""
+        for row in self._fleet.list_records("quotes", 20):
+            waiting = row.get("needs_review") or row.get("status") == "needs_review"
+            if waiting and row.get("total_amount"):
+                return str(row.get("total_amount"))
+        return ""
+
+    def _propose(self, thread_id: str) -> list:
+        from northcrest_assistant.nodes.propose_next import ProposeNext
+        from northcrest_assistant.suggestions.chat_steps import ChatNextSteps
+
+        view = {}
+        if self._fleet is not None:
+            view = {
+                "quotes": self._fleet.list_records("quotes", 20),
+                "invoices": self._fleet.list_records("invoices", 20),
+                "escalations": self._fleet.list_records("escalations", 20),
+                "leads": self._fleet.list_records("leads", 20),
+            }
+        return ProposeNext(ChatNextSteps(), self._suggestions).run({"fleet": view, "thread_id": thread_id})["suggestions"]
 
     def _require(self, role: str) -> None:
         detail = self._access.refusal(role)
@@ -243,6 +299,25 @@ def _turn(row: dict) -> dict:
     created = row.get("created_at")
     stamp = created.isoformat() if hasattr(created, "isoformat") else created
     return {"id": str(row.get("id") or ""), "body": row.get("body") or "", "created_at": stamp}
+
+
+class _DeskModel:
+    def next_action(self, message: str, observations: tuple[str, ...]) -> dict:
+        if not observations:
+            return {"type": "tool", "name": "fleet_counts", "arguments": {}}
+        return {"type": "final", "text": f"Mock reply. You said: {message}"}
+
+
+class _FleetCounts:
+    def read(self, _arguments: dict) -> str:
+        return "desk"
+
+
+def _chunks(body: str) -> list[str]:
+    size = 24
+    if not body:
+        return []
+    return [body[index : index + size] for index in range(0, len(body), size)]
 
 
 class _EmptyDepartments:

@@ -128,7 +128,8 @@ flowchart TD
   proxy --> routes["apps/api/northcrest_api/assistant_routes.py"]
   routes --> wire["apps/api/northcrest_api/assistant_wiring.py"]
   wire --> svc["packages/assistant/northcrest_assistant/service.py"]
-  svc --> graph["packages/assistant/northcrest_assistant/graph.py"]
+  svc --> harness["packages/harness/northcrest_harness/assistant_turn.py"]
+  svc --> graph["packages/assistant/northcrest_assistant/graph.py when ASSISTANT_LEGACY_GRAPH=1"]
   graph --> fleet["packages/adapters/northcrest_adapters/fleet_read.py"]
   graph --> model["MockModelAdapter or OpenAIModelAdapter"]
   graph --> steps["packages/assistant/northcrest_assistant/suggestions/chat_steps.py"]
@@ -137,7 +138,7 @@ flowchart TD
   fleet --> pg
 ```
 
-`OPENAI_API_KEY` empty selects `packages/adapters/northcrest_adapters/mock_model.py`. A key selects `openai_model.py` with `ASSISTANT_MODEL`, default `gpt-6-luna`. The mock reply copies counts and quote totals from `PostgresFleetRead`. Confirmed by `tests/test_assistant_turn.py` and `tests/test_assistant_api.py`. Technician and platform admin receive 403. A body `tenant_id` is ignored. Tenant B cannot read tenant A's thread. Memory learning, approve/reject, and the outbox worker are not on this path. Spoken replies are the next diagram.
+The desk chat defaults to `run_assistant` in the harness. `ASSISTANT_LEGACY_GRAPH=1` keeps the LangGraph route. `OPENAI_API_KEY` empty selects `packages/adapters/northcrest_adapters/mock_model.py` on that route. A key selects `openai_model.py` with `ASSISTANT_MODEL`, default `gpt-6-luna`. The harness mock reply names the owner's text and still stores the thread. Suggestion cards still come from `PostgresFleetRead`. Confirmed by `tests/test_assistant_turn.py` and `tests/test_assistant_api.py`. Technician and platform admin receive 403. A body `tenant_id` is ignored. Tenant B cannot read tenant A's thread. Memory learning, approve/reject, and the outbox worker are not on this path. Spoken replies are the next diagram. The desk voice button uses `owner_voice.py` and stays on the mock speech ports when `ELEVENLABS_API_KEY` is empty.
 
 ## Runtime: spoken assistant reply
 
