@@ -56,6 +56,14 @@ def _run(flow: str, payload: dict, session: StaffSession):
         from northcrest_workflows.flows.follow_up import run_follow_up
 
         return run_follow_up(payload, session, _FollowUpModel(), {"snapshot": _PlanSnapshot()})
+    if flow == "F3":
+        from northcrest_workflows.flows.voice import run_voice
+
+        return run_voice(payload, session, _VoiceModel(), {"snapshot": _PlanSnapshot(), "confirm_slot": _PlanSnapshot()})
+    if flow == "personal_assistant":
+        from northcrest_harness.assistant_turn import run_assistant
+
+        return run_assistant(payload, session, _AssistantModel(), {"fleet_counts": _PlanSnapshot()})
     return run_flow(flow, payload, session)
 
 
@@ -70,3 +78,15 @@ class _FollowUpModel:
 class _PlanSnapshot:
     def read(self, _arguments: dict) -> str:
         return "catalog plan"
+
+
+class _VoiceModel:
+    def next_action(self, message: str, observations: tuple[str, ...]) -> dict:
+        _ = (message, observations)
+        return {"type": "final", "text": "I can repeat that. I have not booked it."}
+
+
+class _AssistantModel:
+    def next_action(self, message: str, observations: tuple[str, ...]) -> dict:
+        _ = (message, observations)
+        return {"type": "final", "text": "Here is the read-only count."}
