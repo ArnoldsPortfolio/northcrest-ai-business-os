@@ -7,7 +7,7 @@ import { useSession } from "@/features/shell/session-context";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { LogOut, Menu as MenuIcon } from "lucide-react";
 
-export function HomeHeader({ orb, state }: { orb: boolean; state: OrbState }) {
+export function HomeHeader({ orb, state, extra }: { orb: boolean; state: OrbState; extra?: React.ReactNode }) {
   const { session, signOut } = useSession();
   const initials = session.userName
     .split(" ")
@@ -31,6 +31,8 @@ export function HomeHeader({ orb, state }: { orb: boolean; state: OrbState }) {
         {orb ? <AgentOrb agent="assistant" state={state} size={40} /> : null}
         <p className="text-sm font-semibold tracking-wide text-ink">North Crest</p>
       </div>
+      <div className="flex items-center justify-end gap-2">
+        {extra}
       <Menu.Root>
         <Menu.Trigger
           aria-label={`Account menu for ${session.userName}`}
@@ -52,7 +54,8 @@ export function HomeHeader({ orb, state }: { orb: boolean; state: OrbState }) {
             </Menu.Item>
           </Menu.Content>
         </Menu.Portal>
-      </Menu.Root>
+        </Menu.Root>
+      </div>
     </header>
   );
 }

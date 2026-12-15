@@ -65,6 +65,14 @@ class ListenBody(BaseModel):
     tenant_id: str | None = None
 
 
+class OutboundBody(BaseModel):
+    channel: str
+    address: str
+    body: str
+    confirm: bool = False
+    tenant_id: str | None = None
+
+
 class PersonalityBody(BaseModel):
     preset: str | None = None
     role_summary: str | None = None
@@ -198,6 +206,28 @@ def save_listen(body: ListenBody, request: Request) -> dict:
         payload,
         lambda service, user: service.save(user.role, user.user_id, body.auto_activate),
     )
+
+
+@router.post("/outbound")
+def confirm_outbound(body: OutboundBody, request: Request) -> dict:
+    payload = body.model_dump()
+    user, database_url = _session(request)
+    _guard(user.role)
+    reject_body_tenant(payload, user)
+    from northcrest_assistant.outbound import OwnerSend
+    from northcrest_db.consent_records import ConsentRepository
+    from northcrest_db.repositories import MessageRepository
+
+    try:
+        with tenant_connection(database_url, user.tenant_id) as conn:
+            result = OwnerSend(ConsentRepository(conn), MessageRepository(conn)).confirm(
+                user.role, body.channel, body.address, body.body, body.confirm
+            )
+    except AssistantForbidden as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except AssistantRejected as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return result
 
 
 @router.get("/voice")

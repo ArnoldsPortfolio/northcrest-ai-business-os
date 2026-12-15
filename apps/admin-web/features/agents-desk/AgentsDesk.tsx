@@ -11,6 +11,7 @@ import { AnalyserMicMeter } from "@/features/assistant/listen/mic-meter";
 import type { ListenPhase } from "@/features/assistant/listen/opening";
 import { BrowserSpeechInput } from "@/features/assistant/listen/speech-input";
 import type { AgentCatalogResponse, AgentProfile } from "@/features/assistant/types";
+import { chatHref } from "@/features/agents-hub/chips";
 import { usePorts } from "@/lib/ports";
 import { cn } from "@/lib/utils";
 import { useRouter } from "next/navigation";
@@ -137,7 +138,7 @@ export function AgentsDesk({ agentKey }: { agentKey: string }) {
         rows={rows}
         agentKey={agentKey}
         expanded={expanded}
-        onSelect={(key) => router.replace(key === "personal-assistant" ? "/assistant" : `/agents?agent=${key}`)}
+        onSelect={(key) => router.replace(chatHref(key))}
         onToggle={(key) => setExpanded((current) => toggleFolder(current, key))}
       />
       {canChat ? (

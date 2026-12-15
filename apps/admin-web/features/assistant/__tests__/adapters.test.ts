@@ -36,6 +36,13 @@ describe("assistant view models", () => {
     });
     expect(next.messages.map((message) => message.role)).toEqual(["owner", "assistant"]);
     expect(next.messages[1].body).toBe("Open leads: 2.");
+    const again = appendTurn(next, "Hello", {
+      reply: { id: "reply-2", role: "assistant", modality: "text", body: "Open leads: 2.", model: "mock" },
+      suggestions: [],
+      memoriesProposed: [],
+      mode: "mock",
+    });
+    expect(again.messages).toHaveLength(2);
   });
 });
 

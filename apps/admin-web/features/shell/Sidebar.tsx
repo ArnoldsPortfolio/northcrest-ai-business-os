@@ -10,7 +10,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { onDeskNav } from "./desk-nav";
-import { DESK_NAV, HOME_HREF, type NavItem, isActive, navForRole } from "./nav";
+import { DESK_NAV, HOME_HREF, type NavItem, isActive, isFullBleed, navForRole } from "./nav";
 import { readCollapsed, writeCollapsed } from "./sidebar-preference";
 
 const NARROW = "(max-width: 767px)";
@@ -103,7 +103,7 @@ export function Sidebar() {
   const pathname = usePathname();
   const voice = useVoiceHost();
   const { session } = useSession();
-  const home = pathname === HOME_HREF;
+  const home = isFullBleed(pathname);
   const canTalk = canUseAssistant(session.role);
   const workNav = navForRole(session.role).work;
   const [collapsed, setCollapsed] = useState(false);

@@ -44,3 +44,9 @@ export function isActive(pathname: string, href: string): boolean {
   if (href === "/") return pathname === "/";
   return pathname === href || pathname.startsWith(`${href}/`);
 }
+
+/** Home and an agent chat fill the phone. The icon rail stays off those screens. */
+export function isFullBleed(pathname: string): boolean {
+  if (pathname === HOME_HREF) return true;
+  return /^\/agents\/[^/]+\/chat\/?$/.test(pathname);
+}

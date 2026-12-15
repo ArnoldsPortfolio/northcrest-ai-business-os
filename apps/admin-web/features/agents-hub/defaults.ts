@@ -8,6 +8,7 @@ export const PERSONALITY_DEFAULTS: Record<string, Personality> = {
     formality: 3,
     verbosity: 2,
     energy: 4,
+    greeting: "Thanks for calling {business}, this is {name}. How can I help today?",
   },
   "personal-assistant": {
     name: "Assistant",
@@ -15,6 +16,7 @@ export const PERSONALITY_DEFAULTS: Record<string, Personality> = {
     formality: 3,
     verbosity: 1,
     energy: 2,
+    greeting: "Top priority today: {item}.",
   },
   "sales-lead-follow-up": {
     name: "Sales",
@@ -22,6 +24,7 @@ export const PERSONALITY_DEFAULTS: Record<string, Personality> = {
     formality: 2,
     verbosity: 2,
     energy: 4,
+    greeting: "Hi {contact}, just checking in on {subject}.",
   },
 };
 

@@ -4,6 +4,7 @@ export type StreamEvent = {
   done?: boolean;
   reply?: { id: string; role: "owner" | "assistant" | "tool"; modality: "text" | "voice"; body: string; model: string | null };
   suggestions?: unknown[];
+  outbound_draft?: { channel?: string; body?: string };
 };
 
 export function takeEvents(buffer: string): { events: StreamEvent[]; rest: string } {

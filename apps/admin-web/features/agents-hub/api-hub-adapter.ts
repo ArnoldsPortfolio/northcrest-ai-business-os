@@ -11,6 +11,7 @@ type PersonalityDto = {
   formality: number;
   verbosity: number;
   energy: number;
+  greeting?: string;
 };
 
 type WorkflowList = { items: { id: string; name: string }[] };
@@ -21,7 +22,7 @@ export class ApiAgentHubAdapter implements AgentHubPort {
 
   async personality(agentKey: string): Promise<Personality> {
     const body = await this.request<PersonalityDto>(`/v1/assistant/agents/${encodeURIComponent(agentKey)}/personality`);
-    return mapPersonality(body);
+    return mapPersonality(body, agentKey);
   }
 
   async savePersonality(agentKey: string, choice: PersonalityChoice): Promise<Personality> {
@@ -30,7 +31,7 @@ export class ApiAgentHubAdapter implements AgentHubPort {
       method: "PUT",
       body: JSON.stringify(payload),
     });
-    return mapPersonality(body);
+    return mapPersonality(body, agentKey);
   }
 
   async recentRuns(): Promise<RunNote[]> {
@@ -51,12 +52,14 @@ export class ApiAgentHubAdapter implements AgentHubPort {
   }
 }
 
-function mapPersonality(body: PersonalityDto): Personality {
+function mapPersonality(body: PersonalityDto, agentKey: string): Personality {
+  const fallback = defaultPersonality(agentKey);
   return {
-    name: body.name || defaultPersonality("personal-assistant").name,
+    name: body.name || fallback.name,
     roleSummary: body.role_summary,
     formality: body.formality,
     verbosity: body.verbosity,
     energy: body.energy,
+    greeting: body.greeting || fallback.greeting,
   };
 }

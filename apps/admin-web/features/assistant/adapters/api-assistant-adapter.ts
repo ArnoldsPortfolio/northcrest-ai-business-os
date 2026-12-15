@@ -159,6 +159,7 @@ export class ApiAssistantAdapter implements AssistantPort {
     let pending = "";
     let reply: AssistantMessage | null = null;
     let suggestions: Suggestion[] = [];
+    let outboundDraft: TurnResult["outboundDraft"] = null;
     while (true) {
       const step = await reader.read();
       if (step.done) break;
@@ -170,10 +171,11 @@ export class ApiAssistantAdapter implements AssistantPort {
         if (event.delta) onDelta(event.delta);
         if (event.reply) reply = mapMessage(event.reply);
         if (event.suggestions) suggestions = (event.suggestions as SuggestionDto[]).map(mapSuggestion);
+        if (event.outbound_draft?.body) outboundDraft = mapOutbound(event.outbound_draft);
       }
     }
     if (!reply) throw new Error("The message was not sent.");
-    return { reply, suggestions, memoriesProposed: [], mode: "live" };
+    return { reply, suggestions, memoriesProposed: [], mode: "live", outboundDraft };
   }
 }
 
@@ -193,6 +195,13 @@ export function mapThread(body: ThreadDto): ThreadSummary {
 
 export function mapMessage(body: MessageDto): AssistantMessage {
   return { id: body.id, role: body.role, modality: body.modality, body: body.body, model: body.model };
+}
+
+export function mapOutbound(body: { channel?: string; body?: string }): TurnResult["outboundDraft"] {
+  const channel = body.channel === "email" || body.channel === "voice" ? body.channel : "sms";
+  const text = (body.body || "").trim();
+  if (!text) return null;
+  return { channel, body: text };
 }
 
 export function mapAgent(body: AgentDto): DeskAgent {
