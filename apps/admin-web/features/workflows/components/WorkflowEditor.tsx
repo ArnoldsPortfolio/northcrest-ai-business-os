@@ -6,6 +6,7 @@ import { type Connection, type Edge, type Node, type NodeChange, applyEdgeChange
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { projectEdges, projectFlow } from "../canvas/project";
+import { canvasNodeForFocus } from "../canvas-focus";
 import { applyCanvasChanges } from "../layout/drag";
 import { needsLayout, tidyPositions } from "../layout/tidy";
 import { canEditCanvas } from "../monitor/status";
@@ -41,7 +42,7 @@ type LiveRun = { run_id: string | null; status: string; demo: boolean; steps: { 
 
 const MANAGERS = new Set(["owner", "dispatcher", "platform_admin"]);
 
-export function WorkflowEditor({ workflowId }: { workflowId: string }) {
+export function WorkflowEditor({ workflowId, focus = "" }: { workflowId: string; focus?: string }) {
   const router = useRouter();
   const { session } = useSession();
   const canEdit = MANAGERS.has(session.role);
@@ -139,6 +140,11 @@ export function WorkflowEditor({ workflowId }: { workflowId: string }) {
     const arranged = needsLayout(loadedNodes) ? tidyPositions(loadedNodes, loadedEdges) : loadedNodes;
     setNodes(arranged);
     setEdges(loadedEdges);
+    if (focus) {
+      const wanted = canvasNodeForFocus(focus);
+      const match = arranged.find((node) => node.node_key === wanted);
+      if (match) setSelected(match.id);
+    }
     setFitToken((token) => token + 1);
     setDirty(needsLayout(loadedNodes));
     setConflict("");
