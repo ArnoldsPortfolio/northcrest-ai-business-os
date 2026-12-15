@@ -15,7 +15,7 @@ F18 in the catalog is still the platform checklist for creating a company and an
 
 - Sign-in stays the same request: `POST /v1/session/login`, then the desk. The page shows North Crest, the email, the password, and a plain sentence when the attempt fails. It does not show addresses, environment names, or ids.
 - `client_onboarding` has one row per company, forced row-level security, and `tenant_id = app_tenant()` on every read and write. The API ignores a tenant id in the body.
-- No row means the owner still needs setup. `needed` means they started. `completed` and `skipped` mean the welcome stays off. Migration 0015 marks companies that already exist as skipped. The local seed does the same for Summit Peak, Red Mesa, and North Crest. A company created after that, with no row, sees the welcome.
+- No row means the owner still needs setup. `needed` means they started. `completed` and `skipped` mean the welcome stays off. Migration 0017 marks companies that already exist as skipped. The local seed does the same for Summit Peak, Red Mesa, and North Crest. A company created after that, with no row, sees the welcome.
 - Only the owner role can save, skip, reopen, or finish. A dispatcher or technician is not redirected into setup.
 - The jobs the owner sees are plain sentences. Each one points at a catalog graph. The lead job is F1 and is placed on the draft. Booking, billing, and reviews are F5, F10, and F12. Those graphs are not runnable, so the draft has no node and the canvas opens that catalog diagram.
 - Finish calls the existing `create_workflow`. A second finish returns the same draft. Skip does not create one.

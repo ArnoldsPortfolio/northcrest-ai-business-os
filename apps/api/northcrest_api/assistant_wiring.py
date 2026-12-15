@@ -1,5 +1,6 @@
 """Composition root for the Personal Assistant Agent. This is the only place that builds the model and speech clients."""
 
+import logging
 import os
 from dataclasses import dataclass
 
@@ -11,6 +12,7 @@ from northcrest_adapters.governance_store import PostgresGovernanceStore
 from northcrest_adapters.listen_preference import PostgresListenPreference
 from northcrest_adapters.mock_model import MockModelAdapter
 from northcrest_adapters.openai_model import OpenAIModelAdapter
+from northcrest_adapters.openai_stream import OpenAITokenStream
 from northcrest_assistant.clock import SystemClock
 from northcrest_assistant.graph import AssistantGraph
 from northcrest_assistant.judge import AssistantJudge
@@ -33,6 +35,9 @@ from northcrest_governance.documents import FileDocumentCatalog
 from northcrest_governance.service import GovernanceService
 from northcrest_governance.verifier import ModelJudgeVerifier
 from psycopg import Connection
+
+logger = logging.getLogger("northcrest.assistant")
+_warned: set[str] = set()
 
 
 @dataclass(frozen=True)
@@ -148,5 +153,25 @@ def build_assistant(conn: Connection, binding: ModelBinding | None = None) -> As
         voice_mode=voice_mode,
         legacy_graph=os.environ.get("ASSISTANT_LEGACY_GRAPH", "").strip() == "1",
         fleet=fleet,
+        tokens=build_token_stream(),
+        speech_key=_optional_secret("ELEVENLABS_API_KEY"),
         departments=PostgresDepartmentAccess(conn),
     )
+
+
+def build_token_stream() -> OpenAITokenStream | None:
+    key = _optional_secret("OPENAI_API_KEY")
+    if not key:
+        return None
+    model = os.environ.get("ASSISTANT_MODEL", "gpt-6-luna").strip() or "gpt-6-luna"
+    return OpenAITokenStream(key, model)
+
+
+def _optional_secret(name: str) -> str:
+    value = os.environ.get(name, "").strip()
+    if value:
+        return value
+    if name not in _warned:
+        _warned.add(name)
+        logger.warning("%s is not set", name)
+    return ""

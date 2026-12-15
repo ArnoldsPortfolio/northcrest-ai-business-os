@@ -44,6 +44,7 @@ where = [
   "packages/observability",
   "packages/governance",
   "packages/harness",
+  "packages/sales",
   "packages/evals",
   "apps/api",
   "apps/brain",

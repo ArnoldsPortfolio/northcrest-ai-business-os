@@ -35,6 +35,7 @@ from northcrest_api.harness_routes import router as harness_router
 from northcrest_api.health import HealthStatusFactory
 from northcrest_api.onboarding_routes import router as onboarding_router
 from northcrest_api.platform_routes import router as platform_router
+from northcrest_api.sales_routes import router as sales_router
 from northcrest_api.serialize import jsonable
 from northcrest_api.workflow_routes import router as workflow_router
 
@@ -61,6 +62,7 @@ app.include_router(workflow_router)
 app.include_router(harness_router)
 app.include_router(onboarding_router)
 app.include_router(platform_router)
+app.include_router(sales_router)
 SETTINGS = None
 
 

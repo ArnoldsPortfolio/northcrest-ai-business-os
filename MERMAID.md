@@ -257,7 +257,7 @@ flowchart TD
   access --> dept[("assistant_department_access")]
 ```
 
-`/assistant` redirects to `/agents?agent=personal-assistant`. Department agents start disabled. A click expands that department's sub-agents. A turned-off department returns 403 on thread create. Chats are `assistant_threads` rows for the session user and `agent_key`. Revision 0008 indexes that list. Rename is PATCH and delete is a soft delete. The turn still runs on the assistant graph. Confirmed by `tests/test_agent_catalog.py`, `tests/test_agent_desk_api.py`, `tests/test_agent_chat_history.py`, `tests/test_agent_chat_api.py`, and `features/agents-desk/__tests__/tree.test.ts`. Dispatch stays on its own calendar path.
+`/assistant` is the live Personal Assistant chat. Department agents start disabled. A click expands that department's sub-agents. A turned-off department returns 403 on thread create. Chats are `assistant_threads` rows for the session user and `agent_key`. Revision 0008 indexes that list. Rename is PATCH and delete is a soft delete. The turn still runs on the assistant graph. Confirmed by `tests/test_agent_catalog.py`, `tests/test_agent_desk_api.py`, `tests/test_agent_chat_history.py`, `tests/test_agent_chat_api.py`, and `features/agents-desk/__tests__/tree.test.ts`. Dispatch stays on its own calendar path.
 
 ## Agent containers
 
@@ -295,6 +295,10 @@ flowchart TD
 | `packages/core-domain/northcrest_core/quoting.py` | Catalog pricing |
 | `packages/core-domain/northcrest_core/consent.py` | Consent and quiet hours. A missing flag is not a grant |
 | `packages/db/northcrest_db/consent_records.py` | Reads consent_records for one channel. Fail closed |
+| `packages/sales/northcrest_sales/` | Sales board: stage, owner, and the numbers |
+| `packages/db/northcrest_db/sales_store.py` | Lead, quote, and invoice rows for that board |
+| `apps/api/northcrest_api/sales_routes.py` | `/v1/sales`. Tenant from the session |
+| `alembic/versions/0016_sales_stage.py` | Lead stage and `quotes.lead_id` |
 | `packages/agents/northcrest_agents/lead_graph.py` | LangGraph lead capture |
 | `packages/agents/northcrest_agents/studio.py` | Studio graph payload (backend only; the desk no longer uses it) |
 | `packages/agents/northcrest_agents/serve.py` | Per-agent HTTP process |
@@ -371,7 +375,7 @@ flowchart TD
 | `apps/admin-web/features/onboarding/` | First-run setup for a company owner |
 | `packages/onboarding/northcrest_onboarding/` | Setup service, plain-language jobs, and the client_onboarding store |
 | `apps/api/northcrest_api/onboarding_routes.py` | GET and writes for /v1/onboarding |
-| `alembic/versions/0015_client_onboarding.py` | client_onboarding table, forced RLS, skip backfill |
+| `alembic/versions/0017_client_onboarding.py` | client_onboarding table, forced RLS, skip backfill |
 | `docker-compose.yml` | Local multi-container run |
 | `docs/adr/0013-postgres-system-of-record.md` | Data decision |
 

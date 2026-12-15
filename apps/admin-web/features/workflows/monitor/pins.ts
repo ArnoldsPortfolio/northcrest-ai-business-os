@@ -16,6 +16,7 @@ const WORKFLOW_NAMES: Record<string, string[]> = {
 
 export type Pinned =
   | { key: string; title: string; available: false }
+  | { key: string; title: string; available: true; href: string }
   | { key: string; title: string; available: true; workflow: ListedWorkflow };
 
 export function arrangeWorkflows(items: ListedWorkflow[]): { pinned: Pinned[]; rest: ListedWorkflow[] } {
@@ -25,6 +26,7 @@ export function arrangeWorkflows(items: ListedWorkflow[]): { pinned: Pinned[]; r
 }
 
 function pinOne(agent: MainAgent, items: ListedWorkflow[], used: Set<string>): Pinned {
+  if (agent.key === "personal-assistant") return { key: agent.key, title: agent.title, available: true, href: "/assistant" };
   const names = new Set(WORKFLOW_NAMES[agent.key] ?? [agent.title]);
   const found = items.find((item) => !used.has(item.id) && names.has(item.name));
   if (!found) return { key: agent.key, title: agent.title, available: false };

@@ -13,6 +13,7 @@ export type ProxyUpstream = {
   status: number;
   headers: HeaderBag;
   arrayBuffer(): Promise<ArrayBuffer>;
+  body?: ReadableStream<Uint8Array> | null;
 };
 
 export type ProxyFetch = (url: string, init: { method: string; headers: Headers; body?: ArrayBuffer }) => Promise<ProxyUpstream>;
@@ -64,19 +65,32 @@ export type IncomingProxy = {
   arrayBuffer(): Promise<ArrayBuffer>;
 };
 
-/** Forwards the desk call as bytes so audio is not decoded as text. */
+/** Forwards the desk call as bytes so audio is not decoded as text. Event streams stay open. */
 export async function handleDeskProxy(request: IncomingProxy, fetchImpl: ProxyFetch): Promise<Response> {
   const body = await readProxyBody(request.method, () => request.arrayBuffer());
-  const result = await forwardDeskProxy(
-    {
-      method: request.method,
-      url: request.url,
-      cookie: request.header("cookie"),
-      contentType: request.header("content-type"),
-      accept: request.header("accept"),
-      body,
-    },
-    fetchImpl,
-  );
-  return proxyResponse(result);
+  const headers = new Headers();
+  const cookie = request.header("cookie");
+  const contentType = request.header("content-type");
+  const accept = request.header("accept");
+  if (cookie) headers.set("cookie", cookie);
+  if (contentType) headers.set("content-type", contentType);
+  if (accept) headers.set("accept", accept);
+  const init: { method: string; headers: Headers; body?: ArrayBuffer } = { method: request.method, headers };
+  if (body) init.body = body;
+  const upstream = await fetchImpl(request.url, init);
+  const type = upstream.headers.get("content-type") || "";
+  if (type.includes("text/event-stream") && upstream.body) {
+    const out = new Headers();
+    out.set("content-type", "text/event-stream");
+    out.set("cache-control", "no-cache");
+    out.set("x-accel-buffering", "no");
+    return new Response(upstream.body, { status: upstream.status, headers: out });
+  }
+  return proxyResponse({
+    status: upstream.status,
+    contentType: type || null,
+    setCookie: upstream.headers.get("set-cookie"),
+    cacheControl: upstream.headers.get("cache-control"),
+    body: await upstream.arrayBuffer(),
+  });
 }

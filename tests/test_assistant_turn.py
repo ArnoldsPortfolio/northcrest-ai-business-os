@@ -2,7 +2,7 @@
 
 from northcrest_adapters.mock_model import MockModelAdapter
 from northcrest_assistant.clock import SystemClock
-from northcrest_assistant.errors import AssistantForbidden
+from northcrest_assistant.errors import AssistantForbidden, AssistantNotFound
 from northcrest_assistant.graph import AssistantGraph
 from northcrest_assistant.schemas import ModelReply, ToolCall
 from northcrest_assistant.service import AssistantService
@@ -129,19 +129,67 @@ def test_tool_loop_stops_at_six_calls() -> None:
 
 
 def test_default_chat_uses_the_harness_and_keeps_history() -> None:
+    from northcrest_assistant.live_turn import ScriptedTokens
+
     service, threads, _ = _service(FixedFleet())
     service._legacy_graph = False
+    service._tokens = ScriptedTokens(("Hello", " there"))
     opened = service.open_thread("owner", "user-1", "text")
     result = service.send("owner", "user-1", opened["id"], "What needs me?", "text", session_tenant_id="tenant-1")
     assert result["brain"] == "harness"
-    assert result["reply"]["body"].startswith("Mock reply. You said:")
-    assert "".join(result["chunks"]) == result["reply"]["body"]
+    assert result["reply"]["body"] == "Hello there"
+    assert result["chunks"] == ["Hello", " there"]
     roles = [row["role"] for row in threads.messages]
     assert roles == ["owner", "assistant"]
     other = service.open_thread("dispatcher", "user-9", "text")
     service.send("dispatcher", "user-9", other["id"], "Separate desk", "text", session_tenant_id="tenant-1")
     first = service.thread("owner", "user-1", opened["id"])
     assert [item["body"] for item in first["messages"] if item["role"] == "owner"] == ["What needs me?"]
+
+
+class _Heard:
+    def __init__(self, text: str) -> None:
+        self.text = text
+        self.mocked = False
+
+
+class _Hearing:
+    def transcribe(self, audio: bytes):
+        _ = audio
+        return _Heard("Tuesday works")
+
+
+def test_text_and_voice_share_one_thread() -> None:
+    from northcrest_assistant.live_turn import ScriptedTokens
+
+    service, threads, _ = _service(FixedFleet())
+    service._legacy_graph = False
+    service._tokens = ScriptedTokens(("Noted",))
+    service._hearing = _Hearing()
+    opened = service.open_thread("owner", "user-1", "text")
+    service.send("owner", "user-1", opened["id"], "What needs me?", "text", session_tenant_id="tenant-1")
+    voice = service.voice_session("owner", "user-1", opened["id"], b"clip")
+    assert voice["available"] is True
+    assert voice["transcript"][1]["text"] == "Noted"
+    detail = service.thread("owner", "user-1", opened["id"])
+    roles = [item["role"] for item in detail["messages"]]
+    assert roles == ["owner", "assistant", "owner", "assistant"]
+    assert threads.messages[2]["modality"] == "voice"
+    try:
+        service.thread("dispatcher", "user-9", opened["id"])
+    except AssistantNotFound:
+        return
+    raise AssertionError("another user read the conversation")
+
+
+def test_voice_without_a_key_does_not_invent_a_transcript() -> None:
+    service, _, _ = _service(FixedFleet())
+    service._legacy_graph = False
+    opened = service.open_thread("owner", "user-1", "text")
+    voice = service.voice_session("owner", "user-1", opened["id"], b"")
+    assert voice["available"] is False
+    assert "type instead" in voice["message"]
+    assert voice["transcript"] == []
 
 
 def test_status_names_the_model_and_not_a_key() -> None:
