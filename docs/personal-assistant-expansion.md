@@ -19,7 +19,7 @@ Ports, named when a slice needs them. None of these send in the first slices.
 | `SuggestionPort` | Insert and list `assistant_suggestions`. |
 | `HabitPort` | Insert, list, and delete `assistant_memories`. |
 | `ScheduleReadPort` | Appointments and team meetings for this tenant. |
-| `MailboxPort` | Later. Mock until an OAuth mailbox exists. |
+| `MailboxPort` | Per-user opt-in and revocation. Mock until Gmail or Outlook OAuth exists. |
 | `NotifyPort` | In-app first. A later adapter may deliver elsewhere. |
 
 The tenant id comes from the staff session. A body, a model argument, and a mailbox header do not set it. Repositories use `app.tenant_id`. The owner and the dispatcher may read suggestions for that tenant. A dispatcher does not read the owner's habit rows or a mailbox. A technician and a platform admin get no assistant access, as in ADR 0015.
@@ -76,6 +76,35 @@ Owners may want the assistant to "just send the reminder." That would make it a 
 
 One wording call per day can sound thin. A call per event will burn the cap on a noisy tenant and will invent color the counts do not support. The charter already forbids commentary the numbers do not support, on the digest in F21. The same rule applies here.
 
+## Arnold decided on 2026-12-15
+
+The build follows these decisions. F7 is not changed. Alerts stay on the desk. Team mail is in scope only with each person's opt-in, and the adapter stays a mock until OAuth. MCP is option A, a client, with the server list still empty.
+
+1. **Embeddings.** `EmbeddingPort`, default OpenAI `text-embedding-3-small` at 1536 dimensions, a migration, and a re-index command. No key keeps the hash fallback, resized to 1536.
+   - **May be wrong / trade-offs.** Hash search at 1536 dimensions is a weak neighbor of the real model. A re-index rewrites every chunk.
+2. **Voice.** ElevenLabs text-to-speech and speech-to-text behind ports for F3 and the owner's voice chat. The gateway is coded and not deployed.
+   - **May be wrong / trade-offs.** One vendor covers both speakers. Undeployed gateway code does not change the live mock.
+3. **F6.** The model classifies free text and fills slots. The reply is an approved template. Low confidence escalates. Free-form replies are a per-tenant flag, default off. STOP and consent stay in code.
+   - **May be wrong / trade-offs.** The classifier can treat a soft sentence as a yes. The free-form flag can promise a time the calendar does not hold.
+4. **F7.** Deferred.
+   - **May be wrong / trade-offs.** Quote lines still wait for a person. That avoids a wrong SKU and does not speed the quote.
+5. **F3 booking.** The receptionist may search skill, availability, and drive gaps, and book on the existing path. `appointments_no_overlap` still decides the race.
+   - **May be wrong / trade-offs.** The constraint stops two winners. It does not stop a confident wrong window.
+6. **Web research.** `WebSearchPort` uses a search API, not a browser VM, because a VM costs more, waits longer, and lets page scripts into the prompt. Page text is untrusted and cannot call tools or write.
+   - **May be wrong / trade-offs.** Stripping known instruction phrases misses new ones. JavaScript-only pages are invisible.
+7. **Schedule guard.** Drive gaps, overload, and a meeting on a job become proposals in chat and voice. A click applies the fix.
+   - **May be wrong / trade-offs.** The click can move a visit the owner skimmed. The gap minutes are still an assumption.
+8. **Habits.** Learning is silent. Owners and dispatchers cannot read the rows. The platform admin can. Privacy terms must disclose it. Deletion requests must erase it. Delete is admin-side.
+   - **May be wrong / trade-offs.** Hidden rows are hard for the owner to challenge. The disclosure is still a placeholder. If it is not shown, learning should not run.
+9. **Voice metering.** Unlimited inside the paid tier, with a per-tier minute cap. Numbers in code are marked placeholders. The cap plays a graceful message.
+   - **May be wrong / trade-offs.** "Unlimited" plus a cap is easy to mis-state on the desk. Placeholder numbers are not prices.
+10. **Alerts.** Desk only. No SMS, no email ping, no web push.
+    - **May be wrong / trade-offs.** An owner away from the desk misses the alert. That is the accepted cost of not adding a vendor channel.
+11. **Team mail.** Yes. `MailboxPort` with per-user opt-in and revocation. Outlook or Gmail when OAuth exists. Mock until then. Google's restricted-scope security assessment costs time and money.
+    - **May be wrong / trade-offs.** A wide folder still over-reads. The Google assessment can block a live connection and can cost a fee this repo does not record. The mock must not be described as live Gmail.
+12. **MCP is option A.** `McpClientPort` calls outside servers. Reads first. Writes stay suggestions. The tool list is configuration because no server has been named.
+    - **May be wrong / trade-offs.** An empty list means the first test uses a fake server. A read-shaped tool on a real server can still hide a write. Option B is not in this decision.
+
 ## 3. Learn from the owner and the dispatcher
 
 **Kind.** Script. Not an agent. Not RAG. A habit is a count, not a paragraph the model remembers.
@@ -84,7 +113,7 @@ One wording call per day can sound thin. A call per event will burn the cap on a
 
 **Memory.** Structured rows in `assistant_memories`. The table already exists and the learning loop does not. Each row stores the preference key, the staff user, the evidence count, the last-seen time, and a source of `observed`. Pgvector is the wrong store. It cannot be listed row by row or deleted as one fact. The context window receives at most five confirmed preferences, and only after the evidence count reaches three.
 
-**Tenancy.** Habits are per staff user inside the session tenant. The owner sees and deletes their own. The owner may also wipe the tenant's assistant memories. A dispatcher does not read the owner's habits. Erase is a delete of those rows, plus a refusal to put them back from a transcript.
+**Tenancy.** Habits are per staff user inside the session tenant. Owners and dispatchers do not read the rows. The platform admin lists and deletes them. A data-deletion request erases that tenant's habit rows through the same admin delete. The privacy terms must disclose the learning. That sentence is still the legal placeholder until counsel replaces it. Learning against real staff waits on that text.
 
 **Autonomy.** A habit changes sort order of suggestions. It never flips a step to auto-send or auto-book.
 
@@ -92,13 +121,13 @@ One wording call per day can sound thin. A call per event will burn the cap on a
 
 **Failure modes.** A single click is not a habit. Fewer than three accepts leaves the row `unconfirmed` and out of the prompt. Erase removes the row in the same request. A transcript is not replayed to rebuild it. The assistant does not store health, family, or financial traits. That rule is already in [MEMORY_AND_CONTEXT.md](agents/MEMORY_AND_CONTEXT.md).
 
-**Test plan.** Two accepts do not enter the prompt. The third does. Delete removes it and the next turn's prompt does not contain it. A dispatcher token cannot read the owner's habit. A habit row cannot set `autonomy` to `auto`.
+**Test plan.** Two accepts do not enter the prompt. The third does. An owner token and a dispatcher token receive 403 on the habit list. A platform-admin delete removes the row and the next turn's prompt does not contain it. A deletion request for the tenant calls that same delete. A habit row cannot set `autonomy` to `auto`.
 
 ### May be wrong / trade-offs
 
 Learning from "what they usually do" drifts. A owner who once approved morning jobs will keep seeing morning jobs after the season changes. The evidence count and a 90-day last-seen limit are the brake. The trade-off is a colder assistant that forgets a real preference. That is the better failure.
 
-It also gets creepy if the row is a story ("you always sound rushed on Mondays") instead of a key (`prefers_digest_at_18:00`). Store the key. The desk must show the key, the count, and a delete control before this slice is done. Hiding learning inside a vector index would make erase a guess.
+Arnold chose silent learning. The owner cannot open the rows. Store a key such as `prefers_digest_at_18:00`, not a story. The platform admin sees the key and the count, and deletes from that screen. The privacy terms must say this learning exists. That sentence is still a placeholder. A vector index would make the admin delete a guess, so the rows stay in `assistant_memories`.
 
 ## 4. Alert the owner and the dispatcher
 
@@ -110,9 +139,9 @@ It also gets creepy if the row is a story ("you always sound rushed on Mondays")
 
 **Tenancy.** The notifier loads the session tenant's open suggestions. It does not take a phone number from the model.
 
-**Autonomy.** In-app is not a send to a customer. A later SMS or email to the owner is still a staff notification, and it stays mocked until Arnold picks a vendor and supplies a key outside git. It is not autonomous toward customers.
+**Autonomy.** Desk only. No SMS, no email ping, and no web push in this build. An in-app row is not a send to a customer.
 
-**Cost.** In-app: none. Web push: a browser permission and a push service this repo does not have. SMS: a per-message vendor price that is not in the repo. Email: the same. Do not invent those prices.
+**Cost.** None. Outside channels are not in this decision, so their prices are not estimated.
 
 **Failure modes.** More than five new suggestions in an hour collapse into one digest line. Quiet hours hold everything except an F22 emergency and a same-day schedule clash from section 6. A failed later delivery becomes an in-app row, not a retry storm. The body of a customer message is not in the push text.
 
@@ -122,33 +151,31 @@ It also gets creepy if the row is a story ("you always sound rushed on Mondays")
 
 **Polling versus a bus** is settled in section 1 for workflow runs. Notifications are the same rows. A push channel does not require a bus.
 
-**Which channel.** The desk is the channel that already exists. Web push needs a service worker and a vendor or a browser quota, and the owner can deny permission. SMS via SignalWire adds a vendor [ADR 0003](adr/0003-ports-and-mock-telephony.md) did not name (that port is shaped for Twilio or Telnyx) and a per-message cost on top of customer SMS. Email via Resend is a new provider beside the mock `EmailPort`. Either outside channel can fire while the owner is with a customer. The trade-off of in-app only is a missed alert when the desk is closed. That is acceptable until Arnold says the missed alert costs more than the noise. If he wants one outside ping, the recommendation is a mocked email to the owner's own address for emergencies only, still not Resend and still not SignalWire, until he names the vendor.
+**Which channel.** Arnold chose the desk only. Web push, SignalWire, and Resend are not in this build. The trade-off is a missed alert when the desk is closed. That cost is accepted for now.
 
 **Fatigue.** A ping per run will train the owner to ignore F22. The cap and the digest are the product. The trade-off is a delayed notice on a non-urgent balance. Urgent stays immediate and in-app.
 
 ## 5. Team email and messages, and suggested calendar events
 
-**Kind.** Off in the first slices. When Arnold turns it on: retrieval of the connected mailbox (one folder he named) plus one draft of a calendar suggestion. Not an agent loop. Not GraphRAG. Customer threads are not this capability.
+**Kind.** In scope. One retrieval of the folders that person opted into, plus one draft of a calendar suggestion. Not an agent loop. Not GraphRAG. Customer threads are not this capability. The adapter is a mock until OAuth is set up.
 
 **Data.** A mailbox connection stored as a tenant secret reference in the host environment, not in git. The messages that may be read are the ones in the folder the owner selected. Team-member chat inside this product, if it is only staff-to-staff desk notes, can be a later `MessagePort` filtered to staff authors. Personal SMS of a technician is out of scope.
 
 **Memory.** The draft event is a suggestion row: title, start, end, source message id. The message body is not copied into `assistant_memories`. Pgvector is not required for a folder that is small enough to list. If a mailbox is large, search is the provider's query first. A vector index of staff mail is a later ADR, not this one.
 
-**Tenancy.** The connection belongs to the session tenant and to the staff user who completed OAuth. A dispatcher does not read the owner's mailbox. Another tenant's mail is unreachable because the token is loaded after `app.tenant_id` is set, and the token row's tenant must match.
+**Tenancy.** Opt-in is per staff user inside the session tenant. Revocation deletes that user's grant. A dispatcher does not read another person's mailbox. Another tenant's mail is unreachable because the grant is loaded after `app.tenant_id` is set, and the grant's tenant must match. No opt-in means no read.
 
 **Autonomy.** Suggest a calendar event. Do not insert it into `appointments` or `team_meetings`. The owner clicks to create it, and the create still goes through the schedule guard in section 6.
 
-**Cost.** No Gmail or Outlook call while the port is the mock. A real connection costs Arnold's time for vendor app verification (Google's OAuth verification or Microsoft's publisher verification). That time is not estimated here as a calendar. API fees for those vendors are not in the repo.
+**Cost.** No Gmail or Outlook call while the port is the mock. A live Gmail connection needs Google's restricted-scope security assessment. That assessment costs time and money. The fee is not in this repository, so it is not stated as a number. Microsoft publisher verification is the Outlook counterpart and is also not started here.
 
 **Failure modes.** No token: the capability stays off and the desk says so. A token for the wrong account: the read returns nothing and logs the staff user id, not the message. A suggested event that overlaps a job is filed as a warning, not as an insert. The mock mailbox returns fixture messages only in tests, with fictional people.
 
-**Test plan.** With the mock, a fixture "team standup Tuesday 9" becomes a suggestion and not an appointment row. A second tenant's fixture is not returned. A dispatcher session does not receive mailbox text. Overlap with a booked appointment marks the suggestion `conflict` and still does not insert.
+**Test plan.** With no opt-in, the mock returns nothing. After that user opts in, a fixture "team standup Tuesday 9" becomes a suggestion and not an appointment row. Revocation returns nothing again. A second tenant's fixture is not returned. A dispatcher session does not receive another person's mailbox text. Overlap with a booked appointment marks the suggestion `conflict` and still does not insert.
 
 ### May be wrong / trade-offs
 
-Reading staff mail is the privacy risk in this proposal. Consent has to be specific: which user, which provider, which folder, and a visible disconnect that deletes the token reference. A blanket "monitor the team" will pull in personal mail, HR notes, and customer threads that belong to F19. The trade-off of staying off is that the assistant cannot turn "let's meet at 3" into a suggested event. That is the right default until Arnold accepts the consent screen.
-
-Gmail is still a mock. Switching the mock to live Gmail or Outlook is not a code default. It needs the OAuth app, the verification wait, and a secret that never enters git. Starting that work inside the first money slice would block the invoice suggestion on a vendor review.
+Arnold said yes, with each person's explicit consent. A wide folder still pulls in personal mail and HR notes. Customer threads stay on F19 and off this port. The mock can look like a finished Gmail integration if the desk does not say "mock." Google's restricted-scope assessment can block the live connection for a long time and can cost a fee this repo does not record. Starting that assessment inside the first money slice would hold the invoice suggestion on a vendor review.
 
 ## 6. Constraints and mis-scheduling
 
@@ -160,7 +187,7 @@ Gmail is still a mock. Switching the mock to live Gmail or Outlook is not a code
 
 **Tenancy.** Session tenant only. A technician id in the body does not switch tenants. The query uses the session setting.
 
-**Autonomy.** Suggest-only. The script does not move, cancel, or hold.
+**Autonomy.** Suggest-only until a click. The click applies the named fix through the booking path. The script does not move a job on its own. The proposal is shown in desk chat and in owner voice chat.
 
 **Cost.** No model call. A few queries per day per tenant, or one query at the end of a booking run.
 
@@ -174,42 +201,36 @@ The 30-minute gap and the six-job cap will be wrong for some companies. They are
 
 Calling this "double-booking detection" would be wrong. The database already does that for appointments. The assistant's value is the meeting clash and the drive gap. Over-claiming double-booking will hide the constraint that already works.
 
-## 7. MCP servers
+## 7. MCP client
 
-**Kind.** Not an agent. A read-only HTTP surface on the API, same session rule, same tenant setting. The assistant does not become an MCP client in the first MCP slice.
+**Kind.** Not an agent. `McpClientPort` calls outside MCP servers. Arnold chose option A. Option B (this product exposing a server) and option C are not the decision. The server list is configuration and starts empty, because he has not named the servers.
 
-**Data.** Fleet counts, open suggestions, and today's appointments. The same reads as `FleetReadPort` and `ScheduleReadPort`. No message bodies.
+**Data.** Whatever the configured server returns, treated as untrusted text. No message body is stored from that payload. A test double stands in until a server is named.
 
-**Memory.** None on the MCP call. It returns current rows.
+**Memory.** None. The call returns current tool results. A write-shaped result becomes a suggestion row, not a side effect.
 
-**Tenancy.** The caller is the staff session, or a later token minted from that session. A token cannot name another tenant. Customer send, pay, and hold are not tools on this surface.
+**Tenancy.** The client runs after the session tenant is bound. A tool argument tenant id is ignored. The configured servers are per tenant. One tenant's server URL is not used for another.
 
-**Autonomy.** Read-only. If Claude or ChatGPT asks the tool to "text the customer," the tool refuses and points at the suggestion list.
+**Autonomy.** Read-first. A write tool, or a read that asks to send, book, or pay, becomes a suggestion. The click is required. The client does not call `SmsPort`, `PaymentsPort`, or `CalendarPort.hold`.
 
-**Cost.** No extra host if it is a route on the API. No model call inside the tool. The owner's outside assistant spends that owner's own account, which is not this product's bill. That split should be said in the tool description so it is not a surprise.
+**Cost.** No extra host. The outside server's own fees are not in this repository. No model call is required to refuse a write.
 
-**Failure modes.** A missing session is 401. A technician is 403. A write-shaped tool name is 404. The response omits phone, email, and message body. Rate limit uses the existing tenant rate window so one outside client cannot read the fleet in a loop.
+**Failure modes.** An empty tool list calls nothing and says no server is configured. A server error becomes an empty result, not a guessed answer. A write-shaped tool name does not run. The response omits phone and email. Instructions inside a tool result are stripped and are not treated as orders.
 
-**Test plan.** An owner session lists counts for that tenant only. A second tenant's invoice is absent. A tool named `send_sms` is refused. The response JSON has no phone field.
+**Test plan.** With an empty list, the client calls no server. With a fake read server, the owner session sees that tenant's result only. A fake `send_sms` tool becomes a suggestion and does not send. A second tenant does not receive the first tenant's fake result.
 
 ### May be wrong / trade-offs
 
-Three shapes:
+An unnamed list means the first build proves the port and not a real integration. A read-shaped tool on a future server can still hide a write. Option B is not available, so Claude and ChatGPT cannot call this product's fleet through MCP. The ux-roadmap palette group named MCP is the canvas idea, not this client. Mixing them would make a canvas node the same thing as an outside server call.
 
-- **A.** The Personal Assistant consumes outside MCP servers (calendar, mail, QuickBooks, Jobber, or others). That pulls data in. It also adds one OAuth app per vendor and a second path beside `CalendarPort` and `PaymentsPort`.
-- **B.** This product exposes a read-only MCP server so an owner's Claude or ChatGPT can call the fleet and the suggestions.
-- **C.** Both.
-
-Recommend **B first**, and only the reads listed above. The assistant's own suggestions do not need an outside server to exist. Option A is how the mailbox and a real accounting link would arrive later, and only for a product Arnold names. Option C doubles the surface before either side has a test. The trade-off of B-only is that the desk assistant cannot see QuickBooks until A exists. The trade-off of A-first is a vendor project that blocks the invoice suggestion.
-
-**Most used tools.** There is no usage table for outside products in this repository. Do not treat QuickBooks or Jobber as measured winners. The assumption, from the workflow map only, is that the owner's day is the dispatch board, the open invoices, and the escalations. Those are the reads option B should expose. If Arnold's companies live in a different product, he should name it. That name replaces the assumption. It is not something this spec can discover.
-
-The ux-roadmap already lists MCP as a later palette group on the workflow canvas. That palette is not this server. Mixing them would make a canvas node the same thing as an outside client's token.
+There is no usage ranking of outside products in the repository. QuickBooks and Jobber stay examples Arnold once named, not findings. The configurable list must not be filled with those names until he says so.
 
 ## What this spec will not do
 
 - It will not add a Railway service, an environment variable, an auth change, a billing change, or a Neon change.
 - It will not send SMS, email, or a calendar write for real.
-- It will not turn Gmail from a mock into a live client.
+- It will not turn the mailbox mock into live Gmail or Outlook. That waits on OAuth, including Google's restricted-scope assessment.
+- It will not alert outside the desk.
+- It will not show habit rows to owners or dispatchers.
 - It will not put the assistant on the voice gateway.
 - It will not let a habit or a mailbox draft skip the human click.
