@@ -39,6 +39,7 @@ export function HomeScreen() {
   const [toneError, setToneError] = useState("");
   const [pending, setPending] = useState("");
   const [sendDraft, setSendDraft] = useState<{ channel: string; body: string } | null>(null);
+  const ownerBodies = messages.filter((message) => message.role === "owner").map((message) => message.body);
   const opened = showAssistantThread(messages.length, pending.length > 0, thread.sending);
 
   function ask(text: string) {
@@ -98,7 +99,7 @@ export function HomeScreen() {
             ) : null}
             {thread.sending ? <p className="text-sm text-muted">{thread.live || "Typing"}</p> : null}
             {!thread.sending && messages.length > 0 ? (
-              <SuggestionTiles tiles={tilesFromSuggestions(thread.suggestions)} disabled={thread.sending} onChoose={ask} />
+              <SuggestionTiles tiles={tilesFromSuggestions(thread.suggestions, 3, ownerBodies)} disabled={thread.sending} onChoose={ask} />
             ) : null}
             {(thread.detail?.messages ?? []).map((message) => {
               const draft = message.role === "assistant" ? draftFromReply(message.body) : null;

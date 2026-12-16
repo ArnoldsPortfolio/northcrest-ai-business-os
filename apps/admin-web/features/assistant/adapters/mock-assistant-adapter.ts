@@ -279,7 +279,9 @@ export class MockAssistantAdapter implements AssistantPort {
       role: "assistant",
       modality: "text",
       body: personal
-        ? "Open leads: 2. Quotes waiting for review: 1. The largest quote waiting is Water heater replacement at 6800.00."
+        ? text.startsWith("Start now:")
+          ? `Started: ${text.slice("Start now:".length).trim()}. Open leads: 2. Quotes waiting for review: 1. The largest quote waiting is Water heater replacement at 6800.00. I only read the desk. Nothing was sent or changed.`
+          : "Open leads: 2. Quotes waiting for review: 1. The largest quote waiting is Water heater replacement at 6800.00."
         : `Mock reply for ${thread.agentKey}. No model is called. The API runs this turn on the assistant graph.`,
       model: "mock",
     };

@@ -248,7 +248,7 @@ export function AgentChat({ agentKey }: { agentKey: string }) {
         {thread.error ? <p className="text-sm text-muted">{thread.error}</p> : null}
         {!off && !thread.loading && gate !== "loading" && !thread.sending ? (
           <SuggestionTiles
-            tiles={messages.length === 0 ? tilesFromPrompts(agentChips(agentKey)) : tilesFromSuggestions(thread.suggestions)}
+            tiles={messages.length === 0 ? tilesFromPrompts(agentChips(agentKey)) : tilesFromSuggestions(thread.suggestions, 3, messages.filter((message) => message.role === "owner").map((message) => message.body))}
             disabled={thread.sending}
             onChoose={(text) => void thread.sendText(text)}
           />
