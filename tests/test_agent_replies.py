@@ -67,3 +67,36 @@ def test_every_desk_agent_is_told_to_put_metrics_in_a_table() -> None:
         spec = catalog.get(key)
         assert METRICS_AS_TABLE in builder.for_agent(spec.persona, {"open_leads": 2}, key == "personal-assistant")
         assert METRICS_AS_TABLE in system_for(spec, "")
+
+
+def test_personal_assistant_gets_the_executive_prompt_with_the_hard_limits_after_it() -> None:
+    from northcrest_assistant.agent_prompts import PERSONAL_ASSISTANT_LIMITS, PERSONAL_ASSISTANT_PROMPT
+    from northcrest_assistant.context import ContextBuilder
+    from northcrest_assistant.formatting import METRICS_AS_TABLE
+
+    text = ContextBuilder().instructions({"open_leads": 2}, policy_prompt="POLICY FIRST", personality="Warm and brief.")
+    assert PERSONAL_ASSISTANT_PROMPT.startswith("SYSTEM PROMPT: AUTONOMOUS EXECUTIVE PERSONAL ASSISTANT AGENT")
+    assert PERSONAL_ASSISTANT_PROMPT.rstrip().endswith("business growth, and leadership.")
+    assert "15. FINAL MISSION" in PERSONAL_ASSISTANT_PROMPT
+    order = [text.index(part) for part in ("POLICY FIRST", "1. IDENTITY", PERSONAL_ASSISTANT_LIMITS, METRICS_AS_TABLE, "Warm and brief.", '{"open_leads": 2}')]
+    assert order == sorted(order)
+    assert "Do not send messages, change prices, book work, refund money, or edit settings." in text
+    assert "BUSINESS INTELLIGENCE & EXECUTIVE SALES ASSISTANT" not in text
+
+
+def test_sales_agent_gets_the_sales_intelligence_prompt_and_the_receptionist_does_not() -> None:
+    from northcrest_assistant.agent_prompts import SALES_AGENT_LIMITS, SALES_AGENT_PROMPT
+    from northcrest_assistant.context import ContextBuilder
+    from northcrest_assistant.formatting import METRICS_AS_TABLE
+
+    catalog = AgentCatalog()
+    sales = catalog.get("sales-lead-follow-up")
+    assert SALES_AGENT_PROMPT.startswith("SYSTEM PROMPT: BUSINESS INTELLIGENCE & EXECUTIVE SALES ASSISTANT")
+    assert SALES_AGENT_PROMPT.rstrip().endswith("operate more intelligently, efficiently, and profitably.")
+    assert sales.persona == f"{SALES_AGENT_PROMPT}\n\n{SALES_AGENT_LIMITS}"
+    text = ContextBuilder().for_agent(sales.persona, {"open_leads": 2}, False, "POLICY FIRST")
+    assert text.index("POLICY FIRST") < text.index("1. IDENTITY AND ROLE") < text.index(SALES_AGENT_LIMITS) < text.index(METRICS_AS_TABLE)
+    assert "Do not send messages, change prices" in text
+    receptionist = catalog.get("cs-voice-receptionist").persona
+    assert receptionist.startswith("You are the Voice Receptionist")
+    assert "BUSINESS INTELLIGENCE" not in receptionist
