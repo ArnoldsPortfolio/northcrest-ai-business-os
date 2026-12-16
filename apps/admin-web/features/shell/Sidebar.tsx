@@ -182,14 +182,16 @@ export function Sidebar() {
     <>
       {phoneOpen && !home ? <div className="w-[4.25rem] shrink-0 md:hidden" aria-hidden /> : null}
       {phoneOpen ? (
-        <button type="button" aria-label="Close navigation" className="fixed inset-0 z-40 bg-ink/40 md:hidden" onClick={collapsePhone} />
+        <button type="button" aria-label="Close navigation" className="fixed inset-0 z-40 bg-black/60 md:hidden" onClick={collapsePhone} />
       ) : null}
       <aside
         id="desk-sidebar"
         className={cn(
           "glass flex shrink-0 flex-col border-y-0 border-l-0 py-3",
           home && !phoneOpen && "max-md:hidden",
-          phoneOpen ? "fixed inset-y-0 left-0 z-50 w-60 px-3 shadow-2xl" : "sticky top-0 z-40 h-dvh w-[4.25rem] px-1.5",
+          phoneOpen
+            ? "fixed inset-y-0 left-0 z-50 w-60 px-3 shadow-2xl max-md:!bg-[var(--card)] max-md:backdrop-blur-none"
+            : "sticky top-0 z-40 h-dvh w-[4.25rem] px-1.5",
           "md:static md:z-auto md:h-auto md:min-h-screen md:py-4 md:shadow-[8px_0_32px_-12px_rgb(0_0_0/0.45)]",
           collapsed ? "md:w-[4.5rem] md:px-2" : "md:w-60 md:px-3",
         )}
