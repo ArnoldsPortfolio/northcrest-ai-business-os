@@ -22,7 +22,7 @@ export function AgentsHub() {
   }
 
   const line = activeLine(rows.status === "ready" ? rows.data : [], updates.status === "ready" ? updates.data : []);
-  const feed = activityFeed(updates.status === "ready" ? updates.data : [], runs.status === "ready" ? runs.data : []);
+  const feed = activityFeed(updates.status === "ready" ? updates.data : [], runs.status === "ready" ? runs.data : []).slice(0, 3);
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">

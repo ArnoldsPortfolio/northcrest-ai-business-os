@@ -245,7 +245,7 @@ export function AgentChat({ agentKey }: { agentKey: string }) {
         ) : null}
         {thread.sending ? <p className="text-sm text-muted">{thread.live || "Typing"}</p> : null}
         {thread.error ? <p className="text-sm text-muted">{thread.error}</p> : null}
-        {!off ? (
+        {!off && messages.length === 0 && !thread.loading && gate !== "loading" ? (
           <div className="flex gap-2 overflow-x-auto" aria-label="Suggestions">
             {agentChips(agentKey).map((chip) => (
               <button

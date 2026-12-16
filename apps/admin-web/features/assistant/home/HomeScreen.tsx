@@ -2,9 +2,7 @@
 
 import { orbStateFrom } from "@/components/agent-orb/orb";
 import { SendConfirm } from "@/features/agents-hub/SendConfirm";
-import { StatusStrip } from "@/features/agents-hub/StatusStrip";
 import { TonePanel } from "@/features/agents-hub/TonePanel";
-import { activeLine } from "@/features/agents-hub/activity";
 import { draftFromReply } from "@/features/agents-hub/drafts";
 import type { Personality, TonePreset } from "@/features/agents-hub/types";
 import { canUseAssistant } from "@/features/assistant/access";
@@ -22,7 +20,7 @@ import { AskBar } from "./AskBar";
 import { HomeHeader } from "./HomeHeader";
 import { HomeHero } from "./HomeHero";
 import { canReadLeads, canSeeMoney } from "./access";
-import { HOME_CHIPS, quickTarget, showAssistantThread } from "./actions";
+import { quickTarget, showAssistantThread } from "./actions";
 import { greetingLine } from "./greeting";
 
 export function HomeScreen() {
@@ -32,12 +30,9 @@ export function HomeScreen() {
   const runtime = useAssistantRuntime();
   const money = canSeeMoney(session.role);
   const glance = useResource(() => ports.glance.load({ money, leads: canReadLeads(session.role) }), `home-glance-${session.role}`, 15_000);
-  const metrics = useResource(() => ports.metrics.getAgentMetrics(), "home-metrics", 15_000);
-  const updates = useResource(() => ports.fleet.getUpdates(), "home-updates", 15_000);
   const { thread, phase, speaker } = runtime;
   const messages = visibleMessages(thread.detail?.messages ?? []);
   const orbState = orbStateFrom(phase === "listening", speaker.speaking);
-  const line = activeLine(metrics.status === "ready" ? metrics.data : [], updates.status === "ready" ? updates.data : []);
   const [tone, setTone] = useState(false);
   const [profile, setProfile] = useState<Personality | null>(null);
   const [toneError, setToneError] = useState("");
@@ -124,15 +119,10 @@ export function HomeScreen() {
             loading={glance.status === "loading"}
             showOwed={money}
             onQuick={onQuick}
-            onChip={ask}
-            chips={HOME_CHIPS}
           />
         ) : null}
       </div>
       {thread.error ? <p className="mt-2 text-xs text-muted">{thread.error}</p> : null}
-      <div className="mt-4">
-        <StatusStrip text={line.text} active={line.orb} />
-      </div>
       {sendDraft ? (
         <div className="mt-3">
           <SendConfirm key={`${sendDraft.channel}-${sendDraft.body}`} initial={sendDraft} onClose={() => setSendDraft(null)} />

@@ -18,16 +18,12 @@ export function HomeHero({
   loading,
   showOwed,
   onQuick,
-  onChip,
-  chips,
 }: {
   hello: string;
   glance: GlanceFigures | null;
   loading: boolean;
   showOwed: boolean;
   onQuick: (id: QuickId) => void;
-  onChip: (text: string) => void;
-  chips: readonly string[];
 }) {
   const tiles = [
     { label: "Leads today", value: loading ? "…" : figureText(glance?.leadsToday ?? null, false) },
@@ -63,18 +59,6 @@ export function HomeHero({
             </button>
           );
         })}
-      </div>
-      <div className="flex gap-2 overflow-x-auto pb-1" aria-label="Suggestions">
-        {chips.map((chip) => (
-          <button
-            key={chip}
-            type="button"
-            onClick={() => onChip(chip)}
-            className="shrink-0 rounded-full border border-ink/15 bg-ink/10 px-3 py-1.5 text-sm text-ink"
-          >
-            {chip}
-          </button>
-        ))}
       </div>
     </div>
   );
