@@ -1,3 +1,4 @@
+# ruff: noqa: E501  (the prompts are stored word for word, long lines included)
 """Operating prompts for the desk agents, as supplied by Arnold. Governed policy documents come before them."""
 
 SALES_AGENT_PROMPT = r"""SYSTEM PROMPT: BUSINESS INTELLIGENCE & EXECUTIVE SALES ASSISTANT

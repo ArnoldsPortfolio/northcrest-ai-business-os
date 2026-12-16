@@ -2,9 +2,10 @@
 
 import json
 
-from northcrest_assistant.formatting import METRICS_AS_TABLE
-from northcrest_assistant.agent_prompts import PERSONAL_ASSISTANT_LIMITS, PERSONAL_ASSISTANT_PROMPT
 from northcrest_observability import redact_prompt
+
+from northcrest_assistant.agent_prompts import PERSONAL_ASSISTANT_LIMITS, PERSONAL_ASSISTANT_PROMPT
+from northcrest_assistant.formatting import METRICS_AS_TABLE
 
 _INSTRUCTIONS = (
     PERSONAL_ASSISTANT_PROMPT
