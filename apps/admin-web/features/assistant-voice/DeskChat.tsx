@@ -88,7 +88,7 @@ export function DeskChat({ onMic }: { onMic: () => void }) {
           aria-label="Message"
           value={thread.draft}
           onChange={(event) => thread.setDraft(event.target.value)}
-          className="glass-tile min-w-0 flex-1 rounded-full bg-transparent px-4 py-2 text-sm text-ink outline-none"
+          className="glass-tile min-w-0 flex-1 rounded-full bg-transparent px-4 py-2 text-sm text-ink outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ink/25"
           placeholder="Message your assistant"
         />
         <Button type="submit" aria-label="Send">
