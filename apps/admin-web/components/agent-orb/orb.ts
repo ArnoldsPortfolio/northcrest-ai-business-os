@@ -7,9 +7,9 @@ export type OrbState = "idle" | "listening" | "speaking";
 export type OrbSize = 24 | 40 | 96;
 
 const ORBS: Record<OrbAgent, { label: string; src: string }> = {
-  receptionist: { label: "Voice Receptionist", src: "/agents/receptionist-orb.svg" },
+  receptionist: { label: "Receptionist Agent", src: "/agents/receptionist-orb.svg" },
   assistant: { label: "Personal Assistant Agent", src: "/agents/assistant-orb.svg" },
-  sales: { label: "Sales Follow-up Agent", src: "/agents/sales-orb.svg" },
+  sales: { label: "Sales Agent", src: "/agents/sales-orb.svg" },
 };
 
 const STATE_WORD: Record<OrbState, string> = {

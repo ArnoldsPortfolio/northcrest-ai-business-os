@@ -65,7 +65,7 @@ export function HomeScreen() {
     return (
       <div className="mx-auto flex w-full max-w-lg flex-col gap-6">
         <HomeHeader state="idle" status="Not available" />
-        <p className="text-sm text-muted">The Personal Assistant is not available for this role.</p>
+        <p className="text-sm text-muted">The Personal Assistant Agent is not available for this role.</p>
         <Link href="/dashboard" className="text-sm underline">
           Command Center
         </Link>
@@ -185,7 +185,7 @@ function HomeTone({
     <div className="mt-3">
       <TonePanel
         key={`${profile.roleSummary}-${profile.energy}-${profile.formality}`}
-        agent={{ key: "personal-assistant", orb: "assistant", title: "Personal Assistant", blurb: "Keeps the owner's day in order." }}
+        agent={{ key: "personal-assistant", orb: "assistant", title: "Personal Assistant Agent", blurb: "Keeps the owner's day in order." }}
         profile={profile}
         canEdit={session.role === "owner"}
         pending={false}

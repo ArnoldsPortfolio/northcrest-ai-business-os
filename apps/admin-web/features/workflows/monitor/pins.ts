@@ -3,15 +3,15 @@ export type ListedWorkflow = { id: string; name: string; status: string; revisio
 export type MainAgent = { key: string; title: string };
 
 export const MAIN_AGENTS: MainAgent[] = [
-  { key: "cs-voice-receptionist", title: "Voice Receptionist" },
+  { key: "cs-voice-receptionist", title: "Receptionist Agent" },
   { key: "personal-assistant", title: "Personal Assistant Agent" },
-  { key: "sales-lead-follow-up", title: "Sales Follow-up" },
+  { key: "sales-lead-follow-up", title: "Sales Agent" },
 ];
 
 const WORKFLOW_NAMES: Record<string, string[]> = {
-  "cs-voice-receptionist": ["Voice Receptionist"],
+  "cs-voice-receptionist": ["Receptionist Agent", "Voice Receptionist"],
   "personal-assistant": ["Personal Assistant Agent"],
-  "sales-lead-follow-up": ["Sales Follow-up", "Lead Follow-up"],
+  "sales-lead-follow-up": ["Sales Agent", "Sales Follow-up", "Lead Follow-up"],
 };
 
 export type Pinned =

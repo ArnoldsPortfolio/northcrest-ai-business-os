@@ -42,7 +42,7 @@ describe("pinned agents", () => {
       { id: "w-voice", name: "Voice Receptionist", status: "draft", revision: 1 },
     ];
     const arranged = arrangeWorkflows(items);
-    expect(arranged.pinned.map((item) => item.title)).toEqual(["Voice Receptionist", "Personal Assistant Agent", "Sales Follow-up"]);
+    expect(arranged.pinned.map((item) => item.title)).toEqual(["Receptionist Agent", "Personal Assistant Agent", "Sales Agent"]);
     expect(arranged.pinned[0]).toMatchObject({ available: true, workflow: { id: "w-voice" } });
     expect(arranged.pinned[1]).toMatchObject({ available: true, href: "/", key: "personal-assistant" });
     expect(arranged.pinned[2]).toMatchObject({ available: false, key: "sales-lead-follow-up" });
