@@ -52,3 +52,18 @@ def test_one_play_stores_one_reply() -> None:
     body = "".join(turn.play("t", "What calls did you handle?", "text", [], "", "", "This is Alex."))
     assert body == "This is Alex."
     assert [row["role"] for row in threads.rows] == ["owner", "assistant"]
+
+
+def test_every_desk_agent_is_told_to_put_metrics_in_a_table() -> None:
+    from northcrest_assistant.agent_catalog import AgentCatalog
+    from northcrest_assistant.context import ContextBuilder
+    from northcrest_assistant.formatting import METRICS_AS_TABLE
+
+    builder = ContextBuilder()
+    catalog = AgentCatalog()
+    assert "Markdown table" in METRICS_AS_TABLE
+    assert METRICS_AS_TABLE in builder.instructions({"open_leads": 2})
+    for key in ("personal-assistant", "cs-voice-receptionist", "sales-lead-follow-up"):
+        spec = catalog.get(key)
+        assert METRICS_AS_TABLE in builder.for_agent(spec.persona, {"open_leads": 2}, key == "personal-assistant")
+        assert METRICS_AS_TABLE in system_for(spec, "")
