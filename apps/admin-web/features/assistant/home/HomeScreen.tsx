@@ -8,6 +8,7 @@ import type { Personality, TonePreset } from "@/features/agents-hub/types";
 import { canUseAssistant } from "@/features/assistant/access";
 import { MessageBubble } from "@/features/assistant/components/MessageBubble";
 import { MessageList } from "@/features/assistant/components/MessageList";
+import { SuggestionTiles, tilesFromSuggestions } from "@/features/assistant/components/SuggestionTiles";
 import { useAssistantRuntime } from "@/features/assistant/runtime";
 import { visibleMessages } from "@/features/assistant/view-models";
 import { useSession } from "@/features/shell/session-context";
@@ -96,6 +97,9 @@ export function HomeScreen() {
               <MessageBubble message={{ id: "pending-owner", role: "owner", modality: "text", body: pending, model: null }} />
             ) : null}
             {thread.sending ? <p className="text-sm text-muted">{thread.live || "Typing"}</p> : null}
+            {!thread.sending && messages.length > 0 ? (
+              <SuggestionTiles tiles={tilesFromSuggestions(thread.suggestions)} disabled={thread.sending} onChoose={ask} />
+            ) : null}
             {(thread.detail?.messages ?? []).map((message) => {
               const draft = message.role === "assistant" ? draftFromReply(message.body) : null;
               if (!draft) return null;

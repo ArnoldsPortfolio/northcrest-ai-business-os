@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { beginSpokenTurn, speakReply } from "../chat-voice";
 import { ChatColumn } from "../components/ChatColumn";
 import { SuggestionChips } from "../components/SuggestionChips";
+import { SuggestionTiles, tilesFromPrompts, tilesFromSuggestions } from "../components/SuggestionTiles";
 import { choiceText, clickableSuggestions } from "../suggestion-choice";
 import type { Suggestion } from "../types";
 
@@ -91,5 +92,23 @@ describe("delete confirmation", () => {
     expect(html).toContain("its messages");
     expect(html).toContain("Delete chat");
     expect(html).toContain("Cancel");
+  });
+});
+
+describe("suggestion tiles", () => {
+  it("makes one large tile per real suggestion and skips a clear desk", () => {
+    const tiles = tilesFromSuggestions([quote, { ...quote, id: "sug-2", actionKind: "show_clear" }]);
+    expect(tiles).toEqual([
+      { id: "sug-1", title: "Review quote waiting for approval", detail: "Water heater replacement is waiting.", send: "Review quote waiting for approval" },
+    ]);
+    const html = renderToStaticMarkup(createElement(SuggestionTiles, { tiles, disabled: false, onChoose: () => undefined }));
+    expect(html).toContain('aria-label="Suggestions"');
+    expect(html).toContain("min-h-28");
+    expect(html).toContain("Water heater replacement is waiting.");
+  });
+
+  it("turns starter prompts into tiles and renders nothing when empty", () => {
+    expect(tilesFromPrompts(["What can you do?"])).toEqual([{ id: "What can you do?", title: "What can you do?", send: "What can you do?" }]);
+    expect(renderToStaticMarkup(createElement(SuggestionTiles, { tiles: [], disabled: false, onChoose: () => undefined }))).toBe("");
   });
 });
