@@ -62,14 +62,19 @@ def test_empty_fleet_returns_an_unsaved_fallback() -> None:
     assert suggestions.rows == []
 
 
-def test_technician_cannot_chat() -> None:
+def test_technician_can_chat() -> None:
+    service, _, _ = _service(FixedFleet())
+    assert service.open_thread("technician", "user-2", "text")["id"]
+
+
+def test_unknown_role_cannot_chat() -> None:
     service, _, _ = _service(FixedFleet())
     try:
-        service.open_thread("technician", "user-2", "text")
+        service.open_thread("customer", "user-2", "text")
     except AssistantForbidden as exc:
         assert "not available" in str(exc)
         return
-    raise AssertionError("technician was allowed to open a thread")
+    raise AssertionError("unknown role was allowed to open a thread")
 
 
 def test_phone_numbers_are_redacted_before_they_are_stored() -> None:

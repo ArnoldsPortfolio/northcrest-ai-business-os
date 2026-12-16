@@ -77,6 +77,10 @@ The manager-summary agent writes the digest in ten lines or fewer:
 9. The next three actions, each with an owner (a person or a flow).
 10. Anything that already escalated and is still open.
 
+### Metrics and updates in chat
+
+Any agent that gives the owner metrics or a numbers update in chat puts them in a Markdown table. One row per metric, with headers such as Metric, Value, and Status. At most one plain sentence before or after. The figures come from the fleet data only. A missing figure is named in that sentence, and there is no empty table. The wording lives in `packages/assistant/northcrest_assistant/formatting.py` and goes into every desk agent's instructions.
+
 An urgent exception is a separate alert, not a line buried in the digest. It names the task id, the reason code, and the clock. It does not paste a transcript.
 
 Owner replies that approve or decline are parsed as decisions on a specific task id. Free-form owner text that tries to change the constitution is logged and not applied. The owner can still do those things in settings when the product allows that setting. The digest channel is not a backdoor.

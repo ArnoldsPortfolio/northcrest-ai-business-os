@@ -84,7 +84,7 @@ def test_legacy_graph_flag_still_grounds_the_quote(client: TestClient, monkeypat
     assert "6800.00" in sent.json()["reply"]["body"]
 
 
-def test_dispatcher_can_chat_and_technician_and_admin_cannot(client: TestClient) -> None:
+def test_dispatcher_technician_and_platform_admin_can_open_a_thread(client: TestClient) -> None:
     _login(client, "casey.nguyen@summitpeak.example")
     created = client.post("/v1/assistant/threads", json={"channel": "text"})
     assert created.status_code == 200, created.text
@@ -95,10 +95,10 @@ def test_dispatcher_can_chat_and_technician_and_admin_cannot(client: TestClient)
     assert sent.status_code == 200, sent.text
     technician = TestClient(app)
     _login(technician, "riley.brooks@summitpeak.example")
-    assert technician.get("/v1/assistant/status").status_code == 403
+    assert technician.get("/v1/assistant/status").status_code == 200
     admin = TestClient(app)
     _login(admin, PlatformAdminAccount.EMAIL)
-    assert admin.get("/v1/assistant/threads").status_code == 403
+    assert admin.get("/v1/assistant/threads").status_code == 200
 
 
 def test_another_tenant_cannot_read_the_thread(client: TestClient) -> None:

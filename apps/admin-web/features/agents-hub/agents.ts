@@ -11,19 +11,19 @@ export const HUB_AGENTS: HubAgent[] = [
   {
     key: "cs-voice-receptionist",
     orb: "receptionist",
-    title: "Voice Receptionist",
+    title: "Receptionist Agent",
     blurb: "Answers the phone and takes a clear message.",
   },
   {
     key: "personal-assistant",
     orb: "assistant",
-    title: "Personal Assistant",
+    title: "Personal Assistant Agent",
     blurb: "Keeps the owner's day in order.",
   },
   {
     key: "sales-lead-follow-up",
     orb: "sales",
-    title: "Sales Follow-up",
+    title: "Sales Agent",
     blurb: "Checks in on open quotes after a grant exists.",
   },
 ];

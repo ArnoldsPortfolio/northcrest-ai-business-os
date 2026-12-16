@@ -4,7 +4,6 @@ import { PageHeader } from "@/components/page-header";
 import { ErrorState } from "@/components/states";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { AgentsHub } from "@/features/agents-hub/AgentsHub";
 import { AgentsDesk } from "@/features/agents-desk/AgentsDesk";
 import { canUseAssistant } from "@/features/assistant/access";
 import { AgentDrawer } from "@/features/metrics/components/AgentDrawer";
@@ -47,13 +46,18 @@ function AgentsView() {
   const query = params.get("agent");
   const hubKeys = new Set(["personal-assistant", "cs-voice-receptionist", "sales-lead-follow-up"]);
   const deskKey = query && CATALOG_KEYS.has(query) && !hubKeys.has(query) ? query : null;
+  const goesHome = canUseAssistant(session.role) && !query;
   useEffect(() => {
-    if (!canUseAssistant(session.role) || !query || !CATALOG_KEYS.has(query)) return;
-    router.replace(chatHref(query));
+    if (!canUseAssistant(session.role)) return;
+    if (!query) {
+      router.replace("/");
+      return;
+    }
+    if (CATALOG_KEYS.has(query)) router.replace(chatHref(query));
   }, [query, router, session.role]);
+  if (goesHome) return <Skeleton className="h-72" />;
   return (
     <div className="space-y-8">
-      <AgentsHub />
       {canUseAssistant(session.role) && deskKey ? <AgentsDesk agentKey={deskKey} /> : null}
       {canUseAssistant(session.role) ? null : <JourneyMetrics />}
     </div>

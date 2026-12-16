@@ -2,14 +2,13 @@
 
 import { orbStateFrom } from "@/components/agent-orb/orb";
 import { SendConfirm } from "@/features/agents-hub/SendConfirm";
-import { StatusStrip } from "@/features/agents-hub/StatusStrip";
 import { TonePanel } from "@/features/agents-hub/TonePanel";
-import { activeLine } from "@/features/agents-hub/activity";
 import { draftFromReply } from "@/features/agents-hub/drafts";
 import type { Personality, TonePreset } from "@/features/agents-hub/types";
 import { canUseAssistant } from "@/features/assistant/access";
 import { MessageBubble } from "@/features/assistant/components/MessageBubble";
 import { MessageList } from "@/features/assistant/components/MessageList";
+import { SuggestionTiles, tilesFromSuggestions } from "@/features/assistant/components/SuggestionTiles";
 import { useAssistantRuntime } from "@/features/assistant/runtime";
 import { visibleMessages } from "@/features/assistant/view-models";
 import { useSession } from "@/features/shell/session-context";
@@ -22,7 +21,7 @@ import { AskBar } from "./AskBar";
 import { HomeHeader } from "./HomeHeader";
 import { HomeHero } from "./HomeHero";
 import { canReadLeads, canSeeMoney } from "./access";
-import { HOME_CHIPS, quickTarget, showAssistantThread } from "./actions";
+import { quickTarget, showAssistantThread } from "./actions";
 import { greetingLine } from "./greeting";
 
 export function HomeScreen() {
@@ -32,12 +31,9 @@ export function HomeScreen() {
   const runtime = useAssistantRuntime();
   const money = canSeeMoney(session.role);
   const glance = useResource(() => ports.glance.load({ money, leads: canReadLeads(session.role) }), `home-glance-${session.role}`, 15_000);
-  const metrics = useResource(() => ports.metrics.getAgentMetrics(), "home-metrics", 15_000);
-  const updates = useResource(() => ports.fleet.getUpdates(), "home-updates", 15_000);
   const { thread, phase, speaker } = runtime;
   const messages = visibleMessages(thread.detail?.messages ?? []);
   const orbState = orbStateFrom(phase === "listening", speaker.speaking);
-  const line = activeLine(metrics.status === "ready" ? metrics.data : [], updates.status === "ready" ? updates.data : []);
   const [tone, setTone] = useState(false);
   const [profile, setProfile] = useState<Personality | null>(null);
   const [toneError, setToneError] = useState("");
@@ -70,7 +66,7 @@ export function HomeScreen() {
     return (
       <div className="mx-auto flex w-full max-w-lg flex-col gap-6">
         <HomeHeader state="idle" status="Not available" />
-        <p className="text-sm text-muted">The Personal Assistant is not available for this role.</p>
+        <p className="text-sm text-muted">The Personal Assistant Agent is not available for this role.</p>
         <Link href="/dashboard" className="text-sm underline">
           Command Center
         </Link>
@@ -101,6 +97,9 @@ export function HomeScreen() {
               <MessageBubble message={{ id: "pending-owner", role: "owner", modality: "text", body: pending, model: null }} />
             ) : null}
             {thread.sending ? <p className="text-sm text-muted">{thread.live || "Typing"}</p> : null}
+            {!thread.sending && messages.length > 0 ? (
+              <SuggestionTiles tiles={tilesFromSuggestions(thread.suggestions)} disabled={thread.sending} onChoose={ask} />
+            ) : null}
             {(thread.detail?.messages ?? []).map((message) => {
               const draft = message.role === "assistant" ? draftFromReply(message.body) : null;
               if (!draft) return null;
@@ -124,15 +123,10 @@ export function HomeScreen() {
             loading={glance.status === "loading"}
             showOwed={money}
             onQuick={onQuick}
-            onChip={ask}
-            chips={HOME_CHIPS}
           />
         ) : null}
       </div>
       {thread.error ? <p className="mt-2 text-xs text-muted">{thread.error}</p> : null}
-      <div className="mt-4">
-        <StatusStrip text={line.text} active={line.orb} />
-      </div>
       {sendDraft ? (
         <div className="mt-3">
           <SendConfirm key={`${sendDraft.channel}-${sendDraft.body}`} initial={sendDraft} onClose={() => setSendDraft(null)} />
@@ -195,7 +189,7 @@ function HomeTone({
     <div className="mt-3">
       <TonePanel
         key={`${profile.roleSummary}-${profile.energy}-${profile.formality}`}
-        agent={{ key: "personal-assistant", orb: "assistant", title: "Personal Assistant", blurb: "Keeps the owner's day in order." }}
+        agent={{ key: "personal-assistant", orb: "assistant", title: "Personal Assistant Agent", blurb: "Keeps the owner's day in order." }}
         profile={profile}
         canEdit={session.role === "owner"}
         pending={false}

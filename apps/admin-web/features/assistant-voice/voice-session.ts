@@ -2,8 +2,10 @@ export type VoicePhase = "idle" | "listening" | "thinking" | "speaking" | "ended
 
 export type TranscriptLine = { role: "owner" | "assistant"; text: string };
 
+const DESK_ROLES = new Set(["owner", "admin", "dispatcher", "technician", "platform_admin"]);
+
 export function canTalk(role: string): boolean {
-  return role === "owner" || role === "dispatcher";
+  return DESK_ROLES.has(role);
 }
 
 export function beginTalk(role: string, capped: boolean): VoicePhase {

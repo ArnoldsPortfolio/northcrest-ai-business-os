@@ -1,6 +1,7 @@
 """Desk replies when no model is connected. Drafts are text. Nothing is sent from here."""
 
 from northcrest_assistant.agent_catalog import PERSONAL_KEY, AgentSpec
+from northcrest_assistant.formatting import METRICS_AS_TABLE
 
 _SEND_WORDS = ("send", "text them", "email them", "call them")
 
@@ -11,7 +12,8 @@ def system_for(spec: AgentSpec, personality: str) -> str:
         f"{spec.persona} "
         "Answer the owner from the desk rows you are given. "
         "Do not invent customers, prices, or consent. "
-        "Do not send, text, email, or call. A draft stays in the chat until the owner confirms it."
+        "Do not send, text, email, or call. A draft stays in the chat until the owner confirms it. "
+        f"{METRICS_AS_TABLE}"
     )
     if not note:
         return base

@@ -60,9 +60,9 @@ def test_owner_enables_sales_and_the_other_tenant_does_not_see_it(client: TestCl
     assert visible == []
 
 
-def test_technician_cannot_open_the_catalog(client: TestClient) -> None:
+def test_technician_can_open_the_catalog(client: TestClient) -> None:
     _login(client, TECHNICIAN)
-    assert client.get("/v1/assistant/agents").status_code == 403
+    assert client.get("/v1/assistant/agents").status_code == 200
     other = TestClient(app)
     _login(other, OTHER)
     assert other.get("/v1/assistant/agents").json()["departments"]

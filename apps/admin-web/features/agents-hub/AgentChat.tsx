@@ -3,6 +3,7 @@
 import { AgentOrb } from "@/components/agent-orb/AgentOrb";
 import { orbForAgentKey, orbStateFrom } from "@/components/agent-orb/orb";
 import { MessageBubble } from "@/features/assistant/components/MessageBubble";
+import { SuggestionTiles, tilesFromPrompts, tilesFromSuggestions } from "@/features/assistant/components/SuggestionTiles";
 import { ListenButton } from "@/features/assistant/components/ListenButton";
 import { canUseAssistant } from "@/features/assistant/access";
 import { useAssistantThread } from "@/features/assistant/hooks/use-assistant-thread";
@@ -245,20 +246,12 @@ export function AgentChat({ agentKey }: { agentKey: string }) {
         ) : null}
         {thread.sending ? <p className="text-sm text-muted">{thread.live || "Typing"}</p> : null}
         {thread.error ? <p className="text-sm text-muted">{thread.error}</p> : null}
-        {!off ? (
-          <div className="flex gap-2 overflow-x-auto" aria-label="Suggestions">
-            {agentChips(agentKey).map((chip) => (
-              <button
-                key={chip}
-                type="button"
-                disabled={thread.sending}
-                className="shrink-0 rounded-full border border-ink/15 bg-ink/10 px-3 py-1.5 text-sm disabled:opacity-50"
-                onClick={() => void thread.sendText(chip)}
-              >
-                {chip}
-              </button>
-            ))}
-          </div>
+        {!off && !thread.loading && gate !== "loading" && !thread.sending ? (
+          <SuggestionTiles
+            tiles={messages.length === 0 ? tilesFromPrompts(agentChips(agentKey)) : tilesFromSuggestions(thread.suggestions)}
+            disabled={thread.sending}
+            onChoose={(text) => void thread.sendText(text)}
+          />
         ) : null}
       </div>
       {sendDraft ? (

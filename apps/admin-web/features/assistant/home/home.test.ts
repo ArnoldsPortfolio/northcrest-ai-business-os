@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { HomeHero } from "./HomeHero";
 import { canSeeMoney } from "./access";
-import { HOME_CHIPS, quickTarget, showAssistantThread } from "./actions";
+import { quickTarget, showAssistantThread } from "./actions";
 import { figureText, leadsToday, owedTotal, quotesOutTotal } from "./glance";
 import { dayPart, firstName, greetingLine } from "./greeting";
 
@@ -62,16 +62,14 @@ describe("home actions", () => {
         loading: false,
         showOwed: false,
         onQuick: () => undefined,
-        onChip: () => undefined,
-        chips: HOME_CHIPS,
       }),
     );
     expect(html).toContain("Good morning, Jordan");
     expect(html).toContain("what should we close today?");
     expect(html).toContain("Call list");
     expect(html).toContain("Today&#x27;s jobs");
-    expect(html).toContain("Who needs a callback?");
+    expect(html).not.toContain("Who needs a callback?");
     expect(html).not.toContain("Owed");
-    expect(html).toContain('aria-label="Suggestions"');
+    expect(html).not.toContain('aria-label="Suggestions"');
   });
 });

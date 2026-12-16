@@ -3,6 +3,7 @@
 import { AgentOrb } from "@/components/agent-orb/AgentOrb";
 import { orbStateFrom } from "@/components/agent-orb/orb";
 import { Button } from "@/components/ui/button";
+import { MessageBody } from "@/features/assistant/components/MessageBubble";
 import { canUseAssistant } from "@/features/assistant/access";
 import { useAssistantRuntime } from "@/features/assistant/runtime";
 import { useSession } from "@/features/shell/session-context";
@@ -43,7 +44,7 @@ export function DeskChat({ onMic }: { onMic: () => void }) {
                 : "glass-tile self-start rounded-3xl px-3 py-2 text-sm text-ink"
             }
           >
-            {message.body}
+            <MessageBody body={message.body} />
           </li>
         ))}
         {thread.sending ? <li className="text-sm text-muted">{thread.live || "Assistant is typing"}</li> : null}

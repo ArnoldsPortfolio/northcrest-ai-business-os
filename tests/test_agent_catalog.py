@@ -91,7 +91,12 @@ def test_saving_departments_rejects_unknown_keys() -> None:
     assert profile["tasks"]["current"] == []
 
 
-def test_technician_cannot_read_the_catalog() -> None:
+def test_technician_can_read_the_catalog() -> None:
+    service = _service()
+    assert service.agents("technician")
+
+
+def test_unknown_role_cannot_read_the_catalog() -> None:
     service = _service()
     with pytest.raises(AssistantForbidden):
-        service.agents("technician")
+        service.agents("customer")

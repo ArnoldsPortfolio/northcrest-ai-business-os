@@ -1,28 +1,16 @@
 "use client";
 
 import { AgentOrb } from "@/components/agent-orb/AgentOrb";
-import { usePorts } from "@/lib/ports";
-import { useResource } from "@/lib/use-resource";
 import { useRouter } from "next/navigation";
-import { ActivityFeed } from "./ActivityFeed";
-import { StatusStrip } from "./StatusStrip";
-import { activeLine, activityFeed } from "./activity";
-import { chatHref } from "./chips";
 import { HUB_AGENTS } from "./agents";
+import { chatHref } from "./chips";
 
 export function AgentsHub() {
-  const { hub, fleet, metrics } = usePorts();
   const router = useRouter();
-  const updates = useResource(() => fleet.getUpdates(), "hub-updates", 15_000);
-  const rows = useResource(() => metrics.getAgentMetrics(), "hub-metrics", 15_000);
-  const runs = useResource(() => hub.recentRuns(), "hub-runs", 15_000);
 
   function open(key: string) {
     router.push(chatHref(key));
   }
-
-  const line = activeLine(rows.status === "ready" ? rows.data : [], updates.status === "ready" ? updates.data : []);
-  const feed = activityFeed(updates.status === "ready" ? updates.data : [], runs.status === "ready" ? runs.data : []);
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
@@ -48,8 +36,6 @@ export function AgentsHub() {
           );
         })}
       </div>
-      <StatusStrip text={line.text} active={line.orb} />
-      <ActivityFeed items={feed} />
     </div>
   );
 }

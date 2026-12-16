@@ -28,7 +28,7 @@ export function HomeHeader({ state, status, extra }: { state: OrbState; status: 
       </button>
       <AgentOrb agent="assistant" state={state} size={40} />
       <div className="min-w-0 flex-1">
-        <h1 className="truncate text-lg font-semibold text-ink">Personal Assistant</h1>
+        <h1 className="text-lg font-semibold leading-tight text-ink">Personal Assistant Agent</h1>
         <p className="text-xs text-muted">{status}</p>
       </div>
       {extra}

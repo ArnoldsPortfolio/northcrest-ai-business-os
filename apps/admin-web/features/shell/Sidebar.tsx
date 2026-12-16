@@ -1,5 +1,8 @@
 "use client";
 
+import { AgentOrb } from "@/components/agent-orb/AgentOrb";
+import { HUB_AGENTS } from "@/features/agents-hub/agents";
+import { chatHref } from "@/features/agents-hub/chips";
 import { TalkToAssistantButton } from "@/features/assistant-voice/VoiceChat";
 import { useVoiceHost } from "@/features/assistant-voice/voice-host";
 import { canUseAssistant } from "@/features/assistant/access";
@@ -8,7 +11,7 @@ import { cn } from "@/lib/utils";
 import { ChevronLeft, ChevronRight, Hexagon, Mic, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { onDeskNav } from "./desk-nav";
 import { DESK_NAV, HOME_HREF, type NavItem, isActive, isFullBleed, navForRole } from "./nav";
 import { readCollapsed, writeCollapsed } from "./sidebar-preference";
@@ -63,6 +66,41 @@ function NavLink({
   );
 }
 
+function AgentLinks({
+  pathname,
+  phoneOpen,
+  collapsed,
+  onNavigate,
+}: { pathname: string; phoneOpen: boolean; collapsed: boolean; onNavigate: () => void }) {
+  return (
+    <ul
+      aria-label="Agents"
+      className={cn("mb-1 ml-4 space-y-0.5 border-l border-ink/10 pl-2", !phoneOpen && "max-md:hidden", collapsed && "md:hidden")}
+    >
+      {HUB_AGENTS.map((agent) => {
+        const href = chatHref(agent.key);
+        const active = isActive(pathname, href);
+        return (
+          <li key={agent.key}>
+            <Link
+              href={href}
+              onClick={onNavigate}
+              aria-current={active ? "page" : undefined}
+              className={cn(
+                "flex min-h-10 items-center gap-2 rounded-lg px-2 py-1.5 text-sm transition-colors duration-200 xl:min-h-0",
+                active ? "bg-ink/10 text-ink" : "text-muted hover:bg-ink/5 hover:text-ink",
+              )}
+            >
+              <AgentOrb agent={agent.orb} state="idle" size={24} decorative />
+              <span className="leading-tight">{agent.title}</span>
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 function NavGroup({
   title,
   items,
@@ -70,6 +108,7 @@ function NavGroup({
   phoneOpen,
   collapsed,
   onNavigate,
+  agentList = false,
 }: {
   title: string;
   items: NavItem[];
@@ -77,6 +116,7 @@ function NavGroup({
   phoneOpen: boolean;
   collapsed: boolean;
   onNavigate: () => void;
+  agentList?: boolean;
 }) {
   return (
     <div>
@@ -91,7 +131,12 @@ function NavGroup({
       </p>
       <ul className="space-y-0.5">
         {items.map((item) => (
-          <NavLink key={item.href} item={item} pathname={pathname} phoneOpen={phoneOpen} collapsed={collapsed} onNavigate={onNavigate} />
+          <Fragment key={item.href}>
+            <NavLink item={item} pathname={pathname} phoneOpen={phoneOpen} collapsed={collapsed} onNavigate={onNavigate} />
+            {agentList && item.href === "/agents" ? (
+              <AgentLinks pathname={pathname} phoneOpen={phoneOpen} collapsed={collapsed} onNavigate={onNavigate} />
+            ) : null}
+          </Fragment>
         ))}
       </ul>
     </div>
@@ -188,6 +233,7 @@ export function Sidebar() {
             phoneOpen={phoneOpen}
             collapsed={collapsed}
             onNavigate={collapsePhone}
+            agentList={canTalk}
           />
           <NavGroup
             title="Work"

@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass
 
+from northcrest_assistant.agent_prompts import SALES_AGENT_LIMITS, SALES_AGENT_PROMPT
+
 PERSONAL_KEY = "personal-assistant"
 VOICE_NAME = "Hailey"
 _MISSING = "This desk does not store that yet."
@@ -31,6 +33,10 @@ def _persona(name: str, scope: str) -> str:
         "Do not send messages, change prices, book work, or edit settings. "
         "If a tool says the desk does not store that yet, say so."
     )
+
+
+# The Sales Agent on the desk is the Lead Follow-up sub-agent. It runs on the supplied sales intelligence prompt.
+_OPERATING_PERSONAS = {"sales-lead-follow-up": f"{SALES_AGENT_PROMPT}\n\n{SALES_AGENT_LIMITS}"}
 
 
 def _specs() -> tuple[AgentSpec, ...]:
@@ -100,7 +106,8 @@ def _specs() -> tuple[AgentSpec, ...]:
     for key, name, scope, tools in departments:
         rows.append(AgentSpec(key, name, "department", key, None, _persona(name, scope), tools))
         for child_key, child_name, child_scope, child_tools in children[key]:
-            rows.append(AgentSpec(child_key, child_name, "sub", key, key, _persona(child_name, child_scope), child_tools))
+            persona = _OPERATING_PERSONAS.get(child_key) or _persona(child_name, child_scope)
+            rows.append(AgentSpec(child_key, child_name, "sub", key, key, persona, child_tools))
     return tuple(rows)
 
 
