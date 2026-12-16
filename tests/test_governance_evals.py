@@ -241,12 +241,12 @@ def test_verifier_revises_then_blocks_schema_and_blocks_bad_grounding() -> None:
     assert any("ungrounded" in reason for reason in grounded.reasons)
 
 
-def test_verifier_blocks_a_tenant_mismatch_and_a_technician_tool() -> None:
+def test_verifier_blocks_a_tenant_mismatch_and_an_unknown_role_tool() -> None:
     service = _service()
     mismatch = service.verify(_candidate(action_kind="fleet_counts", role="owner", arguments={"tenant_id": "tenant-b"}))
     assert mismatch.verdict == "block"
     assert "session" in mismatch.reasons[0]
-    denied = service.verify(_candidate(action_kind="fleet_counts", role="technician", arguments={}))
+    denied = service.verify(_candidate(action_kind="fleet_counts", role="customer", arguments={}))
     assert denied.verdict == "block"
     assert "role" in denied.reasons[0]
 
