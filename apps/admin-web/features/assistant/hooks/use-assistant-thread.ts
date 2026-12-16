@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { beginSpokenTurn, speakReply } from "../chat-voice";
 import type { AssistantPort } from "../ports";
-import type { AssistantStatus, Suggestion, ThreadDetail, TurnResult } from "../types";
+import type { AssistantStatus, Suggestion, ThreadDetail, ThreadSummary, TurnResult } from "../types";
 import { appendTurn, loadAssistant } from "../view-models";
 import type { ReplyPlayback } from "../voice/types";
 
@@ -19,9 +19,12 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
   const [draft, setDraft] = useState("");
   const [live, setLive] = useState("");
   const [outboundDraft, setOutboundDraft] = useState<TurnResult["outboundDraft"]>(null);
+  const [threads, setThreads] = useState<ThreadSummary[]>([]);
   const detailRef = useRef(detail);
   detailRef.current = detail;
   const sendingRef = useRef(false);
+  const agentRef = useRef(agentKey);
+  agentRef.current = agentKey;
 
   useEffect(() => {
     if (!enabled) return;
@@ -34,6 +37,12 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
         setStatus(loaded.status);
         setSuggestions(loaded.suggestions);
         setError("");
+        port
+          .listThreads(agentKey)
+          .then((listed) => {
+            if (!cancelled) setThreads(listed);
+          })
+          .catch(() => undefined);
       })
       .catch((reason: Error) => {
         if (!cancelled) setError(reason.message || "The Personal Assistant Agent could not load.");
@@ -65,6 +74,13 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
       setStatus(nextStatus);
       setLive("");
       setError("");
+      const key = agentRef.current;
+      port
+        .listThreads(key)
+        .then((listed) => {
+          if (agentRef.current === key) setThreads(listed);
+        })
+        .catch(() => undefined);
     } catch (reason) {
       if (modality === "text") setDraft(cleaned);
       setError(reason instanceof Error ? reason.message : "The message was not sent.");
@@ -86,5 +102,74 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
     await deliver(text, "voice");
   }
 
-  return { detail, status, suggestions, error, loading, sending, live, draft, setDraft, send, sendText, sendVoice, outboundDraft };
+  async function startNew() {
+    const key = agentRef.current;
+    const created = await port.createThread("text", key);
+    const listed = await port.listThreads(key);
+    if (agentRef.current !== key) return;
+    setThreads(listed.some((item) => item.id === created.id) ? listed : [created, ...listed]);
+    setDetail({ thread: created, messages: [] });
+    setOutboundDraft(null);
+    setDraft("");
+    setError("");
+  }
+
+  async function openThread(id: string) {
+    if (detailRef.current?.thread.id === id) return;
+    const key = agentRef.current;
+    const next = await port.getThread(id);
+    if (agentRef.current !== key) return;
+    setDetail(next);
+    setOutboundDraft(null);
+    setDraft("");
+    setError("");
+  }
+
+  async function renameThread(id: string, title: string) {
+    const saved = await port.renameThread(id, title);
+    setThreads((current) => current.map((item) => (item.id === saved.id ? saved : item)));
+    setDetail((current) => (current && current.thread.id === saved.id ? { ...current, thread: saved } : current));
+  }
+
+  async function deleteThread(id: string) {
+    const key = agentRef.current;
+    await port.deleteThread(id);
+    const listed = await port.listThreads(key);
+    if (agentRef.current !== key) return;
+    if (detailRef.current?.thread.id !== id) {
+      setThreads(listed);
+      return;
+    }
+    if (listed.length === 0) {
+      const created = await port.createThread("text", key);
+      setThreads([created]);
+      setDetail({ thread: created, messages: [] });
+    } else {
+      setThreads(listed);
+      setDetail(await port.getThread(listed[0].id));
+    }
+    setOutboundDraft(null);
+    setDraft("");
+  }
+
+  return {
+    detail,
+    status,
+    suggestions,
+    error,
+    loading,
+    sending,
+    live,
+    draft,
+    setDraft,
+    send,
+    sendText,
+    sendVoice,
+    outboundDraft,
+    threads,
+    startNew,
+    openThread,
+    renameThread,
+    deleteThread,
+  };
 }

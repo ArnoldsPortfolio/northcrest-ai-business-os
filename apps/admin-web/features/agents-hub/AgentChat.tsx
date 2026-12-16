@@ -2,10 +2,11 @@
 
 import { AgentOrb } from "@/components/agent-orb/AgentOrb";
 import { orbForAgentKey, orbStateFrom } from "@/components/agent-orb/orb";
+import { canUseAssistant } from "@/features/assistant/access";
+import { HistoryButton, HistoryPanel } from "@/features/assistant/components/ChatHistoryPanel";
+import { ListenButton } from "@/features/assistant/components/ListenButton";
 import { MessageBubble } from "@/features/assistant/components/MessageBubble";
 import { SuggestionTiles, tilesFromPrompts, tilesFromSuggestions } from "@/features/assistant/components/SuggestionTiles";
-import { ListenButton } from "@/features/assistant/components/ListenButton";
-import { canUseAssistant } from "@/features/assistant/access";
 import { useAssistantThread } from "@/features/assistant/hooks/use-assistant-thread";
 import { useReplySpeaker } from "@/features/assistant/hooks/use-reply-speaker";
 import { ListenSession } from "@/features/assistant/listen/listen-session";
@@ -21,11 +22,10 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ReceptionistSettings } from "./ReceptionistSettings";
 import { SendConfirm } from "./SendConfirm";
-import { TonePanel } from "./TonePanel";
-import { agentChips } from "./chips";
-import { draftFromReply, type OutboundDraft } from "./drafts";
 import { hubAgent } from "./agents";
-import { canEnableDepartment, readDepartmentGate, type DepartmentGate } from "./open-chat";
+import { agentChips } from "./chips";
+import { type OutboundDraft, draftFromReply } from "./drafts";
+import { type DepartmentGate, canEnableDepartment, readDepartmentGate } from "./open-chat";
 import type { Personality, TonePreset } from "./types";
 
 const RECEPTIONIST = "cs-voice-receptionist";
@@ -45,7 +45,7 @@ export function AgentChat({ agentKey }: { agentKey: string }) {
   const [gate, setGate] = useState<DepartmentGate | null | "open" | "loading">("loading");
   const [phase, setPhase] = useState<ListenPhase>("off");
   const [settings, setSettings] = useState(false);
-  const [tone, setTone] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [profile, setProfile] = useState<Personality | null>(null);
   const [toneError, setToneError] = useState("");
   const [tonePending, setTonePending] = useState(false);
@@ -58,12 +58,7 @@ export function AgentChat({ agentKey }: { agentKey: string }) {
   sendVoice.current = thread.sendVoice;
   const listen = useRef<ListenSession | null>(null);
   if (listen.current === null) {
-    listen.current = new ListenSession(
-      new AnalyserMicMeter(),
-      new BrowserSpeechInput(),
-      (text) => void sendVoice.current(text),
-      setPhase,
-    );
+    listen.current = new ListenSession(new AnalyserMicMeter(), new BrowserSpeechInput(), (text) => void sendVoice.current(text), setPhase);
   }
 
   useEffect(() => {
@@ -105,7 +100,7 @@ export function AgentChat({ agentKey }: { agentKey: string }) {
   }, [agentKey, allowed, assistant]);
 
   useEffect(() => {
-    if (!settings && !tone) return;
+    if (!settings) return;
     let cancelled = false;
     hub
       .personality(agentKey)
@@ -118,7 +113,7 @@ export function AgentChat({ agentKey }: { agentKey: string }) {
     return () => {
       cancelled = true;
     };
-  }, [settings, tone, agentKey, hub]);
+  }, [settings, agentKey, hub]);
 
   async function save(choice: { preset: TonePreset } | { roleSummary: string }) {
     setToneError("");
@@ -179,15 +174,28 @@ export function AgentChat({ agentKey }: { agentKey: string }) {
           <p className="text-xs text-muted">{status}</p>
         </div>
         {receptionist ? (
-          <button type="button" className="flex items-center gap-1 rounded-full border border-ink/15 px-3 py-1 text-sm" onClick={() => setSettings(true)}>
+          <button
+            type="button"
+            className="flex items-center gap-1 rounded-full border border-ink/15 px-3 py-1 text-sm"
+            onClick={() => setSettings(true)}
+          >
             <Settings size={16} aria-hidden /> Settings
           </button>
-        ) : (
-          <button type="button" className="rounded-full border border-ink/15 px-3 py-1 text-sm" onClick={() => setTone((open) => !open)}>
-            Tone
-          </button>
-        )}
+        ) : null}
+        <HistoryButton open={historyOpen} onToggle={() => setHistoryOpen((open) => !open)} />
       </header>
+      {historyOpen ? (
+        <HistoryPanel
+          threads={thread.threads}
+          activeId={thread.detail?.thread.id ?? null}
+          busy={thread.sending}
+          onNew={thread.startNew}
+          onOpen={thread.openThread}
+          onRename={thread.renameThread}
+          onDelete={thread.deleteThread}
+          onClose={() => setHistoryOpen(false)}
+        />
+      ) : null}
       {receptionist ? (
         <ReceptionistSettings
           open={settings}
@@ -200,21 +208,6 @@ export function AgentChat({ agentKey }: { agentKey: string }) {
           onDescribe={(roleSummary) => void save({ roleSummary })}
           onClose={() => setSettings(false)}
         />
-      ) : null}
-      {tone && profile && !receptionist ? (
-        <div className="mt-3">
-          <TonePanel
-            key={`${agentKey}-${profile.roleSummary}-${profile.energy}-${profile.formality}`}
-            agent={agent}
-            profile={profile}
-            canEdit={session.role === "owner"}
-            pending={tonePending}
-            error={toneError}
-            onPreset={(preset) => void save({ preset })}
-            onDescribe={(roleSummary) => void save({ roleSummary })}
-            onClose={() => setTone(false)}
-          />
-        </div>
       ) : null}
       <div className="mt-4 flex-1 space-y-3">
         {gate === "loading" || thread.loading ? <p className="text-sm text-muted">Opening this chat.</p> : null}
@@ -248,7 +241,15 @@ export function AgentChat({ agentKey }: { agentKey: string }) {
         {thread.error ? <p className="text-sm text-muted">{thread.error}</p> : null}
         {!off && !thread.loading && gate !== "loading" && !thread.sending ? (
           <SuggestionTiles
-            tiles={messages.length === 0 ? tilesFromPrompts(agentChips(agentKey)) : tilesFromSuggestions(thread.suggestions)}
+            tiles={
+              messages.length === 0
+                ? tilesFromPrompts(agentChips(agentKey))
+                : tilesFromSuggestions(
+                    thread.suggestions,
+                    3,
+                    messages.filter((message) => message.role === "owner").map((message) => message.body),
+                  )
+            }
             disabled={thread.sending}
             onChoose={(text) => void thread.sendText(text)}
           />
@@ -260,7 +261,7 @@ export function AgentChat({ agentKey }: { agentKey: string }) {
         </div>
       ) : null}
       <form
-        className="glass-tile sticky bottom-0 z-20 mt-3 flex items-center gap-2 rounded-full py-1.5 pl-4 pr-1.5"
+        className="glass-tile sticky bottom-0 z-20 mt-3 flex items-center gap-2 rounded-full py-1.5 pl-4 pr-1.5 focus-within:ring-1 focus-within:ring-ink/25"
         onSubmit={(event) => {
           event.preventDefault();
           if (!off) void thread.send();
@@ -275,7 +276,7 @@ export function AgentChat({ agentKey }: { agentKey: string }) {
           onChange={(event) => thread.setDraft(event.target.value)}
           placeholder={`Ask ${title}…`}
           disabled={Boolean(off)}
-          className="min-w-0 flex-1 bg-transparent py-2 text-sm outline-none placeholder:text-muted"
+          className="min-w-0 flex-1 bg-transparent py-2 text-sm outline-none focus-visible:outline-none placeholder:text-muted"
         />
         <ListenButton phase={phase} onToggle={() => void listen.current?.toggle().then(setPhase)} agent={orb} appearance="mic" />
       </form>
@@ -300,7 +301,12 @@ function DepartmentOff({
     <div className="glass-tile space-y-3 rounded-3xl p-4">
       <p className="text-sm">{name} is turned off. This chat stays quiet until it is on.</p>
       {canEnable ? (
-        <button type="button" disabled={pending} className="rounded-full bg-ink px-3 py-1.5 text-sm text-paper disabled:opacity-50" onClick={onEnable}>
+        <button
+          type="button"
+          disabled={pending}
+          className="rounded-full bg-ink px-3 py-1.5 text-sm text-paper disabled:opacity-50"
+          onClick={onEnable}
+        >
           Turn on {name}
         </button>
       ) : (

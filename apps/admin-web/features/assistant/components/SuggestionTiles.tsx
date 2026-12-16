@@ -1,20 +1,22 @@
 "use client";
 
-import { choiceText, clickableSuggestions } from "../suggestion-choice";
+import { START_NOW, choiceText, clickableSuggestions } from "../suggestion-choice";
 import type { Suggestion } from "../types";
 
 export type SuggestionTile = { id: string; title: string; detail?: string; send: string };
 
 /** Each real suggestion becomes one tile. The tile sends the structured prompt, not the reply text. */
-export function tilesFromSuggestions(suggestions: Suggestion[], limit = 3): SuggestionTile[] {
+export function tilesFromSuggestions(suggestions: Suggestion[], limit = 3, alreadySent: readonly string[] = []): SuggestionTile[] {
+  const started = new Set(alreadySent.map((body) => body.trim()));
   return clickableSuggestions(suggestions)
-    .slice(0, limit)
     .map((suggestion) => ({
       id: suggestion.id || suggestion.dedupeKey,
       title: suggestion.title,
       detail: suggestion.reason || undefined,
-      send: choiceText(suggestion) ?? suggestion.title,
-    }));
+      send: `${START_NOW}${choiceText(suggestion) ?? suggestion.title}`,
+    }))
+    .filter((tile) => !started.has(tile.send))
+    .slice(0, limit);
 }
 
 /** Starter prompts are plain strings. They become tiles with no detail line. */

@@ -2,9 +2,21 @@
 
 from decimal import Decimal
 
+_START = "Start now:"
+
+
+def _started_task(text: str) -> str:
+    cleaned = (text or "").strip()
+    if not cleaned.startswith(_START):
+        return ""
+    return cleaned[len(_START) :].strip()
+
 
 class MockReplyWriter:
     def write(self, user_text: str, fleet: dict, unavailable: bool = False) -> str:
+        started = _started_task(user_text)
+        if started:
+            return self._started(started, fleet)
         if fleet.get("agent_name"):
             return self._scoped(user_text, fleet)
         counts = fleet.get("counts") or {}
@@ -17,6 +29,19 @@ class MockReplyWriter:
         asked = (user_text or "").strip()
         if asked:
             lines.append(f"You asked: {asked[:160]}")
+        return " ".join(lines)
+
+    def _started(self, task: str, fleet: dict) -> str:
+        lines = [f"Started: {task[:160]}."]
+        if fleet.get("agent_name"):
+            for key, rows in fleet.items():
+                if key in {"agent_name", "placeholders"} or not isinstance(rows, list) or not rows:
+                    continue
+                lines.append(f"{key}: {len(rows)} on file.")
+        else:
+            lines.append(self._counts(fleet.get("counts") or {}))
+            lines.extend(self._money(fleet))
+        lines.append("I only read the desk. Nothing was sent or changed. Tell me when you want a draft sent.")
         return " ".join(lines)
 
     def _scoped(self, user_text: str, fleet: dict) -> str:

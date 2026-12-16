@@ -2,10 +2,9 @@
 
 import { orbStateFrom } from "@/components/agent-orb/orb";
 import { SendConfirm } from "@/features/agents-hub/SendConfirm";
-import { TonePanel } from "@/features/agents-hub/TonePanel";
 import { draftFromReply } from "@/features/agents-hub/drafts";
-import type { Personality, TonePreset } from "@/features/agents-hub/types";
 import { canUseAssistant } from "@/features/assistant/access";
+import { HistoryButton, HistoryPanel } from "@/features/assistant/components/ChatHistoryPanel";
 import { MessageBubble } from "@/features/assistant/components/MessageBubble";
 import { MessageList } from "@/features/assistant/components/MessageList";
 import { SuggestionTiles, tilesFromSuggestions } from "@/features/assistant/components/SuggestionTiles";
@@ -34,11 +33,10 @@ export function HomeScreen() {
   const { thread, phase, speaker } = runtime;
   const messages = visibleMessages(thread.detail?.messages ?? []);
   const orbState = orbStateFrom(phase === "listening", speaker.speaking);
-  const [tone, setTone] = useState(false);
-  const [profile, setProfile] = useState<Personality | null>(null);
-  const [toneError, setToneError] = useState("");
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [pending, setPending] = useState("");
   const [sendDraft, setSendDraft] = useState<{ channel: string; body: string } | null>(null);
+  const ownerBodies = messages.filter((message) => message.role === "owner").map((message) => message.body);
   const opened = showAssistantThread(messages.length, pending.length > 0, thread.sending);
 
   function ask(text: string) {
@@ -79,14 +77,19 @@ export function HomeScreen() {
       <HomeHeader
         state={orbState}
         status="On the desk"
-        extra={
-          <button type="button" className="rounded-full border border-ink/15 px-3 py-1 text-sm" onClick={() => setTone((open) => !open)}>
-            Tone
-          </button>
-        }
+        extra={<HistoryButton open={historyOpen} onToggle={() => setHistoryOpen((open) => !open)} />}
       />
-      {tone ? (
-        <HomeTone profile={profile} error={toneError} onClose={() => setTone(false)} onProfile={setProfile} onError={setToneError} />
+      {historyOpen ? (
+        <HistoryPanel
+          threads={thread.threads}
+          activeId={thread.detail?.thread.id ?? null}
+          busy={thread.sending}
+          onNew={thread.startNew}
+          onOpen={thread.openThread}
+          onRename={thread.renameThread}
+          onDelete={thread.deleteThread}
+          onClose={() => setHistoryOpen(false)}
+        />
       ) : null}
       <div className="mt-4 flex-1">
         {thread.loading && !opened ? <p className="text-sm text-muted">Opening this chat.</p> : null}
@@ -98,7 +101,7 @@ export function HomeScreen() {
             ) : null}
             {thread.sending ? <p className="text-sm text-muted">{thread.live || "Typing"}</p> : null}
             {!thread.sending && messages.length > 0 ? (
-              <SuggestionTiles tiles={tilesFromSuggestions(thread.suggestions)} disabled={thread.sending} onChoose={ask} />
+              <SuggestionTiles tiles={tilesFromSuggestions(thread.suggestions, 3, ownerBodies)} disabled={thread.sending} onChoose={ask} />
             ) : null}
             {(thread.detail?.messages ?? []).map((message) => {
               const draft = message.role === "assistant" ? draftFromReply(message.body) : null;
@@ -139,64 +142,6 @@ export function HomeScreen() {
         onDraft={thread.setDraft}
         onSend={() => ask(thread.draft)}
         onListen={runtime.toggleListen}
-      />
-    </div>
-  );
-}
-
-function HomeTone({
-  profile,
-  error,
-  onClose,
-  onProfile,
-  onError,
-}: {
-  profile: Personality | null;
-  error: string;
-  onClose: () => void;
-  onProfile: (profile: Personality) => void;
-  onError: (message: string) => void;
-}) {
-  const { hub } = usePorts();
-  const { session } = useSession();
-  useEffect(() => {
-    if (profile) return;
-    let cancelled = false;
-    hub
-      .personality("personal-assistant")
-      .then((next) => {
-        if (!cancelled) onProfile(next);
-      })
-      .catch(() => {
-        if (!cancelled) onError("This personality could not be loaded.");
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [hub, onError, onProfile, profile]);
-
-  async function save(choice: { preset: TonePreset } | { roleSummary: string }) {
-    onError("");
-    try {
-      onProfile(await hub.savePersonality("personal-assistant", choice));
-    } catch {
-      onError("That tone was not saved.");
-    }
-  }
-
-  if (!profile) return <p className="mt-3 text-sm text-muted">{error || "Opening tone."}</p>;
-  return (
-    <div className="mt-3">
-      <TonePanel
-        key={`${profile.roleSummary}-${profile.energy}-${profile.formality}`}
-        agent={{ key: "personal-assistant", orb: "assistant", title: "Personal Assistant Agent", blurb: "Keeps the owner's day in order." }}
-        profile={profile}
-        canEdit={session.role === "owner"}
-        pending={false}
-        error={error}
-        onPreset={(preset) => void save({ preset })}
-        onDescribe={(roleSummary) => void save({ roleSummary })}
-        onClose={onClose}
       />
     </div>
   );

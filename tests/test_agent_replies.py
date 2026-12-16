@@ -100,3 +100,23 @@ def test_sales_agent_gets_the_sales_intelligence_prompt_and_the_receptionist_doe
     receptionist = catalog.get("cs-voice-receptionist").persona
     assert receptionist.startswith("You are the Voice Receptionist")
     assert "BUSINESS INTELLIGENCE" not in receptionist
+
+
+def test_every_agent_is_told_to_start_a_tapped_suggestion_and_the_mock_starts_it() -> None:
+    from northcrest_assistant.agent_catalog import AgentCatalog
+    from northcrest_assistant.context import ContextBuilder
+    from northcrest_assistant.formatting import START_ON_SUGGESTION
+    from northcrest_assistant.mock_replies import MockReplyWriter
+
+    assert "Start now:" in START_ON_SUGGESTION
+    catalog = AgentCatalog()
+    assert START_ON_SUGGESTION in ContextBuilder().instructions({"open_leads": 2})
+    sales = catalog.get("sales-lead-follow-up")
+    assert START_ON_SUGGESTION in ContextBuilder().for_agent(sales.persona, {}, False)
+    assert START_ON_SUGGESTION in system_for(catalog.get("cs-voice-receptionist"), "")
+    fleet = {"counts": {"leads": 2, "quotes_waiting": 1, "open_jobs": 1, "open_escalations": 0}}
+    reply = MockReplyWriter().write("Start now: Review quote waiting for approval", fleet)
+    assert reply.startswith("Started: Review quote waiting for approval.")
+    assert "Nothing was sent or changed." in reply
+    assert "You asked" not in reply
+    assert "You asked" in MockReplyWriter().write("How many leads?", fleet)

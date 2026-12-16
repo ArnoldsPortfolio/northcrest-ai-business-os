@@ -99,7 +99,12 @@ describe("suggestion tiles", () => {
   it("makes one large tile per real suggestion and skips a clear desk", () => {
     const tiles = tilesFromSuggestions([quote, { ...quote, id: "sug-2", actionKind: "show_clear" }]);
     expect(tiles).toEqual([
-      { id: "sug-1", title: "Review quote waiting for approval", detail: "Water heater replacement is waiting.", send: "Review quote waiting for approval" },
+      {
+        id: "sug-1",
+        title: "Review quote waiting for approval",
+        detail: "Water heater replacement is waiting.",
+        send: "Start now: Review quote waiting for approval",
+      },
     ]);
     const html = renderToStaticMarkup(createElement(SuggestionTiles, { tiles, disabled: false, onChoose: () => undefined }));
     expect(html).toContain('aria-label="Suggestions"');
@@ -107,8 +112,16 @@ describe("suggestion tiles", () => {
     expect(html).toContain("Water heater replacement is waiting.");
   });
 
+  it("hides a suggestion once it has been started in this chat", () => {
+    const started = "Start now: Review quote waiting for approval";
+    expect(tilesFromSuggestions([quote], 3, [started])).toEqual([]);
+    expect(tilesFromSuggestions([quote], 3, ["something else"])).toHaveLength(1);
+  });
+
   it("turns starter prompts into tiles and renders nothing when empty", () => {
-    expect(tilesFromPrompts(["What can you do?"])).toEqual([{ id: "What can you do?", title: "What can you do?", send: "What can you do?" }]);
+    expect(tilesFromPrompts(["What can you do?"])).toEqual([
+      { id: "What can you do?", title: "What can you do?", send: "What can you do?" },
+    ]);
     expect(renderToStaticMarkup(createElement(SuggestionTiles, { tiles: [], disabled: false, onChoose: () => undefined }))).toBe("");
   });
 });
