@@ -287,6 +287,10 @@ export function AgentChat({ agentKey }: { agentKey: string }) {
           void thread.send();
         }}
         onStop={thread.stop}
+        queue={thread.queue}
+        queuePaused={thread.queuePaused}
+        onUnqueue={thread.unqueue}
+        onResume={thread.resumeQueue}
         onListen={() => void listen.current?.toggle().then(setPhase)}
         agent={orb}
         label={`Ask ${title}`}

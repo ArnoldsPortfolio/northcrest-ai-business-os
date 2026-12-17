@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { beginSpokenTurn, speakReply } from "../chat-voice";
 import type { ActivityStep } from "../chat/activity";
+import { type QueuedMessage, dequeue, enqueue, takeNext } from "../chat/message-queue";
 import type { AssistantPort } from "../ports";
 import type { AssistantMessage, AssistantStatus, ProposedAction, Suggestion, ThreadDetail, ThreadSummary, TurnResult } from "../types";
 import { appendTurn, loadAssistant } from "../view-models";
@@ -31,6 +32,9 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
   const abortRef = useRef<AbortController | null>(null);
   const liveRef = useRef("");
   const lastRef = useRef<{ text: string; modality: "text" | "voice" } | null>(null);
+  const [queue, setQueue] = useState<QueuedMessage[]>([]);
+  const [paused, setPaused] = useState(false);
+  const queueSeq = useRef(0);
   const [tools, setTools] = useState<ActivityStep[]>([]);
   const [toolsFor, setToolsFor] = useState<Record<string, ActivityStep[]>>({});
   const toolsRef = useRef<ActivityStep[]>([]);
@@ -158,6 +162,7 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
       setStatus(nextStatus);
       setLive("");
       setError("");
+      setPaused(false);
       const key = agentRef.current;
       port
         .listThreads(key)
@@ -185,6 +190,8 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
       }
       if (!stopped) setError(reason instanceof Error ? reason.message : "The message was not sent.");
       setLive("");
+      // A stop or a failure holds the queue, so the owner decides what goes out next.
+      setPaused(true);
     } finally {
       abortRef.current = null;
       sendingRef.current = false;
@@ -231,13 +238,41 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
     await deliver(text, "text", false, { id: messageId, original: base });
   }
 
+  /** While the agent is answering, a typed message waits in line instead of being lost. */
+  function hold(text: string) {
+    queueSeq.current += 1;
+    setQueue((current) => enqueue(current, text, `queued-${queueSeq.current}`));
+    setDraft("");
+  }
+
   async function send() {
+    if (sendingRef.current) {
+      hold(draft);
+      return;
+    }
     await deliver(draft, "text");
   }
 
   async function sendText(text: string) {
+    if (sendingRef.current) {
+      hold(text);
+      return;
+    }
     await deliver(text, "text");
   }
+
+  const unqueue = (id: string) => setQueue((current) => dequeue(current, id));
+  const resumeQueue = () => setPaused(false);
+
+  const deliverRef = useRef(deliver);
+  deliverRef.current = deliver;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: deliver is read through a ref so this runs only when the line changes
+  useEffect(() => {
+    const step = takeNext(queue, sending, paused);
+    if (!step) return;
+    setQueue(step.rest);
+    void deliverRef.current(step.next.text, "text");
+  }, [queue, sending, paused]);
 
   async function sendVoice(text: string) {
     await deliver(text, "voice");
@@ -250,6 +285,7 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
     if (agentRef.current !== key) return;
     setThreads(listed.some((item) => item.id === created.id) ? listed : [created, ...listed]);
     setDetail({ thread: created, messages: [] });
+    setQueue([]);
     setActions([]);
     setOutboundDraft(null);
     setDraft("");
@@ -262,6 +298,7 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
     const next = await port.getThread(id);
     if (agentRef.current !== key) return;
     setDetail(next);
+    setQueue([]);
     setActions([]);
     setOutboundDraft(null);
     setDraft("");
@@ -350,6 +387,10 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
     stop,
     retry,
     askAgain,
+    queue,
+    queuePaused: paused,
+    unqueue,
+    resumeQueue,
     editMessage,
     tools,
     toolsFor,

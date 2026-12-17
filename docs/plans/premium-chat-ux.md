@@ -20,6 +20,9 @@ What the chat does now, and what it still cannot do. No new dependencies.
 
 - **Create a lead:** see ARCHITECTURE.md, chat lead creation. The agent gathers details over a few turns, then saves the lead without a second confirmation.
 
+- **Message queue:** a message sent while the agent is answering waits in line (up to five, shown above the box, each removable) and goes out when the answer finishes. A stop or a failure pauses the queue until the owner presses "Send queued messages". Voice turns are not queued.
+- **Tapped suggestions** send their plain command text, with no "Start now:" prefix.
+
 ## Not built, and why
 
 - **Thumbs up and down:** needs a feedback store. Skipped on purpose.

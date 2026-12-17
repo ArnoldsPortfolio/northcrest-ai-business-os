@@ -108,7 +108,7 @@ def test_every_agent_is_told_to_start_a_tapped_suggestion_and_the_mock_starts_it
     from northcrest_assistant.formatting import START_ON_SUGGESTION
     from northcrest_assistant.mock_replies import MockReplyWriter
 
-    assert "Start now:" in START_ON_SUGGESTION
+    assert "go-ahead" in START_ON_SUGGESTION
     catalog = AgentCatalog()
     assert START_ON_SUGGESTION in ContextBuilder().instructions({"open_leads": 2})
     sales = catalog.get("sales-lead-follow-up")

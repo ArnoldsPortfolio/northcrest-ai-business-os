@@ -5,7 +5,7 @@ import logging
 from collections.abc import Iterator
 from typing import Protocol
 
-from northcrest_assistant import lead_intake
+from northcrest_assistant import calendar_intake, lead_intake
 from northcrest_assistant.tools import ToolRunner
 
 logger = logging.getLogger("northcrest.assistant")
@@ -42,8 +42,10 @@ LABELS = {
     "list_reviews": "Checking reviews",
     "list_payments": "Checking payments",
     lead_intake.TOOL: "Adding the lead to the CRM",
+    calendar_intake.TOOL: "Adding it to the calendar",
 }
 MAX_ROUNDS = 4
+_MAX_MEETINGS = 3
 _RESULT_LIMIT = 6000
 
 
@@ -54,11 +56,21 @@ class ToolStreamSource(Protocol):
 class ToolLoop:
     """Streams text. When the model asks for a tool, runs it, tells the owner, and goes on."""
 
-    def __init__(self, runner: ToolRunner, tokens: ToolStreamSource, leads: lead_intake.LeadWriter | None = None) -> None:
+    def __init__(
+        self,
+        runner: ToolRunner,
+        tokens: ToolStreamSource,
+        leads: lead_intake.LeadWriter | None = None,
+        calendar: calendar_intake.CalendarWriter | None = None,
+        user_id: str = "",
+    ) -> None:
         self._runner = runner
         self._tokens = tokens
         self._leads = leads
+        self._calendar = calendar
+        self._user_id = user_id
         self._made = 0
+        self._booked = 0
 
     def run(self, messages: list[dict]) -> Iterator[str | dict]:
         tools = self._tools()
@@ -82,6 +94,8 @@ class ToolLoop:
         specs = list(self._runner.definitions(READ_ONLY))
         if self._leads is not None:
             specs.append(lead_intake.SPEC)
+        if self._calendar is not None:
+            specs.append(calendar_intake.SPEC)
         return [{"type": "function", "function": {"name": s.name, "description": s.description, "parameters": s.parameters}} for s in specs]
 
     def _lead(self, arguments: dict) -> tuple[str, str]:
@@ -95,6 +109,18 @@ class ToolLoop:
         self._made += 1
         return "done", _lead_result(made)
 
+    def _meeting(self, arguments: dict) -> tuple[str, str]:
+        if self._booked >= _MAX_MEETINGS:
+            return "failed", json.dumps({"error": "Enough meetings were added in this turn."})
+        zone = self._calendar.zone()  # type: ignore[union-attr]
+        fields, reason = calendar_intake.clean_meeting(arguments, zone)
+        if reason:
+            return "failed", json.dumps({"error": reason})
+        saved = self._calendar.create(fields, self._user_id)  # type: ignore[union-attr]
+        self._booked += 1
+        when = fields["starts_at"].astimezone(calendar_intake.zone_of(zone)).strftime("%A %Y-%m-%d %H:%M")
+        return "done", json.dumps({"scheduled": True, "title": fields["title"], "starts": when, "zone": zone, "id": str(saved.get("id", ""))})
+
     def _one(self, call: dict) -> Iterator[dict]:
         name = str(call["name"])
         label = LABELS.get(name, "Looking something up")
@@ -104,6 +130,8 @@ class ToolLoop:
             arguments = arguments if isinstance(arguments, dict) else {}
             if name == lead_intake.TOOL and self._leads is not None:
                 state, text = self._lead(arguments)
+            elif name == calendar_intake.TOOL and self._calendar is not None:
+                state, text = self._meeting(arguments)
             elif name in READ_ONLY:
                 output = self._runner.run(name, arguments)
                 state, text = "done", json.dumps(output, default=str)[:_RESULT_LIMIT]

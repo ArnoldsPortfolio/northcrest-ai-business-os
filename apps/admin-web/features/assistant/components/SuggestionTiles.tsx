@@ -1,6 +1,6 @@
 "use client";
 
-import { START_NOW, choiceText, clickableSuggestions } from "../suggestion-choice";
+import { choiceText, clickableSuggestions } from "../suggestion-choice";
 import type { Suggestion } from "../types";
 
 export type SuggestionTile = { id: string; title: string; detail?: string; send: string };
@@ -13,7 +13,7 @@ export function tilesFromSuggestions(suggestions: Suggestion[], limit = 4, alrea
       id: suggestion.id || suggestion.dedupeKey,
       title: suggestion.title,
       detail: suggestion.reason || undefined,
-      send: `${START_NOW}${choiceText(suggestion) ?? suggestion.title}`,
+      send: choiceText(suggestion) ?? suggestion.title,
     }))
     .filter((tile) => !started.has(tile.send))
     .slice(0, limit);

@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 
 from northcrest_harness.errors import HarnessBlocked
 
-from northcrest_assistant import actions, lead_intake
+from northcrest_assistant import actions, calendar_intake, lead_intake
 from northcrest_assistant.access import AssistantAccess
 from northcrest_assistant.action_service import present_action
 from northcrest_assistant.agent_catalog import PERSONAL_KEY, AgentCatalog, AgentSpec
@@ -55,6 +55,7 @@ class AssistantService:
         personalities=None,
         action_store=None,
         lead_writer=None,
+        calendar_writer=None,
     ) -> None:
         self._graph = graph
         self._threads = threads
@@ -75,6 +76,7 @@ class AssistantService:
         self._personalities = personalities
         self._action_store = action_store
         self._lead_writer = lead_writer
+        self._calendar_writer = calendar_writer
         self._last_actions: list[dict] = []
         self._builder = ContextBuilder()
         self._presenter = SuggestionPresenter()
@@ -201,7 +203,7 @@ class AssistantService:
         self._last_actions = []
         proposal = self._start_proposal(role, user_id, history, cleaned)
         owner = role == "owner"
-        turn = LiveTurn(self._threads, self._tokens, self._propose, self._tool_loop(owner))
+        turn = LiveTurn(self._threads, self._tokens, self._propose, self._tool_loop(owner, user_id))
         try:
             yield from turn.play(
                 thread_id,
@@ -209,7 +211,7 @@ class AssistantService:
                 modality,
                 history,
                 "",
-                self._live_system(spec) + (f"\n\n{lead_intake.RULES}" if owner and self._lead_writer is not None else ""),
+                self._live_system(spec) + self._write_rules(owner),
                 offline,
             )
         except HarnessBlocked as exc:
@@ -219,11 +221,23 @@ class AssistantService:
         self._last_actions = self._finish_proposal(proposal, thread_id, user_id)
         self._last_live = turn
 
-    def _tool_loop(self, owner: bool = False):
+    def _tool_loop(self, owner: bool = False, user_id: str = ""):
         if self._fleet is None or not hasattr(self._tokens, "stream_with_tools"):
             return None
         leads = self._lead_writer if owner else None
-        return ToolLoop(ToolRunner(self._fleet, SystemClock()), self._tokens, leads)  # type: ignore[arg-type]
+        calendar = self._calendar_writer if owner else None
+        return ToolLoop(ToolRunner(self._fleet, SystemClock()), self._tokens, leads, calendar, user_id)  # type: ignore[arg-type]
+
+    def _write_rules(self, owner: bool) -> str:
+        """The chat rules for the write tools this owner can use, plus the clock the calendar needs."""
+        if not owner or self._fleet is None or not hasattr(self._tokens, "stream_with_tools"):
+            return ""
+        parts = []
+        if self._lead_writer is not None:
+            parts.append(lead_intake.RULES)
+        if self._calendar_writer is not None:
+            parts.append(f"{calendar_intake.now_line(self._calendar_writer.zone())} {calendar_intake.RULES}")
+        return "".join(f"\n\n{part}" for part in parts)
 
     def _start_proposal(self, role: str, user_id: str, history: list[dict[str, str]], text: str):
         """Ask the model for actions while the reply streams, so the owner waits for neither."""
@@ -249,9 +263,12 @@ class AssistantService:
         except Exception:
             logger.exception("action proposal failed")
             return []
+        # A meeting is put on the calendar by the chat tool, so a second, card-based copy is never offered.
+        skip = {"create_meeting"} if self._calendar_writer is not None and hasattr(self._tokens, "stream_with_tools") else set()
         return [
             present_action(self._action_store.insert(thread_id, item["kind"], item["args"], actions.summary(item["kind"], item["args"]), user_id))
             for item in proposed
+            if item["kind"] not in skip
         ]
 
     def _collect_live(self, role: str, user_id: str, thread_id: str, text: str, modality: str) -> dict:

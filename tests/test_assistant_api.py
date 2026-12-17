@@ -178,6 +178,24 @@ def test_chat_adds_a_lead_to_the_crm_once_the_owner_says_that_is_all(client: Tes
     assert [(r["full_name"], r["phone"], r["stage"], r["source"]) for r in row] == [("Pat Chatlead", "555-010-7788", "new", "assistant")]
 
 
+def test_a_meeting_made_in_chat_shows_on_the_calendar_page(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    import json
+
+    from northcrest_assistant.tool_loop import ScriptedToolTokens
+
+    args = {"title": "Chat calendar check", "starts_at": "2026-12-18T13:00:00", "duration_minutes": 30}
+    call = {"id": "c1", "name": "schedule_meeting", "arguments": json.dumps(args)}
+    monkeypatch.setattr("northcrest_api.assistant_wiring.build_token_stream", lambda: ScriptedToolTokens([(call,), ("Scheduled.",)]))
+    _login(client, "jordan.hale@summitpeak.example")
+    thread_id = client.post("/v1/assistant/threads", json={"channel": "text"}).json()["id"]
+    with client.stream("POST", f"/v1/assistant/threads/{thread_id}/stream", json={"text": "Schedule a meeting tomorrow at 1", "modality": "text"}) as response:
+        body = "".join(response.iter_text())
+    assert "Adding it to the calendar" in body and '"state": "done"' in body
+    board = client.get("/v1/dispatch/calendar", params={"anchor": "2026-12-18", "view": "week"})
+    assert board.status_code == 200, board.text
+    assert "Chat calendar check" in [meeting["title"] for meeting in board.json()["meetings"]]
+
+
 def test_voice_without_a_key_stays_typed(client: TestClient) -> None:
     _login(client, "jordan.hale@summitpeak.example")
     thread_id = client.post("/v1/assistant/threads", json={"channel": "text"}).json()["id"]

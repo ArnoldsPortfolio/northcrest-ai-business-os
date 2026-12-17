@@ -346,7 +346,7 @@ export class MockAssistantAdapter implements AssistantPort {
     await pause(500);
     stopIfAsked();
     // Demo only: the real app reports the lookups the agent actually ran.
-    if (!text.startsWith("Start now:") && /open|lead|quote|invoice|busy|sales/i.test(text)) {
+    if (/open|lead|quote|invoice|busy|sales/i.test(text)) {
       options.onActivity?.({ id: "demo-1", label: "Counting open work", state: "active" });
       await pause(600);
       stopIfAsked();
@@ -369,9 +369,7 @@ export class MockAssistantAdapter implements AssistantPort {
       role: "assistant",
       modality: "text",
       body: personal
-        ? text.startsWith("Start now:")
-          ? `Started: ${text.slice("Start now:".length).trim()}. Open leads: 2. Quotes waiting for review: 1. The largest quote waiting is Water heater replacement at 6800.00. I only read the desk. Nothing was sent or changed.`
-          : "Open leads: 2. Quotes waiting for review: 1. The largest quote waiting is Water heater replacement at 6800.00."
+        ? "Open leads: 2. Quotes waiting for review: 1. The largest quote waiting is Water heater replacement at 6800.00."
         : `Mock reply for ${thread.agentKey}. No model is called. The API runs this turn on the assistant graph.`,
       model: "mock",
     };
