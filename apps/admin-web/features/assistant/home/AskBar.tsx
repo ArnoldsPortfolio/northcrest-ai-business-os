@@ -2,6 +2,7 @@
 
 import type { OrbAgent } from "@/components/agent-orb/orb";
 import { ListenButton } from "@/features/assistant/components/ListenButton";
+import { SendButton } from "@/features/assistant/components/SendButton";
 import type { ListenPhase } from "@/features/assistant/listen/opening";
 import { useEffect, useRef } from "react";
 
@@ -44,6 +45,7 @@ export function AskBar({
         placeholder="Ask your assistant…"
         className="min-w-0 flex-1 bg-transparent py-2.5 text-base text-ink outline-none focus-visible:outline-none placeholder:text-muted"
       />
+      <SendButton disabled={sending || draft.trim().length === 0} />
       <ListenButton phase={phase} onToggle={onListen} agent={"assistant" satisfies OrbAgent} appearance="mic" />
     </form>
   );
