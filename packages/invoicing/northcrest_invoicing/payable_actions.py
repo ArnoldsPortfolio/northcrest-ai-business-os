@@ -44,6 +44,7 @@ class PayableActions:
             "po_number": str(raw.get("po_number") or found.get("po_number") or "").strip()[:80],
             "status": "received",
             "category": rules.clean_category(raw.get("category")),
+            **self._terms(raw, found),
             "source": "upload" if text.strip() else "manual",
         }
         if not any([fields["supplier_name"], fields["number"], fields["amount"]]):
@@ -55,6 +56,12 @@ class PayableActions:
         if self._settings["routing"]["on"]:
             self.route(payable_id, user_id, automated=True)
         return payable_id
+
+    @staticmethod
+    def _terms(raw: dict, found: dict) -> dict:
+        pct = raw.get("discount_pct") if raw.get("discount_pct") is not None else found.get("discount_pct", 0)
+        days = raw.get("discount_days") if raw.get("discount_days") is not None else found.get("discount_days", 0)
+        return rules.clean_terms(pct, days)
 
     @staticmethod
     def _optional_amount(*values: object) -> float:
@@ -82,12 +89,17 @@ class PayableActions:
         if raw.get("due_on"):
             fields["due_on"] = _day(raw["due_on"], "Due date")
         category = rules.clean_category(raw["category"]) if raw.get("category") is not None else None
-        if not fields and category is None:
+        terms = rules.clean_terms(raw.get("discount_pct"), raw.get("discount_days")) if "discount_pct" in raw or "discount_days" in raw else None
+        if not fields and category is None and terms is None:
             raise InvoicingRejected("Nothing to change")
         if fields:
             fields["cleared_flags"] = []
             self._store.update_payable(payable_id, fields)
             self._store.add_event("supplier", payable_id, "Details updated", "Earlier review decisions were reset because the details changed.", user_id)
+        if terms is not None:
+            self._store.update_payable(payable_id, terms)
+            detail = f"{terms['discount_pct']:g}% if paid within {terms['discount_days']} days." if terms["discount_pct"] else "Early-pay terms removed."
+            self._store.add_event("supplier", payable_id, "Early-pay terms set", detail, user_id)
         if category is not None and category != (inv.get("category") or "Other"):
             self._store.update_payable(payable_id, {"category": category})
             self._store.add_event("supplier", payable_id, "Category set", f"Counted as {category}.", user_id)

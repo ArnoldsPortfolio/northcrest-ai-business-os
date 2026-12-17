@@ -24,6 +24,7 @@ export function ControlsView({ automations, audit, onOpen, onOpenExpense }: { au
           <Row label="Marking a bill paid" value="A person, every time. No automation pays a bill." />
           <Row label="Expenses" value="An owner can approve any expense. Anyone else can approve one under $500 that they did not submit. A rejection needs a written reason." />
           <Row label="Budgets" value="Only an owner can set or change a budget. Each change is recorded below." />
+          <Row label="Bank lines" value="A line is matched on its own only when exactly one open record has the same amount. A match is evidence and never marks an invoice paid. Every match, unmatch and ignore is recorded below." />
           <Row label="Flagged bills" value="Cannot be approved, scheduled or paid until a person writes down the decision." />
         </dl>
       </div>
@@ -68,9 +69,9 @@ export function ControlsView({ automations, audit, onOpen, onOpenExpense }: { au
                     · {item.automated ? "Automatic" : (item.actor ?? "A person")} · {item.createdAt.slice(0, 16).replace("T", " ")}
                   </span>
                 </p>
-                {item.kind === "budget" || item.kind === "compliance" ? (
+                {item.kind === "budget" || item.kind === "compliance" || item.kind === "bank" ? (
                   <p className="text-xs text-muted">
-                    {item.kind === "budget" ? "Budget" : "Compliance date"} · {item.who}
+                    {item.kind === "budget" ? "Budget" : item.kind === "bank" ? "Bank line" : "Compliance date"} · {item.who}
                   </p>
                 ) : (
                   <button type="button" className="min-h-8 text-left text-xs text-muted underline-offset-2 hover:underline" onClick={() => (item.kind === "customer" || item.kind === "supplier" ? onOpen(item.kind, item.subjectId) : onOpenExpense(item.subjectId))}>

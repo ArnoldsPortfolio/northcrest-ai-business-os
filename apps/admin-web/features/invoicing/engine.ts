@@ -64,6 +64,8 @@ export type RawPayable = {
   blockReason: string;
   cleared: string[];
   category?: string;
+  discountPct?: number;
+  discountDays?: number;
 };
 
 export function addDays(iso: string, days: number): string {
@@ -266,6 +268,8 @@ export function payableRow(inv: RawPayable, all: RawPayable[], spend: SpendRecor
     blockReason: inv.blockReason,
     source: inv.source,
     category: inv.category ?? "Other",
+    discountPct: inv.discountPct ?? 0,
+    discountDays: inv.discountDays ?? 0,
     nextAction: payableNextAction(inv, gating, today),
     flags: payableAttention(inv, gating, today),
     dueSoon: payableDueSoon(inv, today),

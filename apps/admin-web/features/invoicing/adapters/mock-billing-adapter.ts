@@ -17,10 +17,15 @@ import {
   receivableRow,
   receivableState,
 } from "../engine";
+import { type Pool, decide, options as bankOptions, parseStatement } from "../bank";
 import { CATEGORIES, OWNER_ONLY_OVER, readReceipt } from "../finance";
 import type { BillingPort } from "../ports";
 import type {
   AuditItem,
+  BankBoard,
+  BankKind,
+  BankLine,
+  BankResult,
   Budget,
   ComplianceInput,
   ComplianceItem,
@@ -97,6 +102,7 @@ export class MockBillingAdapter implements BillingPort {
   private expenseList: ExpenseDetail[] = [];
   private budgetList: Budget[] = [];
   private complianceList: ComplianceItem[] = [];
+  private bankList: (BankLine & { byId: string | null })[] = [];
   private settings: AutomationSettings = structuredClone(DEFAULT_SETTINGS);
   private lastRun: RunResult | null = null;
   private seeded = false;
@@ -229,6 +235,23 @@ export class MockBillingAdapter implements BillingPort {
     due(2, "General liability insurance renewal", "insurance", 9, "Placeholder date. Check your policy.");
     due(3, "Quarterly estimated tax payment", "tax", 20, "Placeholder date. Confirm the amount and date with your accountant.");
     due(4, "Contractor license renewal", "license", 45, "Placeholder date. Check your license.");
+    for (const [number, pct, days] of [["INV-8855", 2, 10], ["NF-3310", 1, 10], ["INV-8841", 1.5, 15]] as const) {
+      const bill = this.bills.find((item) => item.number === number);
+      if (bill) Object.assign(bill, { discountPct: pct, discountDays: days });
+    }
+    const only = "Exact amount, and the only open record with it.";
+    const none = "No open record has exactly this amount.";
+    const line = (n: number, ago: number, description: string, amount: number, kind: BankKind | null, number: string, reason: string) => {
+      const pool = this.bankPool();
+      const record = kind ? pool.find((r) => r.kind === kind && (r.label.startsWith(number) || r.name === number) && r.cents === Math.round(Math.abs(amount) * 100)) : undefined;
+      this.bankList.push({ id: `bnk-${n}`, postedOn: addDays(t, -ago), description, amount, status: record ? "matched" : "unmatched", matchKind: record?.kind ?? null, matchId: record?.id ?? null, matchLabel: record?.label ?? "", reason, byPerson: false, options: [], byId: null });
+    };
+    line(1, 3, "DEPOSIT ACH Dana Whitfield", 640, "invoice", "INV-1101", only);
+    line(2, 3, "CHECK DEPOSIT 4471", 2700, "invoice", "INV-1102", only);
+    line(3, 2, "ACH DEBIT Cascade Supply Co", -2310, "bill", "INV-8855", only);
+    line(4, 2, "CARD Ridgeline Hardware", -96.2, "expense", "Ridgeline Hardware", only);
+    line(5, 1, "ACH DEBIT Redline Parts", -742.1, null, "", none);
+    line(6, 1, "MONTHLY ACCOUNT FEE", -45, null, "", none);
     this.log("inv-1", "Sent", "Invoice sent to the customer.");
     this.log("inv-1", "Reminder queued", "Three days after the due date.", true);
     this.log("sup-2", "Approved", `Scheduled for ${addDays(t, 20)}.`);
@@ -465,6 +488,114 @@ export class MockBillingAdapter implements BillingPort {
     return { message: done ? "Marked done" : "Reopened", items: await this.compliance() };
   }
 
+  private bankPool(): Pool[] {
+    const rows: Pool[] = [];
+    for (const inv of this.invoices) {
+      const open = inv.balance > 0 && !["draft", "disputed", "paid"].includes(inv.status);
+      rows.push({ kind: "invoice", id: inv.id, sign: 1, cents: Math.round(inv.balance * 100), on: inv.dueOn ?? inv.issuedOn ?? null, name: inv.customer, label: `${inv.number} · ${inv.customer}`, open });
+    }
+    for (const bill of this.bills) {
+      const on = bill.paidOn ?? bill.scheduledFor ?? bill.dueOn;
+      rows.push({ kind: "bill", id: bill.id, sign: -1, cents: Math.round(bill.amount * 100), on, name: bill.supplier, label: `${bill.number || "Bill"} · ${bill.supplier || "Supplier"}`, open: ["scheduled", "paid"].includes(bill.status) });
+    }
+    for (const item of this.expenseList) {
+      rows.push({ kind: "expense", id: item.id, sign: -1, cents: Math.round(item.amount * 100), on: item.spentOn, name: item.vendor, label: `Expense · ${item.vendor}`, open: item.status === "approved" });
+    }
+    return rows;
+  }
+
+  private bankTaken() {
+    return this.bankList.filter((row) => row.status === "matched").map((row) => ({ kind: row.matchKind, id: row.matchId }));
+  }
+
+  private bankBoard(): BankBoard {
+    const pool = this.bankPool();
+    const taken = this.bankTaken();
+    const labels = new Map(pool.map((r) => [`${r.kind}:${r.id}`, r.label]));
+    const items = [...this.bankList]
+      .sort((a, b) => b.postedOn.localeCompare(a.postedOn))
+      .map(({ byId: _by, ...row }) => ({
+        ...row,
+        matchLabel: row.matchId ? (labels.get(`${row.matchKind}:${row.matchId}`) ?? "A record that is no longer listed") : "",
+        options: row.status === "unmatched" ? bankOptions(row, pool, taken).map((r) => ({ kind: r.kind, id: r.id, label: r.label, amount: r.cents / 100 })) : [],
+      }));
+    const waiting = items.filter((row) => row.status === "unmatched");
+    const total = (list: BankLine[]) => Math.round(list.reduce((sum, row) => sum + Math.abs(row.amount), 0) * 100) / 100;
+    return {
+      items,
+      summary: {
+        matched: items.filter((row) => row.status === "matched").length,
+        unmatched: waiting.length,
+        ignored: items.filter((row) => row.status === "ignored").length,
+        unmatchedIn: total(waiting.filter((row) => row.amount > 0)),
+        unmatchedOut: total(waiting.filter((row) => row.amount < 0)),
+      },
+    };
+  }
+
+  private bankLine(id: string) {
+    return this.bankList.find((row) => row.id === id) ?? fail("Bank line not found");
+  }
+
+  async bank(): Promise<BankBoard> {
+    this.seed();
+    return this.bankBoard();
+  }
+
+  async importBank(text: string): Promise<BankResult> {
+    this.seed();
+    const { lines, skipped } = parseStatement(text);
+    if (lines.length === 0) fail("No lines could be read. Each line needs a date, a description and an amount, like 2026-12-10, ACH Cascade Supply, -640.00");
+    const pool = this.bankPool();
+    let added = 0;
+    let matched = 0;
+    let duplicates = 0;
+    for (const line of lines) {
+      if (this.bankList.some((row) => row.postedOn === line.postedOn && row.description.toLowerCase() === line.description.toLowerCase() && row.amount === line.amount)) {
+        duplicates += 1;
+        continue;
+      }
+      const result = decide(line, pool, this.bankTaken());
+      this.seq += 1;
+      const id = `bnk-${this.seq}`;
+      this.bankList.push({ id, ...line, status: result.record ? "matched" : "unmatched", matchKind: result.record?.kind ?? null, matchId: result.record?.id ?? null, matchLabel: "", reason: result.reason, byPerson: false, options: [], byId: null });
+      added += 1;
+      if (result.record) matched += 1;
+    }
+    if (added) this.log(this.bankList[this.bankList.length - 1].id, "Statement imported", `${added} lines read, ${matched} matched automatically, ${added - matched} need review.`);
+    return { message: `${added} lines added, ${matched} matched`, result: { added, matched, duplicates, skipped }, ...this.bankBoard() };
+  }
+
+  async matchBank(id: string, kind: BankKind, recordId: string): Promise<BankResult> {
+    const line = this.bankLine(id);
+    if (line.status === "matched") fail("This line is already matched. Unmatch it first");
+    const record = this.bankPool().find((r) => r.kind === kind && r.id === recordId) ?? fail("That record was not found");
+    if (record.sign !== (line.amount > 0 ? 1 : -1)) fail("Money in matches a customer invoice. Money out matches a supplier invoice or an expense");
+    if (this.bankList.some((row) => row.status === "matched" && row.matchKind === kind && row.matchId === recordId)) fail("Another bank line is already matched to that record");
+    const gap = Math.abs(record.cents - Math.round(Math.abs(line.amount) * 100)) / 100;
+    const reason = gap === 0 ? "Matched by a person." : `Matched by a person. The amounts differ by $${gap.toFixed(2)}.`;
+    Object.assign(line, { status: "matched", matchKind: kind, matchId: recordId, reason, byPerson: true });
+    this.log(id, "Matched", `${record.label}. ${reason}`);
+    return { message: "Matched. This links the line to the record as evidence; it does not mark anything paid", ...this.bankBoard() };
+  }
+
+  async unmatchBank(id: string): Promise<BankResult> {
+    const line = this.bankLine(id);
+    if (line.status === "unmatched") fail("This line is not matched");
+    Object.assign(line, { status: "unmatched", matchKind: null, matchId: null, reason: "Unmatched by a person.", byPerson: false });
+    this.log(id, "Unmatched", line.description);
+    return { message: "Unmatched", ...this.bankBoard() };
+  }
+
+  async ignoreBank(id: string, note: string): Promise<BankResult> {
+    const line = this.bankLine(id);
+    if (line.status === "matched") fail("Unmatch this line before you ignore it");
+    if (note.trim().length < 3) fail("Say why this line is ignored, for example: bank fee or transfer between my accounts");
+    Object.assign(line, { status: "ignored", reason: note.trim() });
+    this.log(id, "Ignored", note.trim());
+    return { message: "Ignored", ...this.bankBoard() };
+  }
+
   async audit(): Promise<AuditItem[]> {
     this.seed();
     const items: AuditItem[] = [];
@@ -473,9 +604,10 @@ export class MockBillingAdapter implements BillingPort {
       const bill = this.bills.find((item) => item.id === id);
       const expense = this.expenseList.find((item) => item.id === id);
       const item = this.complianceList.find((entry) => entry.id === id);
-      const kind: AuditItem["kind"] | null = inv ? "customer" : bill ? "supplier" : expense ? "expense" : id.startsWith("bud-") ? "budget" : item ? "compliance" : null;
+      const line = this.bankList.find((entry) => entry.id === id);
+      const kind: AuditItem["kind"] | null = inv ? "customer" : bill ? "supplier" : expense ? "expense" : id.startsWith("bud-") ? "budget" : item ? "compliance" : line ? "bank" : null;
       if (!kind) continue;
-      const who = inv?.customer ?? bill?.supplier ?? expense?.vendor ?? item?.title ?? id.replace("bud-", "");
+      const who = inv?.customer ?? bill?.supplier ?? expense?.vendor ?? item?.title ?? line?.description ?? id.replace("bud-", "");
       for (const event of list) items.push({ ...event, kind, subjectId: id, number: inv?.number ?? bill?.number ?? "", who });
     }
     return items.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 100);
@@ -664,7 +796,7 @@ export class MockBillingAdapter implements BillingPort {
 
   async capture(input: CaptureInput) {
     this.seed();
-    const read = input.text?.trim() && this.settings.capture.on ? readText(input.text) : { supplier: "", number: "", amount: 0, dueOn: null as string | null, po: "" };
+    const read = input.text?.trim() && this.settings.capture.on ? readText(input.text) : { supplier: "", number: "", amount: 0, dueOn: null as string | null, po: "", discountPct: 0, discountDays: 0 };
     const supplier = (input.supplierName || read.supplier || "").trim();
     const number = (input.number || read.number || "").trim();
     const amount = input.amount || read.amount || 0;
@@ -689,6 +821,8 @@ export class MockBillingAdapter implements BillingPort {
       spendId: null,
       blockReason: "",
       cleared: [],
+      discountPct: input.discountPct ?? read.discountPct,
+      discountDays: input.discountDays ?? read.discountDays,
     });
     this.log(id, "Received", input.text?.trim() ? "Details read from the invoice text." : "Entered by hand.");
     this.autoMatch(this.sup(id));
@@ -720,7 +854,7 @@ export class MockBillingAdapter implements BillingPort {
     if (flags.length) fail(`Review the ${flags[0].label.toLowerCase()} before you ${verb}. ${flags[0].detail}`);
   }
 
-  async updatePayable(id: string, edit: { supplierName?: string; number?: string; amount?: number; dueOn?: string; poNumber?: string; category?: string }) {
+  async updatePayable(id: string, edit: { supplierName?: string; number?: string; amount?: number; dueOn?: string; poNumber?: string; category?: string; discountPct?: number; discountDays?: number }) {
     const inv = this.sup(id);
     if (inv.status === "paid") fail("A paid invoice cannot be edited");
     if (edit.supplierName !== undefined) inv.supplier = edit.supplierName.trim();
@@ -736,6 +870,13 @@ export class MockBillingAdapter implements BillingPort {
     if (edit.category !== undefined && edit.category !== (inv.category ?? "Other")) {
       inv.category = (CATEGORIES as readonly string[]).includes(edit.category) ? edit.category : "Other";
       this.log(id, "Category set", `Counted as ${inv.category}.`);
+    }
+    if (edit.discountPct !== undefined || edit.discountDays !== undefined) {
+      const pct = edit.discountPct ?? 0;
+      const days = edit.discountDays ?? 0;
+      if (pct < 0 || pct > 50 || (pct > 0 && (days < 1 || days > 120))) fail("The discount must be between 0 and 50 percent, paid within 1 to 120 days");
+      Object.assign(inv, pct === 0 ? { discountPct: 0, discountDays: 0 } : { discountPct: pct, discountDays: days });
+      this.log(id, "Early-pay terms set", pct === 0 ? "Early-pay terms removed." : `${pct}% if paid within ${days} days.`);
     }
     return this.pResult(id, "Supplier invoice updated");
   }
@@ -903,5 +1044,15 @@ function readText(text: string) {
     amount: Number.isFinite(amount) ? amount : 0,
     dueOn: due || null,
     po: pick(/\b(?:po|purchase\s*order)\s*(?:no\.?|number|#)?\s*[:#]?\s*([A-Za-z0-9][A-Za-z0-9-]{1,})/i),
+    ...readTerms(text),
   };
+}
+
+/** Early-pay terms such as "2/10 net 30" or "2% if paid within 10 days". */
+export function readTerms(text: string): { discountPct: number; discountDays: number } {
+  const found = /(\d+(?:\.\d+)?)\s*\/\s*(\d{1,3})\s*,?\s*net\s*(\d{1,3})/i.exec(text) ?? /(\d+(?:\.\d+)?)\s*%\s*(?:discount\s*)?(?:if\s+paid\s+)?(?:within|in)\s*(\d{1,3})\s*days/i.exec(text);
+  if (!found) return { discountPct: 0, discountDays: 0 };
+  const pct = Number(found[1]);
+  const days = Number(found[2]);
+  return pct > 0 && pct <= 50 && days > 0 && days <= 120 ? { discountPct: pct, discountDays: days } : { discountPct: 0, discountDays: 0 };
 }

@@ -2,7 +2,8 @@
 
 from datetime import date
 
-from northcrest_invoicing import rules
+from northcrest_invoicing import bank, rules
+from northcrest_invoicing.bank_actions import load_records
 from northcrest_invoicing.board import guard
 from northcrest_invoicing.errors import InvoicingNotFound
 from northcrest_invoicing.rules import money
@@ -59,3 +60,41 @@ class FinanceBoard:
         guard(role)
         items = [{**row, "id": str(row["id"]), "done": row["done_at"] is not None, "done_at": row["done_at"]} for row in self._store.compliance_items()]
         return {"items": items, "today": self._today}
+
+    def bank(self, role: str) -> dict:
+        guard(role)
+        rows = self._store.bank_lines()
+        pool = load_records(self._store)
+        labels = {(r["kind"], r["id"]): r["label"] for r in pool}
+        taken = {(row["match_kind"], str(row["match_id"])) for row in rows if row["status"] == "matched"}
+        items = [self._bank_row(row, pool, taken, labels) for row in rows]
+        waiting = [item for item in items if item["status"] == "unmatched"]
+        return {
+            "items": items,
+            "summary": {
+                "matched": sum(1 for item in items if item["status"] == "matched"),
+                "unmatched": len(waiting),
+                "ignored": sum(1 for item in items if item["status"] == "ignored"),
+                "unmatched_in": round(sum(item["amount"] for item in waiting if item["amount"] > 0), 2),
+                "unmatched_out": round(-sum(item["amount"] for item in waiting if item["amount"] < 0), 2),
+            },
+        }
+
+    @staticmethod
+    def _bank_row(row: dict, pool: list[dict], taken: set, labels: dict) -> dict:
+        amount = money(row["amount"])
+        key = (row["match_kind"], str(row["match_id"])) if row["match_id"] else None
+        choices = bank.options({"amount": amount, "posted_on": row["posted_on"]}, pool, taken) if row["status"] == "unmatched" else []
+        return {
+            "id": str(row["id"]),
+            "posted_on": row["posted_on"],
+            "description": row["description"],
+            "amount": amount,
+            "status": row["status"],
+            "match_kind": row["match_kind"],
+            "match_id": str(row["match_id"]) if row["match_id"] else None,
+            "match_label": labels.get(key, "A record that is no longer listed") if key else "",
+            "reason": row["match_reason"] or "",
+            "by_person": row["matched_by"] is not None,
+            "options": [{"kind": r["kind"], "id": r["id"], "label": r["label"], "amount": round(r["cents"] / 100, 2)} for r in choices],
+        }

@@ -19,7 +19,8 @@ WHERE i.deleted_at IS NULL
 
 _PAYABLE = """
 SELECT s.id, s.supplier_name, s.number, s.amount, s.due_on, s.received_on, s.status, s.source, s.approver_user_id, s.approved_at,
-  s.scheduled_for, s.paid_on, s.po_number, s.spend_record_id, s.block_reason, s.cleared_flags, s.notes, s.category, s.created_at,
+  s.scheduled_for, s.paid_on,
+  s.po_number, s.spend_record_id, s.block_reason, s.cleared_flags, s.notes, s.category, s.discount_pct, s.discount_days, s.created_at,
   a.full_name AS approver_name
 FROM supplier_invoices s
 LEFT JOIN users a ON a.id = s.approver_user_id
@@ -32,7 +33,7 @@ _RECEIVABLE_COLUMNS = (
 )  # fmt: skip
 _PAYABLE_COLUMNS = (
     "supplier_name", "number", "amount", "due_on", "status", "approver_user_id", "approved_at", "approved_by", "scheduled_for", "paid_on",
-    "po_number", "spend_record_id", "block_reason", "cleared_flags", "notes", "category",
+    "po_number", "spend_record_id", "block_reason", "cleared_flags", "notes", "category", "discount_pct", "discount_days",
 )  # fmt: skip
 
 
@@ -175,7 +176,7 @@ class InvoicingStore:
         return self._rows(
             """
             SELECT e.event, e.detail, e.automated, e.created_at, e.subject_kind AS kind, e.subject_id AS subject_id, u.full_name AS actor,
-              COALESCE(i.number, s.number, '') AS number, COALESCE(c.full_name, s.supplier_name, x.vendor, b.category, ci.title, '') AS who
+              COALESCE(i.number, s.number, '') AS number, COALESCE(c.full_name, s.supplier_name, x.vendor, b.category, ci.title, bl.description, '') AS who
             FROM invoice_events e
             LEFT JOIN users u ON u.id = e.actor_user_id
             LEFT JOIN invoices i ON i.id = e.subject_id
@@ -184,6 +185,7 @@ class InvoicingStore:
             LEFT JOIN expenses x ON x.id = e.subject_id
             LEFT JOIN budgets b ON b.id = e.subject_id
             LEFT JOIN compliance_items ci ON ci.id = e.subject_id
+            LEFT JOIN bank_lines bl ON bl.id = e.subject_id
             ORDER BY e.created_at DESC LIMIT %(n)s
             """,
             {"n": limit},
@@ -260,6 +262,36 @@ class InvoicingStore:
             {"d": done, "id": item_id},
         )
         return result.rowcount > 0
+
+    # bank lines -----------------------------------------------------------------------------
+
+    def bank_lines(self) -> list[dict]:
+        return self._rows(
+            "SELECT id, posted_on, description, amount, status, match_kind, match_id, match_reason, matched_by, matched_at, created_at "
+            "FROM bank_lines WHERE deleted_at IS NULL ORDER BY posted_on DESC, created_at DESC LIMIT 1000"
+        )
+
+    def bank_line(self, line_id: str) -> dict | None:
+        return self._one(
+            "SELECT id, posted_on, description, amount, status, match_kind, match_id, match_reason, matched_by, matched_at "
+            "FROM bank_lines WHERE id = %(id)s AND deleted_at IS NULL",
+            {"id": line_id},
+        )
+
+    def insert_bank_line(self, fields: dict, user_id: str) -> str:
+        row = self._conn.execute(
+            """
+            INSERT INTO bank_lines (tenant_id, posted_on, description, amount, status, match_kind, match_id, match_reason, matched_by, matched_at, imported_by)
+            VALUES (app_tenant(), %(posted_on)s, %(description)s, %(amount)s, %(status)s, %(match_kind)s, %(match_id)s, %(match_reason)s, NULL,
+              CASE WHEN %(status)s = 'matched' THEN now() END, %(u)s) RETURNING id
+            """,
+            {**fields, "u": user_id},
+        ).fetchone()
+        return str((row or {})["id"])
+
+    def update_bank_line(self, line_id: str, fields: dict) -> None:
+        sets = ", ".join(f"{name} = %({name})s" for name in fields)
+        self._conn.execute(f"UPDATE bank_lines SET {sets} WHERE id = %(id)s AND deleted_at IS NULL", {**fields, "id": line_id})  # noqa: S608
 
     def recurring(self) -> list[dict]:
         return self._rows(

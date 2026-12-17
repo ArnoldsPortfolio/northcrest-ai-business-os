@@ -1,7 +1,9 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import type { DiscountOffer } from "../finance";
 import { usd } from "../format";
+import { DiscountPanel } from "./DiscountPanel";
 import { type Aging, type Anomaly, BUCKETS, type Go, type Kpi, type Ref, type SlowPayer, type SummaryLine, type TrendMonth } from "../insights";
 
 type Open = (kind: "customer" | "supplier", id: string) => void;
@@ -14,9 +16,10 @@ export type InsightsData = {
   payableAging: Aging;
   slow: SlowPayer[];
   anomalies: Anomaly[];
+  discounts: { offers: DiscountOffer[]; missed: number; potential: number };
 };
 
-export function InsightsView({ data, onOpen, onGo }: { data: InsightsData; onOpen: Open; onGo: (go: Go) => void }) {
+export function InsightsView({ data, onOpen, onGo, onOpenBill }: { data: InsightsData; onOpen: Open; onGo: (go: Go) => void; onOpenBill: (id: string) => void }) {
   return (
     <div className="space-y-8">
       <section aria-label="Summary">
@@ -49,8 +52,10 @@ export function InsightsView({ data, onOpen, onGo }: { data: InsightsData; onOpe
             </li>
           ))}
         </ul>
-        <p className="mt-1 text-xs text-muted">Gross margin, burn and runway need your costs and a bank balance. They arrive with the next phase.</p>
+        <p className="mt-1 text-xs text-muted">Gross margin, burn and runway are on the Profit tab. They use your approved costs, and runway needs the cash you type.</p>
       </section>
+
+      <DiscountPanel offers={data.discounts.offers} missed={data.discounts.missed} potential={data.discounts.potential} onOpen={onOpenBill} />
 
       <Trend months={data.trend} onOpen={onOpen} />
 

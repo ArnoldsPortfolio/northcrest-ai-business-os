@@ -4,6 +4,7 @@ from datetime import date, datetime, timezone
 
 from northcrest_invoicing import settings as cfg
 from northcrest_invoicing.automation import InvoiceAutomation
+from northcrest_invoicing.bank_actions import BankActions
 from northcrest_invoicing.board import InvoiceBoard, guard
 from northcrest_invoicing.errors import InvoicingNotFound, InvoicingRejected
 from northcrest_invoicing.finance_actions import FinanceActions
@@ -25,6 +26,7 @@ class InvoiceDesk:
         self._suppliers = PayableActions(store, self._now, self._settings)
         self.finance = FinanceBoard(store, self._today)
         self._finance = FinanceActions(store, self._now)
+        self._bank = BankActions(store)
 
     # customer invoices ---------------------------------------------------
 
@@ -151,6 +153,25 @@ class InvoiceDesk:
         guard(role)
         message = self._finance.complete_compliance(user_id, item_id, done)
         return {"message": message, **self.finance.compliance(role)}
+
+    # bank lines -------------------------------------------------------------
+
+    def import_bank(self, role: str, user_id: str, text: object) -> dict:
+        guard(role)
+        result = self._bank.import_statement(user_id, text)
+        return {"message": f"{result['added']} lines added, {result['matched']} matched", "result": result, **self.finance.bank(role)}
+
+    def match_bank(self, role: str, user_id: str, line_id: str, kind: object, record_id: object) -> dict:
+        guard(role)
+        return {"message": self._bank.match(user_id, line_id, kind, record_id), **self.finance.bank(role)}
+
+    def unmatch_bank(self, role: str, user_id: str, line_id: str) -> dict:
+        guard(role)
+        return {"message": self._bank.unmatch(user_id, line_id), **self.finance.bank(role)}
+
+    def ignore_bank(self, role: str, user_id: str, line_id: str, note: object) -> dict:
+        guard(role)
+        return {"message": self._bank.ignore(user_id, line_id, note), **self.finance.bank(role)}
 
     # recurring ------------------------------------------------------------
 

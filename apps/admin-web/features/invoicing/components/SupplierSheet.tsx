@@ -87,6 +87,7 @@ function Body({ detail, port, today, apply }: { detail: PayableDetail; port: Bil
       <Primary detail={detail} port={port} apply={apply} />
       {open ? <MatchBox detail={detail} port={port} apply={apply} /> : null}
       <CategoryBox detail={detail} port={port} apply={apply} />
+      {open ? <TermsBox detail={detail} port={port} apply={apply} /> : null}
       {open ? <EditBox detail={detail} port={port} apply={apply} /> : null}
       {open && detail.state !== "blocked" ? <BlockBox detail={detail} port={port} apply={apply} /> : null}
       <Timeline events={detail.events} />
@@ -207,6 +208,31 @@ function CategoryBox({ detail, port, apply }: { detail: PayableDetail; port: Bil
           ))}
         </select>
       </label>
+      <ErrorLine text={error} />
+    </div>
+  );
+}
+
+function TermsBox({ detail, port, apply }: { detail: PayableDetail; port: BillingPort; apply: (r: PayableResult) => void }) {
+  const { pending, error, run } = useAction();
+  const [pct, setPct] = useState(detail.discountPct ? String(detail.discountPct) : "");
+  const [days, setDays] = useState(detail.discountDays ? String(detail.discountDays) : "");
+  return (
+    <div className="rounded-2xl border border-line p-3">
+      <p className="text-xs text-muted">Early-pay terms (optional). For 2/10 net 30, type 2 and 10.</p>
+      <div className="mt-1 grid grid-cols-2 gap-2">
+        <label className="text-xs text-muted">
+          Discount percent
+          <input className={FIELD} inputMode="decimal" value={pct} onChange={(event) => setPct(event.target.value)} />
+        </label>
+        <label className="text-xs text-muted">
+          If paid within (days)
+          <input className={FIELD} inputMode="numeric" value={days} onChange={(event) => setDays(event.target.value)} />
+        </label>
+      </div>
+      <Button type="button" size="sm" variant="outline" className="mt-2" disabled={pending} onClick={() => run(() => port.updatePayable(detail.id, { discountPct: Number(pct || 0), discountDays: Number(days || 0) })).then((r) => r && apply(r))}>
+        Save terms
+      </Button>
       <ErrorLine text={error} />
     </div>
   );

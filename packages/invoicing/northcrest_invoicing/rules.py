@@ -2,6 +2,8 @@
 
 from datetime import date, timedelta
 
+from northcrest_invoicing.errors import InvoicingRejected
+
 DUE_SOON_DAYS = 7
 CUSTOMER_STATES = ("draft", "sent", "viewed", "partially_paid", "paid", "overdue", "disputed")
 SUPPLIER_STATES = ("received", "awaiting_approval", "scheduled", "paid", "overdue", "blocked")
@@ -238,3 +240,17 @@ def may_decide_expense(role: str, user_id: str, expense: dict) -> bool:
     if role == "owner":
         return True
     return money(expense["amount"]) < OWNER_ONLY_OVER and str(expense.get("submitted_by") or "") != user_id
+
+
+def clean_terms(pct: object, days: object) -> dict:
+    """Early-pay discount terms. A percentage of zero means none."""
+    try:
+        percent = round(float(pct or 0), 2)
+        window = int(days or 0)
+    except (TypeError, ValueError):
+        raise InvoicingRejected("The discount and the number of days must be numbers") from None
+    if percent == 0:
+        return {"discount_pct": 0.0, "discount_days": 0}
+    if percent < 0 or percent > 50 or window < 1 or window > 120:
+        raise InvoicingRejected("The discount must be between 0 and 50 percent, paid within 1 to 120 days")
+    return {"discount_pct": percent, "discount_days": window}

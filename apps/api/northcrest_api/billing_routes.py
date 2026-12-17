@@ -100,6 +100,34 @@ def save_budgets(request: Request, body: dict = Body(...)) -> dict:
     return _run(request, body, lambda desk, user: desk.save_budgets(user.role, user.user_id, body.get("items")))
 
 
+@router.get("/bank")
+def bank(request: Request) -> dict:
+    return _run(request, None, lambda desk, user: desk.finance.bank(user.role))
+
+
+@router.post("/bank/import")
+def import_bank(request: Request, body: dict = Body(...)) -> dict:
+    return _run(request, body, lambda desk, user: desk.import_bank(user.role, user.user_id, body.get("text")))
+
+
+@router.post("/bank/{line_id}/match")
+def match_bank(line_id: str, request: Request, body: dict = Body(...)) -> dict:
+    checked = _record_id(line_id)
+    return _run(request, body, lambda desk, user: desk.match_bank(user.role, user.user_id, checked, body.get("kind"), body.get("record_id")))
+
+
+@router.post("/bank/{line_id}/unmatch")
+def unmatch_bank(line_id: str, request: Request) -> dict:
+    checked = _record_id(line_id)
+    return _run(request, None, lambda desk, user: desk.unmatch_bank(user.role, user.user_id, checked))
+
+
+@router.post("/bank/{line_id}/ignore")
+def ignore_bank(line_id: str, request: Request, body: dict = Body(...)) -> dict:
+    checked = _record_id(line_id)
+    return _run(request, body, lambda desk, user: desk.ignore_bank(user.role, user.user_id, checked, body.get("note")))
+
+
 @router.get("/compliance")
 def compliance(request: Request) -> dict:
     return _run(request, None, lambda desk, user: desk.finance.compliance(user.role))

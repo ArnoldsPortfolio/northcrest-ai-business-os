@@ -55,6 +55,8 @@ export type Payable = {
   blockReason: string;
   source: string;
   category: string;
+  discountPct: number;
+  discountDays: number;
   nextAction: NextAction;
   flags: Flag[];
   dueSoon: boolean;
@@ -148,10 +150,10 @@ export type NewInvoiceInput = {
 };
 export type PaymentInput = { amount: number; kind: PaymentKind; method: PaymentMethod; receivedOn?: string; note?: string };
 export type ResolveInput = { outcome: "keep" | "credit"; creditAmount?: number; note: string };
-export type CaptureInput = { text?: string; supplierName?: string; number?: string; amount?: number; dueOn?: string; poNumber?: string };
+export type CaptureInput = { text?: string; supplierName?: string; number?: string; amount?: number; dueOn?: string; poNumber?: string; discountPct?: number; discountDays?: number };
 export type RecurringInput = { contactId: string; title: string; amount: number; cadence: "weekly" | "monthly" | "quarterly"; startOn: string; netDays: number };
 export type ReceivableEdit = { dueOn?: string; contactId?: string; title?: string; amount?: number };
-export type PayableEdit = { supplierName?: string; number?: string; amount?: number; dueOn?: string; poNumber?: string; category?: string };
+export type PayableEdit = { supplierName?: string; number?: string; amount?: number; dueOn?: string; poNumber?: string; category?: string; discountPct?: number; discountDays?: number };
 
 export type ExpenseStatus = "submitted" | "approved" | "rejected";
 export type Expense = {
@@ -184,8 +186,29 @@ export type ComplianceKind = "tax" | "license" | "insurance" | "other";
 export type ComplianceItem = { id: string; title: string; kind: ComplianceKind; dueOn: string; note: string; done: boolean; doneAt: string | null };
 export type ComplianceInput = { title: string; kind: ComplianceKind; dueOn: string; note?: string };
 
-export type AuditItem = { event: string; detail: string; automated: boolean; createdAt: string; actor: string | null; kind: "customer" | "supplier" | "expense" | "budget" | "compliance"; subjectId: string; number: string; who: string };
+export type BankStatus = "unmatched" | "matched" | "ignored";
+export type BankKind = "invoice" | "bill" | "expense";
+export type BankOption = { kind: BankKind; id: string; label: string; amount: number };
+export type BankLine = {
+  id: string;
+  postedOn: string;
+  description: string;
+  amount: number;
+  status: BankStatus;
+  matchKind: BankKind | null;
+  matchId: string | null;
+  matchLabel: string;
+  reason: string;
+  byPerson: boolean;
+  options: BankOption[];
+};
+export type BankSummary = { matched: number; unmatched: number; ignored: number; unmatchedIn: number; unmatchedOut: number };
+export type BankBoard = { items: BankLine[]; summary: BankSummary };
+export type BankImport = { added: number; matched: number; duplicates: number; skipped: { line: string; reason: string }[] };
+export type BankResult = BankBoard & { message: string; result?: BankImport };
 
-export type Section = "overview" | "customers" | "suppliers" | "cash" | "insights" | "forecast" | "expenses" | "profit" | "close" | "review" | "automations" | "controls";
+export type AuditItem = { event: string; detail: string; automated: boolean; createdAt: string; actor: string | null; kind: "customer" | "supplier" | "expense" | "budget" | "compliance" | "bank"; subjectId: string; number: string; who: string };
+
+export type Section = "overview" | "customers" | "suppliers" | "cash" | "insights" | "forecast" | "expenses" | "profit" | "bank" | "tax" | "close" | "review" | "automations" | "controls";
 export type ReceivableFilter = "all" | "open" | ReceivableState | "due_soon" | "attention";
 export type PayableFilter = "all" | "open" | PayableState | "due_soon" | "attention";

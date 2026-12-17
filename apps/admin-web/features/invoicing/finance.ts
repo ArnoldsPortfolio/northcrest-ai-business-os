@@ -24,7 +24,7 @@ export function readReceipt(text: string): { vendor: string; amount: number; spe
 
 // costs -----------------------------------------------------------------------------------
 
-export type Cost = { kind: "expense" | "bill"; id: string; date: string; category: string; amount: number; label: string; contactId: string | null; invoiceId: string | null };
+export type Cost = { kind: "expense" | "bill"; id: string; vendor: string; date: string; category: string; amount: number; label: string; contactId: string | null; invoiceId: string | null };
 export type LeftOut = { kind: "expense" | "bill"; id: string; label: string; amount: number; reason: string };
 
 /** Approved expenses and supplier bills, by the date spent or received. Anything uncertain is listed as left out. */
@@ -33,7 +33,7 @@ export function costRecords(expenses: Expense[], payables: Payable[]): { costs: 
   const left: LeftOut[] = [];
   for (const row of expenses) {
     const label = `${row.vendor}${row.description ? ` · ${row.description}` : ""}`;
-    if (row.status === "approved") costs.push({ kind: "expense", id: row.id, date: row.spentOn, category: row.category, amount: row.amount, label, contactId: row.contactId, invoiceId: row.invoiceId });
+    if (row.status === "approved") costs.push({ kind: "expense", id: row.id, vendor: row.vendor, date: row.spentOn, category: row.category, amount: row.amount, label, contactId: row.contactId, invoiceId: row.invoiceId });
     else if (row.status === "submitted") left.push({ kind: "expense", id: row.id, label, amount: row.amount, reason: "Waiting for approval, so not counted yet." });
   }
   for (const bill of payables) {
@@ -42,12 +42,12 @@ export function costRecords(expenses: Expense[], payables: Payable[]): { costs: 
     if (bill.amount <= 0) continue;
     if (bill.flags.some((flag) => flag.key === "duplicate")) left.push({ kind: "bill", id: bill.id, label, amount: bill.amount, reason: "Possible duplicate, so not counted twice." });
     else if (!date) left.push({ kind: "bill", id: bill.id, label, amount: bill.amount, reason: "No date, so it cannot be placed in a month." });
-    else costs.push({ kind: "bill", id: bill.id, date, category: bill.category || "Other", amount: bill.amount, label, contactId: null, invoiceId: null });
+    else costs.push({ kind: "bill", id: bill.id, vendor: bill.supplier, date, category: bill.category || "Other", amount: bill.amount, label, contactId: null, invoiceId: null });
   }
   return { costs, left };
 }
 
-const costRef = (cost: Cost): Ref & { source: Cost["kind"] } => ({ kind: "supplier", id: cost.id, label: `${cost.kind === "bill" ? "Bill" : "Expense"} · ${cost.label}`, amount: cost.amount, source: cost.kind });
+export const costRef = (cost: Cost): Ref & { source: Cost["kind"] } => ({ kind: "supplier", id: cost.id, label: `${cost.kind === "bill" ? "Bill" : "Expense"} · ${cost.label}`, amount: cost.amount, source: cost.kind });
 export type CostRef = ReturnType<typeof costRef>;
 
 // budgets ---------------------------------------------------------------------------------
@@ -254,3 +254,48 @@ export function averageMonthlyRevenue(receivables: Receivable[], today: string):
 }
 
 export const soonCutoff = (today: string) => addDays(today, 30);
+
+// early-pay discounts ----------------------------------------------------------------------
+
+export type DiscountOffer = {
+  id: string;
+  supplier: string;
+  number: string;
+  amount: number;
+  pct: number;
+  deadline: string;
+  daysLeft: number;
+  saving: number;
+  annualized: number | null;
+  hold: string | null;
+};
+
+/** Open bills with early-pay terms. The deadline counts from the day the bill was received. A flagged bill is shown but held for review. */
+export function discountOffers(payables: Payable[], today: string): { offers: DiscountOffer[]; missed: number; potential: number } {
+  const offers: DiscountOffer[] = [];
+  let missed = 0;
+  for (const bill of payables) {
+    if (bill.state === "paid" || bill.discountPct <= 0 || bill.discountDays <= 0 || !bill.receivedOn || bill.amount <= 0) continue;
+    const deadline = addDays(bill.receivedOn, bill.discountDays);
+    if (deadline < today) {
+      missed += 1;
+      continue;
+    }
+    const gap = bill.dueOn ? daysBetween(deadline, bill.dueOn) : 0;
+    const hold = bill.flags[0] ? `Review the ${bill.flags[0].label.toLowerCase()} first.` : bill.state === "blocked" ? "This bill is blocked." : null;
+    offers.push({
+      id: bill.id,
+      supplier: bill.supplier,
+      number: bill.number,
+      amount: bill.amount,
+      pct: bill.discountPct,
+      deadline,
+      daysLeft: daysBetween(today, deadline),
+      saving: round((bill.amount * bill.discountPct) / 100),
+      annualized: gap > 0 ? Math.round(((bill.discountPct / (100 - bill.discountPct)) * (365 / gap)) * 100) : null,
+      hold,
+    });
+  }
+  offers.sort((a, b) => a.deadline.localeCompare(b.deadline));
+  return { offers, missed, potential: sum(offers.filter((offer) => !offer.hold).map((offer) => offer.saving)) };
+}

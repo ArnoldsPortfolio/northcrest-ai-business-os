@@ -9,11 +9,13 @@ import { usePorts } from "@/lib/ports";
 import { useResource } from "@/lib/use-resource";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
-import { averageMonthlyRevenue, budgetStatus, burn, costRecords, marginByMonth, profitability } from "../finance";
+import { averageMonthlyRevenue, budgetStatus, burn, costRecords, discountOffers, marginByMonth, profitability } from "../finance";
+import { taxYear } from "../tax";
 import { agingPayables, agingReceivables, buildClose, buildForecast, buildKpis, buildSummary, DEFAULT_FORECAST, findAnomalies, slowPayers } from "../insights";
-import type { PayableFilter, ReceivableFilter, Section } from "../types";
+import type { BankKind, PayableFilter, ReceivableFilter, Section } from "../types";
 import { AddExpenseSheet } from "./AddExpenseSheet";
 import { AddSupplierSheet } from "./AddSupplierSheet";
+import { type BankFilter, BankView } from "./BankView";
 import { AutomationsPanel } from "./AutomationsPanel";
 import { Notice } from "./bits";
 import { CashTimeline } from "./CashTimeline";
@@ -32,6 +34,7 @@ import { ReceivablesTable } from "./ReceivablesTable";
 import { ReviewQueue } from "./ReviewQueue";
 import { SummaryCards } from "./SummaryCards";
 import { SupplierSheet } from "./SupplierSheet";
+import { TaxView } from "./TaxView";
 
 const SECTIONS: { id: Section; label: string }[] = [
   { id: "overview", label: "Overview" },
@@ -42,13 +45,15 @@ const SECTIONS: { id: Section; label: string }[] = [
   { id: "forecast", label: "Forecast" },
   { id: "expenses", label: "Expenses" },
   { id: "profit", label: "Profit" },
+  { id: "bank", label: "Bank" },
+  { id: "tax", label: "Tax prep" },
   { id: "close", label: "Month-end" },
   { id: "review", label: "Review" },
   { id: "automations", label: "Automations" },
   { id: "controls", label: "Controls" },
 ];
 
-const FINANCE_SECTIONS: Section[] = ["insights", "forecast", "close", "expenses", "profit"];
+const FINANCE_SECTIONS: Section[] = ["insights", "forecast", "close", "expenses", "profit", "bank", "tax"];
 
 const isSection = (value: string | null): value is Section => SECTIONS.some((item) => item.id === value);
 
@@ -83,13 +88,13 @@ export function BillingScreen() {
   const finance = useResource(
     () =>
       FINANCE_SECTIONS.includes(section)
-        ? Promise.all([billing.receivables(), billing.payables(), billing.review(), billing.expenses(), billing.budgets(), billing.compliance()])
+        ? Promise.all([billing.receivables(), billing.payables(), billing.review(), billing.expenses(), billing.budgets(), billing.compliance(), billing.bank()])
         : Promise.resolve(null),
     `fin-${section}-${version}`,
   );
   const insights = useMemo(() => {
     if (!finance.data) return null;
-    const [rec, pay, rev, expenseBoard, budgetList, complianceList] = finance.data;
+    const [rec, pay, rev, expenseBoard, budgetList, complianceList, bankBoard] = finance.data;
     const now = dashboard.data?.today ?? new Date().toISOString().slice(0, 10);
     const forecast = buildForecast(rec, pay, now, DEFAULT_FORECAST);
     const { costs } = costRecords(expenseBoard.items, pay);
@@ -101,14 +106,16 @@ export function BillingScreen() {
       expenseBoard,
       budgetList,
       complianceList,
+      bankBoard,
       costs,
       averageRevenue: averageMonthlyRevenue(rec, now),
       budgetView: budgetStatus(budgetList, costs, now),
       margins: marginByMonth(rec, costs, now),
       burn: burn(rec, costs, now, cashValue),
       profit: profitability(rec, costs),
-      close: buildClose(rec, pay, rev, now, { expenses: expenseBoard.items, compliance: complianceList }),
-      data: { summary: buildSummary(rec, pay, rev, forecast, now), ...buildKpis(rec, pay, now), receivableAging: agingReceivables(rec), payableAging: agingPayables(pay), slow: slowPayers(rec), anomalies: findAnomalies(rec, pay) },
+      taxYears: [String(Number(now.slice(0, 4))), String(Number(now.slice(0, 4)) - 1)].map((year) => taxYear(year, rec, costs)),
+      close: buildClose(rec, pay, rev, now, { expenses: expenseBoard.items, compliance: complianceList, bank: bankBoard.items }),
+      data: { summary: buildSummary(rec, pay, rev, forecast, now), ...buildKpis(rec, pay, now), receivableAging: agingReceivables(rec), payableAging: agingPayables(pay), slow: slowPayers(rec), anomalies: findAnomalies(rec, pay), discounts: discountOffers(pay, now) },
     };
   }, [finance.data, dashboard.data?.today, cashOnHand]);
 
@@ -128,6 +135,7 @@ export function BillingScreen() {
   }, []);
 
   const open = (kind: "customer" | "supplier", id: string) => (kind === "customer" ? setCustomerId(id) : setSupplierId(id));
+  const openRecord = (kind: BankKind, id: string) => (kind === "invoice" ? setCustomerId(id) : kind === "bill" ? setSupplierId(id) : setExpenseId(id));
   const today = dashboard.data?.today ?? new Date().toISOString().slice(0, 10);
   const reviewCount = dashboard.data?.reviewCount ?? 0;
 
@@ -244,7 +252,7 @@ export function BillingScreen() {
       {FINANCE_SECTIONS.includes(section) ? (
         insights ? (
           section === "insights" ? (
-            <InsightsView data={insights.data} onOpen={open} onGo={(target) => go(target.section, target.filter)} />
+            <InsightsView data={insights.data} onOpen={open} onGo={(target) => go(target.section, target.filter)} onOpenBill={setSupplierId} />
           ) : section === "forecast" ? (
             <ForecastView receivables={insights.rec} payables={insights.pay} today={insights.now} cash={cashOnHand} onCash={setCashOnHand} averageRevenue={insights.averageRevenue} onOpen={open} />
           ) : section === "expenses" ? (
@@ -260,6 +268,17 @@ export function BillingScreen() {
               onAdd={() => setAddingExpense(true)}
               onDone={changed}
             />
+          ) : section === "bank" ? (
+            <BankView
+              board={insights.bankBoard}
+              filter={(filterParam as BankFilter) || "unmatched"}
+              onFilter={(next) => go("bank", next)}
+              port={billing}
+              onOpen={openRecord}
+              onDone={changed}
+            />
+          ) : section === "tax" ? (
+            <TaxView years={insights.taxYears} dates={insights.complianceList.filter((item) => item.kind === "tax")} onOpen={open} onExpense={setExpenseId} onBill={setSupplierId} onGoClose={() => go("close")} />
           ) : section === "profit" ? (
             <ProfitView margins={insights.margins} burn={insights.burn} profit={insights.profit} cash={cashOnHand} onCash={setCashOnHand} onOpen={open} onExpense={setExpenseId} onBill={setSupplierId} />
           ) : (
