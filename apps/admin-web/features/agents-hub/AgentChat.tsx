@@ -232,7 +232,6 @@ export function AgentChat({ agentKey }: { agentKey: string }) {
             <Conversation
               messages={thread.detail?.messages ?? []}
               marks={thread.marks}
-              live={thread.live}
               sending={thread.sending}
               waitingApproval={thread.actions.some((item) => item.status === "proposed")}
               error={thread.error}
