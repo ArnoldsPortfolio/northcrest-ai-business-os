@@ -63,7 +63,7 @@ export function HomeScreen() {
 
   if (!canUseAssistant(session.role)) {
     return (
-      <div className="mx-auto flex w-full max-w-lg flex-col gap-6">
+      <div className="mx-auto flex w-full max-w-lg flex-col gap-6 md:max-w-xl lg:max-w-4xl 2xl:max-w-5xl">
         <HomeHeader state="idle" status="Not available" />
         <p className="text-sm text-muted">The Personal Assistant Agent is not available for this role.</p>
         <Link href="/dashboard" className="text-sm underline">
@@ -74,7 +74,7 @@ export function HomeScreen() {
   }
 
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-1.5rem)] w-full max-w-lg flex-col md:max-w-xl">
+    <div className="mx-auto flex min-h-[calc(100dvh-1.5rem)] w-full max-w-lg flex-col md:max-w-xl lg:max-w-4xl 2xl:max-w-5xl">
       <HomeHeader
         state={orbState}
         status="On the desk"
