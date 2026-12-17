@@ -186,6 +186,24 @@ def setup_status(request: Request) -> dict:
             ],
         },
         {
+            "id": "voice",
+            "name": "Phone receptionist (Twilio Voice)",
+            "purpose": "Answer calls with an automated receptionist that saves the caller as a lead, and connects a live person.",
+            "env": texting,
+            "ready": _ready(texting),
+            "urls": [
+                {"label": "When a call comes in", "value": f"{base}/v1/webhooks/twilio/voice"},
+                {"label": "Call status updates", "value": f"{base}/v1/webhooks/twilio/voice/status"},
+            ],
+            "steps": [
+                "Use the same Twilio number as texting (a number with voice turned on).",
+                "In Twilio, open the number, and under Voice set the incoming call webhook (POST) to the first address below.",
+                "Set the call status callback to the second address below.",
+                "In Settings, Phone receptionist, enter the number calls should transfer to, set your open hours, and turn it on.",
+                "Call the number from your own phone and check that the lead appears in Sales.",
+            ],
+        },
+        {
             "id": "meta",
             "name": "Facebook and Instagram lead ads (Meta)",
             "purpose": "Bring leads from Meta lead forms straight into Sales.",

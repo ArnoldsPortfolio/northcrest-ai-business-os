@@ -50,6 +50,7 @@ from northcrest_api.sales_routes import router as sales_router
 from northcrest_api.serialize import jsonable
 from northcrest_api.spend_routes import router as spend_router
 from northcrest_api.team_routes import router as team_router
+from northcrest_api.voice_routes import router as voice_router
 from northcrest_api.workflow_routes import router as workflow_router
 
 _docs = ApiDocsPolicy.from_environ().urls()
@@ -83,6 +84,7 @@ app.include_router(import_router)
 app.include_router(intake_router)
 app.include_router(connection_router)
 app.include_router(payment_router)
+app.include_router(voice_router)
 app.include_router(device_router)
 app.include_router(team_router)
 app.include_router(job_router)

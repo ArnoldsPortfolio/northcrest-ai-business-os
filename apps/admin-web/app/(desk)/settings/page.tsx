@@ -63,6 +63,18 @@ export default function SettingsPage() {
         </span>
       </Link>
       <Link
+        href="/settings/voice"
+        className="glass-tile flex items-center justify-between gap-3 rounded-3xl p-5 transition-transform duration-200 hover:-translate-y-0.5"
+      >
+        <span>
+          <span className="block text-base font-medium text-ink">Phone receptionist</span>
+          <span className="block text-sm text-muted">Answers calls, saves callers as leads, connects a live person.</span>
+        </span>
+        <span aria-hidden className="text-muted">
+          →
+        </span>
+      </Link>
+      <Link
         href="/settings/setup"
         className="glass-tile flex items-center justify-between gap-3 rounded-3xl p-5 transition-transform duration-200 hover:-translate-y-0.5"
       >
