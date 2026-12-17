@@ -47,6 +47,7 @@ class MessageBody(BaseModel):
     text: str
     modality: str = "text"
     tenant_id: str | None = None
+    edit_message_id: str | None = None
 
 
 class VoiceSessionBody(BaseModel):
@@ -167,7 +168,7 @@ def stream_message(thread_id: str, body: MessageBody, request: Request) -> Strea
     _guard(user.role)
     reject_body_tenant(body.model_dump(), user)
     return StreamingResponse(
-        _events(database_url, user, checked, body.text, body.modality),
+        _events(database_url, user, checked, body.text, body.modality, body.edit_message_id),
         media_type="text/event-stream",
         headers={"cache-control": "no-cache", "x-accel-buffering": "no"},
     )
@@ -283,7 +284,7 @@ def speak_reply(body: SpeakBody, request: Request) -> Response:
     return Response(content=clip.content, media_type=clip.media_type, headers={"cache-control": "no-store"})
 
 
-def _events(database_url: str, user, thread_id: str, text: str, modality: str) -> Iterator[str]:
+def _events(database_url: str, user, thread_id: str, text: str, modality: str, edit_message_id: str | None = None) -> Iterator[str]:
     try:
         with tenant_connection(database_url, user.tenant_id) as conn:
             service = build_assistant(conn)
@@ -292,8 +293,8 @@ def _events(database_url: str, user, thread_id: str, text: str, modality: str) -
                 yield _sse({"delta": result["reply"]["body"]})
                 yield _sse({"done": True, "reply": result["reply"], "suggestions": result["suggestions"]})
                 return
-            for delta in service.iter_live(user.role, user.user_id, thread_id, text, modality):
-                yield _sse({"delta": delta})
+            for item in service.iter_live(user.role, user.user_id, thread_id, text, modality, edit_message_id):
+                yield _sse({"delta": item} if isinstance(item, str) else {"activity": item})
             yield _sse({"done": True, **service.live_payload()})
     except (AssistantNotFound, AssistantForbidden, AssistantRejected) as exc:
         yield _sse({"error": str(exc)})

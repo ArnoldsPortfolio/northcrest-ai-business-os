@@ -205,3 +205,58 @@ def test_status_names_the_model_and_not_a_key() -> None:
     assert status["model"] == "gpt-6-luna"
     assert status["voice_mode"] == "push_to_talk"
     assert "sk-" not in str(status)
+
+
+def test_chat_runs_a_lookup_mid_answer_and_reports_each_step() -> None:
+    from northcrest_assistant.tool_loop import ScriptedToolTokens
+
+    service, threads, _ = _service(FixedFleet())
+    service._legacy_graph = False
+    service._fleet = FixedFleet()
+    call = {"id": "c1", "name": "fleet_counts", "arguments": "{}"}
+    script = ScriptedToolTokens([("Let me check. ", call), ("You have open work.",)])
+    service._tokens = script
+    opened = service.open_thread("owner", "user-1", "text")
+    items = list(service.iter_live("owner", "user-1", opened["id"], "How busy are we?", "text"))
+    text = "".join(item for item in items if isinstance(item, str))
+    steps = [item for item in items if isinstance(item, dict)]
+    assert text == "Let me check. You have open work."
+    assert [(step["tool"], step["state"]) for step in steps] == [("fleet_counts", "active"), ("fleet_counts", "done")]
+    assert steps[0]["label"] == "Counting open work"
+    tool_turn = script.seen[1][-1]
+    assert tool_turn["role"] == "tool" and "counts" in tool_turn["content"]
+    assert threads.messages[-1]["body"] == text
+    assert service.live_payload()["owner_message_id"] == threads.messages[0]["id"]
+
+
+def test_chat_never_runs_a_write_tool_and_reports_the_failure() -> None:
+    from northcrest_assistant.tool_loop import ScriptedToolTokens
+
+    service, _, _ = _service(FixedFleet())
+    service._legacy_graph = False
+    service._fleet = FixedFleet()
+    call = {"id": "c1", "name": "propose_banned_term", "arguments": '{"term": "x"}'}
+    service._tokens = ScriptedToolTokens([(call,), ("Sorry.",)])
+    opened = service.open_thread("owner", "user-1", "text")
+    items = list(service.iter_live("owner", "user-1", opened["id"], "Ban a word", "text"))
+    assert [item["state"] for item in items if isinstance(item, dict)] == ["active", "failed"]
+
+
+def test_editing_an_owner_message_replaces_it_and_what_followed() -> None:
+    import pytest
+    from northcrest_assistant.errors import AssistantNotFound
+    from northcrest_assistant.live_turn import ScriptedTokens
+
+    service, threads, _ = _service(FixedFleet())
+    service._legacy_graph = False
+    service._tokens = ScriptedTokens(("One",))
+    opened = service.open_thread("owner", "user-1", "text")
+    list(service.iter_live("owner", "user-1", opened["id"], "First", "text"))
+    list(service.iter_live("owner", "user-1", opened["id"], "Second", "text"))
+    second = [row for row in threads.messages if row["role"] == "owner"][1]
+    list(service.iter_live("owner", "user-1", opened["id"], "Second, reworded", "text", second["id"]))
+    owner_lines = [row["body"] for row in threads.messages if row["role"] == "owner"]
+    assert owner_lines == ["First", "Second, reworded"]
+    assert [row["role"] for row in threads.messages] == ["owner", "assistant", "owner", "assistant"]
+    with pytest.raises(AssistantNotFound):
+        list(service.iter_live("owner", "user-1", opened["id"], "x", "text", "missing"))

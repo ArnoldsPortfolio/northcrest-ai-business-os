@@ -29,13 +29,15 @@ export function appendTurn(
   if (prior?.role === "owner" && prior.body === text && last?.role === "assistant" && last.body === turn.reply.body) {
     return detail;
   }
-  const owner: AssistantMessage = sent ?? {
+  const base: AssistantMessage = sent ?? {
     id: `local-${detail.messages.length + 1}`,
     role: "owner",
     modality,
     body: text,
     model: null,
   };
+  // The server's id lets this line be edited later.
+  const owner = turn.ownerMessageId ? { ...base, id: turn.ownerMessageId } : base;
   return { ...detail, messages: [...detail.messages, owner, turn.reply] };
 }
 

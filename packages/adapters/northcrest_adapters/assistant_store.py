@@ -146,6 +146,21 @@ class AssistantMessageRepository:
         ).fetchall()
         return [plain_row(row) for row in rows]
 
+    def truncate_from(self, thread_id: str, message_id: str) -> int:
+        """Hides one owner line and everything after it. Returns how many lines were hidden."""
+        cursor = self._conn.execute(
+            """
+            UPDATE assistant_messages SET deleted_at = now()
+            WHERE thread_id = %(thread_id)s AND deleted_at IS NULL
+              AND ordinal >= (
+                SELECT ordinal FROM assistant_messages
+                WHERE id = %(message_id)s AND thread_id = %(thread_id)s AND role = 'owner' AND deleted_at IS NULL
+              )
+            """,
+            {"thread_id": thread_id, "message_id": message_id},
+        )
+        return int(cursor.rowcount)
+
     def append(self, message: NewMessage) -> dict:
         row = self._conn.execute(
             """
@@ -252,6 +267,9 @@ class AssistantThreadStore:
 
     def list_messages(self, thread_id: str, limit: int) -> list[dict]:
         return self._messages.list_for_thread(thread_id, limit)
+
+    def truncate_from(self, thread_id: str, message_id: str) -> int:
+        return self._messages.truncate_from(thread_id, message_id)
 
     def append_message(self, message: NewMessage) -> dict:
         saved = self._messages.append(message)

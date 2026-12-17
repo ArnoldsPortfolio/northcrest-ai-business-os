@@ -1,4 +1,4 @@
-import type { AssistantPort } from "../ports";
+import type { AssistantPort, StreamOptions } from "../ports";
 import type {
   AgentCatalogResponse,
   AgentProfile,
@@ -176,6 +176,7 @@ export class MockAssistantAdapter implements AssistantPort {
   }));
   private suggestions = [QUOTE, INVOICE];
   private seq = 1;
+  private lastOwnerId = "";
 
   async status(): Promise<AssistantStatus> {
     return {
@@ -323,10 +324,40 @@ export class MockAssistantAdapter implements AssistantPort {
     return { ...row };
   }
 
-  async streamMessage(threadId: string, text: string, onDelta: (delta: string) => void): Promise<TurnResult> {
+  /** Demo only: a short pause, then the reply in word chunks, so the thinking and streaming states can be seen. */
+  async streamMessage(
+    threadId: string,
+    text: string,
+    onDelta: (delta: string) => void,
+    _modality?: "text" | "voice",
+    signal?: AbortSignal,
+    options: StreamOptions = {},
+  ): Promise<TurnResult> {
+    const thread = this.threads.find((item) => item.id === threadId);
+    if (thread && options.editMessageId) {
+      const at = thread.messages.findIndex((item) => item.id === options.editMessageId);
+      if (at >= 0) thread.messages = thread.messages.slice(0, at);
+    }
     const turn = await this.sendMessage(threadId, text);
-    onDelta(turn.reply.body);
-    return turn;
+    const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    const stopIfAsked = () => {
+      if (signal?.aborted) throw new DOMException("Stopped", "AbortError");
+    };
+    await pause(500);
+    stopIfAsked();
+    // Demo only: the real app reports the lookups the agent actually ran.
+    if (!text.startsWith("Start now:") && /open|lead|quote|invoice|busy|sales/i.test(text)) {
+      options.onActivity?.({ id: "demo-1", label: "Counting open work", state: "active" });
+      await pause(600);
+      stopIfAsked();
+      options.onActivity?.({ id: "demo-1", label: "Counting open work", state: "done" });
+    }
+    for (const word of turn.reply.body.split(/(?<=\s)/)) {
+      onDelta(word);
+      await pause(35);
+      stopIfAsked();
+    }
+    return { ...turn, ownerMessageId: this.lastOwnerId };
   }
 
   async sendMessage(threadId: string, text: string): Promise<TurnResult> {
@@ -345,6 +376,7 @@ export class MockAssistantAdapter implements AssistantPort {
       model: "mock",
     };
     const owner: AssistantMessage = { id: `msg-owner-${this.seq}`, role: "owner", modality: "text", body: text, model: null };
+    this.lastOwnerId = owner.id;
     if (thread) {
       thread.messages = [...thread.messages, owner, reply];
       if (!thread.title.trim()) thread.title = text.trim().slice(0, 80);

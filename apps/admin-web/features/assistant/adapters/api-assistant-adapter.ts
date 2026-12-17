@@ -1,5 +1,5 @@
 import { api } from "@/lib/api";
-import type { AssistantPort } from "../ports";
+import type { AssistantPort, StreamOptions } from "../ports";
 import { takeEvents } from "../sse";
 import type {
   AgentCatalogResponse,
@@ -156,11 +156,14 @@ export class ApiAssistantAdapter implements AssistantPort {
     text: string,
     onDelta: (delta: string) => void,
     modality: "text" | "voice" = "text",
+    signal?: AbortSignal,
+    options: StreamOptions = {},
   ): Promise<TurnResult> {
     const response = await fetch(`/api/backend/v1/assistant/threads/${threadId}/stream`, {
+      signal,
       method: "POST",
       headers: { "content-type": "application/json", accept: "text/event-stream" },
-      body: JSON.stringify({ text, modality }),
+      body: JSON.stringify({ text, modality, edit_message_id: options.editMessageId }),
     });
     if (!response.ok || !response.body) {
       throw new Error("The message was not sent.");
@@ -172,6 +175,7 @@ export class ApiAssistantAdapter implements AssistantPort {
     let suggestions: Suggestion[] = [];
     let outboundDraft: TurnResult["outboundDraft"] = null;
     let actions: ProposedAction[] = [];
+    let ownerMessageId: string | undefined;
     while (true) {
       const step = await reader.read();
       if (step.done) break;
@@ -181,6 +185,8 @@ export class ApiAssistantAdapter implements AssistantPort {
       for (const event of parsed.events) {
         if (event.error) throw new Error(event.error);
         if (event.delta) onDelta(event.delta);
+        if (event.activity) options.onActivity?.(event.activity);
+        if (event.owner_message_id) ownerMessageId = event.owner_message_id;
         if (event.reply) reply = mapMessage(event.reply);
         if (event.suggestions) suggestions = (event.suggestions as SuggestionDto[]).map(mapSuggestion);
         if (event.outbound_draft?.body) outboundDraft = mapOutbound(event.outbound_draft);
@@ -188,7 +194,7 @@ export class ApiAssistantAdapter implements AssistantPort {
       }
     }
     if (!reply) throw new Error("The message was not sent.");
-    return { reply, suggestions, memoriesProposed: [], mode: "live", outboundDraft, actions };
+    return { reply, suggestions, memoriesProposed: [], mode: "live", outboundDraft, actions, ownerMessageId };
   }
 }
 

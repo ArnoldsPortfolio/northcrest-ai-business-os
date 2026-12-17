@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import { RichText } from "../chat/rich-text";
 import { splitBody } from "../message-table";
 import type { AssistantMessage } from "../types";
 
@@ -8,9 +9,7 @@ export function MessageBody({ body }: { body: string }) {
     <div className="space-y-2">
       {splitBody(body).map((part, index) =>
         part.kind === "text" ? (
-          <p key={`t-${index}-${part.text.slice(0, 12)}`} className="whitespace-pre-wrap">
-            {part.text}
-          </p>
+          <RichText key={`t-${index}-${part.text.length}`} text={part.text} />
         ) : (
           <div key={`g-${index}-${part.header.join("|")}`} className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-sm">
@@ -55,13 +54,20 @@ export function MessageBody({ body }: { body: string }) {
 export function MessageBubble({ message }: { message: AssistantMessage }) {
   const mine = message.role === "owner";
   const wide = !mine && message.body.includes("|");
+  if (!mine) {
+    // Answers are plain text on the page, not a box, so long replies can breathe.
+    return (
+      <div className="chat-enter max-w-[46rem] text-base text-ink">
+        <MessageBody body={message.body} />
+      </div>
+    );
+  }
   return (
-    <div className={cn("flex", mine ? "justify-end" : "justify-start")}>
+    <div className="chat-enter flex justify-end">
       <div
         className={cn(
-          "glass-tile rounded-3xl px-4 py-3 text-base leading-relaxed text-ink",
-          wide ? "w-full max-w-full" : "max-w-[85%] md:max-w-[75%]",
-          mine ? "bg-ink/20" : "bg-ink/10",
+          "glass-tile rounded-3xl bg-ink/20 px-4 py-3 text-base leading-relaxed text-ink",
+          wide ? "w-full" : "max-w-[85%] md:max-w-[75%]",
         )}
       >
         <MessageBody body={message.body} />

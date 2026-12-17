@@ -39,9 +39,11 @@ class ScriptedTokens:
 class LiveTurn:
     """Saves the owner line, streams the reply, then saves that reply on the same thread."""
 
-    def __init__(self, threads, tokens: TokenSource | None, suggestions_for) -> None:
+    def __init__(self, threads, tokens: TokenSource | None, suggestions_for, loop=None) -> None:
         self._threads = threads
         self._tokens = tokens
+        self._loop = loop
+        self.owner_saved: dict = {}
         self._suggestions_for = suggestions_for
         self._gate = InputGate()
         self.saved: dict = {}
@@ -56,12 +58,13 @@ class LiveTurn:
         note: str = "",
         system: str = "",
         offline: str = "",
-    ) -> Iterator[str]:
+    ) -> Iterator[str | dict]:
         cleaned = self._gate.admit(text)
-        self._threads.append_message(NewMessage(thread_id, "owner", modality, cleaned))  # type: ignore[arg-type]
+        self.owner_saved = self._threads.append_message(NewMessage(thread_id, "owner", modality, cleaned))  # type: ignore[arg-type]
         parts: list[str] = []
         for delta in self._deltas(history, cleaned, note, system, offline):
-            parts.append(delta)
+            if isinstance(delta, str):
+                parts.append(delta)
             yield delta
         body = "".join(parts) or MISSING_MODEL
         self.saved = self._threads.append_message(NewMessage(thread_id, "assistant", modality, body, model="harness"))  # type: ignore[arg-type]
@@ -81,7 +84,7 @@ class LiveTurn:
         own = followups.present(followups.parse(raw, asked), thread_id)
         return own or desk
 
-    def _deltas(self, history: list[dict[str, str]], text: str, note: str = "", system: str = "", offline: str = "") -> Iterator[str]:
+    def _deltas(self, history: list[dict[str, str]], text: str, note: str = "", system: str = "", offline: str = "") -> Iterator[str | dict]:
         if self._tokens is None:
             logger.warning("OPENAI_API_KEY is not set; the assistant reply is not a model answer")
             yield offline.strip() or MISSING_MODEL
@@ -91,7 +94,10 @@ class LiveTurn:
             prompt = f"{prompt} {note.strip()}"
         messages = [{"role": "system", "content": prompt}, *history, {"role": "user", "content": text}]
         try:
-            yield from self._tokens.stream(messages)
+            if self._loop is not None:
+                yield from self._loop.run(messages)
+            else:
+                yield from self._tokens.stream(messages)
         except Exception:
             logger.exception("assistant model stream failed")
             yield FAILED_MODEL

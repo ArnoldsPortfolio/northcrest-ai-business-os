@@ -12,6 +12,7 @@ from northcrest_assistant.access import AssistantAccess
 from northcrest_assistant.action_service import present_action
 from northcrest_assistant.agent_catalog import PERSONAL_KEY, AgentCatalog, AgentSpec
 from northcrest_assistant.agent_replies import merge_draft, offline_reply, outbound_draft, system_for
+from northcrest_assistant.clock import SystemClock
 from northcrest_assistant.context import ContextBuilder
 from northcrest_assistant.errors import AssistantForbidden, AssistantNotFound, AssistantRejected
 from northcrest_assistant.graph import AssistantGraph
@@ -21,6 +22,8 @@ from northcrest_assistant.ports import SuggestionStorePort, ThreadStorePort
 from northcrest_assistant.schemas import NewThread, ThreadRecord
 from northcrest_assistant.suggestions.present import SuggestionPresenter
 from northcrest_assistant.suggestions.topics import recent_text
+from northcrest_assistant.tool_loop import ToolLoop
+from northcrest_assistant.tools import ToolRunner
 
 _NAME = "Personal Assistant Agent"
 _CHANNELS = frozenset({"text", "voice"})
@@ -175,7 +178,9 @@ class AssistantService:
             "trace": list(final.get("verifier_trace") or []),
         }
 
-    def iter_live(self, role: str, user_id: str, thread_id: str, text: str, modality: str) -> Iterator[str]:
+    def iter_live(
+        self, role: str, user_id: str, thread_id: str, text: str, modality: str, edit_message_id: str | None = None
+    ) -> Iterator[str | dict]:
         self._require(role)
         row = self._require_thread(user_id, thread_id)
         spec = self._known(row.agent_key)
@@ -185,13 +190,15 @@ class AssistantService:
         cleaned = self._checked_text(text)
         if modality not in _MODALITIES:
             raise AssistantRejected("Modality must be text or voice")
+        if edit_message_id and not self._threads.truncate_from(thread_id, edit_message_id):
+            raise AssistantNotFound()
         history = self._history(thread_id)
         fleet = self._desk_rows()
         offline = offline_reply(spec, cleaned, fleet)
         self._pending_draft = outbound_draft(cleaned)
         self._last_actions = []
         proposal = self._start_proposal(role, user_id, history, cleaned)
-        turn = LiveTurn(self._threads, self._tokens, self._propose)
+        turn = LiveTurn(self._threads, self._tokens, self._propose, self._tool_loop())
         try:
             yield from turn.play(
                 thread_id,
@@ -208,6 +215,11 @@ class AssistantService:
         self._pending_draft = merge_draft(self._pending_draft, saved_body)
         self._last_actions = self._finish_proposal(proposal, thread_id, user_id)
         self._last_live = turn
+
+    def _tool_loop(self):
+        if self._fleet is None or not hasattr(self._tokens, "stream_with_tools"):
+            return None
+        return ToolLoop(ToolRunner(self._fleet, SystemClock()), self._tokens)  # type: ignore[arg-type]
 
     def _start_proposal(self, role: str, user_id: str, history: list[dict[str, str]], text: str):
         """Ask the model for actions while the reply streams, so the owner waits for neither."""
@@ -237,7 +249,7 @@ class AssistantService:
         ]
 
     def _collect_live(self, role: str, user_id: str, thread_id: str, text: str, modality: str) -> dict:
-        deltas = list(self.iter_live(role, user_id, thread_id, text, modality))
+        deltas = [item for item in self.iter_live(role, user_id, thread_id, text, modality) if isinstance(item, str)]
         turn = self._last_live
         saved = turn.saved if turn is not None else {}
         suggestions = turn.suggestions if turn is not None else []
@@ -260,6 +272,9 @@ class AssistantService:
         saved = turn.saved if turn is not None else {}
         suggestions = turn.suggestions if turn is not None else []
         payload = {"reply": self._message(saved), "suggestions": suggestions}
+        owner = turn.owner_saved.get("id") if turn is not None else None
+        if owner:
+            payload["owner_message_id"] = str(owner)
         if self._pending_draft:
             payload["outbound_draft"] = self._pending_draft
         if self._last_actions:
@@ -275,7 +290,7 @@ class AssistantService:
         heard = self._hear(audio)
         if heard is None:
             return {"available": False, "message": VOICE_UNAVAILABLE, "transcript": []}
-        reply = "".join(self.iter_live(role, user_id, thread_id, heard, "voice"))
+        reply = "".join(item for item in self.iter_live(role, user_id, thread_id, heard, "voice") if isinstance(item, str))
         return {
             "available": True,
             "message": "",

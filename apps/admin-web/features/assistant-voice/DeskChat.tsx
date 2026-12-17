@@ -5,12 +5,14 @@ import { orbStateFrom } from "@/components/agent-orb/orb";
 import { Button } from "@/components/ui/button";
 import { agentChips } from "@/features/agents-hub/chips";
 import { canUseAssistant } from "@/features/assistant/access";
+import { ThinkingIndicator } from "@/features/assistant/chat/ThinkingIndicator";
+import { RichText } from "@/features/assistant/chat/rich-text";
 import { ActionCards } from "@/features/assistant/components/ActionCards";
 import { MessageBody } from "@/features/assistant/components/MessageBubble";
 import { SuggestionTiles, keepTiles, tilesFromSuggestions } from "@/features/assistant/components/SuggestionTiles";
 import { useAssistantRuntime } from "@/features/assistant/runtime";
 import { useSession } from "@/features/shell/session-context";
-import { Mic, Send } from "lucide-react";
+import { Mic, Send, Square } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 export function DeskChat({ onMic }: { onMic: () => void }) {
@@ -56,7 +58,9 @@ export function DeskChat({ onMic }: { onMic: () => void }) {
               <MessageBody body={message.body} />
             </li>
           ))}
-          {thread.sending ? <li className="text-sm text-muted">{thread.live || "Assistant is typing"}</li> : null}
+          {thread.sending ? (
+            <li className="self-start px-1 text-sm">{thread.live ? <RichText text={thread.live} /> : <ThinkingIndicator />}</li>
+          ) : null}
         </ul>
         {answered ? (
           <>
@@ -93,9 +97,15 @@ export function DeskChat({ onMic }: { onMic: () => void }) {
           className="glass-tile min-w-0 flex-1 rounded-full bg-transparent px-4 py-2 text-sm text-ink outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ink/25"
           placeholder="Message your assistant"
         />
-        <Button type="submit" aria-label="Send">
-          <Send className="h-4 w-4" />
-        </Button>
+        {thread.sending ? (
+          <Button type="button" variant="outline" aria-label="Stop generating" onClick={thread.stop}>
+            <Square className="h-3.5 w-3.5" fill="currentColor" />
+          </Button>
+        ) : (
+          <Button type="submit" aria-label="Send">
+            <Send className="h-4 w-4" />
+          </Button>
+        )}
       </form>
     </div>
   );

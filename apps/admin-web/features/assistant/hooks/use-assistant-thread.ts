@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { beginSpokenTurn, speakReply } from "../chat-voice";
+import type { ActivityStep } from "../chat/activity";
 import type { AssistantPort } from "../ports";
 import type { AssistantMessage, AssistantStatus, ProposedAction, Suggestion, ThreadDetail, ThreadSummary, TurnResult } from "../types";
 import { appendTurn, loadAssistant } from "../view-models";
@@ -27,6 +28,13 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
   const actionsRef = useRef(actions);
   actionsRef.current = actions;
   const sendingRef = useRef(false);
+  const abortRef = useRef<AbortController | null>(null);
+  const liveRef = useRef("");
+  const lastRef = useRef<{ text: string; modality: "text" | "voice" } | null>(null);
+  const [tools, setTools] = useState<ActivityStep[]>([]);
+  const [toolsFor, setToolsFor] = useState<Record<string, ActivityStep[]>>({});
+  const toolsRef = useRef<ActivityStep[]>([]);
+  const [marks, setMarks] = useState<Record<string, "stopped" | "interrupted">>({});
   const agentRef = useRef(agentKey);
   agentRef.current = agentKey;
 
@@ -80,13 +88,20 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
     };
   }, [enabled, port]);
 
-  async function deliver(text: string, modality: "text" | "voice") {
+  async function deliver(text: string, modality: "text" | "voice", reuseOwner = false, edit?: { id: string; original: ThreadDetail }) {
     const cleaned = text.trim();
     const current = detailRef.current;
     if (!cleaned || !current || sendingRef.current) return;
     sendingRef.current = true;
     setSending(true);
     setLive("");
+    liveRef.current = "";
+    toolsRef.current = [];
+    setTools([]);
+    lastRef.current = { text: cleaned, modality };
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setError("");
     if (modality === "text") setDraft("");
     beginSpokenTurn(playbackRef.current);
     // Show the owner's line right away so it always sits above the answer as it streams in.
@@ -97,12 +112,46 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
       body: cleaned,
       model: null,
     };
-    setDetail({ ...current, messages: [...current.messages, owner] });
+    const lastLine = current.messages[current.messages.length - 1];
+    const keepOwner = reuseOwner && lastLine?.role === "owner" && lastLine.body === cleaned;
+    const shown = keepOwner ? current : { ...current, messages: [...current.messages, owner] };
+    setDetail(shown);
     try {
-      const turn = await port.streamMessage(current.thread.id, cleaned, (delta) => setLive((value) => value + delta), modality);
+      const turn = await port.streamMessage(
+        current.thread.id,
+        cleaned,
+        (delta) => {
+          liveRef.current += delta;
+          setLive((value) => value + delta);
+        },
+        modality,
+        controller.signal,
+        {
+          editMessageId: edit?.id,
+          onActivity: (step) => {
+            const known = toolsRef.current.some((item) => item.id === step.id);
+            toolsRef.current = known
+              ? toolsRef.current.map((item) => (item.id === step.id ? { ...item, ...step } : item))
+              : [...toolsRef.current, step];
+            setTools(toolsRef.current);
+          },
+        },
+      );
+      if (toolsRef.current.length > 0) {
+        const ran = toolsRef.current.map((item) => ({ ...item, state: item.state === "active" ? ("done" as const) : item.state }));
+        setToolsFor((known) => ({ ...known, [turn.reply.id]: ran }));
+      }
       speakReply(playbackRef.current, turn.reply.body);
       const nextStatus = await port.status();
-      setDetail(appendTurn(current, cleaned, turn, modality, owner));
+      setDetail(
+        appendTurn(
+          keepOwner ? { ...current, messages: current.messages.slice(0, -1) } : current,
+          cleaned,
+          turn,
+          modality,
+          keepOwner ? lastLine : owner,
+        ),
+      );
       setOutboundDraft(turn.outboundDraft ?? null);
       setActions(turn.actions ?? []);
       setSuggestions(turn.suggestions.length > 0 ? turn.suggestions : await port.listSuggestions().catch(() => []));
@@ -117,13 +166,69 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
         })
         .catch(() => undefined);
     } catch (reason) {
-      setDetail(current);
-      if (modality === "text") setDraft(cleaned);
-      setError(reason instanceof Error ? reason.message : "The message was not sent.");
+      const stopped = controller.signal.aborted || (reason instanceof Error && reason.name === "AbortError");
+      const partial = liveRef.current.trim();
+      if (partial) {
+        // Keep what already arrived, and say plainly that it is unfinished.
+        const kept: AssistantMessage = {
+          id: `local-partial-${Date.now()}`,
+          role: "assistant",
+          modality: "text",
+          body: partial,
+          model: null,
+        };
+        setDetail({ ...shown, messages: [...shown.messages, kept] });
+        setMarks((current) => ({ ...current, [kept.id]: stopped ? "stopped" : "interrupted" }));
+      } else if (!keepOwner) {
+        setDetail(edit?.original ?? current);
+        if (modality === "text") setDraft(cleaned);
+      }
+      if (!stopped) setError(reason instanceof Error ? reason.message : "The message was not sent.");
+      setLive("");
     } finally {
+      abortRef.current = null;
       sendingRef.current = false;
       setSending(false);
     }
+  }
+
+  /** Stops the reply that is being written. Whatever already arrived stays on screen. */
+  function stop() {
+    abortRef.current?.abort();
+  }
+
+  /** Tries the last message again after a stop or an interruption. */
+  async function retry() {
+    const last = lastRef.current;
+    const base = detailRef.current;
+    if (!last || !base || sendingRef.current) return;
+    const tail = base.messages[base.messages.length - 1];
+    const trimmed = tail && marks[tail.id] ? { ...base, messages: base.messages.slice(0, -1) } : base;
+    detailRef.current = trimmed;
+    setDetail(trimmed);
+    setError("");
+    await deliver(last.text, last.modality, true);
+  }
+
+  /** Asks the same question again as a new turn. */
+  async function askAgain() {
+    const base = detailRef.current;
+    const lastOwner = [...(base?.messages ?? [])].reverse().find((message) => message.role === "owner");
+    if (lastOwner) await deliver(lastOwner.body, "text");
+  }
+
+  /** Replaces one sent line, and everything after it, with a fresh answer. */
+  async function editMessage(messageId: string, text: string) {
+    const base = detailRef.current;
+    if (!base || sendingRef.current) return;
+    const at = base.messages.findIndex((message) => message.id === messageId);
+    if (at < 0) return;
+    const trimmed = { ...base, messages: base.messages.slice(0, at) };
+    detailRef.current = trimmed;
+    setDetail(trimmed);
+    setActions([]);
+    setOutboundDraft(null);
+    await deliver(text, "text", false, { id: messageId, original: base });
   }
 
   async function send() {
@@ -242,6 +347,13 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
     send,
     sendText,
     sendVoice,
+    stop,
+    retry,
+    askAgain,
+    editMessage,
+    tools,
+    toolsFor,
+    marks,
     outboundDraft,
     threads,
     startNew,

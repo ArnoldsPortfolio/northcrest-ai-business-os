@@ -84,4 +84,5 @@ export type TurnResult = {
   mode: AssistantMode;
   outboundDraft?: { channel: "sms" | "email" | "voice"; body: string } | null;
   actions?: ProposedAction[];
+  ownerMessageId?: string;
 };

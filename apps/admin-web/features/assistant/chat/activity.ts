@@ -1,0 +1,35 @@
+/** What the agent is doing right now, built only from states the app really knows about.
+ *  Lookup steps come from the server's own tool events. Nothing is invented here. */
+
+export type ActivityState = "pending" | "active" | "done" | "failed";
+export type ActivityStep = { id: string; label: string; state: ActivityState };
+
+export type TurnSignals = {
+  tools?: ActivityStep[];
+  sending: boolean;
+  hasText: boolean;
+  waitingApproval: boolean;
+  failed: boolean;
+};
+
+export function turnSteps(signals: TurnSignals): ActivityStep[] {
+  if (!signals.sending && !signals.failed) {
+    return signals.waitingApproval ? [{ id: "approval", label: "Waiting for your approval", state: "active" }] : [];
+  }
+  const writing = signals.hasText;
+  const tools = signals.tools ?? [];
+  const lookingUp = tools.some((tool) => tool.state === "active");
+  const writingNext = writing || (tools.length > 0 && !lookingUp);
+  const failedAt = (id: "thinking" | "writing"): ActivityState =>
+    signals.failed && !signals.sending ? "failed" : id === "thinking" && writing ? "done" : "active";
+  return [
+    { id: "received", label: "Message received", state: "done" },
+    { id: "thinking", label: "Thinking", state: writingNext || lookingUp ? "done" : failedAt("thinking") },
+    ...tools,
+    { id: "writing", label: "Writing the reply", state: writingNext ? failedAt("writing") : "pending" },
+  ];
+}
+
+export function currentStep(steps: ActivityStep[]): ActivityStep | null {
+  return steps.find((step) => step.state === "active" || step.state === "failed") ?? null;
+}
