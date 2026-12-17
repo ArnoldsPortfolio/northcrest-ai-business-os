@@ -3,23 +3,22 @@
 import { AgentOrb } from "@/components/agent-orb/AgentOrb";
 import { orbStateFrom } from "@/components/agent-orb/orb";
 import { Button } from "@/components/ui/button";
-import { MessageBody } from "@/features/assistant/components/MessageBubble";
+import { agentChips } from "@/features/agents-hub/chips";
 import { canUseAssistant } from "@/features/assistant/access";
+import { ActionCards } from "@/features/assistant/components/ActionCards";
+import { RecentChats } from "@/features/assistant/components/ChatHistoryPanel";
+import { MessageBody } from "@/features/assistant/components/MessageBubble";
+import { SuggestionTiles, keepTiles, tilesFromPrompts, tilesFromSuggestions } from "@/features/assistant/components/SuggestionTiles";
 import { useAssistantRuntime } from "@/features/assistant/runtime";
 import { useSession } from "@/features/shell/session-context";
 import { Mic, Send } from "lucide-react";
-import { useEffect, useState } from "react";
-import { QUICK_CHIPS, decideCard } from "./desk-chat";
 
 export function DeskChat({ onMic }: { onMic: () => void }) {
   const { session } = useSession();
   const { thread, phase, speaker } = useAssistantRuntime();
   const orbState = orbStateFrom(phase === "listening", speaker.speaking);
-  const [cards, setCards] = useState(thread.suggestions);
   const messages = thread.detail?.messages.filter((message) => message.role !== "tool") ?? [];
-  useEffect(() => {
-    setCards(thread.suggestions);
-  }, [thread.suggestions]);
+  const asked = messages.filter((message) => message.role === "owner").map((message) => message.body);
 
   if (!canUseAssistant(session.role)) return null;
 
@@ -34,6 +33,13 @@ export function DeskChat({ onMic }: { onMic: () => void }) {
           {phase === "listening" ? <AgentOrb agent="assistant" state="listening" size={24} decorative /> : <Mic className="h-4 w-4" />}
         </Button>
       </div>
+      <RecentChats
+        threads={thread.threads}
+        activeId={thread.detail?.thread.id ?? null}
+        busy={thread.sending}
+        onNew={thread.startNew}
+        onOpen={thread.openThread}
+      />
       <ul className="flex flex-1 flex-col gap-2 overflow-y-auto" aria-live="polite">
         {messages.map((message) => (
           <li
@@ -49,34 +55,26 @@ export function DeskChat({ onMic }: { onMic: () => void }) {
         ))}
         {thread.sending ? <li className="text-sm text-muted">{thread.live || "Assistant is typing"}</li> : null}
       </ul>
-      <ul className="flex flex-col gap-2">
-        {cards.map((card) => (
-          <li key={card.id} className="rounded-xl border border-line p-3 text-sm">
-            <p className="font-medium">{card.title}</p>
-            <p className="text-muted">{card.prompt}</p>
-            <div className="mt-2 flex gap-2">
-              <Button type="button" onClick={() => setCards((current) => decideCard(current, card.id, "applied"))}>
-                Apply
-              </Button>
-              <Button type="button" variant="outline" onClick={() => setCards((current) => decideCard(current, card.id, "dismissed"))}>
-                Dismiss
-              </Button>
-            </div>
-          </li>
-        ))}
-      </ul>
-      <div className="flex flex-wrap gap-2">
-        {QUICK_CHIPS.map((chip) => (
-          <button
-            key={chip}
-            type="button"
-            className="rounded-full border border-ink/15 bg-ink/10 px-3 py-1 text-xs text-ink"
-            onClick={() => thread.setDraft(chip)}
-          >
-            {chip}
-          </button>
-        ))}
-      </div>
+      <ActionCards
+        narrow
+        actions={thread.actions}
+        busy={thread.acting || thread.sending}
+        onConfirm={(id) => void thread.confirmAction(id)}
+        onCancel={(id) => void thread.cancelAction(id)}
+        onConfirmAll={() => void thread.confirmAll()}
+      />
+      {!thread.sending && !thread.actions.some((item) => item.status === "proposed") ? (
+        <SuggestionTiles
+          tiles={
+            messages.length === 0
+              ? tilesFromPrompts(agentChips("personal-assistant"))
+              : keepTiles(tilesFromSuggestions(thread.suggestions, 3, asked), agentChips("personal-assistant"), asked)
+          }
+          disabled={thread.sending}
+          narrow
+          onChoose={(text) => void thread.sendText(text)}
+        />
+      ) : null}
       <form
         className="flex gap-2"
         onSubmit={(event) => {
