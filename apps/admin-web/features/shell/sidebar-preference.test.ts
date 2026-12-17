@@ -15,3 +15,19 @@ describe("sidebar preference", () => {
     expect(readCollapsed(storage)).toBe(false);
   });
 });
+
+describe("agents list preference", () => {
+  it("is open by default and remembers a close", async () => {
+    const { readAgentsOpen, writeAgentsOpen } = await import("./sidebar-preference");
+    const store = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => void store.set(key, value),
+    };
+    expect(readAgentsOpen(storage)).toBe(true);
+    writeAgentsOpen(storage, false);
+    expect(readAgentsOpen(storage)).toBe(false);
+    writeAgentsOpen(storage, true);
+    expect(readAgentsOpen(storage)).toBe(true);
+  });
+});

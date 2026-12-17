@@ -8,13 +8,13 @@ import { useVoiceHost } from "@/features/assistant-voice/voice-host";
 import { canUseAssistant } from "@/features/assistant/access";
 import { useSession } from "@/features/shell/session-context";
 import { cn } from "@/lib/utils";
-import { ChevronLeft, ChevronRight, Hexagon, Mic, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Hexagon, Mic, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Fragment, useEffect, useState } from "react";
 import { onDeskNav } from "./desk-nav";
 import { DESK_NAV, HOME_HREF, type NavItem, isActive, isFullBleed, navForRole } from "./nav";
-import { readCollapsed, writeCollapsed } from "./sidebar-preference";
+import { readAgentsOpen, readCollapsed, writeAgentsOpen, writeCollapsed } from "./sidebar-preference";
 
 const NARROW = "(max-width: 767px)";
 
@@ -33,17 +33,19 @@ function NavLink({
   phoneOpen,
   collapsed,
   onNavigate,
+  trailing,
 }: {
   item: NavItem;
   pathname: string;
   phoneOpen: boolean;
   collapsed: boolean;
   onNavigate: () => void;
+  trailing?: React.ReactNode;
 }) {
   const Icon = item.icon;
   const active = isActive(pathname, item.href);
   return (
-    <li>
+    <li className="relative">
       <Link
         href={item.href}
         onClick={onNavigate}
@@ -62,6 +64,7 @@ function NavLink({
         <Icon size={16} className={cn("shrink-0", active ? "text-ink" : "group-hover:text-ink")} aria-hidden />
         <span className={cn(!phoneOpen && "max-md:sr-only", collapsed && "md:sr-only")}>{item.label}</span>
       </Link>
+      {trailing}
     </li>
   );
 }
@@ -74,6 +77,7 @@ function AgentLinks({
 }: { pathname: string; phoneOpen: boolean; collapsed: boolean; onNavigate: () => void }) {
   return (
     <ul
+      id="agent-links"
       aria-label="Agents"
       className={cn("mb-1 ml-4 space-y-0.5 border-l border-ink/10 pl-2", !phoneOpen && "max-md:hidden", collapsed && "md:hidden")}
     >
@@ -118,6 +122,14 @@ function NavGroup({
   onNavigate: () => void;
   agentList?: boolean;
 }) {
+  const [agentsOpen, setAgentsOpen] = useState(true);
+  useEffect(() => setAgentsOpen(readAgentsOpen(window.localStorage)), []);
+  function toggleAgents() {
+    setAgentsOpen((open) => {
+      writeAgentsOpen(window.localStorage, !open);
+      return !open;
+    });
+  }
   return (
     <div>
       <p
@@ -132,8 +144,32 @@ function NavGroup({
       <ul className="space-y-0.5">
         {items.map((item) => (
           <Fragment key={item.href}>
-            <NavLink item={item} pathname={pathname} phoneOpen={phoneOpen} collapsed={collapsed} onNavigate={onNavigate} />
-            {agentList && item.href === "/agents" ? (
+            <NavLink
+              item={item}
+              pathname={pathname}
+              phoneOpen={phoneOpen}
+              collapsed={collapsed}
+              onNavigate={onNavigate}
+              trailing={
+                agentList && item.href === "/agents" ? (
+                  <button
+                    type="button"
+                    aria-expanded={agentsOpen}
+                    aria-controls="agent-links"
+                    aria-label={agentsOpen ? "Collapse agents" : "Expand agents"}
+                    onClick={toggleAgents}
+                    className={cn(
+                      "absolute right-1.5 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg text-muted hover:bg-ink/5 hover:text-ink",
+                      !phoneOpen && "max-md:hidden",
+                      collapsed && "md:hidden",
+                    )}
+                  >
+                    <ChevronDown size={16} aria-hidden className={cn("transition-transform duration-200", !agentsOpen && "-rotate-90")} />
+                  </button>
+                ) : null
+              }
+            />
+            {agentList && item.href === "/agents" && agentsOpen ? (
               <AgentLinks pathname={pathname} phoneOpen={phoneOpen} collapsed={collapsed} onNavigate={onNavigate} />
             ) : null}
           </Fragment>
