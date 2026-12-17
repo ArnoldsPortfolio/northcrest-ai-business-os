@@ -90,3 +90,13 @@ def test_the_same_save_twice_in_a_row_runs_once() -> None:
 def test_add_vendor_is_a_level_two_owner_tool() -> None:
     assert permissions.policy_for("add_vendor").level == 2
     assert permissions.refusal("add_vendor", "owner") == ""
+
+
+def test_what_can_you_do_lists_only_the_tools_the_agent_has() -> None:
+    from northcrest_assistant.write_tools import rules_for
+
+    tools = build_write_tools(None, _Calendar(), None, "u")
+    text = rules_for(tools, "Now.")
+    assert "schedule a meeting" in text and "draft invoice" not in text
+    assert "never change prices" in text
+    assert rules_for([], "") == ""

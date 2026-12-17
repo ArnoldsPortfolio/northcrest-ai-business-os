@@ -10,6 +10,7 @@ import { MessageComposer } from "@/features/assistant/chat/MessageComposer";
 import { ScrollToBottom } from "@/features/assistant/chat/ScrollToBottom";
 import { useFollowScroll } from "@/features/assistant/chat/follow-scroll";
 import { ActionCards } from "@/features/assistant/components/ActionCards";
+import { WhatCanYouDo } from "@/features/assistant/components/WhatCanYouDo";
 import { SuggestionTiles, keepTiles, tilesFromSuggestions } from "@/features/assistant/components/SuggestionTiles";
 import { useAssistantRuntime } from "@/features/assistant/runtime";
 import { visibleMessages } from "@/features/assistant/view-models";
@@ -74,6 +75,11 @@ export function HomeScreen() {
       <HomeHeader state={orbState} status="On the desk" />
       <div className="mt-4 flex-1">
         {thread.loading && !opened ? <p className="text-sm text-muted">Opening this chat.</p> : null}
+        {!thread.loading || opened ? (
+          <div className="mb-4">
+            <WhatCanYouDo disabled={thread.sending} onAsk={ask} />
+          </div>
+        ) : null}
         {opened ? (
           <div className="space-y-3">
             <Conversation

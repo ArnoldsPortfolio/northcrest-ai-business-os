@@ -45,18 +45,44 @@ def build_write_tools(leads, calendar, desk, user_id: str) -> list[WriteTool]:
     return tools
 
 
+CAN_DO = {
+    "create_lead": "add a lead to the CRM",
+    "add_contact": "add a contact",
+    "add_company": "add a company",
+    "create_task": "create a task or reminder",
+    "schedule_meeting": "schedule a meeting on the calendar",
+    "add_goal": "add a quarterly goal",
+    "add_vendor": "add a vendor and its contract end date",
+    "create_quote": "save a draft quote",
+    "create_invoice": "save a draft invoice",
+}
+
+
+def what_you_can_do(names: set[str]) -> str:
+    """The honest answer to 'What can you do?': only the tools this turn really has."""
+    items = [text for name, text in CAN_DO.items() if name in names]
+    if not items:
+        return ""
+    return (
+        "If the owner asks what you can do, answer with a short bulleted list in plain words: look up live numbers from their own records; "
+        + "; ".join(items)
+        + ". Add that anything to do with email or money going out waits for their tap, and that you never change prices, refunds, contracts or delete records. "
+        "Do not claim abilities that are not in this list."
+    )
+
+
 def rules_for(tools: list[WriteTool], zone_line: str) -> str:
     if not tools:
         return ""
     names = {tool.spec.name for tool in tools}
-    parts = [GENERAL_RULES]
+    parts = [GENERAL_RULES, what_you_can_do(names)]
     if lead_intake.TOOL in names:
         parts.append(lead_intake.RULES)
     if calendar_intake.TOOL in names:
         parts.append(f"{zone_line} {calendar_intake.RULES}")
     if names & set(desk_intake.RULES):
         parts.extend(text for name, text in desk_intake.RULES.items() if name in names)
-    return "".join(f"\n\n{part}" for part in parts)
+    return "".join(f"\n\n{part}" for part in parts if part)
 
 
 def _lead(writer, args: dict) -> dict:

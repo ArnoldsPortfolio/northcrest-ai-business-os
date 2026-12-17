@@ -9,6 +9,7 @@ import { MessageComposer } from "@/features/assistant/chat/MessageComposer";
 import { ScrollToBottom } from "@/features/assistant/chat/ScrollToBottom";
 import { useFollowScroll } from "@/features/assistant/chat/follow-scroll";
 import { ActionCards } from "@/features/assistant/components/ActionCards";
+import { WhatCanYouDo } from "@/features/assistant/components/WhatCanYouDo";
 import { SuggestionTiles, keepTiles, tilesFromSuggestions } from "@/features/assistant/components/SuggestionTiles";
 import { useAssistantRuntime } from "@/features/assistant/runtime";
 import { visibleMessages } from "@/features/assistant/view-models";
@@ -43,6 +44,7 @@ export function DeskChat({ onMic: _onMic }: { onMic: () => void }) {
         <h2 className="sr-only">Personal Assistant Agent</h2>
       </div>
       <div ref={scroller} className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
+        {!thread.loading || messages.length > 0 ? <WhatCanYouDo disabled={thread.sending} onAsk={ask} /> : null}
         <Conversation
           messages={thread.detail?.messages ?? []}
           marks={thread.marks}
