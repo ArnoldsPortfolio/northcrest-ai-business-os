@@ -16,7 +16,7 @@ export function HomeHeader({ state, status, extra }: { state: OrbState; status: 
     .join("");
 
   return (
-    <header className="flex items-center gap-2">
+    <header className="flex items-center gap-3 pb-2">
       <button
         type="button"
         className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-ink md:hidden"
@@ -26,7 +26,7 @@ export function HomeHeader({ state, status, extra }: { state: OrbState; status: 
       >
         <MenuIcon size={20} aria-hidden />
       </button>
-      <AgentOrb agent="assistant" state={state} size={40} />
+      <AgentOrb agent="assistant" state={state} size={56} />
       <div className="min-w-0 flex-1">
         <h1 className="sr-only">Personal Assistant Agent</h1>
         <p className="text-sm text-muted">{status}</p>

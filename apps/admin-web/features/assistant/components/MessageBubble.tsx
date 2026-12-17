@@ -59,8 +59,8 @@ export function MessageBubble({ message }: { message: AssistantMessage }) {
     <div className={cn("flex", mine ? "justify-end" : "justify-start")}>
       <div
         className={cn(
-          "glass-tile rounded-3xl px-3 py-2 text-sm text-ink",
-          wide ? "w-full max-w-full" : "max-w-[85%]",
+          "glass-tile rounded-3xl px-4 py-3 text-base leading-relaxed text-ink",
+          wide ? "w-full max-w-full" : "max-w-[85%] md:max-w-[75%]",
           mine ? "bg-ink/20" : "bg-ink/10",
         )}
       >
