@@ -70,7 +70,7 @@ export function DeskChat({ onMic }: { onMic: () => void }) {
             />
             {!thread.actions.some((item) => item.status === "proposed") ? (
               <SuggestionTiles
-                tiles={keepTiles(tilesFromSuggestions(thread.suggestions, 3, asked), agentChips("personal-assistant"), asked)}
+                tiles={keepTiles(tilesFromSuggestions(thread.suggestions, 4, asked), agentChips("personal-assistant"), asked)}
                 disabled={thread.sending}
                 narrow
                 onChoose={(text) => void thread.sendText(text)}

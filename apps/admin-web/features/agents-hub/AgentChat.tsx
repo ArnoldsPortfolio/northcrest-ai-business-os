@@ -247,7 +247,7 @@ export function AgentChat({ agentKey }: { agentKey: string }) {
             tiles={
               messages.length === 0
                 ? tilesFromPrompts(agentChips(agentKey))
-                : keepTiles(tilesFromSuggestions(thread.suggestions, 3, asked), agentChips(agentKey), asked)
+                : keepTiles(tilesFromSuggestions(thread.suggestions, 4, asked), agentChips(agentKey), asked)
             }
             disabled={thread.sending}
             onChoose={(text) => void thread.sendText(text)}
