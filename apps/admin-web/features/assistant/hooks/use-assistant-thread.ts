@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { beginSpokenTurn, speakReply } from "../chat-voice";
 import type { AssistantPort } from "../ports";
-import type { AssistantStatus, ProposedAction, Suggestion, ThreadDetail, ThreadSummary, TurnResult } from "../types";
+import type { AssistantMessage, AssistantStatus, ProposedAction, Suggestion, ThreadDetail, ThreadSummary, TurnResult } from "../types";
 import { appendTurn, loadAssistant } from "../view-models";
 import type { ReplyPlayback } from "../voice/types";
 
@@ -89,11 +89,20 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
     setLive("");
     if (modality === "text") setDraft("");
     beginSpokenTurn(playbackRef.current);
+    // Show the owner's line right away so it always sits above the answer as it streams in.
+    const owner: AssistantMessage = {
+      id: `local-owner-${current.messages.length + 1}`,
+      role: "owner",
+      modality,
+      body: cleaned,
+      model: null,
+    };
+    setDetail({ ...current, messages: [...current.messages, owner] });
     try {
       const turn = await port.streamMessage(current.thread.id, cleaned, (delta) => setLive((value) => value + delta), modality);
       speakReply(playbackRef.current, turn.reply.body);
       const nextStatus = await port.status();
-      setDetail(appendTurn(current, cleaned, turn, modality));
+      setDetail(appendTurn(current, cleaned, turn, modality, owner));
       setOutboundDraft(turn.outboundDraft ?? null);
       setActions(turn.actions ?? []);
       setSuggestions(turn.suggestions.length > 0 ? turn.suggestions : await port.listSuggestions().catch(() => []));
@@ -108,6 +117,7 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
         })
         .catch(() => undefined);
     } catch (reason) {
+      setDetail(current);
       if (modality === "text") setDraft(cleaned);
       setError(reason instanceof Error ? reason.message : "The message was not sent.");
     } finally {

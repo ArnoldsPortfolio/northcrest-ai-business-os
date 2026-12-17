@@ -46,6 +46,24 @@ describe("assistant view models", () => {
     });
     expect(again.messages).toHaveLength(2);
   });
+
+  it("keeps the owner line that was already shown above the answer", () => {
+    const detail = { thread: { id: "thread-1", title: "", channel: "text", updatedAt: null }, messages: [] };
+    const sent = { id: "local-owner-1", role: "owner" as const, modality: "text" as const, body: "Hello", model: null };
+    const next = appendTurn(
+      detail,
+      "Hello",
+      {
+        reply: { id: "r", role: "assistant", modality: "text", body: "Hi.", model: "mock" },
+        suggestions: [],
+        memoriesProposed: [],
+        mode: "mock",
+      },
+      "text",
+      sent,
+    );
+    expect(next.messages.map((message) => message.id)).toEqual(["local-owner-1", "r"]);
+  });
 });
 
 describe("mock assistant adapter", () => {

@@ -17,13 +17,19 @@ export function visibleMessages(messages: AssistantMessage[]): AssistantMessage[
   return messages.filter((message) => message.role !== "tool");
 }
 
-export function appendTurn(detail: ThreadDetail, text: string, turn: TurnResult, modality: "text" | "voice" = "text"): ThreadDetail {
+export function appendTurn(
+  detail: ThreadDetail,
+  text: string,
+  turn: TurnResult,
+  modality: "text" | "voice" = "text",
+  sent?: AssistantMessage,
+): ThreadDetail {
   const prior = detail.messages[detail.messages.length - 2];
   const last = detail.messages[detail.messages.length - 1];
   if (prior?.role === "owner" && prior.body === text && last?.role === "assistant" && last.body === turn.reply.body) {
     return detail;
   }
-  const owner: AssistantMessage = {
+  const owner: AssistantMessage = sent ?? {
     id: `local-${detail.messages.length + 1}`,
     role: "owner",
     modality,
