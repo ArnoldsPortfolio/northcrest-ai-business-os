@@ -9,6 +9,7 @@ import { ScrollToBottom } from "@/features/assistant/chat/ScrollToBottom";
 import { useFollowScroll } from "@/features/assistant/chat/follow-scroll";
 import { ActionCards } from "@/features/assistant/components/ActionCards";
 import { MessageBubble } from "@/features/assistant/components/MessageBubble";
+import { WhatCanYouDo } from "@/features/assistant/components/WhatCanYouDo";
 import { SuggestionTiles, keepTiles, tilesFromPrompts, tilesFromSuggestions } from "@/features/assistant/components/SuggestionTiles";
 import { useAssistantThread } from "@/features/assistant/hooks/use-assistant-thread";
 import { useReplySpeaker } from "@/features/assistant/hooks/use-reply-speaker";
@@ -220,8 +221,11 @@ export function AgentChat({ agentKey }: { agentKey: string }) {
             onEnable={() => void turnOn(gate)}
           />
         ) : null}
-        {!off && !thread.loading && gate !== "loading" && messages.length === 0 ? (
-          <p className="text-sm text-muted">Ask {title} about the work on this desk.</p>
+        {!off && !thread.loading && gate !== "loading" ? (
+          <div className="space-y-3">
+            <WhatCanYouDo disabled={thread.sending} onAsk={(text) => void thread.sendText(text)} />
+            {messages.length === 0 ? <p className="text-sm text-muted">Ask {title} about the work on this desk.</p> : null}
+          </div>
         ) : null}
         {!off && (messages.length > 0 || thread.sending) ? (
           <>
