@@ -14,7 +14,8 @@ RULES = (
     "Ask a short question only if the title, the day or the time is missing. "
     "Times are in the company time zone given in the current time line. Resolve words like tomorrow from that line. "
     "Never say a meeting is scheduled unless schedule_meeting returned scheduled true. "
-    "After it succeeds, say when it is and that it is on the Calendar page under Team meetings."
+    "Use calendar personal only when the owner says it is personal, private or just for them. Otherwise leave it as team. "
+    "After it succeeds, say when it is and which Calendar tab it is on: Team meetings, or Personal."
 )
 
 SPEC = ToolSpec(
@@ -28,6 +29,7 @@ SPEC = ToolSpec(
             "duration_minutes": {"type": "integer", "description": "15 to 480. Default 60."},
             "location": {"type": "string"},
             "notes": {"type": "string"},
+            "calendar": {"type": "string", "enum": ["team", "personal"], "description": "personal keeps it private to the owner. Default team."},
         },
         "required": ["title", "starts_at"],
         "additionalProperties": False,
@@ -74,4 +76,5 @@ def clean_meeting(args: dict, zone: str, now: datetime | None = None) -> tuple[d
         "location": str(args.get("location") or "").strip()[:160],
         "starts_at": start,
         "ends_at": start + timedelta(minutes=minutes),
+        "calendar": "personal" if args.get("calendar") == "personal" else "team",
     }, ""

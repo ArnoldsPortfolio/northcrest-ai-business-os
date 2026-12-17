@@ -1,3 +1,6 @@
+import { type EntryKind, toneClass } from "../tone";
+import { useState } from "react";
+import { DRAG_TYPE, type DragRef, decodeDrag, encodeDrag, minutesAtOffset } from "../move";
 import { HOURS, HOUR_PX, placeTimed, sliceLabel, sliceOnDay } from "../place";
 import { civilLabel } from "../range";
 
@@ -9,7 +12,7 @@ export function WeekMarks({ days, marksFor }: { days: string[]; marksFor: (day: 
           <div key={day} className="rounded-xl border border-line p-2">
             <p className="text-xs text-muted">{civilLabel(day, { weekday: "short", day: "numeric" })}</p>
             {marksFor(day).map((mark) => (
-              <p key={mark.id} className="mt-1 truncate text-xs">
+              <p key={mark.id} className={`mt-1 truncate rounded-md border border-l-4 px-1 text-xs ${toneClass("goal")}`}>
                 {mark.label}
               </p>
             ))}
@@ -26,19 +29,25 @@ export type TimedEntry = {
   startsAt: string;
   endsAt: string;
   meta: string;
+  kind?: EntryKind;
   onOpen: () => void;
+  drag?: DragRef;
 };
+
+export type DropEntry = (ref: DragRef, day: string, minutes: number | null) => void;
 
 export function WeekGrid({
   days,
   today,
   timeZone,
   entriesFor,
+  onDropEntry,
 }: {
   days: string[];
   today: string;
   timeZone: string;
   entriesFor: (day: string) => TimedEntry[];
+  onDropEntry?: DropEntry;
 }) {
   return (
     <div className="overflow-x-auto">
@@ -56,7 +65,7 @@ export function WeekGrid({
           ))}
           <HourRail />
           {days.map((day) => (
-            <DayColumn key={day} day={day} entries={entriesFor(day)} timeZone={timeZone} />
+            <DayColumn key={day} day={day} entries={entriesFor(day)} timeZone={timeZone} onDropEntry={onDropEntry} />
           ))}
         </div>
       </div>
@@ -76,13 +85,35 @@ function HourRail() {
   );
 }
 
-function DayColumn({ day, entries, timeZone }: { day: string; entries: TimedEntry[]; timeZone: string }) {
+function DayColumn({
+  day,
+  entries,
+  timeZone,
+  onDropEntry,
+}: { day: string; entries: TimedEntry[]; timeZone: string; onDropEntry?: DropEntry }) {
+  const [over, setOver] = useState(false);
   const outside = entries.filter((entry) => {
     const slice = sliceOnDay(entry.startsAt, entry.endsAt, day, timeZone);
     return placeTimed(slice.start, slice.end).kind === "outside";
   });
   return (
-    <div className="relative border-l border-line" style={{ height: HOURS.length * HOUR_PX }}>
+    <div
+      className={`relative border-l border-line ${over ? "bg-ink/5" : ""}`}
+      style={{ height: HOURS.length * HOUR_PX }}
+      onDragOver={(event) => {
+        if (!onDropEntry || !event.dataTransfer.types.includes(DRAG_TYPE)) return;
+        event.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(event) => {
+        setOver(false);
+        const ref = decodeDrag(event.dataTransfer.getData(DRAG_TYPE));
+        if (!ref || !onDropEntry) return;
+        event.preventDefault();
+        onDropEntry(ref, day, minutesAtOffset(event.clientY - event.currentTarget.getBoundingClientRect().top));
+      }}
+    >
       {HOURS.map((hour) => (
         <div key={hour} className="border-b border-line/70" style={{ height: HOUR_PX }} />
       ))}
@@ -102,6 +133,7 @@ function WeekBlock({ day, entry, index, timeZone }: { day: string; entry: TimedE
       <button
         type="button"
         onClick={entry.onOpen}
+        {...dragProps(entry)}
         className="absolute left-1 right-1 rounded-md border border-dashed border-ink/40 bg-[var(--card)] px-1 py-0.5 text-left text-[10px] leading-tight"
         style={{ top: placed.side === "before" ? 0 : undefined, bottom: placed.side === "after" ? 0 : undefined }}
       >
@@ -114,13 +146,27 @@ function WeekBlock({ day, entry, index, timeZone }: { day: string; entry: TimedE
     <button
       type="button"
       onClick={entry.onOpen}
-      className="absolute overflow-hidden rounded-md border border-ink/40 bg-[var(--card)] px-1 py-0.5 text-left text-[10px] leading-tight hover:bg-ink/5 sm:text-xs"
+      {...dragProps(entry)}
+      className={`absolute overflow-hidden rounded-md border border-l-4 px-1 py-0.5 text-left text-[10px] leading-tight sm:text-xs ${toneClass(entry.kind)}`}
       style={{ top: placed.top, height: placed.height, left: 4 + index * 4, right: 4 }}
     >
       <span className="block truncate font-medium">{entry.title}</span>
-      <span className="block truncate text-muted">{entry.meta}</span>
+      <span className="block truncate opacity-70">{entry.meta}</span>
     </button>
   );
+}
+
+/** An entry the owner may move can be picked up. The drag carries only its kind and id. */
+export function dragProps(entry: { drag?: DragRef }) {
+  const ref = entry.drag;
+  if (!ref) return {};
+  return {
+    draggable: true,
+    onDragStart: (event: React.DragEvent) => {
+      event.dataTransfer.setData(DRAG_TYPE, encodeDrag(ref));
+      event.dataTransfer.effectAllowed = "move";
+    },
+  };
 }
 
 function hourLabel(hour: number): string {

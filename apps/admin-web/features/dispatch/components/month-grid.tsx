@@ -1,6 +1,12 @@
+import { type EntryKind, toneClass } from "../tone";
+import { useState } from "react";
+import { DRAG_TYPE, type DragRef, decodeDrag } from "../move";
 import { isQuarterMarker } from "../place";
 import { civilLabel, sameMonth } from "../range";
 import type { GoalItem } from "../types";
+import { type DropEntry, dragProps } from "./week-grid";
+
+type Chip = { id: string; label: string; kind?: EntryKind; onOpen: () => void; drag?: DragRef };
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -12,11 +18,13 @@ export function MonthGrid({
   goals,
   onOpenDay,
   onOpenGoal,
+  onDropEntry,
 }: {
+  onDropEntry?: DropEntry;
   anchor: string;
   days: string[];
   today: string;
-  chipsFor: (day: string) => { id: string; label: string; onOpen: () => void }[];
+  chipsFor: (day: string) => Chip[];
   goals: GoalItem[];
   onOpenDay: (day: string) => void;
   onOpenGoal: (goal: GoalItem) => void;
@@ -42,6 +50,7 @@ export function MonthGrid({
               markers={goals.filter((goal) => isQuarterMarker(day, goal.year, goal.quarter))}
               onOpenDay={onOpenDay}
               onOpenGoal={onOpenGoal}
+              onDropEntry={onDropEntry}
             />
           ))}
         </div>
@@ -58,11 +67,13 @@ function MonthCell({
   markers,
   onOpenDay,
   onOpenGoal,
+  onDropEntry,
 }: {
+  onDropEntry?: DropEntry;
   day: string;
   anchor: string;
   today: string;
-  chips: { id: string; label: string; onOpen: () => void }[];
+  chips: Chip[];
   markers: GoalItem[];
   onOpenDay: (day: string) => void;
   onOpenGoal: (goal: GoalItem) => void;
@@ -70,15 +81,31 @@ function MonthCell({
   const shown = chips.slice(0, 3);
   const extra = chips.length - shown.length;
   const muted = sameMonth(day, anchor) ? "text-ink" : "text-muted";
+  const [over, setOver] = useState(false);
   const ring = day === today ? "ring-1 ring-ink" : "";
   return (
-    <div className={`min-h-16 rounded-lg bg-ink/[0.03] p-1 sm:min-h-24 ${ring}`}>
+    <div
+      className={`min-h-16 rounded-lg p-1 sm:min-h-24 ${over ? "bg-ink/15" : "bg-ink/[0.03]"} ${ring}`}
+      onDragOver={(event) => {
+        if (!onDropEntry || !event.dataTransfer.types.includes(DRAG_TYPE)) return;
+        event.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(event) => {
+        setOver(false);
+        const ref = decodeDrag(event.dataTransfer.getData(DRAG_TYPE));
+        if (!ref || !onDropEntry) return;
+        event.preventDefault();
+        onDropEntry(ref, day, null);
+      }}
+    >
       <button type="button" onClick={() => onOpenDay(day)} className={`mb-1 text-xs ${muted}`}>
         {civilLabel(day, { day: "numeric" })}
       </button>
       <div className="flex flex-col gap-0.5">
         {markers.map((goal) => (
-          <button key={goal.id} type="button" onClick={() => onOpenGoal(goal)} className="truncate text-left text-[10px] text-muted">
+          <button key={goal.id} type="button" onClick={() => onOpenGoal(goal)} className={`truncate rounded-md border border-l-4 px-1 text-left text-[10px] ${toneClass("goal")}`}>
             Q{goal.quarter} {goal.title}
           </button>
         ))}
@@ -87,8 +114,9 @@ function MonthCell({
             key={chip.id}
             type="button"
             onClick={chip.onOpen}
+            {...dragProps(chip)}
             title={chip.label}
-            className="line-clamp-2 whitespace-normal rounded-md border border-ink/25 px-1 text-left text-[10px] leading-tight hover:bg-ink/5 sm:text-xs"
+            className={`line-clamp-2 whitespace-normal rounded-md border border-l-4 px-1 text-left text-[10px] leading-tight sm:text-xs ${toneClass(chip.kind)}`}
           >
             {chip.label}
           </button>

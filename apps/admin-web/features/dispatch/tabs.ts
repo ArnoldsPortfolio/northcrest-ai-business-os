@@ -1,22 +1,24 @@
 import type { CalendarTab, TabSettings } from "./types";
 
-export const CALENDAR_TABS: CalendarTab[] = ["jobs", "meetings", "goals"];
+export const CALENDAR_TABS: CalendarTab[] = ["jobs", "meetings", "goals", "personal", "all"];
 
 export const TAB_LABEL: Record<CalendarTab, string> = {
   jobs: "Technician jobs",
   meetings: "Team meetings",
   goals: "Quarterly goals",
+  personal: "Personal",
+  all: "All",
 };
 
 export const DEFAULT_TABS: TabSettings = {
-  tabs: ["jobs", "meetings", "goals"],
+  tabs: ["jobs", "meetings", "goals", "personal", "all"],
   defaultTab: "jobs",
 };
 
 export type TabRow = { id: CalendarTab; on: boolean };
 
 export function isCalendarTab(value: string): value is CalendarTab {
-  return value === "jobs" || value === "meetings" || value === "goals";
+  return (CALENDAR_TABS as string[]).includes(value);
 }
 
 export function parseTabs(tabs: string[], defaultTab: string): TabSettings {
