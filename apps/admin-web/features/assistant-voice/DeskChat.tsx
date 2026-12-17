@@ -7,10 +7,11 @@ import { agentChips } from "@/features/agents-hub/chips";
 import { canUseAssistant } from "@/features/assistant/access";
 import { ActionCards } from "@/features/assistant/components/ActionCards";
 import { MessageBody } from "@/features/assistant/components/MessageBubble";
-import { SuggestionTiles, keepTiles, tilesFromPrompts, tilesFromSuggestions } from "@/features/assistant/components/SuggestionTiles";
+import { SuggestionTiles, keepTiles, tilesFromSuggestions } from "@/features/assistant/components/SuggestionTiles";
 import { useAssistantRuntime } from "@/features/assistant/runtime";
 import { useSession } from "@/features/shell/session-context";
 import { Mic, Send } from "lucide-react";
+import { useEffect, useRef } from "react";
 
 export function DeskChat({ onMic }: { onMic: () => void }) {
   const { session } = useSession();
@@ -19,10 +20,19 @@ export function DeskChat({ onMic }: { onMic: () => void }) {
   const messages = thread.detail?.messages.filter((message) => message.role !== "tool") ?? [];
   const asked = messages.filter((message) => message.role === "owner").map((message) => message.body);
 
+  const last = messages[messages.length - 1];
+  const answered = !thread.sending && last?.role === "assistant";
+  const scroller = useRef<HTMLDivElement>(null);
+  const tail = `${messages.length}-${thread.sending}-${thread.actions.length}-${thread.suggestions.length}`;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: scroll whenever the content grows
+  useEffect(() => {
+    scroller.current?.scrollTo({ top: scroller.current.scrollHeight });
+  }, [tail]);
+
   if (!canUseAssistant(session.role)) return null;
 
   return (
-    <div className="flex min-h-[420px] flex-col gap-3">
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <AgentOrb agent="assistant" state={orbState} size={40} />
@@ -32,41 +42,43 @@ export function DeskChat({ onMic }: { onMic: () => void }) {
           {phase === "listening" ? <AgentOrb agent="assistant" state="listening" size={24} decorative /> : <Mic className="h-4 w-4" />}
         </Button>
       </div>
-      <ul className="flex flex-1 flex-col gap-2 overflow-y-auto" aria-live="polite">
-        {messages.map((message) => (
-          <li
-            key={message.id}
-            className={
-              message.role === "owner"
-                ? "glass-tile self-end rounded-3xl bg-ink/20 px-3 py-2 text-sm text-ink"
-                : "glass-tile self-start rounded-3xl px-3 py-2 text-sm text-ink"
-            }
-          >
-            <MessageBody body={message.body} />
-          </li>
-        ))}
-        {thread.sending ? <li className="text-sm text-muted">{thread.live || "Assistant is typing"}</li> : null}
-      </ul>
-      <ActionCards
-        narrow
-        actions={thread.actions}
-        busy={thread.acting || thread.sending}
-        onConfirm={(id) => void thread.confirmAction(id)}
-        onCancel={(id) => void thread.cancelAction(id)}
-        onConfirmAll={() => void thread.confirmAll()}
-      />
-      {!thread.sending && !thread.actions.some((item) => item.status === "proposed") ? (
-        <SuggestionTiles
-          tiles={
-            messages.length === 0
-              ? tilesFromPrompts(agentChips("personal-assistant"))
-              : keepTiles(tilesFromSuggestions(thread.suggestions, 3, asked), agentChips("personal-assistant"), asked)
-          }
-          disabled={thread.sending}
-          narrow
-          onChoose={(text) => void thread.sendText(text)}
-        />
-      ) : null}
+      <div ref={scroller} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
+        <ul className="flex flex-col gap-2" aria-live="polite">
+          {messages.map((message) => (
+            <li
+              key={message.id}
+              className={
+                message.role === "owner"
+                  ? "glass-tile self-end rounded-3xl bg-ink/20 px-3 py-2 text-sm text-ink"
+                  : "glass-tile self-start rounded-3xl px-3 py-2 text-sm text-ink"
+              }
+            >
+              <MessageBody body={message.body} />
+            </li>
+          ))}
+          {thread.sending ? <li className="text-sm text-muted">{thread.live || "Assistant is typing"}</li> : null}
+        </ul>
+        {answered ? (
+          <>
+            <ActionCards
+              narrow
+              actions={thread.actions}
+              busy={thread.acting || thread.sending}
+              onConfirm={(id) => void thread.confirmAction(id)}
+              onCancel={(id) => void thread.cancelAction(id)}
+              onConfirmAll={() => void thread.confirmAll()}
+            />
+            {!thread.actions.some((item) => item.status === "proposed") ? (
+              <SuggestionTiles
+                tiles={keepTiles(tilesFromSuggestions(thread.suggestions, 3, asked), agentChips("personal-assistant"), asked)}
+                disabled={thread.sending}
+                narrow
+                onChoose={(text) => void thread.sendText(text)}
+              />
+            ) : null}
+          </>
+        ) : null}
+      </div>
       <form
         className="flex gap-2"
         onSubmit={(event) => {
