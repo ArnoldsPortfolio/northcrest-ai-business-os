@@ -13,7 +13,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Fragment, useEffect, useState } from "react";
 import { onDeskNav } from "./desk-nav";
-import { DESK_NAV, HOME_HREF, type NavItem, isActive, isFullBleed, navForRole } from "./nav";
+import { DESK_NAV, HOME_HREF, type NavItem, isActive, navForRole } from "./nav";
 import { readAgentsOpen, readCollapsed, writeAgentsOpen, writeCollapsed } from "./sidebar-preference";
 
 const NARROW = "(max-width: 767px)";
@@ -179,12 +179,11 @@ function NavGroup({
   );
 }
 
-/** Phone keeps the same destinations as desktop: an icon rail that expands. From 768px the sidebar stays in the page. */
+/** On a phone the floating bar (MobileNav) is the everyday nav and its More button opens this as a drawer. From 768px the sidebar stays in the page. */
 export function Sidebar() {
   const pathname = usePathname();
   const voice = useVoiceHost();
   const { session } = useSession();
-  const home = isFullBleed(pathname);
   const canTalk = canUseAssistant(session.role);
   const workNav = navForRole(session.role).work;
   const [collapsed, setCollapsed] = useState(true);
@@ -226,7 +225,6 @@ export function Sidebar() {
 
   return (
     <>
-      {phoneOpen && !home ? <div className="w-[4.25rem] shrink-0 md:hidden" aria-hidden /> : null}
       {phoneOpen ? (
         <button type="button" aria-label="Close navigation" className="fixed inset-0 z-40 bg-black/60 md:hidden" onClick={collapsePhone} />
       ) : null}
@@ -234,7 +232,7 @@ export function Sidebar() {
         id="desk-sidebar"
         className={cn(
           "glass flex shrink-0 flex-col border-y-0 border-l-0 py-3",
-          home && !phoneOpen && "max-md:hidden",
+          !phoneOpen && "max-md:hidden",
           phoneOpen
             ? "fixed inset-y-0 left-0 z-50 w-60 px-3 shadow-2xl max-md:!bg-[var(--card)] max-md:backdrop-blur-none"
             : "sticky top-0 z-40 h-dvh w-[4.25rem] px-1.5",

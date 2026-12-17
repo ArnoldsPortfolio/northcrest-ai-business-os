@@ -56,3 +56,11 @@ export function isFullBleed(pathname: string): boolean {
   if (pathname === HOME_HREF) return true;
   return /^\/agents\/[^/]+\/chat\/?$/.test(pathname);
 }
+
+/** The few places a thumb reaches most. Everything else sits behind More, which opens the full menu. */
+const MOBILE_HREFS = [HOME_HREF, "/inbox", "/sales", "/dispatch"];
+
+export function mobileNavItems(role: string): NavItem[] {
+  const allowed = [...DESK_NAV, ...navForRole(role).work];
+  return MOBILE_HREFS.map((href) => allowed.find((item) => item.href === href)).filter((item): item is NavItem => Boolean(item));
+}

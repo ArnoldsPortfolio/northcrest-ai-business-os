@@ -44,7 +44,7 @@ export function AssistantHost() {
   return (
     <>
       {runtime.panelOpen ? null : (
-        <div className="fixed bottom-6 right-20 z-[45] flex items-center gap-2">
+        <div className="fixed bottom-6 right-20 max-md:bottom-24 z-[45] flex items-center gap-2">
           {showPhaser ? (
             <div className="rounded-2xl border border-line bg-paper px-3 py-2">
               <VoicePhaser
