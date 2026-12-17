@@ -251,6 +251,7 @@ function route(path: string): unknown | undefined {
   if (clean === "/v1/assistant/approvals") return approvals;
   if (clean === "/v1/insights/overview") return insightsOverview;
   if (clean === "/v1/insights/details") return insightsDetails;
+  if (clean === "/v1/insights/briefing-email") return { enabled: false };
   if (clean === "/v1/insights/vendors") return { items: vendors };
   return undefined;
 }

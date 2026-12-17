@@ -45,7 +45,7 @@ Insights page (briefing, recommendations, message triage with draft replies, mon
 - Real inbox connections (email and SMS providers), reply sending with delivery state, and a voice profile learned from sent mail.
 - Payment reconciliation against a bank feed, and cash-flow forecasting beyond the last 30 days.
 - Review requests and public review replies. Today only private ratings are read.
-- Push alerts. The morning and end-of-day briefings are now written by the worker, but nothing pushes them to a phone or email yet.
+- Phone push or SMS for the briefing. Email is built and needs SMTP settings on the worker.
 - Reading vendor contracts from uploaded files.
 
 - Approval bound to an exact payload hash and data version, with expiry.

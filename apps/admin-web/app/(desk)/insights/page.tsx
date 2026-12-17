@@ -26,6 +26,7 @@ export default function InsightsPage() {
   const [overview, setOverview] = useState<Overview | null>(null);
   const [details, setDetails] = useState<Details | null>(null);
   const [failed, setFailed] = useState(false);
+  const [emailOn, setEmailOn] = useState(false);
 
   useEffect(() => {
     Promise.all([api<Overview>("/v1/insights/overview"), api<Details>("/v1/insights/details")])
@@ -36,6 +37,17 @@ export default function InsightsPage() {
       .catch(() => setFailed(true));
   }, []);
 
+  useEffect(() => {
+    api<{ enabled: boolean }>("/v1/insights/briefing-email")
+      .then((data) => setEmailOn(data.enabled))
+      .catch(() => undefined);
+  }, []);
+
+  async function toggleEmail(next: boolean) {
+    setEmailOn(next);
+    await api("/v1/insights/briefing-email", { method: "PUT", body: JSON.stringify({ enabled: next }) }).catch(() => setEmailOn(!next));
+  }
+
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <header>
@@ -44,6 +56,11 @@ export default function InsightsPage() {
         </h1>
         <p className="mt-1 text-sm text-muted">Your day, your money, your customers. Drafts here are never sent for you.</p>
       </header>
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={emailOn} onChange={(event) => toggleEmail(event.target.checked)} />
+        Email me the briefing each morning and evening
+        <span className="text-xs text-muted">(needs email set up on the server)</span>
+      </label>
       {failed ? <p className="text-sm text-red-700">Could not load this right now. Owners only.</p> : null}
       {overview ? (
         <div className={card}>
