@@ -31,6 +31,11 @@ class SalesDesk:
         self._allow(role)
         return {"companies": self._store.companies()}
 
+    def customers(self, role: str) -> dict:
+        self._allow(role)
+        rows = self._store.customers()
+        return {"customers": rows, "totals": {"count": len(rows), "outstanding": sum(float(r["outstanding"]) for r in rows)}}
+
     def move(self, role: str, lead_id: str, stage: str, lost_reason: str) -> dict:
         self._allow(role)
         row = self._require_lead(lead_id)

@@ -4,6 +4,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { VoiceHost } from "@/features/assistant-voice/voice-host";
 import { AssistantHost } from "@/features/assistant/components/AssistantHost";
 import { AssistantRuntime } from "@/features/assistant/runtime";
+import { PushRegistrar } from "@/features/native/PushRegistrar";
 import { CommandPalette, usePaletteState } from "@/features/shell/CommandPalette";
 import { MobileNav } from "@/features/shell/MobileNav";
 import { Sidebar } from "@/features/shell/Sidebar";
@@ -27,6 +28,7 @@ function ShellFrame({ children }: { children: React.ReactNode }) {
           <main className={cn("min-w-0 flex-1", home ? "px-4 pb-3 pt-3" : "p-3 sm:p-4 md:p-6", "max-md:pb-24")}>{children}</main>
         </div>
         <MobileNav />
+        <PushRegistrar />
         <AssistantHost />
         <CommandPalette open={palette.open} onOpenChange={palette.setOpen} />
       </div>

@@ -1,11 +1,14 @@
 import { TextScale } from "@/features/shell/TextScale";
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: "North Crest Desk",
   description: "Operating desk for a home-services company",
 };
+
+// The iPhone app keeps the page clear of the notch and home bar itself (contentInset in apps/mobile/capacitor.config.ts).
+export const viewport: Viewport = { themeColor: "#111111" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

@@ -8,8 +8,7 @@ import { CompaniesTable } from "./CompaniesTable";
 import { SalesBoard } from "./SalesBoard";
 
 const VIEWS = [
-  { id: "companies", label: "Companies" },
-  { id: "leads", label: "Leads" },
+  { id: "leads", label: "Leads & companies" },
   { id: "pipeline", label: "Pipeline" },
 ] as const;
 
@@ -40,7 +39,14 @@ export function SalesDesk() {
           );
         })}
       </div>
-      {view === "companies" ? <CompaniesTable /> : view === "pipeline" ? <PipelineBoard /> : <SalesBoard />}
+      {view === "pipeline" ? (
+        <PipelineBoard />
+      ) : (
+        <div className="space-y-8">
+          <SalesBoard />
+          <CompaniesTable />
+        </div>
+      )}
     </div>
   );
 }

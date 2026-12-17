@@ -5,6 +5,7 @@ import { ConnectPanel } from "./ConnectPanel";
 import { ImportItemCard, type Item } from "./ImportItemCard";
 import { PastImports } from "./PastImports";
 import { check, commit, detect } from "./api";
+import { PULLABLE } from "./connect";
 import { SOURCES, type Source, type Target, errorText, pasteToFile, totalReady } from "./wizard";
 
 const button = "rounded-full border border-ink/15 px-5 py-2 text-sm text-ink hover:bg-ink/5 disabled:opacity-50";
@@ -22,16 +23,16 @@ export function ImportWizard() {
   const [refresh, setRefresh] = useState(0);
   const counter = useRef(0);
 
-  // Back from HubSpot's sign-in page: land on step 2 with HubSpot chosen.
+  // Back from a provider's sign-in page: land on step 2 with that source chosen.
   useEffect(() => {
     const result = new URLSearchParams(window.location.search).get("connected");
     if (!result) return;
-    const hubspot = SOURCES.find((entry) => entry.id === "hubspot") ?? null;
-    if (result === "hubspot" && hubspot) {
-      setSource(hubspot);
+    const chosen = SOURCES.find((entry) => entry.id === result) ?? null;
+    if (chosen && PULLABLE.includes(chosen.id)) {
+      setSource(chosen);
       setStep(2);
-      setNote("HubSpot is connected. Pull your contacts below.");
-    } else setNote("HubSpot was not connected. You can try again or export a file instead.");
+      setNote(`${chosen.name} is connected. Pull your contacts below.`);
+    } else setNote("The account was not connected. You can try again or export a file instead.");
   }, []);
 
   const patch = (key: string, next: Partial<Item>) =>
@@ -151,7 +152,7 @@ export function ImportWizard() {
           </div>
           {source ? <p className="rounded-2xl border border-line p-4 text-sm text-muted">{source.how}</p> : null}
           <p className="text-xs text-muted">
-            HubSpot can connect in one click once it is set up. Every other tool works today by exporting a file.
+            HubSpot, Salesforce and Jobber can connect in one click once they are set up. Every other tool works today by exporting a file.
           </p>
           <button type="button" className={button} disabled={!source} onClick={() => setStep(2)}>
             Continue
@@ -161,7 +162,9 @@ export function ImportWizard() {
 
       {step === 2 ? (
         <section aria-label="Bring it in" className="space-y-3">
-          {source?.id === "hubspot" ? <ConnectPanel onFile={(file) => addFiles([file])} /> : null}
+          {source && PULLABLE.includes(source.id) ? (
+            <ConnectPanel provider={source.id} name={source.name} onFile={(file) => addFiles([file])} />
+          ) : null}
           <label className="glass-tile block cursor-pointer rounded-3xl border border-dashed border-ink/30 p-8 text-center text-sm">
             <span className="block font-medium text-ink">Drop files here or tap to choose</span>
             <span className="block text-muted">Excel or CSV, as many as you like, up to 10 MB each</span>

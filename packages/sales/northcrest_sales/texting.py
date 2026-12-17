@@ -65,8 +65,9 @@ def _clock(value: object, label: str) -> time:
 
 
 class TextingService:
-    def __init__(self, store, provider, now=None, base_url: str = "") -> None:
+    def __init__(self, store, provider, now=None, base_url: str = "", notify=None) -> None:
         self._store = store
+        self._notify = notify or (lambda title, body, href: None)
         self._provider = provider
         self._access = SalesAccess()
         self._now = now or (lambda: datetime.now(timezone.utc))
@@ -295,6 +296,7 @@ class TextingService:
             return None
         if word in HELP_WORDS:
             return self._setup()[0]["help_reply"] or None
+        self._notify("New text", "Open the app to read it.", "/settings/texting")
         return None
 
     def delivery_update(self, provider_id: str, status: str, error: str = "") -> bool:

@@ -1,15 +1,23 @@
 """Customer invoice changes. Each one updates the invoice and leaves a line in its history."""
 
+import os
+import secrets
 from datetime import date, datetime, timedelta
 
 from northcrest_invoicing import rules
 from northcrest_invoicing.errors import InvoicingNotFound, InvoicingRejected
 from northcrest_invoicing.rules import money
 
-PAY_LINK_BASE = "https://pay.example.com/i"  # placeholder until a payment provider is connected
+PAY_LINK_BASE = "https://pay.example.com/i"  # only used when PUBLIC_BASE_URL is not set
 KINDS = ("deposit", "partial", "final", "payment")
 METHODS = ("card", "bank", "cash", "check", "other")
 _REMINDABLE = ("sent", "viewed", "partially_paid", "overdue")
+
+
+def pay_link(token: str, invoice_id: str) -> str:
+    """The address a customer opens. It reaches this app's pay route when PUBLIC_BASE_URL is set."""
+    base = os.environ.get("PUBLIC_BASE_URL", "").strip().rstrip("/")
+    return f"{base}/v1/pay/{token}" if base else f"{PAY_LINK_BASE}/{invoice_id}"
 
 
 def _text(value: object, label: str, low: int, high: int) -> str:
@@ -109,8 +117,11 @@ class ReceivableActions:
         missing = rules.missing_customer_fields(inv)
         if missing:
             raise InvoicingRejected("Add " + ", ".join(missing) + " before sending.")
-        link = f"{PAY_LINK_BASE}/{invoice_id}" if online_payment else None
-        self._store.update_receivable(invoice_id, {"status": "sent", "sent_at": self._now, "issued_on": self._today, "pay_link": link, "reminders_on": True})
+        token = secrets.token_urlsafe(24) if online_payment else None
+        link = pay_link(token, invoice_id) if token else None
+        self._store.update_receivable(
+            invoice_id, {"status": "sent", "sent_at": self._now, "issued_on": self._today, "pay_link": link, "pay_token": token, "reminders_on": True}
+        )
         detail = "Sent with an online payment link." if link else "Sent without an online payment link."
         self._store.add_event("customer", invoice_id, "Sent", detail, user_id)
         return f"Sent {inv.get('number') or 'invoice'} to {inv.get('contact_name') or 'the customer'}"
