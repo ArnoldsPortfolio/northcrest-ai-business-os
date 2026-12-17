@@ -337,11 +337,31 @@ const textingStatus = {
   fields: ["first_name", "company"],
 };
 
+const setupStatus = {
+  items: [
+    {
+      id: "twilio",
+      name: "Texting (Twilio)",
+      purpose: "Send and receive texts with leads.",
+      ready: false,
+      env: [
+        { name: "TWILIO_ACCOUNT_SID", set: false, optional: false },
+        { name: "TWILIO_AUTH_TOKEN", set: false, optional: false },
+        { name: "PUBLIC_BASE_URL", set: true, optional: false },
+        { name: "TWILIO_MESSAGING_SERVICE_SID", set: false, optional: true },
+      ],
+      urls: [{ label: "Incoming texts", value: "https://example.test/v1/webhooks/twilio/sms" }],
+      steps: ["Create a Twilio account and buy or port a number.", "Register your business for carrier approval (A2P 10DLC)."],
+    },
+  ],
+};
+
 function route(path: string): unknown | undefined {
   const clean = path.split("?")[0].replace(/^\/+/, "/");
   if (clean === "/v1/sales") return board();
   if (clean === "/v1/jobs") return { items: jobs };
   if (clean === "/v1/intake/sources") return intakeOverview;
+  if (clean === "/v1/setup/status") return setupStatus;
   if (clean === "/v1/texting/status") return textingStatus;
   if (clean === "/v1/texting/threads") return { items: [] };
   if (clean === "/v1/invoices") return { items: invoices };

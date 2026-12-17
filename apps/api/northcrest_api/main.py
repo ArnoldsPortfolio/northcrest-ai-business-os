@@ -32,6 +32,7 @@ from northcrest_api.assistant_routes import router as assistant_router
 from northcrest_api.assistant_wiring import build_governance
 from northcrest_api.auth import issue_token, load_settings, read_token
 from northcrest_api.billing_routes import router as billing_router
+from northcrest_api.connection_routes import router as connection_router
 from northcrest_api.dispatch_routes import router as dispatch_router
 from northcrest_api.docs_policy import ApiDocsPolicy
 from northcrest_api.governance_routes import router as governance_router
@@ -78,6 +79,7 @@ app.include_router(spend_router)
 app.include_router(insights_router)
 app.include_router(import_router)
 app.include_router(intake_router)
+app.include_router(connection_router)
 app.include_router(team_router)
 app.include_router(job_router)
 _POLICY = StaffPolicy()
