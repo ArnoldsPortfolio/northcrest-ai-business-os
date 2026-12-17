@@ -104,7 +104,7 @@ A web desk (and an iPhone shell) for the owner and office staff of a service com
 
 **Security**: hashed passwords, httpOnly session cookies, desk proxy allows only `/health` and `/v1/*`, secrets only in environment variables, connector tokens encrypted at rest, OAuth state HMAC-signed with a 10-minute life.
 
-**Tests (last full run)**: 690 pytest, 290 Vitest. CI runs image build, Vitest, and pytest with Postgres.
+**Tests (last full run)**: 695 pytest, 290 Vitest. CI runs image build, Vitest, and pytest with Postgres.
 
 ## Environment variables
 
