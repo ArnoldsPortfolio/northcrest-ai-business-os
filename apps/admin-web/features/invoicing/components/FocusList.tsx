@@ -47,11 +47,11 @@ export function FocusList({
             <button type="button" onClick={() => onOpen(item.kind, item.id)} className="min-w-0 flex-1 text-left">
               <span className="block truncate text-sm font-medium">
                 {item.who}
-                <span className="ml-2 text-xs font-normal text-muted">
+                <span className="block text-xs font-normal text-muted sm:ml-2 sm:inline">
                   {item.kind === "customer" ? "Customer" : "Supplier"} {item.number}
                 </span>
               </span>
-              <span className="block truncate text-xs text-muted">
+              <span className="line-clamp-2 block text-xs text-muted md:truncate">
                 {item.why} · {item.dueOn ? `due ${shortDate(item.dueOn)}` : "no due date"} · owner {item.owner}
               </span>
             </button>

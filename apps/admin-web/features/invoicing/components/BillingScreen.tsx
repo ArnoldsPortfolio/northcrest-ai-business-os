@@ -96,14 +96,16 @@ export function BillingScreen() {
       />
       <Notice text={notice} onClose={() => setNotice("")} />
       <Tabs value={section} onValueChange={(value) => go(value as Section)} className="mb-4">
-        <TabsList>
+        <div className="-mx-1 overflow-x-auto px-1 pb-1">
+        <TabsList className="w-max flex-nowrap">
           {SECTIONS.map((item) => (
-            <TabsTrigger key={item.id} value={item.id}>
+            <TabsTrigger key={item.id} value={item.id} className="shrink-0 whitespace-nowrap">
               {item.label}
               {item.id === "review" && reviewCount > 0 ? <span className="ml-1.5 rounded-full bg-paper/20 px-1.5 text-[10px]">{reviewCount}</span> : null}
             </TabsTrigger>
           ))}
         </TabsList>
+        </div>
       </Tabs>
 
       {section === "overview" ? (

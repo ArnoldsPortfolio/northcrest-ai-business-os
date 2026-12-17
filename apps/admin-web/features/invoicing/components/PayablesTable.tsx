@@ -84,7 +84,7 @@ export function PayablesTable({
       ) : (
         <ul className="divide-y divide-line rounded-2xl border border-line">
           {shown.map((row) => (
-            <li key={row.id} className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-4 py-3 md:grid-cols-[minmax(0,2fr)_9rem_8rem_9rem_minmax(0,1.2fr)_auto]">
+            <li key={row.id} className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-4 py-3 lg:grid-cols-[minmax(0,2fr)_9rem_8rem_9rem_minmax(0,1.2fr)_auto]">
               <button type="button" onClick={() => onOpen(row.id)} className="min-w-0 text-left">
                 <span className="block truncate text-sm font-medium">{row.supplier || "No supplier"}</span>
                 <span className="block truncate text-xs text-muted">
@@ -92,20 +92,20 @@ export function PayablesTable({
                   {row.matchedTo ? ` · ${row.matchedTo}` : ""}
                 </span>
               </button>
-              <span className="order-3 md:order-none">
+              <span className="col-start-1 row-start-2 lg:col-auto lg:row-auto">
                 <PayableBadge state={row.state} />
               </span>
-              <span className="text-right text-sm tabular-nums md:text-left">{usd(row.amount)}</span>
-              <span className="order-4 text-xs md:order-none">
+              <span className="col-start-2 row-start-1 text-right text-sm tabular-nums lg:col-auto lg:row-auto lg:text-left">{usd(row.amount)}</span>
+              <span className="col-start-2 row-start-2 text-right text-xs lg:col-auto lg:row-auto lg:text-left">
                 {row.state === "paid" ? <span className="text-muted">Paid {shortDate(row.paidOn)}</span> : dueText(row.scheduledFor ?? row.dueOn, today, row.daysOverdue)}
               </span>
-              <span className="order-5 col-span-2 flex flex-wrap items-center gap-2 text-xs text-muted md:order-none md:col-span-1">
+              <span className="col-span-2 row-start-3 flex flex-wrap items-center gap-2 text-xs text-muted lg:col-span-1 lg:row-auto">
                 <span>
                   {row.approval === "approved" ? "Approved" : row.approval === "waiting" ? `Waiting on ${row.approver || "approver"}` : "No approval yet"}
                 </span>
                 <FlagBadges flags={row.flags} />
               </span>
-              <Button type="button" size="sm" variant={row.nextAction.key === "none" ? "ghost" : "default"} disabled={busy === row.id || row.nextAction.key === "none"} onClick={() => act(row)}>
+              <Button type="button" size="sm" className="col-span-2 row-start-4 mt-1 min-h-11 w-full justify-self-end sm:w-auto lg:col-span-1 lg:row-auto lg:mt-0 lg:min-h-0 lg:w-auto" variant={row.nextAction.key === "none" ? "ghost" : "default"} disabled={busy === row.id || row.nextAction.key === "none"} onClick={() => act(row)}>
                 {busy === row.id ? "Working" : buttonLabel(row.nextAction)}
               </Button>
             </li>
