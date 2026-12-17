@@ -64,20 +64,22 @@ export function ImportSheet() {
   return (
     <section className="rounded-3xl border border-line bg-[var(--card)] p-4">
       <h2 className="text-lg font-semibold">Bring in a spreadsheet</h2>
+      <a href="/import" className="text-sm underline">
+        Moving from another CRM? Use the import wizard.
+      </a>
       <p className="mt-1 text-sm opacity-70">
         We show the rows before anything is saved. Imported people are not texted, emailed, or called.
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
-        <select className="rounded-xl border border-line bg-transparent px-3 py-2 text-sm" value={target} onChange={(event) => setTarget(event.target.value)}>
+        <select
+          className="rounded-xl border border-line bg-transparent px-3 py-2 text-sm"
+          value={target}
+          onChange={(event) => setTarget(event.target.value)}
+        >
           <option value="leads">Leads</option>
           <option value="appointments">Visits</option>
         </select>
-        <input
-          type="file"
-          accept=".csv,.xlsx"
-          className="text-sm"
-          onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-        />
+        <input type="file" accept=".csv,.xlsx" className="text-sm" onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
         <button type="button" className="rounded-full border border-line px-3 py-1 text-sm" onClick={() => send("preview")}>
           Preview
         </button>

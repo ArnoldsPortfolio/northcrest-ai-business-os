@@ -15,17 +15,39 @@ from northcrest_api.serialize import jsonable
 router = APIRouter(prefix="/v1/imports", tags=["imports"])
 
 
+@router.post("/detect")
+async def detect(request: Request, file: UploadFile = File(...)) -> dict:
+    raw = await file.read()
+    return _run(request, None, lambda desk, user: desk.detect(user.role, file.filename or "upload.csv", raw))
+
+
+@router.get("/history")
+def history(request: Request) -> dict:
+    return _run(request, None, lambda desk, user: desk.history(user.role))
+
+
+@router.post("/undo")
+def undo(body: dict, request: Request) -> dict:
+    batch_id = _record_id(str(body.get("batch_id") or ""))
+    return _run(request, body, lambda desk, user: desk.undo(user.role, user.user_id, batch_id))
+
+
 @router.post("/preview")
 async def preview(
     request: Request,
     file: UploadFile = File(...),
     target: str = Form(...),
     mapping: str = Form("{}"),
+    sheet: int = Form(0),
     tenant_id: str = Form(""),
 ) -> dict:
     raw = await file.read()
     chosen = _mapping(mapping)
-    return _run(request, {"tenant_id": tenant_id or None}, lambda desk, user: desk.preview(user.role, file.filename or "upload.csv", raw, target, chosen))
+    return _run(
+        request,
+        {"tenant_id": tenant_id or None},
+        lambda desk, user: desk.preview(user.role, file.filename or "upload.csv", raw, target, chosen, sheet),
+    )
 
 
 @router.post("/dry-run")
@@ -34,6 +56,7 @@ async def dry_run(
     file: UploadFile = File(...),
     target: str = Form(...),
     mapping: str = Form("{}"),
+    sheet: int = Form(0),
     tenant_id: str = Form(""),
 ) -> dict:
     raw = await file.read()
@@ -41,7 +64,7 @@ async def dry_run(
     return _run(
         request,
         {"tenant_id": tenant_id or None},
-        lambda desk, user: desk.dry_run(user.role, user.user_id, file.filename or "upload.csv", raw, target, chosen),
+        lambda desk, user: desk.dry_run(user.role, user.user_id, file.filename or "upload.csv", raw, target, chosen, sheet),
     )
 
 
