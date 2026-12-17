@@ -266,10 +266,84 @@ const approvals = {
   ],
 };
 
+const intakeOverview = {
+  meta_ready: false,
+  sources: [
+    {
+      id: "src-1",
+      kind: "webhook",
+      label: "Website quote form",
+      key_hint: "x7Qa",
+      page_id: null,
+      active: true,
+      last_received_at: "2026-12-16T18:20:00Z",
+      created_count: 14,
+      rejected_count: 1,
+    },
+    {
+      id: "src-2",
+      kind: "meta",
+      label: "Facebook spring promo",
+      key_hint: "",
+      page_id: "100200300",
+      active: true,
+      last_received_at: null,
+      created_count: 0,
+      rejected_count: 0,
+    },
+  ],
+  events: [
+    { id: "ev-1", kind: "webhook", outcome: "created", reason: "", source_label: "Website quote form", created_at: "2026-12-16T18:20:00Z" },
+    {
+      id: "ev-2",
+      kind: "webhook",
+      outcome: "rejected",
+      reason: "No usable phone or email",
+      source_label: "Website quote form",
+      created_at: "2026-12-16T17:02:00Z",
+    },
+  ],
+};
+
+const textingStatus = {
+  provider: "mock",
+  live: false,
+  note: "No text provider is connected, so nothing is sent. Messages are recorded as sent to try the flow.",
+  settings: {
+    from_number: "",
+    quiet_start: "20:00",
+    quiet_end: "08:00",
+    business_name: "Summit Peak Heating & Air",
+    help_reply: "",
+    timezone: "America/Denver",
+  },
+  automations: [
+    {
+      key: "new_lead",
+      label: "First text to a new lead",
+      body: "Hi {first_name}, this is {company}. Thanks for reaching out. Reply STOP to opt out.",
+      enabled: false,
+      delay_minutes: 0,
+    },
+    {
+      key: "follow_up",
+      label: "Follow-up if no reply",
+      body: "Hi {first_name}, {company} here. Still need a hand? Reply STOP to opt out.",
+      enabled: false,
+      delay_minutes: 1440,
+    },
+  ],
+  webhooks: { incoming: "https://example.test/v1/webhooks/twilio/sms", status: "https://example.test/v1/webhooks/twilio/status" },
+  fields: ["first_name", "company"],
+};
+
 function route(path: string): unknown | undefined {
   const clean = path.split("?")[0].replace(/^\/+/, "/");
   if (clean === "/v1/sales") return board();
   if (clean === "/v1/jobs") return { items: jobs };
+  if (clean === "/v1/intake/sources") return intakeOverview;
+  if (clean === "/v1/texting/status") return textingStatus;
+  if (clean === "/v1/texting/threads") return { items: [] };
   if (clean === "/v1/invoices") return { items: invoices };
   if (clean === "/v1/dashboard") return { leads: inboxLeads };
   if (clean === "/v1/team") return team;
