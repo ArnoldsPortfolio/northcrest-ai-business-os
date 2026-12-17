@@ -157,6 +157,27 @@ def test_a_streamed_chat_reports_lookups_and_an_edit_replaces_the_line(client: T
     assert "error" in missing[-1]
 
 
+def test_chat_adds_a_lead_to_the_crm_once_the_owner_says_that_is_all(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    import json
+
+    from northcrest_assistant.tool_loop import ScriptedToolTokens
+
+    call = {"id": "c1", "name": "create_lead", "arguments": json.dumps({"name": "Pat Chatlead", "phone": "555-010-7788", "need": "Chat lead check"})}
+    rounds = [("Got it. ", call), ("Added Pat to the CRM.",)]
+    monkeypatch.setattr("northcrest_api.assistant_wiring.build_token_stream", lambda: ScriptedToolTokens(rounds))
+    _login(client, "jordan.hale@summitpeak.example")
+    thread_id = client.post("/v1/assistant/threads", json={"channel": "text"}).json()["id"]
+    with client.stream("POST", f"/v1/assistant/threads/{thread_id}/stream", json={"text": "That's all I have", "modality": "text"}) as response:
+        body = "".join(response.iter_text())
+    assert '"state": "done"' in body and "Adding the lead to the CRM" in body
+    with psycopg.connect(MIGRATE, row_factory=dict_row) as conn:
+        row = conn.execute(
+            "SELECT l.stage, l.source, c.full_name, c.phone FROM leads l JOIN contacts c ON c.id = l.contact_id "
+            "WHERE l.problem = 'Chat lead check' AND l.deleted_at IS NULL"
+        ).fetchall()
+    assert [(r["full_name"], r["phone"], r["stage"], r["source"]) for r in row] == [("Pat Chatlead", "555-010-7788", "new", "assistant")]
+
+
 def test_voice_without_a_key_stays_typed(client: TestClient) -> None:
     _login(client, "jordan.hale@summitpeak.example")
     thread_id = client.post("/v1/assistant/threads", json={"channel": "text"}).json()["id"]

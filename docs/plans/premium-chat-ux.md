@@ -18,6 +18,8 @@ What the chat does now, and what it still cannot do. No new dependencies.
 - **Lookups:** `northcrest_assistant/tool_loop.py` lets the model call read-only tools (counts, metrics, activity, leads, quotes, invoices, appointments, escalations, jobs, reviews, payments, events, sales summary) up to four rounds before it writes. The OpenAI adapter's `stream_with_tools` gathers streamed tool-call pieces. Write and proposal tools are refused in chat. Each lookup is sent to the desk as an SSE `activity` event (active, done or failed) with a plain label, shown as the current step while it runs and as small chips above the finished answer.
 - **Edit:** a sent line shows Edit. Saving sends `edit_message_id` on the stream request. The server hides that owner line and everything after it (`truncate_from`), then answers the new text. The final stream event returns `owner_message_id` so a fresh line can be edited without a reload. A bad id returns an error and changes nothing.
 
+- **Create a lead:** see ARCHITECTURE.md, chat lead creation. The agent gathers details over a few turns, then saves the lead without a second confirmation.
+
 ## Not built, and why
 
 - **Thumbs up and down:** needs a feedback store. Skipped on purpose.

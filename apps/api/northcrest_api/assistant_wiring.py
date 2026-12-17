@@ -10,6 +10,7 @@ from northcrest_adapters.department_access import PostgresDepartmentAccess
 from northcrest_adapters.elevenlabs_voice import ElevenLabsSynthesizer
 from northcrest_adapters.fleet_read import PostgresFleetRead
 from northcrest_adapters.governance_store import PostgresGovernanceStore
+from northcrest_adapters.lead_writer import PostgresLeadWriter
 from northcrest_adapters.listen_preference import PostgresListenPreference
 from northcrest_adapters.mock_model import MockModelAdapter
 from northcrest_adapters.openai_model import OpenAIModelAdapter
@@ -190,6 +191,7 @@ def build_assistant(conn: Connection, binding: ModelBinding | None = None) -> As
         departments=PostgresDepartmentAccess(conn),
         personalities=personalities,
         action_store=PostgresActionStore(conn),
+        lead_writer=PostgresLeadWriter(conn),
     )
 
 

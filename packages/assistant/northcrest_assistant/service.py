@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 
 from northcrest_harness.errors import HarnessBlocked
 
-from northcrest_assistant import actions
+from northcrest_assistant import actions, lead_intake
 from northcrest_assistant.access import AssistantAccess
 from northcrest_assistant.action_service import present_action
 from northcrest_assistant.agent_catalog import PERSONAL_KEY, AgentCatalog, AgentSpec
@@ -54,6 +54,7 @@ class AssistantService:
         departments=None,
         personalities=None,
         action_store=None,
+        lead_writer=None,
     ) -> None:
         self._graph = graph
         self._threads = threads
@@ -73,6 +74,7 @@ class AssistantService:
         self._departments = departments or _EmptyDepartments()
         self._personalities = personalities
         self._action_store = action_store
+        self._lead_writer = lead_writer
         self._last_actions: list[dict] = []
         self._builder = ContextBuilder()
         self._presenter = SuggestionPresenter()
@@ -198,7 +200,8 @@ class AssistantService:
         self._pending_draft = outbound_draft(cleaned)
         self._last_actions = []
         proposal = self._start_proposal(role, user_id, history, cleaned)
-        turn = LiveTurn(self._threads, self._tokens, self._propose, self._tool_loop())
+        owner = role == "owner"
+        turn = LiveTurn(self._threads, self._tokens, self._propose, self._tool_loop(owner))
         try:
             yield from turn.play(
                 thread_id,
@@ -206,7 +209,7 @@ class AssistantService:
                 modality,
                 history,
                 "",
-                self._live_system(spec),
+                self._live_system(spec) + (f"\n\n{lead_intake.RULES}" if owner and self._lead_writer is not None else ""),
                 offline,
             )
         except HarnessBlocked as exc:
@@ -216,15 +219,18 @@ class AssistantService:
         self._last_actions = self._finish_proposal(proposal, thread_id, user_id)
         self._last_live = turn
 
-    def _tool_loop(self):
+    def _tool_loop(self, owner: bool = False):
         if self._fleet is None or not hasattr(self._tokens, "stream_with_tools"):
             return None
-        return ToolLoop(ToolRunner(self._fleet, SystemClock()), self._tokens)  # type: ignore[arg-type]
+        leads = self._lead_writer if owner else None
+        return ToolLoop(ToolRunner(self._fleet, SystemClock()), self._tokens, leads)  # type: ignore[arg-type]
 
     def _start_proposal(self, role: str, user_id: str, history: list[dict[str, str]], text: str):
         """Ask the model for actions while the reply streams, so the owner waits for neither."""
         if role != "owner" or self._tokens is None or self._action_store is None or not actions.wants_action(text):
             return None
+        if lead_intake.in_lead_talk(history, text):
+            return None  # a lead is added by the lead tool, not by a confirm card
         now = datetime.now(timezone.utc)
         agenda = self._action_store.agenda(now, now + timedelta(days=7)) if actions.wants_agenda(text) else []
         messages = actions.build_messages(history, text, now, agenda)
