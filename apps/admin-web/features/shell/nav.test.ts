@@ -7,9 +7,8 @@ import { DESK_NAV, WORK_NAV, isActive } from "./nav";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
 describe("desk nav", () => {
-  it("opens on Home and keeps Calendar on /dispatch", () => {
-    expect(DESK_NAV[0]).toMatchObject({ href: "/", label: "Home" });
-    expect(DESK_NAV.map((item) => item.label)).toEqual(["Home", "Command Center", "Agents", "Teammates"]);
+  it("has no Home item (the Personal Assistant opens the chat) and keeps Calendar on /dispatch", () => {
+    expect(DESK_NAV.map((item) => item.label)).toEqual(["Command Center", "Agents", "Teammates"]);
     expect(WORK_NAV.map((item) => item.label)).toContain("Calendar");
     expect(WORK_NAV.find((item) => item.label === "Calendar")?.href).toBe("/dispatch");
     const labels = [...DESK_NAV, ...WORK_NAV].map((item) => item.label);

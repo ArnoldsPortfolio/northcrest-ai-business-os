@@ -5,7 +5,6 @@ import {
   Inbox,
   LayoutDashboard,
   type LucideIcon,
-  MessageSquare,
   Receipt,
   Settings,
   Sparkles,
@@ -17,7 +16,6 @@ export type NavItem = { href: string; label: string; icon: LucideIcon };
 export const HOME_HREF = "/";
 
 export const DESK_NAV: NavItem[] = [
-  { href: HOME_HREF, label: "Home", icon: MessageSquare },
   { href: "/dashboard", label: "Command Center", icon: LayoutDashboard },
   { href: "/agents", label: "Agents", icon: Bot },
   { href: "/teammates", label: "Teammates", icon: UsersRound },
