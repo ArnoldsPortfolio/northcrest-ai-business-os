@@ -7,10 +7,17 @@ import type * as React from "react";
 
 export const Sheet = Dialog.Root;
 
-export function SheetContent({ className, title, children, ...props }: React.ComponentProps<typeof Dialog.Content> & { title: string }) {
+/** `overlay={false}` makes a side panel: the page behind it stays bright and usable. */
+export function SheetContent({
+  className,
+  title,
+  children,
+  overlay = true,
+  ...props
+}: React.ComponentProps<typeof Dialog.Content> & { title: string; overlay?: boolean }) {
   return (
     <Dialog.Portal>
-      <Dialog.Overlay className="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm" />
+      {overlay ? <Dialog.Overlay className="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm" /> : null}
       <Dialog.Content
         aria-describedby={undefined}
         className={cn(
