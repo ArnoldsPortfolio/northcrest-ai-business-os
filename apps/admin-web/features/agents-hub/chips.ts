@@ -2,8 +2,8 @@ import { HOME_CHIPS } from "@/features/assistant/home/actions";
 
 const CHIPS: Record<string, readonly string[]> = {
   "personal-assistant": HOME_CHIPS,
-  "cs-voice-receptionist": ["What calls did you handle?", "Role-play a caller about a leak", "Any messages waiting?"],
-  "sales-lead-follow-up": ["Which leads need a follow-up?", "Draft a quote check-in", "Any quotes waiting?"],
+  "cs-voice-receptionist": ["Summarize the calls you handled", "Role-play a caller about a leak", "List the messages waiting"],
+  "sales-lead-follow-up": ["List the leads that need a follow-up", "Draft a quote check-in", "Show the quotes waiting"],
 };
 
 const PARENT: Record<string, string> = {
@@ -28,7 +28,7 @@ const HIDDEN_CHATS = new Set(["cs-reviews", "reviews"]);
 
 export function agentChips(agentKey: string): readonly string[] {
   if (HIDDEN_CHATS.has(agentKey)) return [];
-  return CHIPS[agentKey] ?? ["What can you do?", "What is on your desk?"];
+  return CHIPS[agentKey] ?? ["Show what you can do", "Show what is on your desk"];
 }
 
 export function chatHref(agentKey: string): string {

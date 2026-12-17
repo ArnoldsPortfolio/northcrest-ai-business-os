@@ -164,24 +164,28 @@ export function AgentChat({ agentKey }: { agentKey: string }) {
 
   return (
     <div className="mx-auto flex min-h-[calc(100dvh-1.5rem)] w-full max-w-lg flex-col md:max-w-xl lg:max-w-4xl 2xl:max-w-5xl">
-      <header className="flex items-center gap-2">
-        <Link href="/agents" aria-label="Back to Agents" className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-ink">
-          <ChevronLeft size={20} aria-hidden />
-        </Link>
-        <AgentOrb agent={orb} state={orbState} size={40} />
-        <div className="min-w-0 flex-1">
-          <h1 className="sr-only">{title}</h1>
-          <p className="text-xs text-muted">{status}</p>
+      <header className="grid grid-cols-[1fr_auto_1fr] items-start gap-2 pb-4">
+        <div>
+          <Link href="/agents" aria-label="Back to Agents" className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-ink">
+            <ChevronLeft size={20} aria-hidden />
+          </Link>
         </div>
-        {receptionist ? (
-          <button
-            type="button"
-            className="flex items-center gap-1 rounded-full border border-ink/15 px-3 py-1 text-sm"
-            onClick={() => setSettings(true)}
-          >
-            <Settings size={16} aria-hidden /> Settings
-          </button>
-        ) : null}
+        <div className="flex flex-col items-center gap-1">
+          <AgentOrb agent={orb} state={orbState} size={96} />
+          <h1 className="sr-only">{title}</h1>
+          <p className="text-sm text-muted">{status}</p>
+        </div>
+        <div className="flex justify-end">
+          {receptionist ? (
+            <button
+              type="button"
+              className="flex items-center gap-1 rounded-full border border-ink/15 px-3 py-1 text-sm"
+              onClick={() => setSettings(true)}
+            >
+              <Settings size={16} aria-hidden /> Settings
+            </button>
+          ) : null}
+        </div>
       </header>
       {receptionist ? (
         <ReceptionistSettings

@@ -7,7 +7,8 @@ from collections.abc import Iterable
 _ASK = (
     "You write the next three things the owner could ask for, based on this chat. "
     "Each must be specific to what was just discussed, doable by reading the desk (no sending, no price changes, no money moves), "
-    "and phrased as a short task the owner would tap, under 8 words. "
+    "and phrased as a short command the owner would tap, starting with a verb, under 8 words "
+    "(for example: Send an invoice, List overdue quotes, Draft a follow-up text). Never a question or a single word. "
     'Reply with only JSON: [{"title": "...", "reason": "one short sentence on why it follows"}] with exactly 3 items. '
     "Never repeat a task already asked."
 )
