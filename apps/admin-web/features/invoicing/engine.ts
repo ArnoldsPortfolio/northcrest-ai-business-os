@@ -63,6 +63,7 @@ export type RawPayable = {
   spendId: string | null;
   blockReason: string;
   cleared: string[];
+  category?: string;
 };
 
 export function addDays(iso: string, days: number): string {
@@ -264,6 +265,7 @@ export function payableRow(inv: RawPayable, all: RawPayable[], spend: SpendRecor
     matchedTo: matched ? `${matched.kind === "purchase_order" ? "PO" : "Expense"} ${matched.number}` : "",
     blockReason: inv.blockReason,
     source: inv.source,
+    category: inv.category ?? "Other",
     nextAction: payableNextAction(inv, gating, today),
     flags: payableAttention(inv, gating, today),
     dueSoon: payableDueSoon(inv, today),

@@ -2,6 +2,14 @@ import { api } from "@/lib/api";
 import type { BillingPort } from "../ports";
 import type {
   AuditItem,
+  Budget,
+  ComplianceInput,
+  ComplianceItem,
+  ExpenseBoard,
+  ExpenseDetail,
+  ExpenseEdit,
+  ExpenseInput,
+  ExpenseResult,
   Automations,
   Cash,
   Dashboard,
@@ -61,6 +69,21 @@ export class ApiBillingAdapter implements BillingPort {
   async audit() {
     return (await this.get<{ items: AuditItem[] }>("audit")).items;
   }
+  expenses = () => this.get<ExpenseBoard>("expenses");
+  expense = (id: string) => this.get<ExpenseDetail>(`expenses/${id}`);
+  async budgets() {
+    return (await this.get<{ items: Budget[] }>("budgets")).items;
+  }
+  async compliance() {
+    return (await this.get<{ items: ComplianceItem[] }>("compliance")).items;
+  }
+  createExpense = (input: ExpenseInput) => this.send<ExpenseResult>("expenses", input);
+  updateExpense = (id: string, edit: ExpenseEdit) => this.send<ExpenseResult>(`expenses/${id}`, edit, "PATCH");
+  approveExpense = (id: string) => this.send<ExpenseResult>(`expenses/${id}/approve`);
+  rejectExpense = (id: string, note: string) => this.send<ExpenseResult>(`expenses/${id}/reject`, { note });
+  saveBudgets = (items: Budget[]) => this.send<{ message: string; items: Budget[] }>("budgets", { items }, "PUT");
+  addCompliance = (input: ComplianceInput) => this.send<{ message: string; items: ComplianceItem[] }>("compliance", input);
+  completeCompliance = (id: string, done: boolean) => this.send<{ message: string; items: ComplianceItem[] }>(`compliance/${id}/done`, { done });
   receivable = (id: string) => this.get<ReceivableDetail>(`receivables/${id}`);
   async payables() {
     return (await this.get<{ items: Payable[] }>("payables")).items;

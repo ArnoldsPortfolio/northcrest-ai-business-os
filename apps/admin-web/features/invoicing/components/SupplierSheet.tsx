@@ -3,6 +3,7 @@
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { useCallback, useEffect, useState } from "react";
+import { CATEGORIES } from "../finance";
 import { FIELD, dueText, shortDate, usd } from "../format";
 import type { BillingPort } from "../ports";
 import type { PayableDetail, PayableResult } from "../types";
@@ -85,6 +86,7 @@ function Body({ detail, port, today, apply }: { detail: PayableDetail; port: Bil
       <Review detail={detail} port={port} apply={apply} />
       <Primary detail={detail} port={port} apply={apply} />
       {open ? <MatchBox detail={detail} port={port} apply={apply} /> : null}
+      <CategoryBox detail={detail} port={port} apply={apply} />
       {open ? <EditBox detail={detail} port={port} apply={apply} /> : null}
       {open && detail.state !== "blocked" ? <BlockBox detail={detail} port={port} apply={apply} /> : null}
       <Timeline events={detail.events} />
@@ -188,6 +190,23 @@ function Primary({ detail, port, apply }: { detail: PayableDetail; port: Billing
         </div>
       ) : null}
       {!canPay ? <p className="text-xs text-muted">Approval, scheduling and payment wait until the review above is done.</p> : null}
+      <ErrorLine text={error} />
+    </div>
+  );
+}
+
+function CategoryBox({ detail, port, apply }: { detail: PayableDetail; port: BillingPort; apply: (r: PayableResult) => void }) {
+  const { pending, error, run } = useAction();
+  return (
+    <div className="rounded-2xl border border-line p-3">
+      <label className="block text-xs text-muted">
+        Counted as (for budgets and margin)
+        <select className={FIELD} value={detail.category} disabled={pending} onChange={(event) => run(() => port.updatePayable(detail.id, { category: event.target.value })).then((r) => r && apply(r))}>
+          {CATEGORIES.map((item) => (
+            <option key={item}>{item}</option>
+          ))}
+        </select>
+      </label>
       <ErrorLine text={error} />
     </div>
   );

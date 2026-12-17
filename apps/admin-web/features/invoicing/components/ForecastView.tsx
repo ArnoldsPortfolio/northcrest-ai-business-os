@@ -5,6 +5,7 @@ import { FIELD, shortDate, usd } from "../format";
 import { buildForecast, DEFAULT_FORECAST, type ForecastOptions } from "../insights";
 import type { Payable, Receivable } from "../types";
 import { Hatch } from "./bits";
+import { ScenarioPanel } from "./ScenarioPanel";
 
 type Open = (kind: "customer" | "supplier", id: string) => void;
 const PRESETS: { label: string; apply: Partial<ForecastOptions> }[] = [
@@ -13,9 +14,8 @@ const PRESETS: { label: string; apply: Partial<ForecastOptions> }[] = [
   { label: "I pay bills 15 days later", apply: { lateDays: 0, delayBillDays: 15 } },
 ];
 
-export function ForecastView({ receivables, payables, today, onOpen }: { receivables: Receivable[]; payables: Payable[]; today: string; onOpen: Open }) {
+export function ForecastView({ receivables, payables, today, cash, onCash, averageRevenue, onOpen }: { receivables: Receivable[]; payables: Payable[]; today: string; cash: string; onCash: (value: string) => void; averageRevenue: number; onOpen: Open }) {
   const [options, setOptions] = useState<ForecastOptions>(DEFAULT_FORECAST);
-  const [cash, setCash] = useState("");
   const [picked, setPicked] = useState<number | null>(null);
   const opening = cash.trim() === "" || Number.isNaN(Number(cash)) ? null : Number(cash);
   const live = { ...options, opening };
@@ -35,7 +35,7 @@ export function ForecastView({ receivables, payables, today, onOpen }: { receiva
       <div className="grid gap-3 sm:grid-cols-3">
         <label className="text-xs text-muted">
           Cash on hand today (you type it)
-          <input className={FIELD} inputMode="decimal" placeholder="Optional" value={cash} onChange={(event) => setCash(event.target.value)} />
+          <input className={FIELD} inputMode="decimal" placeholder="Optional" value={cash} onChange={(event) => onCash(event.target.value)} />
         </label>
         <label className="text-xs text-muted">
           What if customers pay later?
@@ -155,6 +155,8 @@ export function ForecastView({ receivables, payables, today, onOpen }: { receiva
           </ul>
         </details>
       ) : null}
+
+      <ScenarioPanel forecast={forecast} opening={opening} averageRevenue={averageRevenue} />
 
       <details className="rounded-2xl border border-line px-4 py-2 text-sm">
         <summary className="min-h-9 cursor-pointer py-1">How this forecast is built</summary>

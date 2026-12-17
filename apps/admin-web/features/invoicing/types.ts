@@ -54,6 +54,7 @@ export type Payable = {
   matchedTo: string;
   blockReason: string;
   source: string;
+  category: string;
   nextAction: NextAction;
   flags: Flag[];
   dueSoon: boolean;
@@ -150,10 +151,41 @@ export type ResolveInput = { outcome: "keep" | "credit"; creditAmount?: number; 
 export type CaptureInput = { text?: string; supplierName?: string; number?: string; amount?: number; dueOn?: string; poNumber?: string };
 export type RecurringInput = { contactId: string; title: string; amount: number; cadence: "weekly" | "monthly" | "quarterly"; startOn: string; netDays: number };
 export type ReceivableEdit = { dueOn?: string; contactId?: string; title?: string; amount?: number };
-export type PayableEdit = { supplierName?: string; number?: string; amount?: number; dueOn?: string; poNumber?: string };
+export type PayableEdit = { supplierName?: string; number?: string; amount?: number; dueOn?: string; poNumber?: string; category?: string };
 
-export type AuditItem = { event: string; detail: string; automated: boolean; createdAt: string; actor: string | null; kind: "customer" | "supplier"; subjectId: string; number: string; who: string };
+export type ExpenseStatus = "submitted" | "approved" | "rejected";
+export type Expense = {
+  id: string;
+  spentOn: string;
+  vendor: string;
+  description: string;
+  amount: number;
+  category: string;
+  status: ExpenseStatus;
+  source: "manual" | "receipt";
+  contactId: string | null;
+  contactName: string;
+  invoiceId: string | null;
+  invoiceNumber: string;
+  submittedBy: string;
+  decidedBy: string;
+  decidedAt: string | null;
+  rejectReason: string;
+  ownerOnly: boolean;
+};
+export type ExpenseDetail = Expense & { receiptText: string; events: InvoiceEvent[] };
+export type ExpenseBoard = { items: Expense[]; categories: string[]; ownerOnlyOver: number };
+export type ExpenseInput = { text?: string; vendor?: string; amount?: number; spentOn?: string; category?: string; description?: string; invoiceId?: string | null; contactId?: string | null };
+export type ExpenseEdit = Partial<Omit<ExpenseInput, "text">>;
+export type ExpenseResult = { message: string; expense: ExpenseDetail };
 
-export type Section = "overview" | "customers" | "suppliers" | "cash" | "insights" | "forecast" | "close" | "review" | "automations" | "controls";
+export type Budget = { category: string; monthlyAmount: number; alertAtPct: number };
+export type ComplianceKind = "tax" | "license" | "insurance" | "other";
+export type ComplianceItem = { id: string; title: string; kind: ComplianceKind; dueOn: string; note: string; done: boolean; doneAt: string | null };
+export type ComplianceInput = { title: string; kind: ComplianceKind; dueOn: string; note?: string };
+
+export type AuditItem = { event: string; detail: string; automated: boolean; createdAt: string; actor: string | null; kind: "customer" | "supplier" | "expense" | "budget" | "compliance"; subjectId: string; number: string; who: string };
+
+export type Section = "overview" | "customers" | "suppliers" | "cash" | "insights" | "forecast" | "expenses" | "profit" | "close" | "review" | "automations" | "controls";
 export type ReceivableFilter = "all" | "open" | ReceivableState | "due_soon" | "attention";
 export type PayableFilter = "all" | "open" | PayableState | "due_soon" | "attention";

@@ -9,20 +9,25 @@ import { usePorts } from "@/lib/ports";
 import { useResource } from "@/lib/use-resource";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
+import { averageMonthlyRevenue, budgetStatus, burn, costRecords, marginByMonth, profitability } from "../finance";
 import { agingPayables, agingReceivables, buildClose, buildForecast, buildKpis, buildSummary, DEFAULT_FORECAST, findAnomalies, slowPayers } from "../insights";
 import type { PayableFilter, ReceivableFilter, Section } from "../types";
+import { AddExpenseSheet } from "./AddExpenseSheet";
 import { AddSupplierSheet } from "./AddSupplierSheet";
 import { AutomationsPanel } from "./AutomationsPanel";
 import { Notice } from "./bits";
 import { CashTimeline } from "./CashTimeline";
 import { CloseView } from "./CloseView";
 import { ControlsView } from "./ControlsView";
+import { ExpenseSheet } from "./ExpenseSheet";
+import { type ExpenseFilter, ExpensesView } from "./ExpensesView";
 import { ForecastView } from "./ForecastView";
 import { InsightsView } from "./InsightsView";
 import { FocusList } from "./FocusList";
 import { InvoiceSheet } from "./InvoiceSheet";
 import { NewInvoiceSheet } from "./NewInvoiceSheet";
 import { PayablesTable } from "./PayablesTable";
+import { ProfitView } from "./ProfitView";
 import { ReceivablesTable } from "./ReceivablesTable";
 import { ReviewQueue } from "./ReviewQueue";
 import { SummaryCards } from "./SummaryCards";
@@ -35,11 +40,15 @@ const SECTIONS: { id: Section; label: string }[] = [
   { id: "cash", label: "Cash flow" },
   { id: "insights", label: "Insights" },
   { id: "forecast", label: "Forecast" },
+  { id: "expenses", label: "Expenses" },
+  { id: "profit", label: "Profit" },
   { id: "close", label: "Month-end" },
   { id: "review", label: "Review" },
   { id: "automations", label: "Automations" },
   { id: "controls", label: "Controls" },
 ];
+
+const FINANCE_SECTIONS: Section[] = ["insights", "forecast", "close", "expenses", "profit"];
 
 const isSection = (value: string | null): value is Section => SECTIONS.some((item) => item.id === value);
 
@@ -59,6 +68,9 @@ export function BillingScreen() {
   const [creating, setCreating] = useState(false);
   const [adding, setAdding] = useState(false);
   const [cashDays, setCashDays] = useState(30);
+  const [cashOnHand, setCashOnHand] = useState("");
+  const [expenseId, setExpenseId] = useState<string | null>(null);
+  const [addingExpense, setAddingExpense] = useState(false);
 
   const dashboard = useResource(() => billing.dashboard(), `dash-${version}`);
   const sources = useResource(() => billing.sources(), `src-${version}`);
@@ -69,23 +81,36 @@ export function BillingScreen() {
   const automations = useResource(() => (section === "automations" || section === "controls" ? billing.automations() : Promise.resolve(null)), `auto-${section}-${version}`);
   const audit = useResource(() => (section === "controls" ? billing.audit() : Promise.resolve(null)), `audit-${section}-${version}`);
   const finance = useResource(
-    () => (section === "insights" || section === "forecast" || section === "close" ? Promise.all([billing.receivables(), billing.payables(), billing.review()]) : Promise.resolve(null)),
+    () =>
+      FINANCE_SECTIONS.includes(section)
+        ? Promise.all([billing.receivables(), billing.payables(), billing.review(), billing.expenses(), billing.budgets(), billing.compliance()])
+        : Promise.resolve(null),
     `fin-${section}-${version}`,
   );
   const insights = useMemo(() => {
     if (!finance.data) return null;
-    const [rec, pay, rev] = finance.data;
-    const day = new Date().toISOString().slice(0, 10);
-    const forecast = buildForecast(rec, pay, dashboard.data?.today ?? day, DEFAULT_FORECAST);
-    const now = dashboard.data?.today ?? day;
+    const [rec, pay, rev, expenseBoard, budgetList, complianceList] = finance.data;
+    const now = dashboard.data?.today ?? new Date().toISOString().slice(0, 10);
+    const forecast = buildForecast(rec, pay, now, DEFAULT_FORECAST);
+    const { costs } = costRecords(expenseBoard.items, pay);
+    const cashValue = cashOnHand.trim() === "" || Number.isNaN(Number(cashOnHand)) ? null : Number(cashOnHand);
     return {
       rec,
       pay,
       now,
-      close: buildClose(rec, pay, rev, now),
+      expenseBoard,
+      budgetList,
+      complianceList,
+      costs,
+      averageRevenue: averageMonthlyRevenue(rec, now),
+      budgetView: budgetStatus(budgetList, costs, now),
+      margins: marginByMonth(rec, costs, now),
+      burn: burn(rec, costs, now, cashValue),
+      profit: profitability(rec, costs),
+      close: buildClose(rec, pay, rev, now, { expenses: expenseBoard.items, compliance: complianceList }),
       data: { summary: buildSummary(rec, pay, rev, forecast, now), ...buildKpis(rec, pay, now), receivableAging: agingReceivables(rec), payableAging: agingPayables(pay), slow: slowPayers(rec), anomalies: findAnomalies(rec, pay) },
     };
-  }, [finance.data, dashboard.data?.today]);
+  }, [finance.data, dashboard.data?.today, cashOnHand]);
 
   const go = useCallback(
     (next: Section, filter?: string) => {
@@ -216,14 +241,36 @@ export function BillingScreen() {
         </div>
       ) : null}
 
-      {section === "insights" || section === "forecast" || section === "close" ? (
+      {FINANCE_SECTIONS.includes(section) ? (
         insights ? (
           section === "insights" ? (
             <InsightsView data={insights.data} onOpen={open} onGo={(target) => go(target.section, target.filter)} />
           ) : section === "forecast" ? (
-            <ForecastView receivables={insights.rec} payables={insights.pay} today={insights.now} onOpen={open} />
+            <ForecastView receivables={insights.rec} payables={insights.pay} today={insights.now} cash={cashOnHand} onCash={setCashOnHand} averageRevenue={insights.averageRevenue} onOpen={open} />
+          ) : section === "expenses" ? (
+            <ExpensesView
+              board={insights.expenseBoard}
+              budgets={insights.budgetList}
+              view={insights.budgetView}
+              filter={(filterParam as ExpenseFilter) || "submitted"}
+              onFilter={(next) => go("expenses", next)}
+              port={billing}
+              onOpen={setExpenseId}
+              onOpenBill={setSupplierId}
+              onAdd={() => setAddingExpense(true)}
+              onDone={changed}
+            />
+          ) : section === "profit" ? (
+            <ProfitView margins={insights.margins} burn={insights.burn} profit={insights.profit} cash={cashOnHand} onCash={setCashOnHand} onOpen={open} onExpense={setExpenseId} onBill={setSupplierId} />
           ) : (
-            <CloseView close={insights.close} onGo={(target) => go(target.section, target.filter)} />
+            <CloseView
+              close={insights.close}
+              onGo={(target) => go(target.section, target.filter)}
+              compliance={insights.complianceList}
+              today={insights.now}
+              onAdd={async (input) => changed((await billing.addCompliance(input)).message)}
+              onToggle={async (id, done) => changed((await billing.completeCompliance(id, done)).message)}
+            />
           )
         ) : finance.status === "error" ? (
           <ErrorState what="Insights" onRetry={finance.reload} />
@@ -234,7 +281,7 @@ export function BillingScreen() {
 
       {section === "controls" ? (
         automations.data && audit.data ? (
-          <ControlsView automations={automations.data} audit={audit.data} onOpen={open} />
+          <ControlsView automations={automations.data} audit={audit.data} onOpen={open} onOpenExpense={setExpenseId} />
         ) : automations.status === "error" || audit.status === "error" ? (
           <ErrorState what="Controls" onRetry={() => setVersion((n) => n + 1)} />
         ) : (
@@ -263,6 +310,18 @@ export function BillingScreen() {
       ) : null}
 
       <InvoiceSheet id={customerId} port={billing} today={today} contacts={sources.data?.contacts ?? []} onClose={() => setCustomerId(null)} onChanged={changed} />
+      <ExpenseSheet id={expenseId} port={billing} jobs={finance.data?.[0] ?? []} onClose={() => setExpenseId(null)} onChanged={changed} />
+      <AddExpenseSheet
+        open={addingExpense}
+        port={billing}
+        jobs={finance.data?.[0] ?? []}
+        onClose={() => setAddingExpense(false)}
+        onAdded={(message, id) => {
+          setAddingExpense(false);
+          changed(message);
+          setExpenseId(id);
+        }}
+      />
       <SupplierSheet id={supplierId} port={billing} today={today} onClose={() => setSupplierId(null)} onChanged={changed} />
       <NewInvoiceSheet
         open={creating}

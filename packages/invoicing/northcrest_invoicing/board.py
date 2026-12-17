@@ -80,6 +80,7 @@ class InvoiceBoard:
             "matched_to": self._matched_label(inv, spend),
             "block_reason": inv.get("block_reason") or "",
             "source": inv.get("source") or "manual",
+            "category": inv.get("category") or "Other",
             "next_action": rules.payable_next_action(inv, gating, today),
             "flags": flags,
             "due_soon": rules.payable_due_soon(inv, today),

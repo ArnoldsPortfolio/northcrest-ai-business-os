@@ -1,7 +1,7 @@
 // Finance insights worked out from the invoice lists. Pure functions: the same rows always give the same answer,
 // and every figure carries the invoices behind it so a person can check it.
 import { addDays, daysBetween, OPEN_CUSTOMER } from "./engine";
-import type { Payable, Receivable, ReviewItem, Section } from "./types";
+import type { ComplianceItem, Expense, Payable, Receivable, ReviewItem, Section } from "./types";
 
 export type Ref = { kind: "customer" | "supplier"; id: string; label: string; amount: number };
 const round = (value: number) => Math.round(value * 100) / 100;
@@ -93,7 +93,7 @@ export function slowPayers(rows: Receivable[]): SlowPayer[] {
 export type Kpi = { key: string; label: string; value: number | null; unit: "days" | "usd"; how: string; refs: Ref[] };
 export type TrendMonth = { month: string; label: string; amount: number; refs: Ref[] };
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const monthLabel = (month: string) => `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
+export const monthLabel = (month: string) => `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
 
 export function buildKpis(receivables: Receivable[], payables: Payable[], today: string): { kpis: Kpi[]; trend: TrendMonth[] } {
   const since = addDays(today, -90);
@@ -143,7 +143,7 @@ export function buildKpis(receivables: Receivable[], payables: Payable[], today:
   return { kpis, trend: revenueTrend(receivables, today) };
 }
 
-function monthKeys(today: string): string[] {
+export function monthKeys(today: string): string[] {
   const months: string[] = [];
   let cursor = today.slice(0, 7);
   for (let index = 0; index < 6; index += 1) {
@@ -299,7 +299,7 @@ export type Close = { tasks: CloseTask[]; done: number; variances: Variance[]; m
 
 const people = (names: string[]) => [...new Set(names.filter(Boolean))].join(", ") || "Unassigned";
 
-export function buildClose(receivables: Receivable[], payables: Payable[], review: ReviewItem[], today: string): Close {
+export function buildClose(receivables: Receivable[], payables: Payable[], review: ReviewItem[], today: string, extras: { expenses?: Expense[]; compliance?: ComplianceItem[] } = {}): Close {
   const make = (key: string, label: string, why: string, rows: { amount: number; owner: string }[], go: Go): CloseTask => ({
     key,
     label,
@@ -323,6 +323,8 @@ export function buildClose(receivables: Receivable[], payables: Payable[], revie
     make("missing", "Fill in missing details", "Invoices without a customer, due date or amount cannot be reported on.", [...receivables.filter(flagged(["missing_info"])).map(customer), ...payables.filter(flagged(["missing_info"])).map(bill)], { section: "review" }),
     make("drafts", "Send or delete draft invoices", "Work that is billed to no one is missing from revenue.", receivables.filter((row) => row.state === "draft").map(customer), { section: "customers", filter: "draft" }),
     make("late", "Chase invoices more than 30 days late", "These are the least likely to be paid without a call.", receivables.filter((row) => row.daysOverdue > 30 && row.state !== "disputed").map(customer), { section: "customers", filter: "overdue" }),
+    make("expenses", "Approve or reject expenses", "An expense that no one has approved is not counted in your costs.", (extras.expenses ?? []).filter((row) => row.status === "submitted").map((row) => ({ amount: row.amount, owner: "Owner" })), { section: "expenses", filter: "submitted" }),
+    make("compliance", "Tax and compliance dates due in the next 30 days", "Dates you entered that are overdue or close. Confirm each with your accountant.", (extras.compliance ?? []).filter((row) => !row.done && row.dueOn <= addDays(today, 30)).map(() => ({ amount: 0, owner: "Owner" })), { section: "close" }),
     make("unusual", "Look at unusual bills", "The amount is far from what the supplier usually bills.", findAnomalies([], payables).filter((item) => item.unusual).map((item) => ({ amount: item.amount, owner: "Owner" })), { section: "insights" }),
   ];
   const trend = revenueTrend(receivables, today);

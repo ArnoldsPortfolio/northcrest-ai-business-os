@@ -6,6 +6,8 @@ from northcrest_invoicing import settings as cfg
 from northcrest_invoicing.automation import InvoiceAutomation
 from northcrest_invoicing.board import InvoiceBoard, guard
 from northcrest_invoicing.errors import InvoicingNotFound, InvoicingRejected
+from northcrest_invoicing.finance_actions import FinanceActions
+from northcrest_invoicing.finance_board import FinanceBoard
 from northcrest_invoicing.payable_actions import PayableActions
 from northcrest_invoicing.receivable_actions import ReceivableActions, _amount, _day, _text
 
@@ -21,6 +23,8 @@ class InvoiceDesk:
         self.board = InvoiceBoard(store, self._today)
         self._customers = ReceivableActions(store, self._now)
         self._suppliers = PayableActions(store, self._now, self._settings)
+        self.finance = FinanceBoard(store, self._today)
+        self._finance = FinanceActions(store, self._now)
 
     # customer invoices ---------------------------------------------------
 
@@ -115,6 +119,38 @@ class InvoiceDesk:
     def resolve_flag(self, role: str, user_id: str, payable_id: str, flag: str, note: object) -> dict:
         guard(role)
         return self._payable_result(role, payable_id, self._suppliers.resolve_flag(user_id, payable_id, flag, note))
+
+    # expenses, budgets, compliance ---------------------------------------
+
+    def create_expense(self, role: str, user_id: str, raw: dict) -> dict:
+        guard(role)
+        expense_id = self._finance.create_expense(user_id, raw)
+        return {"message": "Expense submitted for approval", "expense": self.finance.expense(role, expense_id)}
+
+    def update_expense(self, role: str, user_id: str, expense_id: str, raw: dict) -> dict:
+        guard(role)
+        self._finance.update_expense(user_id, expense_id, raw)
+        return {"message": "Expense updated", "expense": self.finance.expense(role, expense_id)}
+
+    def decide_expense(self, role: str, user_id: str, expense_id: str, approve: bool, note: object = "") -> dict:
+        guard(role)
+        message = self._finance.decide(role, user_id, expense_id, approve, note)
+        return {"message": message, "expense": self.finance.expense(role, expense_id)}
+
+    def save_budgets(self, role: str, user_id: str, raw: object) -> dict:
+        guard(role)
+        message = self._finance.save_budgets(role, user_id, raw)
+        return {"message": message, **self.finance.budgets(role)}
+
+    def add_compliance(self, role: str, user_id: str, raw: dict) -> dict:
+        guard(role)
+        self._finance.add_compliance(user_id, raw)
+        return {"message": "Date added", **self.finance.compliance(role)}
+
+    def complete_compliance(self, role: str, user_id: str, item_id: str, done: bool) -> dict:
+        guard(role)
+        message = self._finance.complete_compliance(user_id, item_id, done)
+        return {"message": message, **self.finance.compliance(role)}
 
     # recurring ------------------------------------------------------------
 

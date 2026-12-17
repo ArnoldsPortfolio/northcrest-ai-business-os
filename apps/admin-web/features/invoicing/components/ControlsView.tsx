@@ -6,7 +6,7 @@ import type { AuditItem, Automations } from "../types";
 
 type Show = "all" | "people" | "automatic";
 
-export function ControlsView({ automations, audit, onOpen }: { automations: Automations; audit: AuditItem[]; onOpen: (kind: "customer" | "supplier", id: string) => void }) {
+export function ControlsView({ automations, audit, onOpen, onOpenExpense }: { automations: Automations; audit: AuditItem[]; onOpen: (kind: "customer" | "supplier", id: string) => void; onOpenExpense: (id: string) => void }) {
   const [show, setShow] = useState<Show>("all");
   const { settings, people } = automations;
   const name = (id: string | null) => people.find((person) => person.id === id)?.fullName ?? "Not chosen";
@@ -22,6 +22,8 @@ export function ControlsView({ automations, audit, onOpen }: { automations: Auto
           <Row label={`Bills of ${usd(settings.routing.largeAmount)} or more go to`} value={settings.routing.on ? name(settings.routing.largeApproverUserId) : "Routing is off"} />
           <Row label="Who can approve a bill" value="The person it is routed to, or an owner. Nobody else." />
           <Row label="Marking a bill paid" value="A person, every time. No automation pays a bill." />
+          <Row label="Expenses" value="An owner can approve any expense. Anyone else can approve one under $500 that they did not submit. A rejection needs a written reason." />
+          <Row label="Budgets" value="Only an owner can set or change a budget. Each change is recorded below." />
           <Row label="Flagged bills" value="Cannot be approved, scheduled or paid until a person writes down the decision." />
         </dl>
       </div>
@@ -66,9 +68,15 @@ export function ControlsView({ automations, audit, onOpen }: { automations: Auto
                     · {item.automated ? "Automatic" : (item.actor ?? "A person")} · {item.createdAt.slice(0, 16).replace("T", " ")}
                   </span>
                 </p>
-                <button type="button" className="min-h-8 text-left text-xs text-muted underline-offset-2 hover:underline" onClick={() => onOpen(item.kind, item.subjectId)}>
-                  {item.kind === "customer" ? "Customer invoice" : "Supplier bill"} {item.number} {item.who ? `· ${item.who}` : ""}
-                </button>
+                {item.kind === "budget" || item.kind === "compliance" ? (
+                  <p className="text-xs text-muted">
+                    {item.kind === "budget" ? "Budget" : "Compliance date"} · {item.who}
+                  </p>
+                ) : (
+                  <button type="button" className="min-h-8 text-left text-xs text-muted underline-offset-2 hover:underline" onClick={() => (item.kind === "customer" || item.kind === "supplier" ? onOpen(item.kind, item.subjectId) : onOpenExpense(item.subjectId))}>
+                    {item.kind === "customer" ? "Customer invoice" : item.kind === "supplier" ? "Supplier bill" : "Expense"} {item.number} {item.who ? `· ${item.who}` : ""}
+                  </button>
+                )}
                 {item.detail ? <p className="text-xs text-muted">{item.detail}</p> : null}
               </li>
             ))}

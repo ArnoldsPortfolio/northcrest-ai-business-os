@@ -43,6 +43,7 @@ class PayableActions:
             "due_on": self._optional_day(raw.get("due_on"), found.get("due_on")),
             "po_number": str(raw.get("po_number") or found.get("po_number") or "").strip()[:80],
             "status": "received",
+            "category": rules.clean_category(raw.get("category")),
             "source": "upload" if text.strip() else "manual",
         }
         if not any([fields["supplier_name"], fields["number"], fields["amount"]]):
@@ -80,11 +81,16 @@ class PayableActions:
             fields["amount"] = _amount(raw["amount"])
         if raw.get("due_on"):
             fields["due_on"] = _day(raw["due_on"], "Due date")
-        if not fields:
+        category = rules.clean_category(raw["category"]) if raw.get("category") is not None else None
+        if not fields and category is None:
             raise InvoicingRejected("Nothing to change")
-        fields["cleared_flags"] = []
-        self._store.update_payable(payable_id, fields)
-        self._store.add_event("supplier", payable_id, "Details updated", "Earlier review decisions were reset because the details changed.", user_id)
+        if fields:
+            fields["cleared_flags"] = []
+            self._store.update_payable(payable_id, fields)
+            self._store.add_event("supplier", payable_id, "Details updated", "Earlier review decisions were reset because the details changed.", user_id)
+        if category is not None and category != (inv.get("category") or "Other"):
+            self._store.update_payable(payable_id, {"category": category})
+            self._store.add_event("supplier", payable_id, "Category set", f"Counted as {category}.", user_id)
 
     # routing and approval ---------------------------------------------------
 
