@@ -2,9 +2,16 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { DESK_NAV, WORK_NAV, isActive } from "./nav";
+import { DESK_NAV, WORK_NAV, isActive, mobileNavItems } from "./nav";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+
+describe("mobile nav", () => {
+  it("keeps four main places, in thumb order, that exist in the desk nav", () => {
+    expect(mobileNavItems("owner").map((item) => item.href)).toEqual(["/", "/inbox", "/sales", "/dispatch"]);
+    expect(mobileNavItems("technician").length).toBe(4);
+  });
+});
 
 describe("desk nav", () => {
   it("opens on Home and keeps Calendar on /dispatch", () => {
