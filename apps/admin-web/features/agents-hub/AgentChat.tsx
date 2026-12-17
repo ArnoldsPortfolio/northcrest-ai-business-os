@@ -148,6 +148,11 @@ export function AgentChat({ agentKey }: { agentKey: string }) {
 
   const messages = oneReply(visibleMessages(thread.detail?.messages ?? []));
   const asked = messages.filter((message) => message.role === "owner").map((message) => message.body);
+  const setSpoken = speaker.setActive;
+  useEffect(() => {
+    setSpoken(phase === "listening");
+  }, [phase, setSpoken]);
+
   const orbState = orbStateFrom(phase === "listening", speaker.speaking);
   const title = label || known?.title || "Desk agent";
   const agent = known ?? { key: agentKey, orb, title, blurb: "Desk agent." };

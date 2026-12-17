@@ -4,7 +4,7 @@ import { barsFromTimeDomain, levelFromTimeDomain, phaserMotion } from "../listen
 import { ListenSession } from "../listen/listen-session";
 import { type MicMeter, micStartFromError } from "../listen/mic-meter";
 import { MockListenPreferenceAdapter } from "../listen/mock-listen-adapter";
-import { isListenShortcut, openingShouldListen } from "../listen/opening";
+import { isListenShortcut } from "../listen/opening";
 import { BrowserSpeechInput, type RecognitionLike, type SpeechInput } from "../listen/speech-input";
 
 class FakeMeter implements MicMeter {
@@ -86,13 +86,6 @@ describe("listen session", () => {
 });
 
 describe("opening and keyboard", () => {
-  it("auto-starts only when the setting is on and listening is off", () => {
-    expect(openingShouldListen(false, "off")).toBe(false);
-    expect(openingShouldListen(true, "off")).toBe(true);
-    expect(openingShouldListen(true, "listening")).toBe(false);
-    expect(openingShouldListen(true, "needs-gesture")).toBe(false);
-  });
-
   it("treats Alt+L as the listen shortcut except inside a text field", () => {
     expect(isListenShortcut({ altKey: true, metaKey: false, ctrlKey: false, key: "l", targetTag: "BUTTON" })).toBe(true);
     expect(isListenShortcut({ altKey: true, metaKey: false, ctrlKey: false, key: "L", targetTag: "DIV" })).toBe(true);

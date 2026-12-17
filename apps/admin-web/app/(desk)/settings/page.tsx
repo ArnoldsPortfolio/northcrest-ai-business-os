@@ -1,7 +1,6 @@
 "use client";
 
 import { DepartmentSettings } from "@/features/agents-desk/DepartmentSettings";
-import { AutoActivateSetting } from "@/features/assistant/components/AutoActivateSetting";
 import { canManageDispatch } from "@/features/dispatch/access";
 import { CalendarTabsSetting } from "@/features/dispatch/components/CalendarTabsSetting";
 import { GovernancePanel } from "@/features/governance/GovernancePanel";
@@ -38,7 +37,6 @@ export default function SettingsPage() {
           →
         </span>
       </Link>
-      <AutoActivateSetting />
       <DepartmentSettings />
       <p className="rounded-2xl border border-ink/30 bg-[var(--card)] p-4 text-sm">
         Recording is off. Disclosure, consent, quiet-hours explanation, and deletion copy are placeholders for Arnold or counsel. They are

@@ -29,6 +29,8 @@ pip install -e '.[dev]'
 
 `scripts/dev.sh` migrates, seeds, and starts the API and the Next.js desk. The agent containers are the compose path.
 
+The seed also fills the North Crest desk with fictional showcase data (leads, jobs, invoices, agent activity) so a fresh environment is not empty. It runs once per company and skips any company that already has contacts. See `packages/db/northcrest_db/showcase.py`.
+
 To try the desk with seeded fictional data and no API or database:
 
 ```bash

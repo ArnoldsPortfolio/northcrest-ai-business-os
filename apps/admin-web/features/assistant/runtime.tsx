@@ -10,7 +10,7 @@ import { useAssistantThread } from "./hooks/use-assistant-thread";
 import { useReplySpeaker } from "./hooks/use-reply-speaker";
 import { ListenSession } from "./listen/listen-session";
 import { AnalyserMicMeter } from "./listen/mic-meter";
-import { type ListenPhase, isListenShortcut, openingShouldListen } from "./listen/opening";
+import { type ListenPhase, isListenShortcut } from "./listen/opening";
 import { BrowserSpeechInput } from "./listen/speech-input";
 
 type ThreadState = ReturnType<typeof useAssistantThread>;
@@ -52,7 +52,7 @@ export function listenControls(runtime: AssistantRuntimeValue) {
 }
 
 export function AssistantRuntime({ children }: { children: React.ReactNode }) {
-  const { assistant, voice, listenPreference } = usePorts();
+  const { assistant, voice } = usePorts();
   const pathname = usePathname();
   const deskOwnsVoice = pathname === "/" || pathname === "/assistant" || pathname.startsWith("/agents");
   const { session } = useSession();
@@ -113,25 +113,10 @@ export function AssistantRuntime({ children }: { children: React.ReactNode }) {
     setPhase("off");
   }, [deskOwnsVoice]);
 
+  const setSpoken = speaker.setActive;
   useEffect(() => {
-    if (!allowed || deskOwnsVoice) return;
-    let cancelled = false;
-    listenPreference
-      .read()
-      .then(async (autoActivate) => {
-        if (cancelled || !openingShouldListen(autoActivate, "off")) return;
-        const next = await listenRef.current?.start();
-        if (cancelled) {
-          listenRef.current?.stop();
-          return;
-        }
-        if (next) applyPhase(next);
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [allowed, applyPhase, deskOwnsVoice, listenPreference]);
+    setSpoken(phase === "listening");
+  }, [phase, setSpoken]);
 
   useEffect(() => {
     const active = listenRef.current;

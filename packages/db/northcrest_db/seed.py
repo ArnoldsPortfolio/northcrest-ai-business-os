@@ -12,6 +12,7 @@ from northcrest_db.passwords import hash_password
 from northcrest_db.platform_admin import PlatformAdminAccount
 from northcrest_db.repositories import ContactRepository, EventRepository, LeadRepository
 from northcrest_db.session import set_tenant
+from northcrest_db.showcase import seed_showcase
 
 _CONFIG = {
     "quiet_hours": {"start": "21:00", "end": "08:00"},
@@ -51,6 +52,15 @@ def seed(migrate_dsn: str, password: str, admin: PlatformAdminAccount | None = N
             _skip_client_setup(conn, red)
             _skip_client_setup(conn, platform)
         _ensure_code_workflows(conn)
+        _ensure_showcase(conn)
+
+
+def _ensure_showcase(conn: psycopg.Connection) -> None:
+    """Fill the demo desks with lived-in data. Each company is filled once and only if it is empty."""
+    for slug in ("north-crest", "summit-peak"):
+        row = conn.execute("SELECT id FROM tenants WHERE slug = %s", (slug,)).fetchone()
+        if row is not None:
+            seed_showcase(conn, str(row["id"]))
 
 
 _MODULE_KEYS = tuple(f"F{number}" for number in range(2, 24))
