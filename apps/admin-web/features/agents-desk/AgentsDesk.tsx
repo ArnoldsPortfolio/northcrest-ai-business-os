@@ -1,6 +1,7 @@
 "use client";
 
 import { orbForAgentKey } from "@/components/agent-orb/orb";
+import { chatHref } from "@/features/agents-hub/chips";
 import { ChatColumn } from "@/features/assistant/components/ChatColumn";
 import { ListenButton } from "@/features/assistant/components/ListenButton";
 import { ListenGesturePrompt } from "@/features/assistant/components/ListenGesturePrompt";
@@ -11,14 +12,12 @@ import { AnalyserMicMeter } from "@/features/assistant/listen/mic-meter";
 import type { ListenPhase } from "@/features/assistant/listen/opening";
 import { BrowserSpeechInput } from "@/features/assistant/listen/speech-input";
 import type { AgentCatalogResponse, AgentProfile } from "@/features/assistant/types";
-import { chatHref } from "@/features/agents-hub/chips";
 import { usePorts } from "@/lib/ports";
 import { cn } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AgentProfileSheet } from "./AgentProfileSheet";
 import { AgentTree } from "./AgentTree";
-import { ChatHistory } from "./ChatHistory";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { historyTitle } from "./history";
 import { agentRows, findAgent, parentKey, toggleFolder } from "./tree";
@@ -128,12 +127,7 @@ export function AgentsDesk({ agentKey }: { agentKey: string }) {
   const readLevel = useCallback(() => speaker.playbackLevel.current, [speaker.playbackLevel]);
 
   return (
-    <div
-      className={cn(
-        "grid gap-4",
-        canChat ? "md:grid-cols-2 lg:grid-cols-[220px_220px_minmax(0,1fr)]" : "md:grid-cols-[220px_minmax(0,1fr)]",
-      )}
-    >
+    <div className={cn("grid gap-4", "md:grid-cols-[220px_minmax(0,1fr)]")}>
       <AgentTree
         rows={rows}
         agentKey={agentKey}
@@ -141,18 +135,7 @@ export function AgentsDesk({ agentKey }: { agentKey: string }) {
         onSelect={(key) => router.replace(chatHref(key))}
         onToggle={(key) => setExpanded((current) => toggleFolder(current, key))}
       />
-      {canChat ? (
-        <ChatHistory
-          threads={chat.threads}
-          activeId={chat.detail?.thread.id ?? null}
-          busy={chat.sending}
-          onNew={() => void chat.startNew()}
-          onOpen={(id) => void chat.openThread(id)}
-          onRename={(id, next) => chat.renameThread(id, next)}
-          onDelete={(id) => chat.deleteThread(id)}
-        />
-      ) : null}
-      <div className={canChat ? "min-w-0 md:col-span-2 lg:col-span-1" : "min-w-0"}>
+      <div className="min-w-0">
         {selected ? (
           <button type="button" className="mb-2 text-sm underline" onClick={() => void openProfile(selected.key)}>
             {selected.name} profile

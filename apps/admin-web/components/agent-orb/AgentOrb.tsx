@@ -24,6 +24,7 @@ export function AgentOrb({ agent, state, size = 40, decorative = false }: Props)
       aria-label={decorative ? undefined : label}
       aria-hidden={decorative ? true : undefined}
     >
+      <span className="agent-orb__glow" />
       <span className="agent-orb__ring" />
       <span className="agent-orb__float">
         <img className="agent-orb__art" src={orbAsset(agent)} alt="" draggable={false} />

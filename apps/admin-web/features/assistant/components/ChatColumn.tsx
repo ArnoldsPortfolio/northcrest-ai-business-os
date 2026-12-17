@@ -74,7 +74,7 @@ export function ChatColumn({
         <div className="flex min-w-0 items-center gap-3">
           {orbAgent ? <AgentOrb agent={orbAgent} state={orbState} size={40} /> : null}
           <div className="min-w-0">
-            {heading ? <h1 className="display text-2xl leading-tight">{title ?? "Personal Assistant Agent"}</h1> : null}
+            {heading ? <h1 className="sr-only">{title ?? "Personal Assistant Agent"}</h1> : null}
             {status?.mode === "mock" ? (
               <p className="mt-1 text-xs text-muted">Mock mode uses fleet counts on this desk. No model is called.</p>
             ) : null}

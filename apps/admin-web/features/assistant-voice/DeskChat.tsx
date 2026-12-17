@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import { agentChips } from "@/features/agents-hub/chips";
 import { canUseAssistant } from "@/features/assistant/access";
 import { ActionCards } from "@/features/assistant/components/ActionCards";
-import { RecentChats } from "@/features/assistant/components/ChatHistoryPanel";
 import { MessageBody } from "@/features/assistant/components/MessageBubble";
 import { SuggestionTiles, keepTiles, tilesFromPrompts, tilesFromSuggestions } from "@/features/assistant/components/SuggestionTiles";
 import { useAssistantRuntime } from "@/features/assistant/runtime";
@@ -27,19 +26,12 @@ export function DeskChat({ onMic }: { onMic: () => void }) {
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <AgentOrb agent="assistant" state={orbState} size={40} />
-          <h2 className="text-lg font-semibold">Assistant</h2>
+          <h2 className="sr-only">Assistant</h2>
         </div>
         <Button type="button" variant="outline" onClick={onMic} aria-label="Switch to voice">
           {phase === "listening" ? <AgentOrb agent="assistant" state="listening" size={24} decorative /> : <Mic className="h-4 w-4" />}
         </Button>
       </div>
-      <RecentChats
-        threads={thread.threads}
-        activeId={thread.detail?.thread.id ?? null}
-        busy={thread.sending}
-        onNew={thread.startNew}
-        onOpen={thread.openThread}
-      />
       <ul className="flex flex-1 flex-col gap-2 overflow-y-auto" aria-live="polite">
         {messages.map((message) => (
           <li
