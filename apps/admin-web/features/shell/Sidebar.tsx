@@ -213,10 +213,12 @@ export function Sidebar() {
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           title="Toggle sidebar (Ctrl or Cmd + B)"
           onClick={() => setCollapsed((value) => !value)}
-          className="mb-2 hidden items-center justify-center gap-2 rounded-xl px-2 py-2 text-sm text-muted hover:bg-ink/5 hover:text-ink md:flex"
+          className={cn(
+            "mb-2 hidden h-9 w-9 items-center justify-center rounded-xl text-muted hover:bg-ink/5 hover:text-ink md:flex",
+            collapsed ? "mx-auto" : "ml-auto",
+          )}
         >
-          {collapsed ? <ChevronRight size={16} aria-hidden /> : <ChevronLeft size={16} aria-hidden />}
-          {collapsed ? null : <span>Collapse</span>}
+          {collapsed ? <ChevronRight size={18} aria-hidden /> : <ChevronLeft size={18} aria-hidden />}
         </button>
         <button
           type="button"
