@@ -25,6 +25,13 @@ class PostgresActionStore:
         ).fetchone()
         return plain_row(row or {})
 
+    def pending(self, limit: int) -> list[dict]:
+        rows = self._conn.execute(
+            f"SELECT {_COLUMNS} FROM assistant_actions WHERE status = 'proposed' ORDER BY created_at DESC LIMIT %(limit)s",
+            {"limit": limit},
+        ).fetchall()
+        return [plain_row(row) for row in rows]
+
     def attempt(self):
         return self._conn.transaction()
 

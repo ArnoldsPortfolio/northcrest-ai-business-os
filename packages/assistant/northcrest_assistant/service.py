@@ -58,6 +58,7 @@ class AssistantService:
         lead_writer=None,
         calendar_writer=None,
         desk_writer=None,
+        action_log=None,
     ) -> None:
         self._graph = graph
         self._threads = threads
@@ -80,6 +81,7 @@ class AssistantService:
         self._lead_writer = lead_writer
         self._calendar_writer = calendar_writer
         self._desk_writer = desk_writer
+        self._action_log = action_log
         self._last_actions: list[dict] = []
         self._builder = ContextBuilder()
         self._presenter = SuggestionPresenter()
@@ -206,7 +208,7 @@ class AssistantService:
         self._last_actions = []
         proposal = self._start_proposal(role, user_id, history, cleaned)
         owner = role == "owner"
-        turn = LiveTurn(self._threads, self._tokens, self._propose, self._tool_loop(owner, user_id))
+        turn = LiveTurn(self._threads, self._tokens, self._propose, self._tool_loop(owner, user_id, thread_id, spec.key))
         try:
             yield from turn.play(
                 thread_id,
@@ -230,10 +232,18 @@ class AssistantService:
             return []
         return build_write_tools(self._lead_writer, self._calendar_writer, self._desk_writer, user_id)
 
-    def _tool_loop(self, owner: bool = False, user_id: str = ""):
+    def _audit_sink(self, thread_id: str, agent_key: str, user_id: str):
+        log = self._action_log
+        if log is None:
+            return None
+        return lambda entry: log.record({**entry, "thread_id": thread_id, "agent_key": agent_key, "actor": user_id})
+
+    def _tool_loop(self, owner: bool = False, user_id: str = "", thread_id: str = "", agent_key: str = ""):
         if self._fleet is None or not hasattr(self._tokens, "stream_with_tools"):
             return None
-        return ToolLoop(ToolRunner(self._fleet, SystemClock()), self._tokens, self._write_tools(owner, user_id))  # type: ignore[arg-type]
+        audit = self._audit_sink(thread_id, agent_key, user_id)
+        role = "owner" if owner else "member"
+        return ToolLoop(ToolRunner(self._fleet, SystemClock()), self._tokens, self._write_tools(owner, user_id), audit, role)  # type: ignore[arg-type]
 
     def _write_rules(self, owner: bool, user_id: str) -> str:
         """The chat rules for the save tools this owner can use, plus the clock the calendar needs."""

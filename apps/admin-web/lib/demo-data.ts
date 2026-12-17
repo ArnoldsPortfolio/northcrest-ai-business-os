@@ -113,6 +113,53 @@ const team = {
   invites: [{ id: "inv-1", email: "sky@example.com", role_label: "Technician", expires_at: "2026-12-30T00:00:00Z" }],
 };
 
+const approvals = {
+  pending: [
+    {
+      id: "act-demo-1",
+      kind: "send_email",
+      summary: "Email Jordan Ellis the revised estimate",
+      details: { to: "jordan@example.com", subject: "Revised estimate", body: "Hi Jordan, here is the revised estimate we talked about." },
+      status: "proposed",
+    },
+  ],
+  recent: [
+    {
+      id: "log-1",
+      agent_key: "personal_assistant",
+      tool: "create_task",
+      level: 2,
+      approval: "owner_request",
+      summary: "Task saved: Call the supplier",
+      state: "completed",
+      error: "",
+      created_at: "2026-12-17T16:05:00Z",
+    },
+    {
+      id: "log-2",
+      agent_key: "personal_assistant",
+      tool: "schedule_meeting",
+      level: 3,
+      approval: "owner_request",
+      summary: "Meeting scheduled: Planning review",
+      state: "completed",
+      error: "",
+      created_at: "2026-12-17T15:40:00Z",
+    },
+    {
+      id: "log-3",
+      agent_key: "personal_assistant",
+      tool: "issue_refund",
+      level: 4,
+      approval: "blocked",
+      summary: "issue_refund",
+      state: "rejected",
+      error: "That needs the owner's own decision. Agents never do it.",
+      created_at: "2026-12-17T15:10:00Z",
+    },
+  ],
+};
+
 function route(path: string): unknown | undefined {
   const clean = path.split("?")[0].replace(/^\/+/, "/");
   if (clean === "/v1/sales") return board();
@@ -120,6 +167,7 @@ function route(path: string): unknown | undefined {
   if (clean === "/v1/invoices") return { items: invoices };
   if (clean === "/v1/dashboard") return { leads: inboxLeads };
   if (clean === "/v1/team") return team;
+  if (clean === "/v1/assistant/approvals") return approvals;
   return undefined;
 }
 

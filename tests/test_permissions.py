@@ -1,0 +1,63 @@
+import json
+
+from northcrest_assistant import permissions
+from northcrest_assistant.tool_loop import ScriptedToolTokens, ToolLoop
+from northcrest_assistant.tools import ToolRunner
+from northcrest_assistant.write_tools import build_write_tools
+
+
+class _Calendar:
+    def zone(self) -> str:
+        return "UTC"
+
+    def create(self, fields: dict, user_id: str) -> dict:
+        return {"id": "m1"}
+
+
+def _call(**arguments) -> dict:
+    return {"id": "c1", "name": "schedule_meeting", "arguments": json.dumps(arguments)}
+
+
+def _loop(role: str, sink: list) -> tuple[ToolLoop, ScriptedToolTokens]:
+    tokens = ScriptedToolTokens([(_call(title="Review", starts_at="2026-12-18T09:00:00"),), ("ok",)])
+    writers = build_write_tools(None, _Calendar(), None, "u")
+    return ToolLoop(ToolRunner(object(), object()), tokens, writers, sink.append, role), tokens  # type: ignore[arg-type]
+
+
+def test_every_chat_save_tool_has_a_policy() -> None:
+    for tool in build_write_tools(object(), object(), object(), "u"):
+        assert permissions.policy_for(tool.spec.name) is not None, tool.spec.name
+
+
+def test_level_four_and_unknown_tools_are_refused() -> None:
+    assert "owner's own decision" in permissions.refusal("issue_refund", "owner")
+    assert "not allowed" in permissions.refusal("made_up", "owner")
+    assert permissions.refusal("create_task", "owner") == ""
+    assert "owner" in permissions.refusal("create_task", "member")
+
+
+def test_a_save_is_written_to_the_ledger() -> None:
+    sink: list = []
+    loop, _ = _loop("owner", sink)
+    list(loop.run([]))
+    assert len(sink) == 1
+    assert sink[0]["state"] == "completed" and sink[0]["level"] == 3 and sink[0]["approval"] == "owner_request"
+    assert sink[0]["summary"].endswith("Review")
+
+
+def test_a_refused_role_never_reaches_the_writer_and_is_logged() -> None:
+    sink: list = []
+    loop, tokens = _loop("member", sink)
+    items = list(loop.run([]))
+    assert [i["state"] for i in items if isinstance(i, dict)] == ["active", "failed"]
+    assert sink[0]["state"] == "rejected" and sink[0]["approval"] == "blocked"
+    assert "scheduled" not in tokens.seen[1][-1]["content"]
+
+
+def test_a_broken_ledger_does_not_stop_the_save() -> None:
+    def broken(entry: dict) -> None:
+        raise RuntimeError("down")
+
+    tokens = ScriptedToolTokens([(_call(title="Review", starts_at="2026-12-18T09:00:00"),), ("ok",)])
+    loop = ToolLoop(ToolRunner(object(), object()), tokens, build_write_tools(None, _Calendar(), None, "u"), broken)  # type: ignore[arg-type]
+    assert [i["state"] for i in loop.run([]) if isinstance(i, dict)] == ["active", "done"]

@@ -226,6 +226,7 @@ def test_chat_saves_into_companies_tasks_goals_quotes_and_invoices(client: TestC
 def _forget_chat_saves() -> None:
     """Other tests count quotes and invoices, so what this one saved is removed again."""
     with psycopg.connect(MIGRATE, autocommit=True) as conn:
+        conn.execute("DELETE FROM action_log")
         conn.execute("DELETE FROM quote_lines WHERE quote_id IN (SELECT id FROM quotes WHERE title = 'Chat desk quote')")
         conn.execute("DELETE FROM quotes WHERE title = 'Chat desk quote'")
         conn.execute("DELETE FROM invoices WHERE contact_id IN (SELECT id FROM contacts WHERE full_name = 'Riley Chat')")
@@ -237,6 +238,11 @@ def _forget_chat_saves() -> None:
 
 def _check_chat_saves(client: TestClient, body: str) -> None:
     assert body.count('"state": "done"') == 6, body
+    ledger = client.get("/v1/assistant/approvals").json()
+    assert ledger["pending"] == [] or all(item["status"] == "proposed" for item in ledger["pending"])
+    done = [row for row in ledger["recent"] if row["state"] == "completed"]
+    assert {row["tool"] for row in done} >= {"add_company", "create_task", "add_goal", "create_quote", "create_invoice"}
+    assert all(row["approval"] == "owner_request" for row in done)
     companies = client.get("/v1/sales/companies").json()["companies"]
     mine = [row for row in companies if row["name"] == "Chat Desk Co"]
     assert len(mine) == 1 and mine[0]["contact_name"] == "Riley Chat" and mine[0]["city"] == "Reno"

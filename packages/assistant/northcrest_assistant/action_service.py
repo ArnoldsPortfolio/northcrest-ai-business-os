@@ -5,6 +5,7 @@ from datetime import datetime
 
 from northcrest_assistant.actions import details, meeting_end, summary
 from northcrest_assistant.errors import AssistantForbidden, AssistantNotFound, AssistantRejected
+from northcrest_assistant.permissions import CARD_POLICIES
 
 logger = logging.getLogger("northcrest.assistant")
 NO_EMAIL = "Email isn't set up on this server. Nothing was sent."
@@ -27,7 +28,8 @@ def present_action(row: dict) -> dict:
 
 
 class ActionService:
-    def __init__(self, store, outbound, mailer=None) -> None:
+    def __init__(self, store, outbound, mailer=None, log=None) -> None:
+        self._log = log
         self._store = store
         self._outbound = outbound
         self._mailer = mailer
@@ -49,13 +51,39 @@ class ActionService:
         except Exception:
             logger.exception("assistant action failed kind=%s", row["kind"])
             note, status = "That did not go through. Nothing was changed.", "failed"
+        self._record(row, user_id, {"done": "completed"}.get(status, "failed"), note)
         return self.present(self._store.finish(action_id, status, {"note": note}))
 
     def cancel(self, role: str, action_id: str) -> dict:
         row = self._claim(role, action_id)
         if row["status"] != "proposed":
             return self.present(row)
+        self._record(row, "", "canceled", "Cancelled. Nothing was changed.")
         return self.present(self._store.finish(action_id, "cancelled", {"note": "Cancelled. Nothing was changed."}))
+
+    def _record(self, row: dict, user_id: str, state: str, note: str) -> None:
+        """The ledger line for a card the owner answered. A ledger fault never undoes the owner's answer."""
+        if self._log is None:
+            return
+        policy = CARD_POLICIES.get(str(row["kind"]))
+        try:
+            self._log.record(
+                {
+                    "tool": str(row["kind"]),
+                    "level": policy.level if policy else 3,
+                    "approval": "card",
+                    "summary": str(row["summary"]),
+                    "args": row.get("args") or {},
+                    "state": state,
+                    "error": note if state == "failed" else "",
+                    "result": {"note": note},
+                    "thread_id": row.get("thread_id"),
+                    "agent_key": "personal_assistant",
+                    "actor": user_id,
+                }
+            )
+        except Exception:
+            logger.exception("action log write failed kind=%s", row["kind"])
 
     def _claim(self, role: str, action_id: str) -> dict:
         if role != "owner":

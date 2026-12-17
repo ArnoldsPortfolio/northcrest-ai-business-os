@@ -2,9 +2,10 @@
 
 import json
 import logging
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from typing import Protocol
 
+from northcrest_assistant import permissions
 from northcrest_assistant.tools import ToolRunner
 from northcrest_assistant.write_tools import Rejected, WriteTool, as_json
 
@@ -53,9 +54,18 @@ class ToolStreamSource(Protocol):
 class ToolLoop:
     """Streams text. When the model asks for a tool, runs it, tells the owner, and goes on."""
 
-    def __init__(self, runner: ToolRunner, tokens: ToolStreamSource, writers: Sequence[WriteTool] = ()) -> None:
+    def __init__(
+        self,
+        runner: ToolRunner,
+        tokens: ToolStreamSource,
+        writers: Sequence[WriteTool] = (),
+        audit: Callable[[dict], None] | None = None,
+        role: str = "owner",
+    ) -> None:
         self._runner = runner
         self._tokens = tokens
+        self._audit = audit
+        self._role = role
         self._writers = {tool.spec.name: tool for tool in writers}
         self._made: dict[str, int] = {}
 
@@ -84,14 +94,45 @@ class ToolLoop:
     def _write(self, tool: WriteTool, arguments: dict) -> tuple[str, str]:
         """A save. A bad detail goes back to the model as a reason, so it can ask the owner again. Each tool has a per-turn limit."""
         name = tool.spec.name
+        no = permissions.refusal(name, self._role)
+        if no:
+            self._log(name, arguments, "rejected", {}, no, blocked=True)
+            return "failed", json.dumps({"error": no})
         if self._made.get(name, 0) >= tool.limit:
             return "failed", json.dumps({"error": "That was already saved in this turn."})
         try:
             result = tool.run(arguments)
         except Rejected as exc:
+            self._log(name, arguments, "failed", {}, exc.reason)
             return "failed", json.dumps({"error": exc.reason})
+        except Exception:
+            self._log(name, arguments, "failed", {}, "The save did not go through.")
+            raise
         self._made[name] = self._made.get(name, 0) + 1
+        self._log(name, arguments, "completed", result, "")
         return "done", as_json(result)
+
+    def _log(self, name: str, arguments: dict, state: str, result: dict, error: str, blocked: bool = False) -> None:
+        """One ledger row per attempt. A failing ledger never stops the owner's request."""
+        if self._audit is None:
+            return
+        policy = permissions.policy_for(name)
+        subject = arguments.get("name") or arguments.get("title") or arguments.get("customer") or ""
+        try:
+            self._audit(
+                {
+                    "tool": name,
+                    "level": policy.level if policy else 4,
+                    "approval": "blocked" if blocked else (policy.approval if policy else "blocked"),
+                    "summary": f"{LABELS.get(name) or name}: {subject}".strip(": "),
+                    "args": arguments,
+                    "state": state,
+                    "result": result,
+                    "error": error,
+                }
+            )
+        except Exception:
+            logger.exception("action log write failed tool=%s", name)
 
     def _one(self, call: dict) -> Iterator[dict]:
         name = str(call["name"])

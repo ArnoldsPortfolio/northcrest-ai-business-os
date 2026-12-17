@@ -4,6 +4,7 @@ import logging
 import os
 from dataclasses import dataclass
 
+from northcrest_adapters.action_log import PostgresActionLog
 from northcrest_adapters.action_store import PostgresActionStore
 from northcrest_adapters.assistant_store import AssistantSuggestionRepository, AssistantThreadStore
 from northcrest_adapters.calendar_writer import PostgresCalendarWriter
@@ -196,6 +197,7 @@ def build_assistant(conn: Connection, binding: ModelBinding | None = None) -> As
         lead_writer=PostgresLeadWriter(conn),
         calendar_writer=PostgresCalendarWriter(conn),
         desk_writer=PostgresDeskWriter(conn),
+        action_log=PostgresActionLog(conn),
     )
 
 
