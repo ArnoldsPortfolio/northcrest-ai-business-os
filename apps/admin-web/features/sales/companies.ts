@@ -12,6 +12,8 @@ export const COMPANY_COLUMNS = [
   "Last contacted",
 ] as const;
 
+export type CompanyColumn = (typeof COMPANY_COLUMNS)[number];
+
 export const BLANK_ROWS = 10;
 
 export function blankRows(count: number = BLANK_ROWS): number[] {

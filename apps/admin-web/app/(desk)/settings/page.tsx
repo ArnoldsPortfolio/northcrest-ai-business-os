@@ -8,6 +8,7 @@ import { GovernancePanel } from "@/features/governance/GovernancePanel";
 import { useSession } from "@/features/shell/session-context";
 import { TeamSettings } from "@/features/team/components/TeamSettings";
 import { api } from "@/lib/api";
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 export default function SettingsPage() {
@@ -25,6 +26,18 @@ export default function SettingsPage() {
   return (
     <div className="max-w-2xl space-y-4">
       <h1 className="display text-4xl">Settings</h1>
+      <Link
+        href="/settings/connectors"
+        className="glass-tile flex items-center justify-between gap-3 rounded-3xl p-5 transition-transform duration-200 hover:-translate-y-0.5"
+      >
+        <span>
+          <span className="block text-base font-medium text-ink">Connectors</span>
+          <span className="block text-sm text-muted">Bring tools like HubSpot, Slack and Google Calendar into the app.</span>
+        </span>
+        <span aria-hidden className="text-muted">
+          →
+        </span>
+      </Link>
       <AutoActivateSetting />
       <DepartmentSettings />
       <p className="rounded-2xl border border-ink/30 bg-[var(--card)] p-4 text-sm">

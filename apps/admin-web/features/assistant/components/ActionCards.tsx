@@ -17,12 +17,15 @@ export function ActionCards({
   onConfirm,
   onCancel,
   onConfirmAll,
+  narrow = false,
 }: {
   actions: ProposedAction[];
   busy: boolean;
   onConfirm: (id: string) => void;
   onCancel: (id: string) => void;
   onConfirmAll: () => void;
+  /** One card per row, for a narrow side panel. */
+  narrow?: boolean;
 }) {
   if (actions.length === 0) return null;
   const waiting = actions.filter((action) => action.status === "proposed");
@@ -42,7 +45,7 @@ export function ActionCards({
           </button>
         </div>
       ) : null}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className={narrow ? "grid grid-cols-1 gap-3" : "grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3"}>
         {waiting.map((action) => (
           <article key={action.id} className="glass-tile flex flex-col justify-between gap-4 rounded-3xl p-5">
             <div className="space-y-2">

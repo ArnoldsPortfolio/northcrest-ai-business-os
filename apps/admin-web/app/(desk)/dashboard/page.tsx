@@ -4,6 +4,8 @@ import { PageHeader } from "@/components/page-header";
 import { ErrorState } from "@/components/states";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { CustomizeGrid, EditToggle, useDashboardLayout } from "@/features/dashboard-layout/CustomizeGrid";
+import { DEFAULT_LAYOUT } from "@/features/dashboard-layout/layout";
 import { EngineerFeed } from "@/features/fleet/components/EngineerFeed";
 import { FleetTabs } from "@/features/fleet/components/FleetTabs";
 import { AgentDrawer } from "@/features/metrics/components/AgentDrawer";
@@ -75,13 +77,26 @@ function FleetSection() {
 
 export default function CommandCenterPage() {
   const [openAgent, setOpenAgent] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const { layout, update } = useDashboardLayout();
   return (
     <div className="space-y-4">
-      <PageHeader title="Command Center" hint="Everything your agents and engineers did, at a glance." />
-      <KpiRow />
-      <VolumeChart />
-      <AgentSection onOpen={setOpenAgent} />
-      <FleetSection />
+      <PageHeader
+        title="Command Center"
+        hint="Everything your agents and engineers did, at a glance."
+        actions={<EditToggle editing={editing} onToggle={() => setEditing(!editing)} onReset={() => update(DEFAULT_LAYOUT)} />}
+      />
+      <CustomizeGrid
+        editing={editing}
+        layout={layout}
+        update={update}
+        widgets={{
+          kpis: <KpiRow />,
+          volume: <VolumeChart />,
+          agents: <AgentSection onOpen={setOpenAgent} />,
+          fleet: <FleetSection />,
+        }}
+      />
       <AgentDrawer agentKey={openAgent} onClose={() => setOpenAgent(null)} />
     </div>
   );

@@ -42,14 +42,20 @@ export function SuggestionTiles({
   tiles,
   disabled,
   onChoose,
+  narrow = false,
 }: {
   tiles: SuggestionTile[];
   disabled: boolean;
   onChoose: (text: string) => void;
+  /** One tile per row, for a narrow side panel. */
+  narrow?: boolean;
 }) {
   if (tiles.length === 0) return null;
   return (
-    <section aria-label="Suggestions" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+    <section
+      aria-label="Suggestions"
+      className={narrow ? "grid grid-cols-1 gap-3" : "grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3"}
+    >
       {tiles.map((tile) => (
         <button
           key={tile.id}
