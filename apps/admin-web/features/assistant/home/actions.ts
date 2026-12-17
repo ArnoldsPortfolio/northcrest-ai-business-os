@@ -5,13 +5,13 @@ export type QuickId = "call-list" | "follow-up" | "jobs" | "invoice";
 export type QuickTarget = { send: string } | { href: string };
 
 export const QUICK_ACTIONS: { id: QuickId; label: string }[] = [
-  { id: "call-list", label: "Call list" },
-  { id: "follow-up", label: "Follow up quotes" },
-  { id: "jobs", label: "Today's jobs" },
-  { id: "invoice", label: "Send invoice" },
+  { id: "call-list", label: "Build my call list" },
+  { id: "follow-up", label: "Follow up on open quotes" },
+  { id: "jobs", label: "Show today's jobs" },
+  { id: "invoice", label: "Send an invoice" },
 ];
 
-export const HOME_CHIPS = ["Who needs a callback?", "Draft a quote", "Summarize my day"] as const;
+export const HOME_CHIPS = ["List who needs a callback", "Draft a quote", "Summarize my day"] as const;
 
 /** The tiles and chips stay only while the thread is still empty and nothing is in flight. */
 export function showAssistantThread(messageCount: number, pending: boolean, sending: boolean): boolean {

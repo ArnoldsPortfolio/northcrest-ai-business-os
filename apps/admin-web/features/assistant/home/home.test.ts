@@ -66,9 +66,9 @@ describe("home actions", () => {
     );
     expect(html).toContain("Good morning, Jordan");
     expect(html).toContain("what should we close today?");
-    expect(html).toContain("Call list");
-    expect(html).toContain("Today&#x27;s jobs");
-    expect(html).not.toContain("Who needs a callback?");
+    expect(html).toContain("Build my call list");
+    expect(html).toContain("Show today&#x27;s jobs");
+    expect(html).not.toContain("List who needs a callback");
     expect(html).not.toContain("Owed");
     expect(html).not.toContain('aria-label="Suggestions"');
   });
