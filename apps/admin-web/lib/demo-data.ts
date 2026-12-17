@@ -1,0 +1,151 @@
+/** Demo mode (NEXT_PUBLIC_DESK_ADAPTER=mock): fictional records so every screen has something to look at. */
+
+type Json = Record<string, unknown>;
+
+const STAFF = [
+  { id: "u-owner", full_name: "Jordan Hale", role: "owner" },
+  { id: "u-disp", full_name: "Casey Nguyen", role: "dispatcher" },
+  { id: "u-tech", full_name: "Riley Brooks", role: "technician" },
+];
+
+function lead(
+  id: string,
+  name: string,
+  source: string,
+  stage: string,
+  quote: string | null,
+  invoice: string | null,
+  balance: string | null,
+  owner = 0,
+): Json {
+  const staff = STAFF[owner];
+  return {
+    id,
+    name,
+    phone: `702555${id.slice(-4)}`,
+    email: `${name.split(" ")[0].toLowerCase()}@example.com`,
+    source,
+    campaign: source === "web" ? "Spring tune-up" : "",
+    stage,
+    lost_reason: stage === "lost" ? "Went with a cheaper bid" : "",
+    owner_id: staff.id,
+    owner_name: staff.full_name,
+    quote_total: quote,
+    quote_from: quote ? `Quote #${id.slice(-4)}` : "",
+    invoice_total: invoice,
+    balance_amount: balance,
+  };
+}
+
+const leads: Json[] = [
+  lead("l-1001", "Avery Collins", "web", "new", null, null, null),
+  lead("l-1002", "Morgan Reyes", "call", "new", null, null, null, 1),
+  lead("l-1003", "Taylor Brennan", "web_form", "contacted", null, null, null),
+  lead("l-1004", "Sam Okafor", "call", "contacted", null, null, null, 1),
+  lead("l-1005", "Dana Whitfield", "web", "quoted", "1,850.00", null, null),
+  lead("l-1006", "Priya Shah", "call", "quoted", "620.00", null, null, 1),
+  lead("l-1007", "Lee Navarro", "web", "won", "3,400.00", "3,400.00", "0.00"),
+  lead("l-1008", "Jamie Ortiz", "web_form", "won", "980.00", "980.00", "480.00", 1),
+  lead("l-1009", "Chris Delgado", "call", "lost", "2,200.00", null, null),
+  lead("l-1010", "Alex Winters", "simulator", "new", null, null, null),
+];
+
+const jobs: { id: string; title: string; status: string; priority: string }[] = [
+  { id: "j-1", title: "AC not cooling, Collins residence", status: "scheduled", priority: "high" },
+  { id: "j-2", title: "Water heater install, Reyes", status: "scheduled", priority: "normal" },
+  { id: "j-3", title: "Furnace tune-up, Brennan", status: "quoted", priority: "low" },
+  { id: "j-4", title: "Duct repair, Whitfield", status: "quoted", priority: "normal" },
+  { id: "j-5", title: "Thermostat swap, Shah", status: "en_route", priority: "normal" },
+  { id: "j-6", title: "Leak under sink, Navarro", status: "arrived", priority: "high" },
+  { id: "j-7", title: "Mini-split install, Ortiz", status: "in_progress", priority: "normal" },
+  { id: "j-8", title: "Drain clearing, Okafor", status: "completed", priority: "low" },
+  { id: "j-9", title: "Full system replace, Navarro", status: "paid", priority: "normal" },
+  { id: "j-10", title: "Rooftop unit quote, Delgado", status: "lost", priority: "low" },
+];
+
+const invoices = [
+  { id: "i-1", customer: "Lee Navarro", total: "3400.00", status: "paid", due: "2026-12-02" },
+  { id: "i-2", customer: "Jamie Ortiz", total: "980.00", status: "partially paid", due: "2026-12-20" },
+  { id: "i-3", customer: "Dana Whitfield", total: "1850.00", status: "sent", due: "2026-12-24" },
+  { id: "i-4", customer: "Sam Okafor", total: "240.00", status: "overdue", due: "2026-11-28" },
+  { id: "i-5", customer: "Taylor Brennan", total: "129.00", status: "draft", due: "2027-01-05" },
+];
+
+const inboxLeads = [
+  { id: "d-1", full_name: "Avery Collins", problem: "AC blowing warm air", status: "new", tier: "A" },
+  { id: "d-2", full_name: "Morgan Reyes", problem: "Water heater leaking", status: "new", tier: "A" },
+  { id: "d-3", full_name: "Taylor Brennan", problem: "Annual furnace tune-up", status: "contacted", tier: "B" },
+  { id: "d-4", full_name: "Priya Shah", problem: "Thermostat blank", status: "quoted", tier: "B" },
+  { id: "d-5", full_name: "Alex Winters", problem: "Strange noise from vent", status: "new", tier: null },
+];
+
+function board(): Json {
+  const count = (stage: string) => leads.filter((row) => row.stage === stage).length;
+  const sources = new Map<string, number>();
+  for (const row of leads) sources.set(String(row.source), (sources.get(String(row.source)) ?? 0) + 1);
+  return {
+    leads,
+    staff: STAFF,
+    kpis: {
+      lead_count: leads.length,
+      by_source: [...sources].map(([source, n]) => ({ source, count: n })),
+      collected: "4,380.00",
+      pipeline: `${(1850 + 620).toLocaleString()}.00`,
+      contact_rate: 0.7,
+      quote_rate: 0.5,
+      close_rate: count("won") / Math.max(1, count("won") + count("lost")),
+      average_deal: "2,190.00",
+      speed_to_lead_hours: 1.4,
+      outstanding: "2,590.00",
+    },
+  };
+}
+
+const team = {
+  members: STAFF.map((row) => ({
+    id: row.id,
+    full_name: row.full_name,
+    email: `${row.full_name.split(" ")[0].toLowerCase()}@example.com`,
+    role: row.role,
+    role_label: row.role[0].toUpperCase() + row.role.slice(1),
+    last_owner: row.role === "owner",
+  })),
+  invites: [{ id: "inv-1", email: "sky@example.com", role_label: "Technician", expires_at: "2026-12-30T00:00:00Z" }],
+};
+
+function route(path: string): unknown | undefined {
+  const clean = path.split("?")[0].replace(/^\/+/, "/");
+  if (clean === "/v1/sales") return board();
+  if (clean === "/v1/jobs") return { items: jobs };
+  if (clean === "/v1/invoices") return { items: invoices };
+  if (clean === "/v1/dashboard") return { leads: inboxLeads };
+  if (clean === "/v1/team") return team;
+  return undefined;
+}
+
+function mutate(path: string, init: RequestInit): unknown | undefined {
+  const body = init.body ? (JSON.parse(String(init.body)) as Json) : {};
+  const stage = path.match(/^\/v1\/sales\/leads\/([^/]+)\/stage$/);
+  if (stage) {
+    const row = leads.find((item) => item.id === stage[1]);
+    if (row) {
+      row.stage = body.stage;
+      row.lost_reason = body.lost_reason ?? "";
+    }
+    return {};
+  }
+  const status = path.match(/^\/v1\/jobs\/([^/]+)\/status$/);
+  if (status) {
+    const row = jobs.find((item) => item.id === status[1]);
+    if (row) row.status = String(body.status);
+    return {};
+  }
+  if (path === "/v1/simulator/leads") return { tier: "A", score: 82 };
+  return {};
+}
+
+/** Returns a fixture for a known path, or undefined so the caller can go to the real API. */
+export function demoResponse(path: string, init?: RequestInit): unknown | undefined {
+  const method = (init?.method ?? "GET").toUpperCase();
+  return method === "GET" ? route(path) : mutate(path, init ?? {});
+}
