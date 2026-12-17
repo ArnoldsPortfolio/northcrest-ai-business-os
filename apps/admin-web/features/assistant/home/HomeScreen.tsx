@@ -5,7 +5,7 @@ import { SendConfirm } from "@/features/agents-hub/SendConfirm";
 import { agentChips } from "@/features/agents-hub/chips";
 import { draftFromReply } from "@/features/agents-hub/drafts";
 import { canUseAssistant } from "@/features/assistant/access";
-import { HistoryButton, HistoryPanel } from "@/features/assistant/components/ChatHistoryPanel";
+import { HistoryButton, HistoryPanel, RecentChats } from "@/features/assistant/components/ChatHistoryPanel";
 import { MessageBubble } from "@/features/assistant/components/MessageBubble";
 import { MessageList } from "@/features/assistant/components/MessageList";
 import { SuggestionTiles, keepTiles, tilesFromSuggestions } from "@/features/assistant/components/SuggestionTiles";
@@ -80,6 +80,15 @@ export function HomeScreen() {
         status="On the desk"
         extra={<HistoryButton open={historyOpen} onToggle={() => setHistoryOpen((open) => !open)} />}
       />
+      {historyOpen ? null : (
+        <RecentChats
+          threads={thread.threads}
+          activeId={thread.detail?.thread.id ?? null}
+          busy={thread.sending}
+          onNew={thread.startNew}
+          onOpen={thread.openThread}
+        />
+      )}
       {historyOpen ? (
         <HistoryPanel
           threads={thread.threads}

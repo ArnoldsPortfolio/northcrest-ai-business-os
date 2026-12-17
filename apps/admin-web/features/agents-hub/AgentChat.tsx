@@ -3,7 +3,7 @@
 import { AgentOrb } from "@/components/agent-orb/AgentOrb";
 import { orbForAgentKey, orbStateFrom } from "@/components/agent-orb/orb";
 import { canUseAssistant } from "@/features/assistant/access";
-import { HistoryButton, HistoryPanel } from "@/features/assistant/components/ChatHistoryPanel";
+import { HistoryButton, HistoryPanel, RecentChats } from "@/features/assistant/components/ChatHistoryPanel";
 import { ListenButton } from "@/features/assistant/components/ListenButton";
 import { MessageBubble } from "@/features/assistant/components/MessageBubble";
 import { SuggestionTiles, keepTiles, tilesFromPrompts, tilesFromSuggestions } from "@/features/assistant/components/SuggestionTiles";
@@ -185,6 +185,15 @@ export function AgentChat({ agentKey }: { agentKey: string }) {
         ) : null}
         <HistoryButton open={historyOpen} onToggle={() => setHistoryOpen((open) => !open)} />
       </header>
+      {historyOpen ? null : (
+        <RecentChats
+          threads={thread.threads}
+          activeId={thread.detail?.thread.id ?? null}
+          busy={thread.sending}
+          onNew={thread.startNew}
+          onOpen={thread.openThread}
+        />
+      )}
       {historyOpen ? (
         <HistoryPanel
           threads={thread.threads}
