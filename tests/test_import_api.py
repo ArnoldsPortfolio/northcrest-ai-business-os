@@ -129,10 +129,10 @@ def test_overlapping_visits_are_reported_not_overwritten(client: TestClient) -> 
     assert [row["title"] for row in visits] == ["First"]
 
 
-def test_a_file_over_two_megabytes_is_rejected(client: TestClient) -> None:
+def test_a_file_over_ten_megabytes_is_rejected(client: TestClient) -> None:
     _login(client, "jordan.hale@summitpeak.example")
     blob = "name,phone\n" + ("Pat,7025550199\n" * 50)
-    blob = blob + ("x" * 2_000_001)
+    blob = blob + ("x" * 10_000_001)
     response = client.post("/v1/imports/preview", files=_file(blob), data={"target": "leads", "mapping": _MAP})
     assert response.status_code == 400
 

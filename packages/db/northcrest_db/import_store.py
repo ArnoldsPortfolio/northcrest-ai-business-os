@@ -49,29 +49,29 @@ class ImportStore:
         ).fetchone()
         return str(row["id"]) if row else ""
 
-    def insert_contact(self, name: str, phone: str, email: str, external_id: str) -> str:
+    def insert_contact(self, name: str, phone: str, email: str, external_id: str, batch_id: str | None = None) -> str:
         row = self._conn.execute(
             """
-            INSERT INTO contacts (tenant_id, full_name, phone, email, external_id)
-            VALUES (app_tenant(), %(name)s, %(phone)s, %(email)s, %(external)s)
+            INSERT INTO contacts (tenant_id, full_name, phone, email, external_id, import_batch_id)
+            VALUES (app_tenant(), %(name)s, %(phone)s, %(email)s, %(external)s, %(batch)s)
             RETURNING id
             """,
-            {"name": name, "phone": phone, "email": email, "external": external_id},
+            {"name": name, "phone": phone, "email": email, "external": external_id, "batch": batch_id},
         ).fetchone()
         return str(row["id"])
 
-    def insert_lead(self, contact_id: str, fields: dict, external_id: str) -> str | None:
+    def insert_lead(self, contact_id: str, fields: dict, external_id: str, batch_id: str | None = None) -> str | None:
         try:
             with self._conn.transaction():
                 row = self._conn.execute(
                     """
                     INSERT INTO leads (
                       tenant_id, contact_id, source, campaign, status, stage, problem,
-                      postal_code, external_id, budget_amount, lost_reason, urgency
+                      postal_code, external_id, budget_amount, lost_reason, urgency, import_batch_id
                     )
                     VALUES (
                       app_tenant(), %(contact)s, %(source)s, %(campaign)s, 'open', %(stage)s,
-                      %(problem)s, %(postal)s, %(external)s, %(budget)s, %(reason)s, 'routine'
+                      %(problem)s, %(postal)s, %(external)s, %(budget)s, %(reason)s, 'routine', %(batch)s
                     )
                     RETURNING id
                     """,
@@ -85,6 +85,7 @@ class ImportStore:
                         "external": external_id,
                         "budget": _blank_money(fields.get("budget_amount")),
                         "reason": fields.get("lost_reason") or "",
+                        "batch": batch_id,
                     },
                 ).fetchone()
         except UniqueViolation:
@@ -100,15 +101,15 @@ class ImportStore:
             {"contact": contact_id, "lead": lead_id, "total": total},
         )
 
-    def insert_visit(self, contact_id: str | None, technician_id: str, starts, ends, title: str, status: str) -> str | None:
+    def insert_visit(self, contact_id: str | None, technician_id: str, starts, ends, title: str, status: str, batch_id: str | None = None) -> str | None:
         try:
             with self._conn.transaction():
                 row = self._conn.execute(
                     """
                     INSERT INTO appointments (
-                      tenant_id, contact_id, technician_id, starts_at, ends_at, status, title
+                      tenant_id, contact_id, technician_id, starts_at, ends_at, status, title, import_batch_id
                     )
-                    VALUES (app_tenant(), %(contact)s, %(tech)s, %(starts)s, %(ends)s, %(status)s, %(title)s)
+                    VALUES (app_tenant(), %(contact)s, %(tech)s, %(starts)s, %(ends)s, %(status)s, %(title)s, %(batch)s)
                     RETURNING id
                     """,
                     {
@@ -118,6 +119,7 @@ class ImportStore:
                         "ends": ends,
                         "status": status,
                         "title": title or "Imported visit",
+                        "batch": batch_id,
                     },
                 ).fetchone()
         except ExclusionViolation:
@@ -209,6 +211,48 @@ class ImportStore:
             "UPDATE import_batches SET status = 'committed', updated_at = now() WHERE id = %(id)s",
             {"id": batch_id},
         )
+
+    def history(self) -> list[dict]:
+        return [
+            dict(row)
+            for row in self._conn.execute(
+                """
+                SELECT b.id, b.target, b.status, b.row_count, b.updated_at,
+                  (SELECT count(*) FROM leads l WHERE l.import_batch_id = b.id AND l.deleted_at IS NULL) AS leads,
+                  (SELECT count(*) FROM appointments a WHERE a.import_batch_id = b.id AND a.deleted_at IS NULL) AS visits
+                FROM import_batches b
+                WHERE b.status IN ('committed', 'undone') AND b.deleted_at IS NULL
+                ORDER BY b.updated_at DESC LIMIT 10
+                """
+            ).fetchall()
+        ]
+
+    def batch_times(self, batch_id: str) -> dict | None:
+        row = self._conn.execute("SELECT status, updated_at FROM import_batches WHERE id = %(id)s AND deleted_at IS NULL", {"id": batch_id}).fetchone()
+        return dict(row) if row else None
+
+    def undo_batch(self, batch_id: str) -> dict:
+        """Soft-delete what one import created. A person stays if anything live still points at them."""
+        params = {"id": batch_id}
+        gone = self._conn.execute("UPDATE leads SET deleted_at = now() WHERE import_batch_id = %(id)s AND deleted_at IS NULL RETURNING id", params)
+        leads = [str(row["id"]) for row in gone.fetchall()]
+        self._conn.execute(
+            "UPDATE quotes SET deleted_at = now() WHERE lead_id = ANY(%(leads)s::uuid[]) AND title = 'Imported' AND deleted_at IS NULL",
+            {"leads": leads},
+        )
+        visits = self._conn.execute("UPDATE appointments SET deleted_at = now() WHERE import_batch_id = %(id)s AND deleted_at IS NULL", params).rowcount
+        people = self._conn.execute(
+            """
+            UPDATE contacts c SET deleted_at = now()
+            WHERE c.import_batch_id = %(id)s AND c.deleted_at IS NULL
+              AND NOT EXISTS (SELECT 1 FROM leads l WHERE l.contact_id = c.id AND l.deleted_at IS NULL)
+              AND NOT EXISTS (SELECT 1 FROM appointments a WHERE a.contact_id = c.id AND a.deleted_at IS NULL)
+              AND NOT EXISTS (SELECT 1 FROM quotes q WHERE q.contact_id = c.id AND q.deleted_at IS NULL)
+            """,
+            params,
+        ).rowcount
+        self._conn.execute("UPDATE import_batches SET status = 'undone', updated_at = now() WHERE id = %(id)s", params)
+        return {"leads": len(leads), "visits": visits, "people": people}
 
     def audit(self, actor: str, action: str, batch_id: str) -> None:
         self._conn.execute(
