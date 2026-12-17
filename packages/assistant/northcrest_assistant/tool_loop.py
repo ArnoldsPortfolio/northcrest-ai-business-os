@@ -5,6 +5,7 @@ import logging
 from collections.abc import Iterator
 from typing import Protocol
 
+from northcrest_assistant import lead_intake
 from northcrest_assistant.tools import ToolRunner
 
 logger = logging.getLogger("northcrest.assistant")
@@ -40,6 +41,7 @@ LABELS = {
     "list_jobs": "Checking jobs",
     "list_reviews": "Checking reviews",
     "list_payments": "Checking payments",
+    lead_intake.TOOL: "Adding the lead to the CRM",
 }
 MAX_ROUNDS = 4
 _RESULT_LIMIT = 6000
@@ -52,9 +54,11 @@ class ToolStreamSource(Protocol):
 class ToolLoop:
     """Streams text. When the model asks for a tool, runs it, tells the owner, and goes on."""
 
-    def __init__(self, runner: ToolRunner, tokens: ToolStreamSource) -> None:
+    def __init__(self, runner: ToolRunner, tokens: ToolStreamSource, leads: lead_intake.LeadWriter | None = None) -> None:
         self._runner = runner
         self._tokens = tokens
+        self._leads = leads
+        self._made = 0
 
     def run(self, messages: list[dict]) -> Iterator[str | dict]:
         tools = self._tools()
@@ -75,26 +79,45 @@ class ToolLoop:
                 convo.append({"role": "tool", "tool_call_id": call["id"], "content": result})
 
     def _tools(self) -> list[dict]:
-        return [
-            {"type": "function", "function": {"name": spec.name, "description": spec.description, "parameters": spec.parameters}}
-            for spec in self._runner.definitions(READ_ONLY)
-        ]
+        specs = list(self._runner.definitions(READ_ONLY))
+        if self._leads is not None:
+            specs.append(lead_intake.SPEC)
+        return [{"type": "function", "function": {"name": s.name, "description": s.description, "parameters": s.parameters}} for s in specs]
+
+    def _lead(self, arguments: dict) -> tuple[str, str]:
+        """One lead per turn. A bad detail goes back to the model as a reason, so it can ask the owner again."""
+        if self._made:
+            return "failed", json.dumps({"error": "A lead was already created in this turn."})
+        fields, reason = lead_intake.clean_lead(arguments)
+        if reason:
+            return "failed", json.dumps({"error": reason})
+        made = self._leads.create(fields)  # type: ignore[union-attr]
+        self._made += 1
+        return "done", _lead_result(made)
 
     def _one(self, call: dict) -> Iterator[dict]:
         name = str(call["name"])
         label = LABELS.get(name, "Looking something up")
         yield {"id": call["id"], "tool": name, "label": label, "state": "active"}
         try:
-            if name not in READ_ONLY:
-                raise ValueError("tool is not allowed in chat")
             arguments = json.loads(call.get("arguments") or "{}")
-            output = self._runner.run(name, arguments if isinstance(arguments, dict) else {})
-            state, text = "done", json.dumps(output, default=str)[:_RESULT_LIMIT]
+            arguments = arguments if isinstance(arguments, dict) else {}
+            if name == lead_intake.TOOL and self._leads is not None:
+                state, text = self._lead(arguments)
+            elif name in READ_ONLY:
+                output = self._runner.run(name, arguments)
+                state, text = "done", json.dumps(output, default=str)[:_RESULT_LIMIT]
+            else:
+                raise ValueError("tool is not allowed in chat")
         except Exception:
             logger.exception("chat tool failed: %s", name)
             state, text = "failed", json.dumps({"error": "That lookup failed."})
         yield {"id": call["id"], "tool": name, "label": label, "state": state}
         return text
+
+
+def _lead_result(made: dict) -> str:
+    return json.dumps({"created": True, **made}, default=str)
 
 
 def _wire(call: dict) -> dict:
