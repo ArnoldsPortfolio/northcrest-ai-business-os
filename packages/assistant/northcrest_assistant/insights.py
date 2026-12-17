@@ -224,3 +224,14 @@ def briefing(kind: str, recs: list[dict], meetings: list[str], tasks: list[str])
     else:
         lines.append("Nothing needs you right now.")
     return " ".join(lines)
+
+
+def build_picture(read, now: datetime) -> dict:
+    """Everything the Insights page and the briefing job show, from one reader. `read` is any object with the reads used here."""
+    today = now.date()
+    inbox = triage(read.inbound_messages(60))
+    fin = finance(read.open_invoices(), read.paid_since(now - timedelta(days=30)), today)
+    sal = sales(read.open_leads(), now)
+    rep = reputation(read.reviews())
+    vend = vendor_watch(read.vendors(), today)
+    return {"inbox": inbox, "finance": fin, "sales": sal, "reputation": rep, "vendors": vend, "recommendations": recommendations(fin, sal, rep, inbox, vend)}

@@ -4,6 +4,7 @@ from datetime import datetime, time, timedelta, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request
+from northcrest_adapters.briefing_store import ensure_briefing
 from northcrest_adapters.insights_read import PostgresInsights, clean_vendor
 from northcrest_assistant import insights
 from northcrest_db.session import tenant_connection
@@ -32,17 +33,6 @@ def _owner(request: Request):
     return user, settings().database_url
 
 
-def _picture(read: PostgresInsights, now: datetime) -> dict:
-    today = now.date()
-    inbox = insights.triage(read.inbound_messages(60))
-    fin = insights.finance(read.open_invoices(), read.paid_since(now - timedelta(days=30)), today)
-    sal = insights.sales(read.open_leads(), now)
-    rep = insights.reputation(read.reviews())
-    vend = insights.vendor_watch(read.vendors(), today)
-    recs = insights.recommendations(fin, sal, rep, inbox, vend)
-    return {"inbox": inbox, "finance": fin, "sales": sal, "reputation": rep, "vendors": vend, "recommendations": recs}
-
-
 @router.get("/overview")
 def overview(request: Request) -> dict:
     user, url = _owner(request)
@@ -50,13 +40,15 @@ def overview(request: Request) -> dict:
     start = datetime.combine(now.date(), time.min, tzinfo=timezone.utc)
     with tenant_connection(url, user.tenant_id) as conn:
         read = PostgresInsights(conn)
-        picture = _picture(read, now)
+        picture = insights.build_picture(read, now)
+        stored = ensure_briefing(conn, now)  # the worker normally wrote this already
         meetings = read.meeting_titles(start, start + timedelta(days=1))
         tasks = read.open_task_titles()
-    kind = "morning" if now.hour < 15 else "evening"
+    kind = stored["kind"] if stored else "morning"
+    text = stored["body"] if stored else "Your briefing is written from 6:00 your time."
     return jsonable(
         {
-            "briefing": {"kind": kind, "text": insights.briefing(kind, picture["recommendations"], meetings, tasks)},
+            "briefing": {"kind": kind, "text": text},
             "recommendations": picture["recommendations"],
             "meetings": meetings,
             "tasks": tasks,
@@ -72,7 +64,7 @@ def overview(request: Request) -> dict:
 def details(request: Request) -> dict:
     user, url = _owner(request)
     with tenant_connection(url, user.tenant_id) as conn:
-        picture = _picture(PostgresInsights(conn), datetime.now(timezone.utc))
+        picture = insights.build_picture(PostgresInsights(conn), datetime.now(timezone.utc))
     picture["inbox"] = picture["inbox"][:30]
     return jsonable(picture)
 
