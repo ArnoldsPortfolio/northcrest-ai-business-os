@@ -41,6 +41,8 @@ export type RawInvoice = {
   payLink: string | null;
   sentAt: string | null;
   failedPayments: number;
+  issuedOn?: string | null;
+  paidOn?: string | null;
 };
 
 export type RawPayable = {
@@ -153,6 +155,8 @@ export function receivableRow(inv: RawInvoice, today: string): Receivable {
     lastReminderAt: inv.lastReminderAt,
     payLink: inv.payLink,
     sentAt: inv.sentAt,
+    issuedOn: inv.issuedOn ?? null,
+    paidOn: inv.paidOn ?? null,
   };
 }
 
@@ -248,6 +252,7 @@ export function payableRow(inv: RawPayable, all: RawPayable[], spend: SpendRecor
     number: inv.number,
     amount: inv.amount,
     dueOn: inv.dueOn,
+    receivedOn: inv.receivedOn,
     scheduledFor: inv.scheduledFor,
     paidOn: inv.paidOn,
     state: payableState(inv, today),

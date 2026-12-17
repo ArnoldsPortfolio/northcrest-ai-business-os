@@ -1,5 +1,6 @@
 import type {
   Automations,
+  AuditItem,
   CaptureInput,
   Cash,
   Dashboard,
@@ -30,6 +31,7 @@ export interface BillingPort {
   review(): Promise<ReviewItem[]>;
   sources(): Promise<Sources>;
   automations(): Promise<Automations>;
+  audit(): Promise<AuditItem[]>;
 
   createInvoice(input: NewInvoiceInput): Promise<ReceivableResult>;
   updateInvoice(id: string, edit: ReceivableEdit): Promise<ReceivableResult>;

@@ -1,0 +1,61 @@
+"use client";
+
+import { Button } from "@/components/ui/button";
+import { usd } from "../format";
+import type { Close, Go } from "../insights";
+
+export function CloseView({ close, onGo }: { close: Close; onGo: (go: Go) => void }) {
+  const total = close.tasks.length;
+  return (
+    <section aria-label="Month-end close" className="space-y-4">
+      <div>
+        <h2 className="text-sm font-medium">Month-end checklist</h2>
+        <p className="text-xs text-muted">Each task is checked off by the records themselves: it is done when nothing is left to fix. Last full month: {close.month}.</p>
+      </div>
+      <div role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={close.done} aria-label="Tasks done" className="h-2 overflow-hidden rounded-full border border-line">
+        <div className="h-full bg-ink" style={{ width: `${(close.done / Math.max(total, 1)) * 100}%` }} />
+      </div>
+      <p className="text-xs text-muted">
+        {close.done} of {total} done
+      </p>
+      <ul className="divide-y divide-line rounded-2xl border border-line">
+        {close.tasks.map((task) => (
+          <li key={task.key} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+            <span aria-hidden className={`flex size-5 shrink-0 items-center justify-center rounded-full border text-[11px] ${task.done ? "border-ink bg-ink text-paper" : "border-line"}`}>
+              {task.done ? "✓" : ""}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className={`text-sm font-medium ${task.done ? "text-muted line-through" : ""}`}>
+                {task.label}
+                <span className="sr-only">{task.done ? " (done)" : " (open)"}</span>
+              </p>
+              <p className="text-xs text-muted">
+                {task.done ? "Nothing left." : `${task.count} item${task.count === 1 ? "" : "s"} · ${usd(task.amount)} · Owner: ${task.owner}. ${task.why}`}
+              </p>
+            </div>
+            {task.done ? null : (
+              <Button type="button" size="sm" variant="outline" onClick={() => onGo(task.go)}>
+                Open
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+      <div>
+        <h3 className="mb-2 text-sm font-medium">Changes worth a second look</h3>
+        {close.variances.length === 0 ? (
+          <p className="rounded-2xl border border-line px-4 py-3 text-sm text-muted">No month-to-month change over 25% and $500.</p>
+        ) : (
+          <ul className="space-y-2">
+            {close.variances.map((variance) => (
+              <li key={variance.label} className="rounded-2xl border border-dashed border-line px-4 py-3 text-sm">
+                {variance.text}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <p className="text-xs text-muted">Payroll, tax and bank reconciliation steps join this list when those are connected.</p>
+    </section>
+  );
+}

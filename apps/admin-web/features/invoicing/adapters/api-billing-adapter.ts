@@ -1,6 +1,7 @@
 import { api } from "@/lib/api";
 import type { BillingPort } from "../ports";
 import type {
+  AuditItem,
   Automations,
   Cash,
   Dashboard,
@@ -56,6 +57,9 @@ export class ApiBillingAdapter implements BillingPort {
   dashboard = () => this.get<Dashboard>("dashboard");
   async receivables() {
     return (await this.get<{ items: Receivable[] }>("receivables")).items;
+  }
+  async audit() {
+    return (await this.get<{ items: AuditItem[] }>("audit")).items;
   }
   receivable = (id: string) => this.get<ReceivableDetail>(`receivables/${id}`);
   async payables() {

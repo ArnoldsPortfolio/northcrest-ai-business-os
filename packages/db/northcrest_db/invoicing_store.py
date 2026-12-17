@@ -171,6 +171,21 @@ class InvoicingStore:
             {"id": subject_id},
         )
 
+    def recent_events(self, limit: int) -> list[dict]:
+        return self._rows(
+            """
+            SELECT e.event, e.detail, e.automated, e.created_at, e.subject_kind AS kind, e.subject_id AS subject_id, u.full_name AS actor,
+              COALESCE(i.number, s.number, '') AS number, COALESCE(c.full_name, s.supplier_name, '') AS who
+            FROM invoice_events e
+            LEFT JOIN users u ON u.id = e.actor_user_id
+            LEFT JOIN invoices i ON i.id = e.subject_id
+            LEFT JOIN contacts c ON c.id = i.contact_id
+            LEFT JOIN supplier_invoices s ON s.id = e.subject_id
+            ORDER BY e.created_at DESC LIMIT %(n)s
+            """,
+            {"n": limit},
+        )
+
     def recurring(self) -> list[dict]:
         return self._rows(
             """

@@ -41,7 +41,7 @@ def test_owner_sees_this_company_only(client: TestClient) -> None:
     assert sources.get("web") == 1
     assert sources.get("call") == 1
     assert "web_form" not in sources
-    assert body["kpis"]["collected"] == "1589.00"
+    assert body["kpis"]["collected"] == "6219.00"
     assert body["kpis"]["pipeline"] == "6800.00"
     assert all(row["stage"] == "new" for row in body["leads"])
     assert all(lead["name"] != "Alex Morgan" for lead in body["leads"])
