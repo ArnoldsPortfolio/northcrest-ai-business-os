@@ -14,6 +14,7 @@ import { DayAgenda } from "./day-agenda";
 import { type Editor, EditorSheet } from "./editor-sheet";
 import { MonthGrid } from "./month-grid";
 import { QuarterStrip } from "./quarter-strip";
+import { TasksList } from "./TasksList";
 import { type TimedEntry, WeekGrid, WeekMarks } from "./week-grid";
 
 const FALLBACK_ZONE = "America/Los_Angeles";
@@ -106,6 +107,14 @@ export function DispatchBoard() {
       {view === "day" && tabNow === "goals" && activeGoals.length === 0 ? (
         <p className="rounded-2xl border border-dashed border-line px-4 py-8 text-center text-sm text-muted">{emptyCopy(tabNow)}</p>
       ) : null}
+      <TasksList
+        tasks={board.tasks}
+        timeZone={zone}
+        canManage={board.canManage}
+        onDone={(id) => {
+          void dispatch.completeTask(id).then(reload);
+        }}
+      />
       <EditorSheet
         editor={editor}
         timeZone={zone}

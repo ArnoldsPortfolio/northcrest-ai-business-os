@@ -139,5 +139,18 @@ class SalesStore:
         )
         return result.rowcount == 1
 
+    def companies(self) -> list[dict]:
+        return self._rows(
+            """
+            SELECT co.id, co.name, co.industry, co.city, co.stage, co.deal_value, co.last_contacted_at, co.created_at,
+                   c.full_name AS contact_name, c.email, c.phone
+            FROM companies co
+            LEFT JOIN contacts c ON c.id = co.primary_contact_id AND c.deleted_at IS NULL
+            WHERE co.deleted_at IS NULL
+            ORDER BY co.created_at DESC
+            LIMIT 200
+            """
+        )
+
     def _rows(self, sql: str) -> list[dict]:
         return [dict(row) for row in self._conn.execute(sql).fetchall()]

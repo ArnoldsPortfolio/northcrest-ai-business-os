@@ -61,7 +61,7 @@ def clean_lead(args: dict) -> tuple[dict, str]:
     phone = str(args.get("phone") or "").strip()
     if phone and not _PHONE.match(phone):
         return {}, "That phone number does not look right. Ask the owner to check it, or leave it out."
-    budget, why = _budget(args.get("budget"))
+    budget, why = parse_money(args.get("budget"))
     if why:
         return {}, why
     need = " ".join(str(args.get("need") or "").split())
@@ -79,7 +79,7 @@ def clean_lead(args: dict) -> tuple[dict, str]:
     }, ""
 
 
-def _budget(raw) -> tuple[Decimal | None, str]:
+def parse_money(raw) -> tuple[Decimal | None, str]:
     if raw in (None, ""):
         return None, ""
     try:

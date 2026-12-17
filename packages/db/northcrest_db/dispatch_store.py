@@ -96,6 +96,22 @@ class DispatchCalendarStore:
             return None
         return dict(row)
 
+    def tasks(self) -> list[dict]:
+        return self._rows(
+            """
+            SELECT id, title, due_at, status
+            FROM tasks
+            WHERE deleted_at IS NULL AND status = 'open'
+            ORDER BY due_at NULLS LAST, created_at
+            LIMIT 50
+            """,
+            {},
+        )
+
+    def complete_task(self, task_id: str) -> bool:
+        result = self._conn.execute("UPDATE tasks SET status = 'done' WHERE id = %(id)s AND deleted_at IS NULL AND status = 'open'", {"id": task_id})
+        return bool(result.rowcount)
+
     def goals(self, start: date, end: date) -> list[dict]:
         return self._rows(
             """

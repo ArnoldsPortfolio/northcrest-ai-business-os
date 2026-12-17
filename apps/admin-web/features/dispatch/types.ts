@@ -57,6 +57,8 @@ export type GoalInput = {
   progress: number;
 };
 
+export type TaskItem = { id: string; title: string; dueAt: string | null };
+
 export type DispatchBoard = {
   timezone: string;
   anchor: string;
@@ -67,6 +69,7 @@ export type DispatchBoard = {
   jobs: JobItem[];
   meetings: MeetingItem[];
   goals: GoalItem[];
+  tasks: TaskItem[];
 };
 
 export type BoardQuery = {

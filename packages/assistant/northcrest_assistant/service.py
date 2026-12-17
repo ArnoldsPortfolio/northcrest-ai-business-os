@@ -24,6 +24,7 @@ from northcrest_assistant.suggestions.present import SuggestionPresenter
 from northcrest_assistant.suggestions.topics import recent_text
 from northcrest_assistant.tool_loop import ToolLoop
 from northcrest_assistant.tools import ToolRunner
+from northcrest_assistant.write_tools import build_write_tools, rules_for
 
 _NAME = "Personal Assistant Agent"
 _CHANNELS = frozenset({"text", "voice"})
@@ -56,6 +57,7 @@ class AssistantService:
         action_store=None,
         lead_writer=None,
         calendar_writer=None,
+        desk_writer=None,
     ) -> None:
         self._graph = graph
         self._threads = threads
@@ -77,6 +79,7 @@ class AssistantService:
         self._action_store = action_store
         self._lead_writer = lead_writer
         self._calendar_writer = calendar_writer
+        self._desk_writer = desk_writer
         self._last_actions: list[dict] = []
         self._builder = ContextBuilder()
         self._presenter = SuggestionPresenter()
@@ -211,7 +214,7 @@ class AssistantService:
                 modality,
                 history,
                 "",
-                self._live_system(spec) + self._write_rules(owner),
+                self._live_system(spec) + self._write_rules(owner, user_id),
                 offline,
             )
         except HarnessBlocked as exc:
@@ -221,23 +224,23 @@ class AssistantService:
         self._last_actions = self._finish_proposal(proposal, thread_id, user_id)
         self._last_live = turn
 
+    def _write_tools(self, owner: bool, user_id: str) -> list:
+        """The save tools this owner can use. Only the owner role saves from chat, and only on the live path."""
+        if not owner or self._fleet is None or not hasattr(self._tokens, "stream_with_tools"):
+            return []
+        return build_write_tools(self._lead_writer, self._calendar_writer, self._desk_writer, user_id)
+
     def _tool_loop(self, owner: bool = False, user_id: str = ""):
         if self._fleet is None or not hasattr(self._tokens, "stream_with_tools"):
             return None
-        leads = self._lead_writer if owner else None
-        calendar = self._calendar_writer if owner else None
-        return ToolLoop(ToolRunner(self._fleet, SystemClock()), self._tokens, leads, calendar, user_id)  # type: ignore[arg-type]
+        return ToolLoop(ToolRunner(self._fleet, SystemClock()), self._tokens, self._write_tools(owner, user_id))  # type: ignore[arg-type]
 
-    def _write_rules(self, owner: bool) -> str:
-        """The chat rules for the write tools this owner can use, plus the clock the calendar needs."""
-        if not owner or self._fleet is None or not hasattr(self._tokens, "stream_with_tools"):
-            return ""
-        parts = []
-        if self._lead_writer is not None:
-            parts.append(lead_intake.RULES)
-        if self._calendar_writer is not None:
-            parts.append(f"{calendar_intake.now_line(self._calendar_writer.zone())} {calendar_intake.RULES}")
-        return "".join(f"\n\n{part}" for part in parts)
+    def _write_rules(self, owner: bool, user_id: str) -> str:
+        """The chat rules for the save tools this owner can use, plus the clock the calendar needs."""
+        tools = self._write_tools(owner, user_id)
+        writer = self._calendar_writer or self._desk_writer
+        zone_line = calendar_intake.now_line(writer.zone()) if tools and writer is not None else ""
+        return rules_for(tools, zone_line)
 
     def _start_proposal(self, role: str, user_id: str, history: list[dict[str, str]], text: str):
         """Ask the model for actions while the reply streams, so the owner waits for neither."""

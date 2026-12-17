@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from northcrest_assistant import calendar_intake
 from northcrest_assistant.tool_loop import ScriptedToolTokens, ToolLoop
 from northcrest_assistant.tools import ToolRunner
+from northcrest_assistant.write_tools import build_write_tools
 
 
 class _Calendar:
@@ -42,7 +43,7 @@ def test_now_line_names_the_company_zone() -> None:
 def test_the_meeting_is_saved_with_no_second_permission() -> None:
     calendar = _Calendar()
     tokens = ScriptedToolTokens([(_call(title="Planning", starts_at="2026-12-18T09:30:00", duration_minutes=45),), ("Done.",)])
-    loop = ToolLoop(ToolRunner(object(), object()), tokens, None, calendar, "user-1")  # type: ignore[arg-type]
+    loop = ToolLoop(ToolRunner(object(), object()), tokens, build_write_tools(None, calendar, None, "user-1"))  # type: ignore[arg-type]
     items = list(loop.run([]))
     assert [i["state"] for i in items if isinstance(i, dict)] == ["active", "done"]
     assert items[0]["label"] == "Adding it to the calendar"
@@ -53,6 +54,6 @@ def test_the_meeting_is_saved_with_no_second_permission() -> None:
 def test_a_failed_meeting_never_reports_scheduled() -> None:
     calendar = _Calendar()
     tokens = ScriptedToolTokens([(_call(title="", starts_at="2026-12-18T09:30:00"),), ("What is it called?",)])
-    loop = ToolLoop(ToolRunner(object(), object()), tokens, None, calendar, "u")  # type: ignore[arg-type]
+    loop = ToolLoop(ToolRunner(object(), object()), tokens, build_write_tools(None, calendar, None, "u"))  # type: ignore[arg-type]
     assert [i["state"] for i in loop.run([]) if isinstance(i, dict)] == ["active", "failed"]
     assert calendar.saved == []

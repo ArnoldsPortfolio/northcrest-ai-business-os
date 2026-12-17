@@ -8,4 +8,5 @@ export interface DispatchPort {
   updateMeeting(id: string, input: MeetingInput): Promise<MeetingItem>;
   createGoal(input: GoalInput): Promise<GoalItem>;
   updateGoal(id: string, input: GoalInput): Promise<GoalItem>;
+  completeTask(id: string): Promise<void>;
 }

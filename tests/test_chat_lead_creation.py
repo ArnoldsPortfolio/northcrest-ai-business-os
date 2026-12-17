@@ -3,6 +3,7 @@ from decimal import Decimal
 from northcrest_assistant import lead_intake
 from northcrest_assistant.tool_loop import ScriptedToolTokens, ToolLoop
 from northcrest_assistant.tools import ToolRunner
+from northcrest_assistant.write_tools import build_write_tools
 
 
 class _Writer:
@@ -24,7 +25,7 @@ class _Clock:
 
 def _loop(rounds: list, writer: _Writer | None) -> tuple[ToolLoop, ScriptedToolTokens]:
     tokens = ScriptedToolTokens(rounds)
-    return ToolLoop(ToolRunner(_Fleet(), _Clock()), tokens, writer), tokens  # type: ignore[arg-type]
+    return ToolLoop(ToolRunner(_Fleet(), _Clock()), tokens, build_write_tools(writer, None, None, "u")), tokens  # type: ignore[arg-type]
 
 
 def _call(**arguments) -> dict:

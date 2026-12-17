@@ -59,6 +59,7 @@ type BoardDto = {
   jobs: JobDto[];
   meetings: MeetingDto[];
   goals: GoalDto[];
+  tasks?: { id: string; title: string; due_at: string | null }[];
 };
 
 export class ApiDispatchAdapter implements DispatchPort {
@@ -93,6 +94,10 @@ export class ApiDispatchAdapter implements DispatchPort {
     return mapGoal(await this.request<GoalDto>("v1/dispatch/goals", { method: "POST", body: goalBody(input) }));
   }
 
+  async completeTask(id: string): Promise<void> {
+    await this.request<unknown>(`v1/dispatch/tasks/${id}/done`, { method: "POST" });
+  }
+
   async updateGoal(id: string, input: GoalInput): Promise<GoalItem> {
     return mapGoal(await this.request<GoalDto>(`v1/dispatch/goals/${id}`, { method: "PATCH", body: goalBody(input) }));
   }
@@ -109,6 +114,7 @@ function mapBoard(body: BoardDto): DispatchBoard {
     jobs: body.jobs.map(mapJob),
     meetings: body.meetings.map(mapMeeting),
     goals: body.goals.map(mapGoal),
+    tasks: (body.tasks ?? []).map((task) => ({ id: task.id, title: task.title, dueAt: task.due_at })),
   };
 }
 
