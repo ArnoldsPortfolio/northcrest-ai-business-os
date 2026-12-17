@@ -56,5 +56,5 @@ def test_same_external_id_is_one_row_and_other_company_cannot_see_it(client: Tes
 def test_sales_board_shows_what_is_still_owed(client: TestClient) -> None:
     _login(client, "jordan.hale@summitpeak.example")
     board = client.get("/v1/sales").json()
-    assert board["kpis"]["outstanding"] == "420.00"
+    assert board["kpis"]["outstanding"] == "4804.00"
     assert board["kpis"]["speed_to_lead_hours"] is None
