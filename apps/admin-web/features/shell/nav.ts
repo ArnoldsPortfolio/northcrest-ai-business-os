@@ -1,6 +1,7 @@
 import {
   Bot,
   CalendarRange,
+  Contact,
   Handshake,
   Inbox,
   LayoutDashboard,
@@ -30,6 +31,7 @@ export const WORK_NAV: NavItem[] = [
   { href: "/inbox", label: "Inbox", icon: Inbox },
   { href: "/approvals", label: "Approvals", icon: ShieldCheck },
   { href: "/sales", label: "Sales", icon: Handshake },
+  { href: "/customers", label: "Customers", icon: Contact },
   { href: "/dispatch", label: "Calendar", icon: CalendarRange },
   { href: "/invoices", label: "Invoices", icon: Receipt },
   { href: "/vendors", label: "Vendors", icon: Truck },

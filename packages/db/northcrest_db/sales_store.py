@@ -152,5 +152,30 @@ class SalesStore:
             """
         )
 
+    def customers(self) -> list[dict]:
+        """People the company has done business with: a won lead, a sent invoice, or a job. Money counts sent invoices only."""
+        return self._rows(
+            """
+            SELECT c.id, c.full_name, c.email, c.phone, c.created_at,
+                   (SELECT count(*) FROM jobs j WHERE j.contact_id = c.id AND j.deleted_at IS NULL) AS job_count,
+                   (SELECT coalesce(sum(i.total_amount), 0) FROM invoices i
+                     WHERE i.contact_id = c.id AND i.deleted_at IS NULL AND i.status <> 'draft') AS invoiced,
+                   (SELECT coalesce(sum(i.balance_amount), 0) FROM invoices i
+                     WHERE i.contact_id = c.id AND i.deleted_at IS NULL AND i.status NOT IN ('draft', 'paid')) AS outstanding,
+                   greatest(
+                     (SELECT max(j.created_at) FROM jobs j WHERE j.contact_id = c.id AND j.deleted_at IS NULL),
+                     (SELECT max(i.created_at) FROM invoices i WHERE i.contact_id = c.id AND i.deleted_at IS NULL AND i.status <> 'draft')
+                   ) AS last_activity
+            FROM contacts c
+            WHERE c.deleted_at IS NULL AND (
+              EXISTS (SELECT 1 FROM leads l WHERE l.contact_id = c.id AND l.deleted_at IS NULL AND l.stage = 'won')
+              OR EXISTS (SELECT 1 FROM invoices i WHERE i.contact_id = c.id AND i.deleted_at IS NULL AND i.status <> 'draft')
+              OR EXISTS (SELECT 1 FROM jobs j WHERE j.contact_id = c.id AND j.deleted_at IS NULL)
+            )
+            ORDER BY last_activity DESC NULLS LAST, c.created_at DESC
+            LIMIT 500
+            """
+        )
+
     def _rows(self, sql: str) -> list[dict]:
         return [dict(row) for row in self._conn.execute(sql).fetchall()]

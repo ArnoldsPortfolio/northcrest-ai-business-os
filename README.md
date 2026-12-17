@@ -30,7 +30,8 @@ A web desk (and an iPhone shell) for the owner and office staff of a service com
 - **Command Center, Inbox, Approvals**: one inbox for calls, texts, and email; an approvals queue for anything an agent should not do alone; escalation hand-off stops agents from speaking.
 
 ### Sales and leads
-- **Sales CRM**: contacts, companies, leads, pipeline with five stages, lead scoring (0–100, tiers A/B).
+- **Sales CRM** (`/sales`): leads and companies on one screen, plus a pipeline tab with five stages; lead scoring (0–100, tiers A/B).
+- **Customers CRM** (`/customers`): a separate list of people you have done business with (a won lead, a sent invoice, or a job), with jobs, invoiced, balance owed, and last activity. Search by name, email, or phone.
 - **Lead intake**: signed webhook `POST /v1/webhooks/leads` (per-source key shown once, stored hashed, rotate or switch off); **Meta lead ads** (`GET/POST /v1/webhooks/meta`, verify token, signature check, Graph fetch); dedupe by external id or fingerprint; every arrival logged. Configure at Settings → Lead intake.
 - **Texting**: consent never assumed (needs "agreed" plus the consent wording); STOP wins when latest, START re-grants; quiet hours (default 20:00–08:00 tenant time); two automations, off by default; Twilio adapter with signature check; HELP reply only from owner-typed text. Settings → Texting.
 - **Import wizard** at `/import`, three steps: pick the source, drop files or paste, check and import. Reads xlsx (multi-sheet), csv/tsv/semicolon/pipe; guesses columns; maps CRM stage words to the five stages; shows a dry run; commits; **undo for 7 days**. Imports never grant text consent.
