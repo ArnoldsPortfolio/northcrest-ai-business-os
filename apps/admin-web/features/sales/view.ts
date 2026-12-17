@@ -1,11 +1,10 @@
-export type SalesView = "companies" | "leads" | "pipeline";
+export type SalesView = "leads" | "pipeline";
 
-/** The Sales tab opens on the Companies CRM. */
+/** Sales opens on Leads and companies together. Old links to ?view=companies land there too. */
 export function salesView(value: string | null): SalesView {
-  if (value === "leads" || value === "pipeline") return value;
-  return "companies";
+  return value === "pipeline" ? "pipeline" : "leads";
 }
 
 export function salesHref(view: SalesView): string {
-  return view === "companies" ? "/sales" : `/sales?view=${view}`;
+  return view === "leads" ? "/sales" : `/sales?view=${view}`;
 }
