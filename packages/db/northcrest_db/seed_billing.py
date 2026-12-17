@@ -214,3 +214,46 @@ def _finance(conn, owner_id: str) -> None:
           WHEN 'Northwind Fuel & Fleet' THEN 'Fuel & vehicles' WHEN 'Harbor Tool Rental' THEN 'Tools & equipment' ELSE 'Other' END
         """
     )
+    _terms_and_bank(conn)
+
+
+_TERMS = (("INV-8855", "2.00", 10), ("NF-3310", "1.00", 10), ("INV-8841", "1.50", 15))
+
+# posted days ago, description, amount, record kind, record number or vendor, reason
+_BANK = (
+    (3, "DEPOSIT ACH Dana Whitfield", "640.00", "invoice", "INV-1101", "Exact amount, and the only open record with it."),
+    (3, "CHECK DEPOSIT 4471", "1500.00", "invoice", "INV-1102", "Exact amount, and the only open record with it."),
+    (2, "ACH DEBIT Cascade Supply Co", "-2310.00", "bill", "INV-8855", "Exact amount, and the only open record with it."),
+    (2, "CARD Ridgeline Hardware", "-96.20", "expense", "Ridgeline Hardware", "Exact amount, and the only open record with it."),
+    (1, "ACH DEBIT Redline Parts", "-742.10", None, None, "No open record has exactly this amount."),
+    (1, "MONTHLY ACCOUNT FEE", "-45.00", None, None, "No open record has exactly this amount."),
+)  # fmt: skip
+
+
+def _terms_and_bank(conn) -> None:
+    for number, pct, days in _TERMS:
+        conn.execute("UPDATE supplier_invoices SET discount_pct = %s, discount_days = %s WHERE number = %s", (Decimal(pct), days, number))
+    lookups = {
+        "invoice": "SELECT id FROM invoices WHERE number = %s AND deleted_at IS NULL LIMIT 1",
+        "bill": "SELECT id FROM supplier_invoices WHERE number = %s AND deleted_at IS NULL LIMIT 1",
+        "expense": "SELECT id FROM expenses WHERE vendor = %s AND amount = 96.20 AND deleted_at IS NULL LIMIT 1",
+    }
+    for ago, description, amount, kind, key, reason in _BANK:
+        found = conn.execute(lookups[kind], (key,)).fetchone() if kind else None
+        matched = found is not None
+        conn.execute(
+            """
+            INSERT INTO bank_lines (tenant_id, posted_on, description, amount, status, match_kind, match_id, match_reason, matched_at)
+            VALUES (app_tenant(), CURRENT_DATE - %s::int, %s, %s, %s, %s, %s, %s, CASE WHEN %s THEN now() END)
+            """,
+            (
+                ago,
+                description,
+                Decimal(amount),
+                "matched" if matched else "unmatched",
+                kind if matched else None,
+                found["id"] if found else None,
+                reason,
+                matched,
+            ),
+        )

@@ -22,7 +22,21 @@ def read_invoice_text(text: str) -> dict:
         "amount": float(amount) if amount else 0.0,
         "due_on": _date(_first(_DUE, text)),
         "po_number": _first(_PO, text)[:80],
+        **read_discount(text),
     }
+
+
+_TERMS_SLASH = re.compile(r"(\d+(?:\.\d+)?)\s*/\s*(\d{1,3})\s*,?\s*net\s*(\d{1,3})", re.I)
+_TERMS_WORDS = re.compile(r"(\d+(?:\.\d+)?)\s*%\s*(?:discount\s*)?(?:if\s+paid\s+)?(?:within|in)\s*(\d{1,3})\s*days", re.I)
+
+
+def read_discount(text: str) -> dict:
+    """Early-pay terms such as "2/10 net 30" or "2% if paid within 10 days". Empty when not stated."""
+    found = _TERMS_SLASH.search(text or "") or _TERMS_WORDS.search(text or "")
+    if not found:
+        return {"discount_pct": 0.0, "discount_days": 0}
+    pct, days = float(found.group(1)), int(found.group(2))
+    return {"discount_pct": pct, "discount_days": days} if 0 < pct <= 50 and 0 < days <= 120 else {"discount_pct": 0.0, "discount_days": 0}
 
 
 def read_receipt_text(text: str) -> dict:

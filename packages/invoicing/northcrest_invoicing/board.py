@@ -81,6 +81,8 @@ class InvoiceBoard:
             "block_reason": inv.get("block_reason") or "",
             "source": inv.get("source") or "manual",
             "category": inv.get("category") or "Other",
+            "discount_pct": float(inv.get("discount_pct") or 0),
+            "discount_days": int(inv.get("discount_days") or 0),
             "next_action": rules.payable_next_action(inv, gating, today),
             "flags": flags,
             "due_soon": rules.payable_due_soon(inv, today),

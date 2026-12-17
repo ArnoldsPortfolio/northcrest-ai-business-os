@@ -1,7 +1,7 @@
 // Finance insights worked out from the invoice lists. Pure functions: the same rows always give the same answer,
 // and every figure carries the invoices behind it so a person can check it.
 import { addDays, daysBetween, OPEN_CUSTOMER } from "./engine";
-import type { ComplianceItem, Expense, Payable, Receivable, ReviewItem, Section } from "./types";
+import type { BankLine, ComplianceItem, Expense, Payable, Receivable, ReviewItem, Section } from "./types";
 
 export type Ref = { kind: "customer" | "supplier"; id: string; label: string; amount: number };
 const round = (value: number) => Math.round(value * 100) / 100;
@@ -299,7 +299,7 @@ export type Close = { tasks: CloseTask[]; done: number; variances: Variance[]; m
 
 const people = (names: string[]) => [...new Set(names.filter(Boolean))].join(", ") || "Unassigned";
 
-export function buildClose(receivables: Receivable[], payables: Payable[], review: ReviewItem[], today: string, extras: { expenses?: Expense[]; compliance?: ComplianceItem[] } = {}): Close {
+export function buildClose(receivables: Receivable[], payables: Payable[], review: ReviewItem[], today: string, extras: { expenses?: Expense[]; compliance?: ComplianceItem[]; bank?: BankLine[] } = {}): Close {
   const make = (key: string, label: string, why: string, rows: { amount: number; owner: string }[], go: Go): CloseTask => ({
     key,
     label,
@@ -324,6 +324,7 @@ export function buildClose(receivables: Receivable[], payables: Payable[], revie
     make("drafts", "Send or delete draft invoices", "Work that is billed to no one is missing from revenue.", receivables.filter((row) => row.state === "draft").map(customer), { section: "customers", filter: "draft" }),
     make("late", "Chase invoices more than 30 days late", "These are the least likely to be paid without a call.", receivables.filter((row) => row.daysOverdue > 30 && row.state !== "disputed").map(customer), { section: "customers", filter: "overdue" }),
     make("expenses", "Approve or reject expenses", "An expense that no one has approved is not counted in your costs.", (extras.expenses ?? []).filter((row) => row.status === "submitted").map((row) => ({ amount: row.amount, owner: "Owner" })), { section: "expenses", filter: "submitted" }),
+    make("bank", "Match bank lines to records", "A bank line with no record behind it cannot be counted or explained.", (extras.bank ?? []).filter((row) => row.status === "unmatched").map((row) => ({ amount: Math.abs(row.amount), owner: "Owner" })), { section: "bank", filter: "unmatched" }),
     make("compliance", "Tax and compliance dates due in the next 30 days", "Dates you entered that are overdue or close. Confirm each with your accountant.", (extras.compliance ?? []).filter((row) => !row.done && row.dueOn <= addDays(today, 30)).map(() => ({ amount: 0, owner: "Owner" })), { section: "close" }),
     make("unusual", "Look at unusual bills", "The amount is far from what the supplier usually bills.", findAnomalies([], payables).filter((item) => item.unusual).map((item) => ({ amount: item.amount, owner: "Owner" })), { section: "insights" }),
   ];

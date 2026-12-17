@@ -2,6 +2,9 @@ import { api } from "@/lib/api";
 import type { BillingPort } from "../ports";
 import type {
   AuditItem,
+  BankBoard,
+  BankKind,
+  BankResult,
   Budget,
   ComplianceInput,
   ComplianceItem,
@@ -77,6 +80,11 @@ export class ApiBillingAdapter implements BillingPort {
   async compliance() {
     return (await this.get<{ items: ComplianceItem[] }>("compliance")).items;
   }
+  bank = () => this.get<BankBoard>("bank");
+  importBank = (text: string) => this.send<BankResult>("bank/import", { text });
+  matchBank = (id: string, kind: BankKind, recordId: string) => this.send<BankResult>(`bank/${id}/match`, { kind, recordId });
+  unmatchBank = (id: string) => this.send<BankResult>(`bank/${id}/unmatch`);
+  ignoreBank = (id: string, note: string) => this.send<BankResult>(`bank/${id}/ignore`, { note });
   createExpense = (input: ExpenseInput) => this.send<ExpenseResult>("expenses", input);
   updateExpense = (id: string, edit: ExpenseEdit) => this.send<ExpenseResult>(`expenses/${id}`, edit, "PATCH");
   approveExpense = (id: string) => this.send<ExpenseResult>(`expenses/${id}/approve`);

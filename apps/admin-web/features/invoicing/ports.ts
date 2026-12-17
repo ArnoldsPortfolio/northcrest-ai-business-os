@@ -1,6 +1,9 @@
 import type {
   Automations,
   AuditItem,
+  BankBoard,
+  BankKind,
+  BankResult,
   Budget,
   ComplianceInput,
   ComplianceItem,
@@ -44,6 +47,11 @@ export interface BillingPort {
   expense(id: string): Promise<ExpenseDetail>;
   budgets(): Promise<Budget[]>;
   compliance(): Promise<ComplianceItem[]>;
+  bank(): Promise<BankBoard>;
+  importBank(text: string): Promise<BankResult>;
+  matchBank(id: string, kind: BankKind, recordId: string): Promise<BankResult>;
+  unmatchBank(id: string): Promise<BankResult>;
+  ignoreBank(id: string, note: string): Promise<BankResult>;
   createExpense(input: ExpenseInput): Promise<ExpenseResult>;
   updateExpense(id: string, edit: ExpenseEdit): Promise<ExpenseResult>;
   approveExpense(id: string): Promise<ExpenseResult>;
