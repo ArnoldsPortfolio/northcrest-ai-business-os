@@ -7,12 +7,10 @@ import { ErrorMessage } from "./ErrorMessage";
 import { MessageItem } from "./MessageItem";
 import { ToolChips } from "./ToolChips";
 import { type ActivityStep, turnSteps } from "./activity";
-import { RichText } from "./rich-text";
 
 type Props = {
   messages: AssistantMessage[];
   marks: Record<string, "stopped" | "interrupted">;
-  live: string;
   sending: boolean;
   waitingApproval: boolean;
   error: string;
@@ -23,13 +21,12 @@ type Props = {
   onEdit: (messageId: string, text: string) => void;
 };
 
-/** The whole exchange: your lines, the agent's answers, the reply as it streams in, and what the agent is doing. */
-export function Conversation({ messages, marks, live, sending, waitingApproval, error, onAskAgain, onRetry, tools, toolsFor, onEdit }: Props) {
+/** The whole exchange: your lines, the agent's answers, and a thinking word while the next answer is being made. */
+export function Conversation({ messages, marks, sending, waitingApproval, error, onAskAgain, onRetry, tools, toolsFor, onEdit }: Props) {
   const shown = visibleMessages(messages);
   const lastAnswer = [...shown].reverse().find((message) => message.role === "assistant");
-  const streaming = sending && live.length > 0;
-  // While words are arriving, the words are the feedback. The activity line is only for thinking and for approval.
-  const steps = streaming ? [] : turnSteps({ tools, sending, hasText: false, waitingApproval: waitingApproval && !sending, failed: false });
+  // The reply is not shown word by word. A short thinking word stands in until the whole answer is ready, then it renders formatted.
+  const steps = turnSteps({ tools, sending, hasText: false, waitingApproval: waitingApproval && !sending, failed: false });
   return (
     <section aria-label="Conversation" className="space-y-5">
       {shown.map((message) => (
@@ -45,11 +42,8 @@ export function Conversation({ messages, marks, live, sending, waitingApproval, 
           onEdit={onEdit}
         />
       ))}
-      {streaming ? (
-        <div className="max-w-[46rem] text-base text-ink">
-          <ToolChips steps={tools.filter((step) => step.state !== "active")} />
-          <RichText text={live} />
-        </div>
+      {sending && tools.some((step) => step.state !== "active") ? (
+        <ToolChips steps={tools.filter((step) => step.state !== "active")} />
       ) : null}
       <AgentActivity steps={steps} />
       {error && !sending && !marks[shown[shown.length - 1]?.id ?? ""] ? (

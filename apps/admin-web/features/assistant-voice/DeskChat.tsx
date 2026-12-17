@@ -48,7 +48,6 @@ export function DeskChat({ onMic: _onMic }: { onMic: () => void }) {
         <Conversation
           messages={thread.detail?.messages ?? []}
           marks={thread.marks}
-          live={thread.live}
           sending={thread.sending}
           waitingApproval={waitingApproval}
           error={thread.error}
