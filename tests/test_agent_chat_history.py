@@ -70,4 +70,4 @@ def test_blank_and_long_titles_are_rejected() -> None:
 def test_chat_history_revision_is_the_single_head() -> None:
     root = Path(__file__).resolve().parents[1]
     script = ScriptDirectory.from_config(Config(str(root / "alembic.ini")))
-    assert script.get_heads() == ["0024_action_log"]
+    assert script.get_heads() == ["0025_vendors"]

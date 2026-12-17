@@ -36,7 +36,17 @@ Built one slice at a time, each tested before the next.
 
 created, queued, running, awaiting approval, approved, rejected, completed, failed, partial, canceled, expired. Slice 1 writes `completed`, `failed`, `rejected` and `canceled`. The rest are allowed by the table so later slices need no migration.
 
+## Built after Slice 1
+
+Insights page (briefing, recommendations, message triage with draft replies, money aging with follow-up drafts, quiet leads, reviews) and Vendors page (list, add, end, renewal watch). All rule-based and read-only except adding a vendor. Drafts are shown, never sent.
+
 ## Not done yet
+
+- Real inbox connections (email and SMS providers), reply sending with delivery state, and a voice profile learned from sent mail.
+- Payment reconciliation against a bank feed, and cash-flow forecasting beyond the last 30 days.
+- Review requests and public review replies. Today only private ratings are read.
+- Background monitoring on a schedule and push alerts. Recommendations are computed when the page loads.
+- Reading vendor contracts from uploaded files.
 
 - Approval bound to an exact payload hash and data version, with expiry.
 - Edit-and-approve, request revision, defer, escalate.
