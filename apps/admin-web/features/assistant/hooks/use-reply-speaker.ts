@@ -11,7 +11,8 @@ export function useReplySpeaker(voice: VoicePort) {
   const playerRef = useRef<ReplyPlayer | null>(null);
   const playbackLevel = useRef(0);
   const speakingRef = useRef(false);
-  const [enabled, setEnabled] = useState(true);
+  // Replies are read aloud only after the owner turns voice on with a button.
+  const [enabled, setEnabled] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const activity = useRef<ActivitySink>({
     speaking(level: number) {
@@ -30,6 +31,7 @@ export function useReplySpeaker(voice: VoicePort) {
 
   if (playerRef.current === null) {
     playerRef.current = new ReplyPlayer(voice, new BrowserSpeech(), new WebAudioClipEngine(undefined, activity.current), activity.current);
+    playerRef.current.setEnabled(false);
   }
 
   useEffect(() => () => playerRef.current?.stop(), []);
@@ -53,11 +55,16 @@ export function useReplySpeaker(voice: VoicePort) {
     [],
   );
 
+  const setActive = useCallback((next: boolean) => {
+    playerRef.current?.setEnabled(next);
+    setEnabled(next);
+  }, []);
+
   function toggle() {
     const next = !enabled;
     playerRef.current?.setEnabled(next);
     setEnabled(next);
   }
 
-  return { enabled, toggle, playback, stop, speaking, playbackLevel };
+  return { enabled, toggle, setActive, playback, stop, speaking, playbackLevel };
 }

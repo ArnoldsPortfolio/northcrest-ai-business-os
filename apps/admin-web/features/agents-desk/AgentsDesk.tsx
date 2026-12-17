@@ -94,6 +94,11 @@ export function AgentsDesk({ agentKey }: { agentKey: string }) {
     if (phase === "listening") session.resumeRecognition();
   }, [phase, speaker.speaking]);
 
+  const setSpoken = speaker.setActive;
+  useEffect(() => {
+    setSpoken(phase === "listening");
+  }, [phase, setSpoken]);
+
   const applyPhase = useCallback((next: ListenPhase) => {
     setPhase(next);
     if (next === "unsupported") {
