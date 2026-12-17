@@ -30,6 +30,26 @@
   animation: agent-orb-idle 5s ease-in-out infinite;
 }
 
+.agent-orb__glow {
+  position: absolute;
+  inset: -18%;
+  border-radius: 999px;
+  background: radial-gradient(circle, var(--orb-accent) 0%, transparent 65%);
+  opacity: 0.18;
+  pointer-events: none;
+  animation: agent-orb-glow 3.6s ease-in-out infinite;
+}
+
+.agent-orb--receptionist .agent-orb__float,
+.agent-orb--receptionist .agent-orb__glow {
+  animation-delay: -1.7s;
+}
+
+.agent-orb--sales .agent-orb__float,
+.agent-orb--sales .agent-orb__glow {
+  animation-delay: -3.2s;
+}
+
 .agent-orb__art {
   display: block;
   width: 100%;
@@ -65,10 +85,25 @@
 @keyframes agent-orb-idle {
   0%,
   100% {
-    transform: translateY(0) scale(1);
+    transform: translateY(0) rotate(0deg) scale(1);
+  }
+  25% {
+    transform: translateY(-3px) rotate(-3deg) scale(1.04);
+  }
+  75% {
+    transform: translateY(-1.5px) rotate(3deg) scale(1.02);
+  }
+}
+
+@keyframes agent-orb-glow {
+  0%,
+  100% {
+    transform: scale(0.9);
+    opacity: 0.12;
   }
   50% {
-    transform: translateY(-2.5px) scale(1.03);
+    transform: scale(1.1);
+    opacity: 0.32;
   }
 }
 
@@ -96,6 +131,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .agent-orb__float,
+  .agent-orb__glow,
   .agent-orb__ring,
   .agent-orb__speak {
     animation: none;

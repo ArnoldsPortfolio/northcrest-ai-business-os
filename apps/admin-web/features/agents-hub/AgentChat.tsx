@@ -4,7 +4,6 @@ import { AgentOrb } from "@/components/agent-orb/AgentOrb";
 import { orbForAgentKey, orbStateFrom } from "@/components/agent-orb/orb";
 import { canUseAssistant } from "@/features/assistant/access";
 import { ActionCards } from "@/features/assistant/components/ActionCards";
-import { HistoryButton, HistoryPanel, RecentChats } from "@/features/assistant/components/ChatHistoryPanel";
 import { ListenButton } from "@/features/assistant/components/ListenButton";
 import { MessageBubble } from "@/features/assistant/components/MessageBubble";
 import { SuggestionTiles, keepTiles, tilesFromPrompts, tilesFromSuggestions } from "@/features/assistant/components/SuggestionTiles";
@@ -46,7 +45,6 @@ export function AgentChat({ agentKey }: { agentKey: string }) {
   const [gate, setGate] = useState<DepartmentGate | null | "open" | "loading">("loading");
   const [phase, setPhase] = useState<ListenPhase>("off");
   const [settings, setSettings] = useState(false);
-  const [historyOpen, setHistoryOpen] = useState(false);
   const [profile, setProfile] = useState<Personality | null>(null);
   const [toneError, setToneError] = useState("");
   const [tonePending, setTonePending] = useState(false);
@@ -172,7 +170,7 @@ export function AgentChat({ agentKey }: { agentKey: string }) {
         </Link>
         <AgentOrb agent={orb} state={orbState} size={40} />
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-lg font-semibold">{title}</h1>
+          <h1 className="sr-only">{title}</h1>
           <p className="text-xs text-muted">{status}</p>
         </div>
         {receptionist ? (
@@ -184,29 +182,7 @@ export function AgentChat({ agentKey }: { agentKey: string }) {
             <Settings size={16} aria-hidden /> Settings
           </button>
         ) : null}
-        <HistoryButton open={historyOpen} onToggle={() => setHistoryOpen((open) => !open)} />
       </header>
-      {historyOpen ? null : (
-        <RecentChats
-          threads={thread.threads}
-          activeId={thread.detail?.thread.id ?? null}
-          busy={thread.sending}
-          onNew={thread.startNew}
-          onOpen={thread.openThread}
-        />
-      )}
-      {historyOpen ? (
-        <HistoryPanel
-          threads={thread.threads}
-          activeId={thread.detail?.thread.id ?? null}
-          busy={thread.sending}
-          onNew={thread.startNew}
-          onOpen={thread.openThread}
-          onRename={thread.renameThread}
-          onDelete={thread.deleteThread}
-          onClose={() => setHistoryOpen(false)}
-        />
-      ) : null}
       {receptionist ? (
         <ReceptionistSettings
           open={settings}

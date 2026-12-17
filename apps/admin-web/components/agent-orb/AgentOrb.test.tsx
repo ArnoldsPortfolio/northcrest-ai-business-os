@@ -73,13 +73,13 @@ describe("orb motion stylesheet", () => {
 
   it("animates only transform and opacity", () => {
     const bodies = keyframeBodies(css);
-    expect(bodies.length).toBe(3);
+    expect(bodies.length).toBe(4);
     for (const body of bodies) {
       const props = [...body.matchAll(/(?:^|\s)([a-z-]+)\s*:/g)].map((match) => match[1]);
       expect(props.length).toBeGreaterThan(0);
       for (const prop of props) expect(["transform", "opacity"]).toContain(prop);
     }
-    expect(css).toContain("translateY(-2.5px) scale(1.03)");
+    expect(css).toContain("translateY(-3px) rotate(-3deg) scale(1.04)");
     expect(css).toContain("animation: agent-orb-idle 5s ease-in-out infinite");
   });
 

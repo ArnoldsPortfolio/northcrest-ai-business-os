@@ -62,7 +62,7 @@ export function SuggestionTiles({
           type="button"
           disabled={disabled}
           onClick={() => onChoose(tile.send)}
-          className={`glass-tile flex flex-col justify-between gap-3 rounded-3xl p-5 text-left ${tile.detail ? "min-h-28" : "min-h-20"} transition-transform duration-200 hover:-translate-y-0.5 disabled:opacity-50 motion-reduce:transition-none`}
+          className="glass-tile flex min-h-28 flex-col justify-between gap-3 rounded-3xl p-5 text-left transition-transform duration-200 hover:-translate-y-0.5 disabled:opacity-50 motion-reduce:transition-none"
         >
           <span className="text-base font-medium leading-snug text-ink">{tile.title}</span>
           {tile.detail ? <span className="line-clamp-2 text-sm text-muted">{tile.detail}</span> : null}

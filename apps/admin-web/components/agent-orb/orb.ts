@@ -4,7 +4,7 @@ export type OrbAgent = "receptionist" | "assistant" | "sales";
 
 export type OrbState = "idle" | "listening" | "speaking";
 
-export type OrbSize = 24 | 40 | 96;
+export type OrbSize = 24 | 40 | 56 | 96;
 
 const ORBS: Record<OrbAgent, { label: string; src: string }> = {
   receptionist: { label: "Receptionist Agent", src: "/agents/receptionist-orb.svg" },

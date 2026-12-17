@@ -6,7 +6,6 @@ import { agentChips } from "@/features/agents-hub/chips";
 import { draftFromReply } from "@/features/agents-hub/drafts";
 import { canUseAssistant } from "@/features/assistant/access";
 import { ActionCards } from "@/features/assistant/components/ActionCards";
-import { HistoryButton, HistoryPanel, RecentChats } from "@/features/assistant/components/ChatHistoryPanel";
 import { MessageBubble } from "@/features/assistant/components/MessageBubble";
 import { MessageList } from "@/features/assistant/components/MessageList";
 import { SuggestionTiles, keepTiles, tilesFromSuggestions } from "@/features/assistant/components/SuggestionTiles";
@@ -35,7 +34,6 @@ export function HomeScreen() {
   const { thread, phase, speaker } = runtime;
   const messages = visibleMessages(thread.detail?.messages ?? []);
   const orbState = orbStateFrom(phase === "listening", speaker.speaking);
-  const [historyOpen, setHistoryOpen] = useState(false);
   const [pending, setPending] = useState("");
   const [sendDraft, setSendDraft] = useState<{ channel: string; body: string } | null>(null);
   const ownerBodies = messages.filter((message) => message.role === "owner").map((message) => message.body);
@@ -76,32 +74,7 @@ export function HomeScreen() {
 
   return (
     <div className="mx-auto flex min-h-[calc(100dvh-1.5rem)] w-full max-w-lg flex-col md:max-w-xl lg:max-w-4xl 2xl:max-w-5xl">
-      <HomeHeader
-        state={orbState}
-        status="On the desk"
-        extra={<HistoryButton open={historyOpen} onToggle={() => setHistoryOpen((open) => !open)} />}
-      />
-      {historyOpen ? null : (
-        <RecentChats
-          threads={thread.threads}
-          activeId={thread.detail?.thread.id ?? null}
-          busy={thread.sending}
-          onNew={thread.startNew}
-          onOpen={thread.openThread}
-        />
-      )}
-      {historyOpen ? (
-        <HistoryPanel
-          threads={thread.threads}
-          activeId={thread.detail?.thread.id ?? null}
-          busy={thread.sending}
-          onNew={thread.startNew}
-          onOpen={thread.openThread}
-          onRename={thread.renameThread}
-          onDelete={thread.deleteThread}
-          onClose={() => setHistoryOpen(false)}
-        />
-      ) : null}
+      <HomeHeader state={orbState} status="On the desk" />
       <div className="mt-4 flex-1">
         {thread.loading && !opened ? <p className="text-sm text-muted">Opening this chat.</p> : null}
         {opened ? (
