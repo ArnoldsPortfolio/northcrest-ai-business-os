@@ -51,6 +51,11 @@ def review(request: Request) -> dict:
     return _run(request, None, lambda desk, user: desk.board.review(user.role))
 
 
+@router.get("/audit")
+def audit(request: Request, limit: int = 100) -> dict:
+    return _run(request, None, lambda desk, user: desk.board.audit(user.role, limit))
+
+
 @router.get("/sources")
 def sources(request: Request) -> dict:
     return _run(request, None, lambda desk, user: desk.board.sources(user.role))

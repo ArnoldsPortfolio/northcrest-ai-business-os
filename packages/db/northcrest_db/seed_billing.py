@@ -20,6 +20,10 @@ _SUPPLIER_INVOICES = (
     ("Cascade Supply Co.", "INV-8860", "150.00", 9, -4, "blocked", "", "Wrong ship-to address. Waiting on a credit memo.", False, None, None),
     ("Northwind Fuel & Fleet", "NF-3301", "356.00", -6, -20, "paid", "", "", True, None, -5),
     ("Harbor Tool Rental", "", "220.00", None, 0, "received", "", "", False, None, None),
+    ("Redline Parts Wholesale", "RP-5190", "298.00", -70, -88, "paid", "", "", True, None, -72),
+    ("Redline Parts Wholesale", "RP-5302", "315.40", -41, -58, "paid", "", "", True, None, -43),
+    ("Cascade Supply Co.", "INV-8702", "1190.00", -52, -75, "paid", "", "", True, None, -50),
+    ("Northwind Fuel & Fleet", "NF-3188", "342.00", -33, -50, "paid", "", "", True, None, -30),
 )  # fmt: skip
 
 _SPEND = (
@@ -57,6 +61,29 @@ def _customer_invoices(conn, owner_id: str, dana: str, elena: str, greg: str) ->
     )
     _invoice(conn, owner_id, "INV-1105", elena, "Duct cleaning", "sent", "380.00", "380.00", None)
     _invoice(conn, owner_id, "INV-1106", greg, "Spring AC check", "draft", "129.00", "129.00", 14)
+    history = (
+        # number, customer, title, total, issued days ago, net days, days after the due date it was paid
+        ("INV-1081", dana, "Boiler service", "980.00", 88, 14, 22),
+        ("INV-1089", dana, "Thermostat swap", "540.00", 61, 14, 17),
+        ("INV-1092", elena, "Filter plan, annual", "620.00", 75, 14, -1),
+        ("INV-1095", elena, "Duct repair", "1450.00", 49, 14, 2),
+        ("INV-1097", greg, "Drain clearing", "260.00", 38, 14, 6),
+        ("INV-1099", greg, "Water softener", "780.00", 24, 14, 4),
+    )
+    for number, contact, title, total, ago, net, late in history:
+        _past_invoice(conn, owner_id, (number, contact, title, total), ago, net, late)
+
+
+def _past_invoice(conn, owner_id: str, fields: tuple, ago: int, net: int, late: int) -> None:
+    number, contact, title, total = fields
+    conn.execute(
+        """
+        INSERT INTO invoices (tenant_id, contact_id, number, title, status, total_amount, balance_amount, due_on, issued_on, sent_at, paid_at, owner_user_id)
+        VALUES (app_tenant(), %s, %s, %s, 'paid', %s, 0, CURRENT_DATE - %s::int + %s::int, CURRENT_DATE - %s::int,
+                now() - make_interval(days => %s::int), now() - make_interval(days => %s::int) + make_interval(days => %s::int + %s::int), %s)
+        """,
+        (contact, number, title, Decimal(total), ago, net, ago, ago, ago, net, late, owner_id),
+    )
 
 
 def _invoice(conn, owner_id: str, number: str, contact: str, title: str, status: str, total: str, balance: str, due: int | None, **extra) -> str:

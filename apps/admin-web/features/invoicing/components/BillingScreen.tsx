@@ -8,12 +8,17 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { usePorts } from "@/lib/ports";
 import { useResource } from "@/lib/use-resource";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
+import { agingPayables, agingReceivables, buildClose, buildForecast, buildKpis, buildSummary, DEFAULT_FORECAST, findAnomalies, slowPayers } from "../insights";
 import type { PayableFilter, ReceivableFilter, Section } from "../types";
 import { AddSupplierSheet } from "./AddSupplierSheet";
 import { AutomationsPanel } from "./AutomationsPanel";
 import { Notice } from "./bits";
 import { CashTimeline } from "./CashTimeline";
+import { CloseView } from "./CloseView";
+import { ControlsView } from "./ControlsView";
+import { ForecastView } from "./ForecastView";
+import { InsightsView } from "./InsightsView";
 import { FocusList } from "./FocusList";
 import { InvoiceSheet } from "./InvoiceSheet";
 import { NewInvoiceSheet } from "./NewInvoiceSheet";
@@ -28,8 +33,12 @@ const SECTIONS: { id: Section; label: string }[] = [
   { id: "customers", label: "Customer invoices" },
   { id: "suppliers", label: "Supplier invoices" },
   { id: "cash", label: "Cash flow" },
+  { id: "insights", label: "Insights" },
+  { id: "forecast", label: "Forecast" },
+  { id: "close", label: "Month-end" },
   { id: "review", label: "Review" },
   { id: "automations", label: "Automations" },
+  { id: "controls", label: "Controls" },
 ];
 
 const isSection = (value: string | null): value is Section => SECTIONS.some((item) => item.id === value);
@@ -57,7 +66,26 @@ export function BillingScreen() {
   const payables = useResource(() => (section === "suppliers" ? billing.payables() : Promise.resolve(null)), `pay-${section}-${version}`);
   const cash = useResource(() => (section === "cash" ? billing.cash(cashDays) : Promise.resolve(null)), `cash-${section}-${cashDays}-${version}`);
   const review = useResource(() => (section === "review" ? billing.review() : Promise.resolve(null)), `rev-${section}-${version}`);
-  const automations = useResource(() => (section === "automations" ? billing.automations() : Promise.resolve(null)), `auto-${section}-${version}`);
+  const automations = useResource(() => (section === "automations" || section === "controls" ? billing.automations() : Promise.resolve(null)), `auto-${section}-${version}`);
+  const audit = useResource(() => (section === "controls" ? billing.audit() : Promise.resolve(null)), `audit-${section}-${version}`);
+  const finance = useResource(
+    () => (section === "insights" || section === "forecast" || section === "close" ? Promise.all([billing.receivables(), billing.payables(), billing.review()]) : Promise.resolve(null)),
+    `fin-${section}-${version}`,
+  );
+  const insights = useMemo(() => {
+    if (!finance.data) return null;
+    const [rec, pay, rev] = finance.data;
+    const day = new Date().toISOString().slice(0, 10);
+    const forecast = buildForecast(rec, pay, dashboard.data?.today ?? day, DEFAULT_FORECAST);
+    const now = dashboard.data?.today ?? day;
+    return {
+      rec,
+      pay,
+      now,
+      close: buildClose(rec, pay, rev, now),
+      data: { summary: buildSummary(rec, pay, rev, forecast, now), ...buildKpis(rec, pay, now), receivableAging: agingReceivables(rec), payableAging: agingPayables(pay), slow: slowPayers(rec), anomalies: findAnomalies(rec, pay) },
+    };
+  }, [finance.data, dashboard.data?.today]);
 
   const go = useCallback(
     (next: Section, filter?: string) => {
@@ -186,6 +214,32 @@ export function BillingScreen() {
           </div>
           {cash.data ? <CashTimeline cash={cash.data} onOpen={open} /> : cash.status === "error" ? <ErrorState what="Cash flow" onRetry={cash.reload} /> : <Skeleton className="h-64 rounded-3xl" />}
         </div>
+      ) : null}
+
+      {section === "insights" || section === "forecast" || section === "close" ? (
+        insights ? (
+          section === "insights" ? (
+            <InsightsView data={insights.data} onOpen={open} onGo={(target) => go(target.section, target.filter)} />
+          ) : section === "forecast" ? (
+            <ForecastView receivables={insights.rec} payables={insights.pay} today={insights.now} onOpen={open} />
+          ) : (
+            <CloseView close={insights.close} onGo={(target) => go(target.section, target.filter)} />
+          )
+        ) : finance.status === "error" ? (
+          <ErrorState what="Insights" onRetry={finance.reload} />
+        ) : (
+          <Skeleton className="h-96 rounded-3xl" />
+        )
+      ) : null}
+
+      {section === "controls" ? (
+        automations.data && audit.data ? (
+          <ControlsView automations={automations.data} audit={audit.data} onOpen={open} />
+        ) : automations.status === "error" || audit.status === "error" ? (
+          <ErrorState what="Controls" onRetry={() => setVersion((n) => n + 1)} />
+        ) : (
+          <Skeleton className="h-96 rounded-3xl" />
+        )
       ) : null}
 
       {section === "review" ? (

@@ -19,6 +19,7 @@ import {
 } from "../engine";
 import type { BillingPort } from "../ports";
 import type {
+  AuditItem,
   Automations,
   AutomationSettings,
   CaptureInput,
@@ -114,6 +115,7 @@ export class MockBillingAdapter implements BillingPort {
         payLink: null,
         sentAt: status === "draft" ? null : addDays(t, -10),
         failedPayments: 0,
+        issuedOn: addDays(t, -10),
         ...extra,
       });
     };
@@ -160,6 +162,30 @@ export class MockBillingAdapter implements BillingPort {
     pay(6, "Cascade Supply Co.", "INV-8860", 150, 9, "blocked", { blockReason: "Wrong ship-to address. Waiting on a credit memo." });
     pay(7, "Northwind Fuel & Fleet", "NF-3301", 356, -6, "paid", { approvedAt: t, paidOn: addDays(t, -5) });
     pay(8, "Harbor Tool Rental", "", 220, null, "received", { source: "email" });
+    const past = (n: number, contact: Contact, title: string, total: number, ago: number, late: number) => {
+      const due = addDays(t, -ago + 14);
+      this.invoices.push({
+        id: `inv-${n}`, number: `INV-${1000 + n}`, title, contactId: contact.id, customer: contact.fullName, email: contact.email, status: "paid", total, balance: 0, dueOn: due,
+        viewed: true, owner: OWNER, disputeReason: null, remindersOn: false, lastReminderAt: null, payLink: null, sentAt: addDays(t, -ago), failedPayments: 0,
+        issuedOn: addDays(t, -ago), paidOn: addDays(due, late),
+      });
+    };
+    past(81, CONTACTS[0], "Boiler service", 980, 88, 22);
+    past(89, CONTACTS[0], "Thermostat swap", 540, 61, 17);
+    past(92, CONTACTS[1], "Filter plan, annual", 620, 75, -1);
+    past(95, CONTACTS[1], "Duct repair", 1450, 49, 2);
+    past(97, CONTACTS[2], "Drain clearing", 260, 38, 6);
+    past(99, CONTACTS[2], "Water softener", 780, 24, 4);
+    const history = (n: number, supplier: string, number: string, amount: number, received: number, paidDay: number) =>
+      this.bills.push({ id: `sup-${n}`, seq: n, supplier, number, amount, dueOn: addDays(t, paidDay), receivedOn: addDays(t, received), status: "paid", source: "upload", approver: OWNER, approvedAt: addDays(t, received), scheduledFor: null, paidOn: addDays(t, paidDay), poNumber: "", spendId: null, blockReason: "", cleared: [] });
+    history(9, "Redline Parts Wholesale", "RP-5190", 298, -88, -72);
+    history(10, "Redline Parts Wholesale", "RP-5302", 315.4, -58, -43);
+    history(11, "Cascade Supply Co.", "INV-8702", 1190, -75, -50);
+    history(12, "Northwind Fuel & Fleet", "NF-3188", 342, -50, -30);
+    this.log("inv-1", "Sent", "Invoice sent to the customer.");
+    this.log("inv-1", "Reminder queued", "Three days after the due date.", true);
+    this.log("sup-2", "Approved", `Scheduled for ${addDays(t, 20)}.`);
+    this.log("sup-7", "Marked paid", "Paid by Jordan Hale.");
     this.recurringList.push({ id: "rec-1", contactId: "c-dana", contactName: "Dana Whitfield", title: "Maintenance plan", amount: 59, cadence: "monthly", nextOn: addDays(t, 12), netDays: 14, active: true });
   }
 
@@ -268,6 +294,20 @@ export class MockBillingAdapter implements BillingPort {
       recurring: this.recurringList,
     };
   }
+  async audit(): Promise<AuditItem[]> {
+    this.seed();
+    const items: AuditItem[] = [];
+    for (const [id, list] of this.events) {
+      const inv = this.invoices.find((item) => item.id === id);
+      const bill = this.bills.find((item) => item.id === id);
+      if (!inv && !bill) continue;
+      for (const event of list) {
+        items.push({ ...event, kind: inv ? "customer" : "supplier", subjectId: id, number: inv?.number ?? bill?.number ?? "", who: inv?.customer ?? bill?.supplier ?? "" });
+      }
+    }
+    return items.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 100);
+  }
+
   async automations(): Promise<Automations> {
     this.seed();
     const t = this.today();
@@ -323,6 +363,7 @@ export class MockBillingAdapter implements BillingPort {
       payLink: null,
       sentAt: null,
       failedPayments: 0,
+      issuedOn: this.today(),
     });
     this.log(id, "Created", quote ? "Draft created from an estimate." : "Draft created.");
     if (input.sendNow) return this.sendInvoice(id, input.onlinePayment);
@@ -397,7 +438,7 @@ export class MockBillingAdapter implements BillingPort {
     const left = cents(inv.balance - amount);
     if (state === "disputed" && left <= 0) fail("Resolve the dispute before recording the final payment.");
     inv.balance = left;
-    if (left <= 0) Object.assign(inv, { status: "paid", remindersOn: false });
+    if (left <= 0) Object.assign(inv, { status: "paid", remindersOn: false, paidOn: this.today() });
     else if (state !== "draft" && state !== "disputed") inv.status = "partially_paid";
     const suffix = left <= 0 ? " Paid in full. Reminders stopped." : ` $${left.toFixed(2)} still owed.`;
     this.log(inv.id, "Payment recorded", `${label}.${suffix}`, automated);
@@ -424,7 +465,7 @@ export class MockBillingAdapter implements BillingPort {
       if (credit > inv.balance + 0.009) fail(`The credit cannot be more than the $${inv.balance.toFixed(2)} still owed`);
       inv.total = cents(inv.total - credit);
       inv.balance = cents(inv.balance - credit);
-      Object.assign(inv, { status: inv.balance <= 0 ? "paid" : "sent", disputeReason: null, remindersOn: inv.balance > 0 });
+      Object.assign(inv, { status: inv.balance <= 0 ? "paid" : "sent", disputeReason: null, remindersOn: inv.balance > 0, ...(inv.balance <= 0 ? { paidOn: this.today() } : {}) });
       this.log(id, "Dispute resolved", `Credit of $${credit.toFixed(2)} given. ${input.note}`);
       return this.rResult(id, `Dispute resolved with a $${credit.toFixed(2)} credit.`);
     }

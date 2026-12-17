@@ -262,3 +262,25 @@ def test_automation_settings_are_validated(client: TestClient) -> None:
     assert client.put("/v1/billing/automations", json={"routing": {"approver_user_id": "00000000-0000-0000-0000-000000000000"}}).status_code == 400
     ok = client.put("/v1/billing/automations", json={"reminders": {"on": False}}).json()
     assert next(item for item in ok["items"] if item["key"] == "reminders")["status"] == "Off"
+
+
+def test_rows_carry_the_dates_the_insights_need(client: TestClient) -> None:
+    invoice = _new_invoice(client, 60)
+    client.post(f"/v1/billing/receivables/{invoice['id']}/send", json={})
+    client.post(f"/v1/billing/receivables/{invoice['id']}/payments", json={"amount": 60, "kind": "final", "method": "cash"})
+    row = next(item for item in client.get("/v1/billing/receivables").json()["items"] if item["id"] == invoice["id"])
+    assert row["state"] == "paid" and row["issued_on"] and row["due_on"] and row["paid_on"] == TODAY.isoformat()
+    bills = client.get("/v1/billing/payables").json()["items"]
+    assert all("received_on" in bill for bill in bills)
+
+
+def test_audit_history_lists_who_did_what_and_is_closed_to_technicians(client: TestClient) -> None:
+    invoice = _new_invoice(client, 75)
+    client.post(f"/v1/billing/receivables/{invoice['id']}/send", json={})
+    items = client.get("/v1/billing/audit?limit=20").json()["items"]
+    mine = [item for item in items if item["subject_id"] == invoice["id"]]
+    assert {item["event"] for item in mine} >= {"Created", "Sent"}
+    assert all(item["kind"] == "customer" and item["actor"] for item in mine)
+    other = TestClient(app)
+    _login(other, "riley.brooks@summitpeak.example")
+    assert other.get("/v1/billing/audit").status_code == 403

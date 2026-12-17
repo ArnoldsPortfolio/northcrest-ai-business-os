@@ -30,6 +30,8 @@ export type Receivable = {
   lastReminderAt: string | null;
   payLink: string | null;
   sentAt: string | null;
+  issuedOn: string | null;
+  paidOn: string | null;
 };
 
 export type ReceivableDetail = Receivable & { contactEmail: string; payments: Payment[]; events: InvoiceEvent[] };
@@ -40,6 +42,7 @@ export type Payable = {
   number: string;
   amount: number;
   dueOn: string | null;
+  receivedOn: string | null;
   scheduledFor: string | null;
   paidOn: string | null;
   state: PayableState;
@@ -149,6 +152,8 @@ export type RecurringInput = { contactId: string; title: string; amount: number;
 export type ReceivableEdit = { dueOn?: string; contactId?: string; title?: string; amount?: number };
 export type PayableEdit = { supplierName?: string; number?: string; amount?: number; dueOn?: string; poNumber?: string };
 
-export type Section = "overview" | "customers" | "suppliers" | "cash" | "review" | "automations";
+export type AuditItem = { event: string; detail: string; automated: boolean; createdAt: string; actor: string | null; kind: "customer" | "supplier"; subjectId: string; number: string; who: string };
+
+export type Section = "overview" | "customers" | "suppliers" | "cash" | "insights" | "forecast" | "close" | "review" | "automations" | "controls";
 export type ReceivableFilter = "all" | "open" | ReceivableState | "due_soon" | "attention";
 export type PayableFilter = "all" | "open" | PayableState | "due_soon" | "attention";

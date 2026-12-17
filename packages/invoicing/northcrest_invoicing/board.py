@@ -11,6 +11,11 @@ _GATING = ("missing_info", "duplicate", "mismatch")
 OPEN_CUSTOMER = ("sent", "viewed", "partially_paid", "overdue", "disputed")
 
 
+def _day(value):
+    """A timestamp becomes its date; a date or nothing stays as it is."""
+    return value.date() if hasattr(value, "date") else value
+
+
 def guard(role: str) -> None:
     if role in _NO_MONEY:
         raise InvoicingForbidden("Invoices are not available for this role")
@@ -48,6 +53,8 @@ class InvoiceBoard:
             "last_reminder_at": inv.get("last_reminder_at"),
             "pay_link": inv.get("pay_link"),
             "sent_at": inv.get("sent_at"),
+            "issued_on": inv.get("issued_on"),
+            "paid_on": _day(inv.get("paid_at")),
         }
 
     def payable_row(self, inv: dict, others: list[dict], spend: list[dict]) -> dict:
@@ -61,6 +68,7 @@ class InvoiceBoard:
             "number": inv.get("number") or "",
             "amount": money(inv["amount"]),
             "due_on": inv.get("due_on"),
+            "received_on": inv.get("received_on"),
             "scheduled_for": inv.get("scheduled_for"),
             "paid_on": inv.get("paid_on"),
             "state": state,
@@ -130,6 +138,10 @@ class InvoiceBoard:
         row = self.payable_row(inv, live, spend)
         spend_rows = [{**s, "amount": money(s["amount"])} for s in suggestions]
         return {**row, "notes": inv.get("notes") or "", "events": self._store.events_for(payable_id), "match_options": spend_rows}
+
+    def audit(self, role: str, limit: int = 100) -> dict:
+        guard(role)
+        return {"items": self._store.recent_events(max(1, min(limit, 300)))}
 
     def sources(self, role: str) -> dict:
         guard(role)
