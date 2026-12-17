@@ -13,6 +13,7 @@ describe("desk nav", () => {
     expect(WORK_NAV.map((item) => item.label)).toContain("Calendar");
     expect(WORK_NAV.find((item) => item.label === "Calendar")?.href).toBe("/dispatch");
     expect(WORK_NAV.find((item) => item.label === "Approvals")?.href).toBe("/approvals");
+    expect(WORK_NAV.map((item) => item.href)).toEqual(expect.arrayContaining(["/vendors", "/insights"]));
     const labels = [...DESK_NAV, ...WORK_NAV].map((item) => item.label);
     for (const label of ["Fleets", "Engineers", "Workflows", "Reviews", "Pipeline", "Dispatch", "Assistant"]) {
       expect(labels).not.toContain(label);

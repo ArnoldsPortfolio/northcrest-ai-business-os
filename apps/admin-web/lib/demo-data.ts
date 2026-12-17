@@ -113,6 +113,87 @@ const team = {
   invites: [{ id: "inv-1", email: "sky@example.com", role_label: "Technician", expires_at: "2026-12-30T00:00:00Z" }],
 };
 
+const recs = [
+  {
+    key: "overdue_invoices",
+    weight: 90,
+    title: "$420 overdue across 1 invoice(s)",
+    why: "Older balances are harder to collect.",
+    href: "/invoices",
+  },
+  { key: "quiet_leads", weight: 70, title: "2 lead(s) gone quiet", why: "No activity for 5 or more days.", href: "/sales" },
+];
+const insightsOverview = {
+  briefing: {
+    kind: "morning",
+    text: "Good morning. Meetings today: Planning review. Open tasks: Call the supplier. Needs you: $420 overdue across 1 invoice(s); 2 lead(s) gone quiet.",
+  },
+  recommendations: recs,
+  meetings: ["Planning review"],
+  tasks: ["Call the supplier"],
+  owed: 1260,
+  paid_30d: 3400,
+  open_leads: 6,
+  unread: 3,
+};
+const insightsDetails = {
+  inbox: [
+    {
+      id: "m1",
+      contact_name: "Dana Whitfield",
+      channel: "sms",
+      category: "urgent",
+      priority: 1,
+      summary: "No heat since last night, please call.",
+      draft_reply: "Hi Dana, thanks for flagging this. We are treating it as urgent and will call you shortly.",
+      received_at: "2026-12-17T14:00:00Z",
+    },
+    {
+      id: "m2",
+      contact_name: "Marcus Reyes",
+      channel: "email",
+      category: "quote",
+      priority: 2,
+      summary: "How much for a new thermostat?",
+      draft_reply: "Hi Marcus, thanks for asking. I will put an estimate together and send it over.",
+      received_at: "2026-12-17T13:00:00Z",
+    },
+  ],
+  finance: {
+    owed: 1260,
+    paid_30d: 3400,
+    aging: { current: 840, "1-30": 420, "31-60": 0, "60+": 0 },
+    overdue: [
+      {
+        id: "i1",
+        contact_name: "Marcus Reyes",
+        balance: 420,
+        days_late: 12,
+        follow_up: "Hi Marcus, a friendly reminder that $420.00 is 12 days past due. Let me know if you have any questions.",
+      },
+    ],
+  },
+  sales: {
+    open: 6,
+    quiet: [{ id: "l1", contact_name: "Dana Whitfield", problem: "Thermostat blank", idle_days: 9, tier: "A" }],
+    new_top_tier: 1,
+  },
+  reputation: { count: 8, average: 4.5, needs_reply: [] },
+  vendors: { renewing: [], monthly_cost: 540 },
+  recommendations: recs,
+};
+const vendors = [
+  {
+    id: "v1",
+    name: "Northwind Parts",
+    category: "HVAC parts",
+    contact_email: "",
+    monthly_cost: 540,
+    contract_end: "2027-01-20",
+    status: "active",
+    notes: "",
+  },
+];
 const approvals = {
   pending: [
     {
@@ -168,6 +249,9 @@ function route(path: string): unknown | undefined {
   if (clean === "/v1/dashboard") return { leads: inboxLeads };
   if (clean === "/v1/team") return team;
   if (clean === "/v1/assistant/approvals") return approvals;
+  if (clean === "/v1/insights/overview") return insightsOverview;
+  if (clean === "/v1/insights/details") return insightsDetails;
+  if (clean === "/v1/insights/vendors") return { items: vendors };
   return undefined;
 }
 
