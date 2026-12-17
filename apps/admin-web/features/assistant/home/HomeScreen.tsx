@@ -2,12 +2,13 @@
 
 import { orbStateFrom } from "@/components/agent-orb/orb";
 import { SendConfirm } from "@/features/agents-hub/SendConfirm";
+import { agentChips } from "@/features/agents-hub/chips";
 import { draftFromReply } from "@/features/agents-hub/drafts";
 import { canUseAssistant } from "@/features/assistant/access";
 import { HistoryButton, HistoryPanel } from "@/features/assistant/components/ChatHistoryPanel";
 import { MessageBubble } from "@/features/assistant/components/MessageBubble";
 import { MessageList } from "@/features/assistant/components/MessageList";
-import { SuggestionTiles, tilesFromSuggestions } from "@/features/assistant/components/SuggestionTiles";
+import { SuggestionTiles, keepTiles, tilesFromSuggestions } from "@/features/assistant/components/SuggestionTiles";
 import { useAssistantRuntime } from "@/features/assistant/runtime";
 import { visibleMessages } from "@/features/assistant/view-models";
 import { useSession } from "@/features/shell/session-context";
@@ -101,7 +102,11 @@ export function HomeScreen() {
             ) : null}
             {thread.sending ? <p className="text-sm text-muted">{thread.live || "Typing"}</p> : null}
             {!thread.sending && messages.length > 0 ? (
-              <SuggestionTiles tiles={tilesFromSuggestions(thread.suggestions, 3, ownerBodies)} disabled={thread.sending} onChoose={ask} />
+              <SuggestionTiles
+                tiles={keepTiles(tilesFromSuggestions(thread.suggestions, 3, ownerBodies), agentChips("personal-assistant"), ownerBodies)}
+                disabled={thread.sending}
+                onChoose={ask}
+              />
             ) : null}
             {(thread.detail?.messages ?? []).map((message) => {
               const draft = message.role === "assistant" ? draftFromReply(message.body) : null;

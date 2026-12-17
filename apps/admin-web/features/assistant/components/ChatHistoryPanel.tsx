@@ -12,9 +12,10 @@ export function HistoryButton({ open, onToggle }: { open: boolean; onToggle: () 
       aria-expanded={open}
       title="Chat history"
       onClick={onToggle}
-      className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-ink/15 text-ink"
+      className="flex h-11 shrink-0 items-center gap-2 rounded-full border border-ink/15 px-4 text-sm text-ink"
     >
       <History size={18} aria-hidden />
+      <span className="max-sm:sr-only">History</span>
     </button>
   );
 }
