@@ -103,7 +103,7 @@ describe("suggestion tiles", () => {
         id: "sug-1",
         title: "Review quote waiting for approval",
         detail: "Water heater replacement is waiting.",
-        send: "Start now: Review quote waiting for approval",
+        send: "Review quote waiting for approval",
       },
     ]);
     const html = renderToStaticMarkup(createElement(SuggestionTiles, { tiles, disabled: false, onChoose: () => undefined }));
@@ -113,7 +113,7 @@ describe("suggestion tiles", () => {
   });
 
   it("hides a suggestion once it has been started in this chat", () => {
-    const started = "Start now: Review quote waiting for approval";
+    const started = "Review quote waiting for approval";
     expect(tilesFromSuggestions([quote], 3, [started])).toEqual([]);
     expect(tilesFromSuggestions([quote], 3, ["something else"])).toHaveLength(1);
   });

@@ -142,6 +142,10 @@ export function HomeScreen() {
         onDraft={thread.setDraft}
         onSend={() => ask(thread.draft)}
         onStop={thread.stop}
+        queue={thread.queue}
+        queuePaused={thread.queuePaused}
+        onUnqueue={thread.unqueue}
+        onResume={thread.resumeQueue}
         onListen={runtime.toggleListen}
       />
     </div>

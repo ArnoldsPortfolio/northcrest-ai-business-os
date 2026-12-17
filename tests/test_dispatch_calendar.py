@@ -30,6 +30,9 @@ class MemoryStore:
     def goals(self, start: date, end: date) -> list[dict]:
         return []
 
+    def tasks(self) -> list[dict]:
+        return []
+
     def insert_meeting(self, fields: dict, created_by: str) -> dict:
         return fields
 

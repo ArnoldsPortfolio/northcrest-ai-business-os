@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 
 from northcrest_harness.errors import HarnessBlocked
 
-from northcrest_assistant import actions, lead_intake
+from northcrest_assistant import actions, calendar_intake, lead_intake
 from northcrest_assistant.access import AssistantAccess
 from northcrest_assistant.action_service import present_action
 from northcrest_assistant.agent_catalog import PERSONAL_KEY, AgentCatalog, AgentSpec
@@ -24,6 +24,7 @@ from northcrest_assistant.suggestions.present import SuggestionPresenter
 from northcrest_assistant.suggestions.topics import recent_text
 from northcrest_assistant.tool_loop import ToolLoop
 from northcrest_assistant.tools import ToolRunner
+from northcrest_assistant.write_tools import build_write_tools, rules_for
 
 _NAME = "Personal Assistant Agent"
 _CHANNELS = frozenset({"text", "voice"})
@@ -55,6 +56,9 @@ class AssistantService:
         personalities=None,
         action_store=None,
         lead_writer=None,
+        calendar_writer=None,
+        desk_writer=None,
+        action_log=None,
     ) -> None:
         self._graph = graph
         self._threads = threads
@@ -75,6 +79,9 @@ class AssistantService:
         self._personalities = personalities
         self._action_store = action_store
         self._lead_writer = lead_writer
+        self._calendar_writer = calendar_writer
+        self._desk_writer = desk_writer
+        self._action_log = action_log
         self._last_actions: list[dict] = []
         self._builder = ContextBuilder()
         self._presenter = SuggestionPresenter()
@@ -201,7 +208,7 @@ class AssistantService:
         self._last_actions = []
         proposal = self._start_proposal(role, user_id, history, cleaned)
         owner = role == "owner"
-        turn = LiveTurn(self._threads, self._tokens, self._propose, self._tool_loop(owner))
+        turn = LiveTurn(self._threads, self._tokens, self._propose, self._tool_loop(owner, user_id, thread_id, spec.key))
         try:
             yield from turn.play(
                 thread_id,
@@ -209,7 +216,7 @@ class AssistantService:
                 modality,
                 history,
                 "",
-                self._live_system(spec) + (f"\n\n{lead_intake.RULES}" if owner and self._lead_writer is not None else ""),
+                self._live_system(spec) + self._write_rules(owner, user_id),
                 offline,
             )
         except HarnessBlocked as exc:
@@ -219,11 +226,31 @@ class AssistantService:
         self._last_actions = self._finish_proposal(proposal, thread_id, user_id)
         self._last_live = turn
 
-    def _tool_loop(self, owner: bool = False):
+    def _write_tools(self, owner: bool, user_id: str) -> list:
+        """The save tools this owner can use. Only the owner role saves from chat, and only on the live path."""
+        if not owner or self._fleet is None or not hasattr(self._tokens, "stream_with_tools"):
+            return []
+        return build_write_tools(self._lead_writer, self._calendar_writer, self._desk_writer, user_id)
+
+    def _audit_sink(self, thread_id: str, agent_key: str, user_id: str):
+        log = self._action_log
+        if log is None:
+            return None
+        return lambda entry: log.record({**entry, "thread_id": thread_id, "agent_key": agent_key, "actor": user_id})
+
+    def _tool_loop(self, owner: bool = False, user_id: str = "", thread_id: str = "", agent_key: str = ""):
         if self._fleet is None or not hasattr(self._tokens, "stream_with_tools"):
             return None
-        leads = self._lead_writer if owner else None
-        return ToolLoop(ToolRunner(self._fleet, SystemClock()), self._tokens, leads)  # type: ignore[arg-type]
+        audit = self._audit_sink(thread_id, agent_key, user_id)
+        role = "owner" if owner else "member"
+        return ToolLoop(ToolRunner(self._fleet, SystemClock()), self._tokens, self._write_tools(owner, user_id), audit, role)  # type: ignore[arg-type]
+
+    def _write_rules(self, owner: bool, user_id: str) -> str:
+        """The chat rules for the save tools this owner can use, plus the clock the calendar needs."""
+        tools = self._write_tools(owner, user_id)
+        writer = self._calendar_writer or self._desk_writer
+        zone_line = calendar_intake.now_line(writer.zone()) if tools and writer is not None else ""
+        return rules_for(tools, zone_line)
 
     def _start_proposal(self, role: str, user_id: str, history: list[dict[str, str]], text: str):
         """Ask the model for actions while the reply streams, so the owner waits for neither."""
@@ -249,9 +276,12 @@ class AssistantService:
         except Exception:
             logger.exception("action proposal failed")
             return []
+        # A meeting is put on the calendar by the chat tool, so a second, card-based copy is never offered.
+        skip = {"create_meeting"} if self._calendar_writer is not None and hasattr(self._tokens, "stream_with_tools") else set()
         return [
             present_action(self._action_store.insert(thread_id, item["kind"], item["args"], actions.summary(item["kind"], item["args"]), user_id))
             for item in proposed
+            if item["kind"] not in skip
         ]
 
     def _collect_live(self, role: str, user_id: str, thread_id: str, text: str, modality: str) -> dict:

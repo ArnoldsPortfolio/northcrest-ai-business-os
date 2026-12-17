@@ -1,0 +1,134 @@
+"use client";
+
+import {
+  type ApprovalsPayload,
+  type LedgerRow,
+  type PendingAction,
+  agentLabel,
+  approvalLabel,
+  levelLabel,
+  stateLabel,
+  stateTone,
+} from "@/features/approvals/view";
+import { api } from "@/lib/api";
+import { Check, ShieldCheck, X } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+
+const TONE = {
+  good: "bg-emerald-500/15 text-emerald-700",
+  bad: "bg-red-500/15 text-red-700",
+  wait: "bg-amber-500/15 text-amber-700",
+  quiet: "bg-ink/10 text-muted",
+} as const;
+
+function when(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+}
+
+function PendingCard({ item, onAnswer }: { item: PendingAction; onAnswer: (id: string, verb: "confirm" | "cancel") => void }) {
+  return (
+    <li className="glass-tile rounded-2xl p-4">
+      <p className="text-sm font-medium text-ink">{item.summary}</p>
+      <dl className="mt-2 grid gap-x-4 gap-y-1 text-xs text-muted sm:grid-cols-2">
+        {Object.entries(item.details).map(([key, value]) => (
+          <div key={key} className="flex gap-2">
+            <dt className="capitalize">{key}:</dt>
+            <dd className="min-w-0 break-words text-ink">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="mt-3 flex gap-2">
+        <button
+          type="button"
+          onClick={() => onAnswer(item.id, "confirm")}
+          className="inline-flex h-9 items-center gap-1.5 rounded-full bg-ink px-4 text-xs text-paper"
+        >
+          <Check size={14} aria-hidden /> Approve
+        </button>
+        <button
+          type="button"
+          onClick={() => onAnswer(item.id, "cancel")}
+          className="inline-flex h-9 items-center gap-1.5 rounded-full border border-ink/20 px-4 text-xs text-ink hover:bg-ink/10"
+        >
+          <X size={14} aria-hidden /> Reject
+        </button>
+      </div>
+    </li>
+  );
+}
+
+function Row({ row }: { row: LedgerRow }) {
+  return (
+    <li className="glass-tile flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl px-4 py-2.5">
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm text-ink">{row.summary || row.tool}</span>
+        <span className="block text-xs text-muted">
+          {agentLabel(row.agent_key)} · {levelLabel(row.level)} · {approvalLabel(row.approval)} · {when(row.created_at)}
+        </span>
+        {row.error ? <span className="block text-xs text-red-700">{row.error}</span> : null}
+      </span>
+      <span className={`rounded-full px-2.5 py-1 text-xs ${TONE[stateTone(row.state)]}`}>{stateLabel(row.state)}</span>
+    </li>
+  );
+}
+
+export default function ApprovalsPage() {
+  const [data, setData] = useState<ApprovalsPayload | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  const load = useCallback(() => {
+    api<ApprovalsPayload>("/v1/assistant/approvals")
+      .then((payload) => {
+        setData(payload);
+        setFailed(false);
+      })
+      .catch(() => setFailed(true));
+  }, []);
+
+  useEffect(load, [load]);
+
+  async function answer(id: string, verb: "confirm" | "cancel") {
+    await api(`/v1/assistant/actions/${id}/${verb}`, { method: "POST" }).catch(() => undefined);
+    load();
+  }
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-6">
+      <header>
+        <h1 className="display flex items-center gap-2 text-3xl leading-tight">
+          <ShieldCheck size={26} aria-hidden /> Approvals
+        </h1>
+        <p className="mt-1 text-sm text-muted">What your agents want to do, and everything they have done. You stay in charge.</p>
+      </header>
+      {failed ? <p className="text-sm text-red-700">Could not load this right now. Owners only.</p> : null}
+      <section aria-label="Waiting for you" className="space-y-2">
+        <h2 className="text-sm font-semibold">Waiting for you</h2>
+        {data && data.pending.length === 0 ? (
+          <p className="rounded-2xl border border-dashed border-line px-4 py-5 text-center text-sm text-muted">
+            Nothing is waiting. Your agents will ask here when they need you.
+          </p>
+        ) : (
+          <ul className="space-y-2">
+            {data?.pending.map((item) => (
+              <PendingCard key={item.id} item={item} onAnswer={answer} />
+            ))}
+          </ul>
+        )}
+      </section>
+      <section aria-label="Activity" className="space-y-2">
+        <h2 className="text-sm font-semibold">Activity</h2>
+        {data && data.recent.length === 0 ? (
+          <p className="rounded-2xl border border-dashed border-line px-4 py-5 text-center text-sm text-muted">No agent activity yet.</p>
+        ) : (
+          <ul className="space-y-2">
+            {data?.recent.map((row) => (
+              <Row key={row.id} row={row} />
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}

@@ -74,6 +74,12 @@ def update_meeting(meeting_id: str, body: MeetingBody, request: Request) -> dict
     )
 
 
+@router.post("/tasks/{task_id}/done")
+def finish_task(task_id: str, request: Request) -> dict:
+    checked = _record_id(task_id)
+    return _run(request, None, lambda calendar, user: calendar.complete_task(user.role, checked))
+
+
 @router.post("/goals")
 def create_goal(body: GoalBody, request: Request) -> dict:
     payload = body.model_dump()

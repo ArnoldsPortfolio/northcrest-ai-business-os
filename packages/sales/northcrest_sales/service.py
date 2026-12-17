@@ -27,6 +27,10 @@ class SalesDesk:
             "kpis": self._kpis.summarize(leads, self._store.loose_quotes(), self._store.invoices(), self._now()),
         }
 
+    def companies(self, role: str) -> dict:
+        self._allow(role)
+        return {"companies": self._store.companies()}
+
     def move(self, role: str, lead_id: str, stage: str, lost_reason: str) -> dict:
         self._allow(role)
         row = self._require_lead(lead_id)

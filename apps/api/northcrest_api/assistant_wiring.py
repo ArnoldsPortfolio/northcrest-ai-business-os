@@ -4,9 +4,12 @@ import logging
 import os
 from dataclasses import dataclass
 
+from northcrest_adapters.action_log import PostgresActionLog
 from northcrest_adapters.action_store import PostgresActionStore
 from northcrest_adapters.assistant_store import AssistantSuggestionRepository, AssistantThreadStore
+from northcrest_adapters.calendar_writer import PostgresCalendarWriter
 from northcrest_adapters.department_access import PostgresDepartmentAccess
+from northcrest_adapters.desk_writer import PostgresDeskWriter
 from northcrest_adapters.elevenlabs_voice import ElevenLabsSynthesizer
 from northcrest_adapters.fleet_read import PostgresFleetRead
 from northcrest_adapters.governance_store import PostgresGovernanceStore
@@ -192,6 +195,9 @@ def build_assistant(conn: Connection, binding: ModelBinding | None = None) -> As
         personalities=personalities,
         action_store=PostgresActionStore(conn),
         lead_writer=PostgresLeadWriter(conn),
+        calendar_writer=PostgresCalendarWriter(conn),
+        desk_writer=PostgresDeskWriter(conn),
+        action_log=PostgresActionLog(conn),
     )
 
 

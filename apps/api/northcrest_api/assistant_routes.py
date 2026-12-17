@@ -231,6 +231,21 @@ def confirm_outbound(body: OutboundBody, request: Request) -> dict:
     return result
 
 
+@router.get("/approvals")
+def approvals(request: Request) -> dict:
+    """What waits on the owner, and what the agents did lately."""
+    from northcrest_adapters.action_log import PostgresActionLog
+    from northcrest_adapters.action_store import PostgresActionStore
+    from northcrest_assistant.action_service import present_action
+
+    user, database_url = _session(request)
+    _guard(user.role)
+    with tenant_connection(database_url, user.tenant_id) as conn:
+        pending = [present_action(row) for row in PostgresActionStore(conn).pending(50)]
+        recent = PostgresActionLog(conn).recent(100)
+    return jsonable({"pending": pending, "recent": recent})
+
+
 @router.post("/actions/{action_id}/confirm")
 def confirm_action(action_id: str, request: Request) -> dict:
     return _act(request, action_id, lambda service, user: service.confirm(user.role, user.user_id, action_id))
@@ -242,6 +257,7 @@ def cancel_action(action_id: str, request: Request) -> dict:
 
 
 def _act(request: Request, action_id: str, action) -> dict:
+    from northcrest_adapters.action_log import PostgresActionLog
     from northcrest_adapters.action_store import PostgresActionStore
     from northcrest_adapters.email_smtp import SmtpMailer
     from northcrest_assistant.action_service import ActionService
@@ -255,7 +271,7 @@ def _act(request: Request, action_id: str, action) -> dict:
     try:
         with tenant_connection(database_url, user.tenant_id) as conn:
             outbound = OwnerSend(ConsentRepository(conn), MessageRepository(conn))
-            return jsonable(action(ActionService(PostgresActionStore(conn), outbound, SmtpMailer.from_env()), user))
+            return jsonable(action(ActionService(PostgresActionStore(conn), outbound, SmtpMailer.from_env(), PostgresActionLog(conn)), user))
     except AssistantNotFound as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except AssistantForbidden as exc:

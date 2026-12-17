@@ -3,7 +3,7 @@ import { quarterOverlaps } from "../place";
 import type { DispatchPort } from "../ports";
 import { addDays, daysFor, parseCivil } from "../range";
 import { DEFAULT_TABS } from "../tabs";
-import type { BoardQuery, DispatchBoard, GoalInput, GoalItem, JobItem, MeetingInput, MeetingItem, TabSettings } from "../types";
+import type { BoardQuery, DispatchBoard, GoalInput, GoalItem, JobItem, MeetingInput, MeetingItem, TabSettings, TaskItem } from "../types";
 
 const ZONE = "America/Los_Angeles";
 
@@ -12,6 +12,10 @@ export class MockDispatchAdapter implements DispatchPort {
   private tabs: TabSettings = { tabs: [...DEFAULT_TABS.tabs], defaultTab: DEFAULT_TABS.defaultTab };
   private meetings: MeetingItem[];
   private goals: GoalItem[];
+  private tasks: TaskItem[] = [
+    { id: "task-1", title: "Call Avery about the water heater quote", dueAt: null },
+    { id: "task-2", title: "Send the Henderson invoice reminder", dueAt: null },
+  ];
   private seq = 1;
 
   constructor(private readonly now: () => Date = () => new Date()) {
@@ -54,7 +58,12 @@ export class MockDispatchAdapter implements DispatchPort {
       jobs: jobsFor(query.anchor, days),
       meetings: this.meetings.filter((meeting) => overlaps(meeting.startsAt, meeting.endsAt, start, end)),
       goals: this.goals.filter((goal) => quarterOverlaps(goal.year, goal.quarter, days[0], addDays(days[days.length - 1], 1))),
+      tasks: [...this.tasks],
     };
+  }
+
+  async completeTask(id: string): Promise<void> {
+    this.tasks = this.tasks.filter((task) => task.id !== id);
   }
 
   async loadTabs(): Promise<TabSettings> {

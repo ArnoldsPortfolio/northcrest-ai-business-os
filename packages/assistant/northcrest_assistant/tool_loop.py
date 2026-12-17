@@ -1,12 +1,13 @@
-"""Lets the model look things up in the middle of an answer. Read-only tools only."""
+"""Lets the model look things up in the middle of an answer, and save things through the write tools."""
 
 import json
 import logging
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator, Sequence
 from typing import Protocol
 
-from northcrest_assistant import lead_intake
+from northcrest_assistant import permissions
 from northcrest_assistant.tools import ToolRunner
+from northcrest_assistant.write_tools import Rejected, WriteTool, as_json
 
 logger = logging.getLogger("northcrest.assistant")
 
@@ -41,7 +42,6 @@ LABELS = {
     "list_jobs": "Checking jobs",
     "list_reviews": "Checking reviews",
     "list_payments": "Checking payments",
-    lead_intake.TOOL: "Adding the lead to the CRM",
 }
 MAX_ROUNDS = 4
 _RESULT_LIMIT = 6000
@@ -54,11 +54,20 @@ class ToolStreamSource(Protocol):
 class ToolLoop:
     """Streams text. When the model asks for a tool, runs it, tells the owner, and goes on."""
 
-    def __init__(self, runner: ToolRunner, tokens: ToolStreamSource, leads: lead_intake.LeadWriter | None = None) -> None:
+    def __init__(
+        self,
+        runner: ToolRunner,
+        tokens: ToolStreamSource,
+        writers: Sequence[WriteTool] = (),
+        audit: Callable[[dict], None] | None = None,
+        role: str = "owner",
+    ) -> None:
         self._runner = runner
         self._tokens = tokens
-        self._leads = leads
-        self._made = 0
+        self._audit = audit
+        self._role = role
+        self._writers = {tool.spec.name: tool for tool in writers}
+        self._made: dict[str, int] = {}
 
     def run(self, messages: list[dict]) -> Iterator[str | dict]:
         tools = self._tools()
@@ -79,31 +88,62 @@ class ToolLoop:
                 convo.append({"role": "tool", "tool_call_id": call["id"], "content": result})
 
     def _tools(self) -> list[dict]:
-        specs = list(self._runner.definitions(READ_ONLY))
-        if self._leads is not None:
-            specs.append(lead_intake.SPEC)
+        specs = [*self._runner.definitions(READ_ONLY), *(tool.spec for tool in self._writers.values())]
         return [{"type": "function", "function": {"name": s.name, "description": s.description, "parameters": s.parameters}} for s in specs]
 
-    def _lead(self, arguments: dict) -> tuple[str, str]:
-        """One lead per turn. A bad detail goes back to the model as a reason, so it can ask the owner again."""
-        if self._made:
-            return "failed", json.dumps({"error": "A lead was already created in this turn."})
-        fields, reason = lead_intake.clean_lead(arguments)
-        if reason:
-            return "failed", json.dumps({"error": reason})
-        made = self._leads.create(fields)  # type: ignore[union-attr]
-        self._made += 1
-        return "done", _lead_result(made)
+    def _write(self, tool: WriteTool, arguments: dict) -> tuple[str, str]:
+        """A save. A bad detail goes back to the model as a reason, so it can ask the owner again. Each tool has a per-turn limit."""
+        name = tool.spec.name
+        no = permissions.refusal(name, self._role)
+        if no:
+            self._log(name, arguments, "rejected", {}, no, blocked=True)
+            return "failed", json.dumps({"error": no})
+        if self._made.get(name, 0) >= tool.limit:
+            return "failed", json.dumps({"error": "That was already saved in this turn."})
+        try:
+            result = tool.run(arguments)
+        except Rejected as exc:
+            self._log(name, arguments, "failed", {}, exc.reason)
+            return "failed", json.dumps({"error": exc.reason})
+        except Exception:
+            self._log(name, arguments, "failed", {}, "The save did not go through.")
+            raise
+        self._made[name] = self._made.get(name, 0) + 1
+        self._log(name, arguments, "completed", result, "")
+        return "done", as_json(result)
+
+    def _log(self, name: str, arguments: dict, state: str, result: dict, error: str, blocked: bool = False) -> None:
+        """One ledger row per attempt. A failing ledger never stops the owner's request."""
+        if self._audit is None:
+            return
+        policy = permissions.policy_for(name)
+        subject = arguments.get("name") or arguments.get("title") or arguments.get("customer") or ""
+        try:
+            self._audit(
+                {
+                    "tool": name,
+                    "level": policy.level if policy else 4,
+                    "approval": "blocked" if blocked else (policy.approval if policy else "blocked"),
+                    "summary": f"{LABELS.get(name) or name}: {subject}".strip(": "),
+                    "args": arguments,
+                    "state": state,
+                    "result": result,
+                    "error": error,
+                }
+            )
+        except Exception:
+            logger.exception("action log write failed tool=%s", name)
 
     def _one(self, call: dict) -> Iterator[dict]:
         name = str(call["name"])
-        label = LABELS.get(name, "Looking something up")
+        writer = self._writers.get(name)
+        label = writer.label if writer else LABELS.get(name, "Looking something up")
         yield {"id": call["id"], "tool": name, "label": label, "state": "active"}
         try:
             arguments = json.loads(call.get("arguments") or "{}")
             arguments = arguments if isinstance(arguments, dict) else {}
-            if name == lead_intake.TOOL and self._leads is not None:
-                state, text = self._lead(arguments)
+            if writer is not None:
+                state, text = self._write(writer, arguments)
             elif name in READ_ONLY:
                 output = self._runner.run(name, arguments)
                 state, text = "done", json.dumps(output, default=str)[:_RESULT_LIMIT]
@@ -111,13 +151,9 @@ class ToolLoop:
                 raise ValueError("tool is not allowed in chat")
         except Exception:
             logger.exception("chat tool failed: %s", name)
-            state, text = "failed", json.dumps({"error": "That lookup failed."})
+            state, text = "failed", json.dumps({"error": "That did not work."})
         yield {"id": call["id"], "tool": name, "label": label, "state": state}
         return text
-
-
-def _lead_result(made: dict) -> str:
-    return json.dumps({"created": True, **made}, default=str)
 
 
 def _wire(call: dict) -> dict:

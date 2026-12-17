@@ -1,0 +1,115 @@
+"""Tools that save something into the app from chat. Asking for it is the owner's permission, so there is no confirm card."""
+
+import json
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from northcrest_assistant import calendar_intake, desk_intake, lead_intake
+from northcrest_assistant.schemas import ToolSpec
+
+
+class Rejected(Exception):
+    """A detail was missing or wrong. The reason goes back to the model so it can ask the owner again."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+@dataclass(frozen=True)
+class WriteTool:
+    spec: ToolSpec
+    label: str
+    limit: int
+    run: Callable[[dict], dict]
+
+
+GENERAL_RULES = (
+    "Saving things from chat: you can add leads, contacts, companies, tasks, meetings, goals, and draft quotes and invoices with your tools. "
+    "Asking for it is the permission, so never ask the owner to confirm before you save. "
+    "If a key detail is missing, ask for it in one or two short questions first. "
+    "Never make up a detail, and never say something was saved unless the tool returned success. "
+    "After saving, say what was saved and where the owner can see it."
+)
+
+
+def build_write_tools(leads, calendar, desk, user_id: str) -> list[WriteTool]:
+    """Only the tools whose writers are present. Each runs one save and returns a result for the model."""
+    tools: list[WriteTool] = []
+    if leads is not None:
+        tools.append(WriteTool(lead_intake.SPEC, "Adding the lead to the CRM", 1, lambda args: _lead(leads, args)))
+    if calendar is not None:
+        tools.append(WriteTool(calendar_intake.SPEC, "Adding it to the calendar", 3, lambda args: _meeting(calendar, user_id, args)))
+    if desk is not None:
+        tools.extend(_desk_tools(desk, user_id))
+    return tools
+
+
+def rules_for(tools: list[WriteTool], zone_line: str) -> str:
+    if not tools:
+        return ""
+    names = {tool.spec.name for tool in tools}
+    parts = [GENERAL_RULES]
+    if lead_intake.TOOL in names:
+        parts.append(lead_intake.RULES)
+    if calendar_intake.TOOL in names:
+        parts.append(f"{zone_line} {calendar_intake.RULES}")
+    if names & set(desk_intake.RULES):
+        parts.extend(text for name, text in desk_intake.RULES.items() if name in names)
+    return "".join(f"\n\n{part}" for part in parts)
+
+
+def _lead(writer, args: dict) -> dict:
+    fields, reason = lead_intake.clean_lead(args)
+    if reason:
+        raise Rejected(reason)
+    return {"created": True, **writer.create(fields)}
+
+
+def _meeting(writer, user_id: str, args: dict) -> dict:
+    zone = writer.zone()
+    fields, reason = calendar_intake.clean_meeting(args, zone)
+    if reason:
+        raise Rejected(reason)
+    saved = writer.create(fields, user_id)
+    when = fields["starts_at"].astimezone(calendar_intake.zone_of(zone)).strftime("%A %Y-%m-%d %H:%M")
+    return {"scheduled": True, "title": fields["title"], "starts": when, "zone": zone, "id": str(saved.get("id", ""))}
+
+
+def _desk_tools(desk, user_id: str) -> list[WriteTool]:
+    def tool(name: str, label: str, limit: int, save: Callable[[dict], dict]) -> WriteTool:
+        return WriteTool(desk_intake.SPECS[name], label, limit, save)
+
+    return [
+        tool("add_contact", "Adding the contact", 2, lambda a: _clean_save(desk_intake.clean_contact, a, desk.add_contact)),
+        tool("add_company", "Adding the company", 2, lambda a: _clean_save(desk_intake.clean_company, a, desk.add_company)),
+        tool("create_task", "Creating the task", 5, lambda a: _task(desk, user_id, a)),
+        tool("create_quote", "Drafting the quote", 1, lambda a: _clean_save(desk_intake.clean_quote, a, desk.create_quote)),
+        tool("create_invoice", "Drafting the invoice", 1, lambda a: _clean_save(desk_intake.clean_invoice, a, desk.create_invoice)),
+        tool("add_goal", "Adding the goal", 3, lambda a: _goal(desk, user_id, a)),
+    ]
+
+
+def _clean_save(clean: Callable[[dict], tuple[dict, str]], args: dict, save: Callable[[dict], dict]) -> dict:
+    fields, reason = clean(args)
+    if reason:
+        raise Rejected(reason)
+    return {"saved": True, **save(fields)}
+
+
+def _task(desk, user_id: str, args: dict) -> dict:
+    fields, reason = desk_intake.clean_task(args, desk.zone())
+    if reason:
+        raise Rejected(reason)
+    return {"saved": True, **desk.create_task(fields, user_id)}
+
+
+def _goal(desk, user_id: str, args: dict) -> dict:
+    fields, reason = desk_intake.clean_goal(args)
+    if reason:
+        raise Rejected(reason)
+    return {"saved": True, **desk.add_goal(fields, user_id)}
+
+
+def as_json(result: dict) -> str:
+    return json.dumps(result, default=str)

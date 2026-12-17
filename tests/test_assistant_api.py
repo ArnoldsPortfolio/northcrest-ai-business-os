@@ -178,6 +178,85 @@ def test_chat_adds_a_lead_to_the_crm_once_the_owner_says_that_is_all(client: Tes
     assert [(r["full_name"], r["phone"], r["stage"], r["source"]) for r in row] == [("Pat Chatlead", "555-010-7788", "new", "assistant")]
 
 
+def test_a_meeting_made_in_chat_shows_on_the_calendar_page(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    import json
+
+    from northcrest_assistant.tool_loop import ScriptedToolTokens
+
+    args = {"title": "Chat calendar check", "starts_at": "2026-12-18T13:00:00", "duration_minutes": 30}
+    call = {"id": "c1", "name": "schedule_meeting", "arguments": json.dumps(args)}
+    monkeypatch.setattr("northcrest_api.assistant_wiring.build_token_stream", lambda: ScriptedToolTokens([(call,), ("Scheduled.",)]))
+    _login(client, "jordan.hale@summitpeak.example")
+    thread_id = client.post("/v1/assistant/threads", json={"channel": "text"}).json()["id"]
+    with client.stream("POST", f"/v1/assistant/threads/{thread_id}/stream", json={"text": "Schedule a meeting tomorrow at 1", "modality": "text"}) as response:
+        body = "".join(response.iter_text())
+    assert "Adding it to the calendar" in body and '"state": "done"' in body
+    board = client.get("/v1/dispatch/calendar", params={"anchor": "2026-12-18", "view": "week"})
+    assert board.status_code == 200, board.text
+    assert "Chat calendar check" in [meeting["title"] for meeting in board.json()["meetings"]]
+
+
+def test_chat_saves_into_companies_tasks_goals_quotes_and_invoices(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    import json
+
+    from northcrest_assistant.tool_loop import ScriptedToolTokens
+
+    def call(tool: str, **args) -> dict:
+        return {"id": f"c-{tool}", "name": tool, "arguments": json.dumps(args)}
+
+    calls = (
+        call("add_company", name="Chat Desk Co", industry="Dental", city="Reno", contact_name="Riley Chat", email="riley@chatdesk.example", deal_value=9000),
+        call("add_contact", name="Sam Chatcontact", company="Chat Desk Co"),
+        call("create_task", title="Chat desk follow-up", due_at="2026-12-18T09:00:00"),
+        call("add_goal", title="Chat desk goal", progress=10),
+        call("create_quote", title="Chat desk quote", customer="Riley Chat", lines=[{"description": "Service", "qty": 2, "unit_price": 150}]),
+        call("create_invoice", customer="Riley Chat", total=300),
+    )
+    monkeypatch.setattr("northcrest_api.assistant_wiring.build_token_stream", lambda: ScriptedToolTokens([calls, ("All saved.",)]))
+    _login(client, "jordan.hale@summitpeak.example")
+    thread_id = client.post("/v1/assistant/threads", json={"channel": "text"}).json()["id"]
+    with client.stream("POST", f"/v1/assistant/threads/{thread_id}/stream", json={"text": "Set up Chat Desk Co", "modality": "text"}) as response:
+        body = "".join(response.iter_text())
+    try:
+        _check_chat_saves(client, body)
+    finally:
+        _forget_chat_saves()
+
+
+def _forget_chat_saves() -> None:
+    """Other tests count quotes and invoices, so what this one saved is removed again."""
+    with psycopg.connect(MIGRATE, autocommit=True) as conn:
+        conn.execute("DELETE FROM action_log")
+        conn.execute("DELETE FROM quote_lines WHERE quote_id IN (SELECT id FROM quotes WHERE title = 'Chat desk quote')")
+        conn.execute("DELETE FROM quotes WHERE title = 'Chat desk quote'")
+        conn.execute("DELETE FROM invoices WHERE contact_id IN (SELECT id FROM contacts WHERE full_name = 'Riley Chat')")
+        conn.execute("DELETE FROM companies WHERE name = 'Chat Desk Co'")
+        conn.execute("DELETE FROM tasks WHERE title = 'Chat desk follow-up'")
+        conn.execute("DELETE FROM quarterly_goals WHERE title = 'Chat desk goal'")
+        conn.execute("DELETE FROM contacts WHERE full_name IN ('Riley Chat', 'Sam Chatcontact')")
+
+
+def _check_chat_saves(client: TestClient, body: str) -> None:
+    assert body.count('"state": "done"') == 6, body
+    ledger = client.get("/v1/assistant/approvals").json()
+    assert ledger["pending"] == [] or all(item["status"] == "proposed" for item in ledger["pending"])
+    done = [row for row in ledger["recent"] if row["state"] == "completed"]
+    assert {row["tool"] for row in done} >= {"add_company", "create_task", "add_goal", "create_quote", "create_invoice"}
+    assert all(row["approval"] == "owner_request" for row in done)
+    companies = client.get("/v1/sales/companies").json()["companies"]
+    mine = [row for row in companies if row["name"] == "Chat Desk Co"]
+    assert len(mine) == 1 and mine[0]["contact_name"] == "Riley Chat" and mine[0]["city"] == "Reno"
+    board = client.get("/v1/dispatch/calendar", params={"anchor": "2026-12-18", "view": "week"}).json()
+    task = next(item for item in board["tasks"] if item["title"] == "Chat desk follow-up")
+    assert "Chat desk goal" in [goal["title"] for goal in board["goals"]]
+    assert client.post(f"/v1/dispatch/tasks/{task['id']}/done").status_code == 200
+    board = client.get("/v1/dispatch/calendar", params={"anchor": "2026-12-18", "view": "week"}).json()
+    assert "Chat desk follow-up" not in [item["title"] for item in board["tasks"]]
+    assert "Chat desk quote" in [row["title"] for row in client.get("/v1/quotes").json()["items"]]
+    invoices = client.get("/v1/invoices").json()["items"]
+    assert any(row["status"] == "draft" and str(row["total_amount"]).startswith("300") for row in invoices)
+
+
 def test_voice_without_a_key_stays_typed(client: TestClient) -> None:
     _login(client, "jordan.hale@summitpeak.example")
     thread_id = client.post("/v1/assistant/threads", json={"channel": "text"}).json()["id"]

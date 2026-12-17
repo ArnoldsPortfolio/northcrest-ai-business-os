@@ -1,0 +1,70 @@
+export type PendingAction = { id: string; kind: string; summary: string; details: Record<string, string>; status: string };
+
+export type LedgerRow = {
+  id: string;
+  agent_key: string;
+  tool: string;
+  level: number;
+  approval: string;
+  summary: string;
+  state: string;
+  error: string;
+  created_at: string;
+};
+
+export type ApprovalsPayload = { pending: PendingAction[]; recent: LedgerRow[] };
+
+/** Plain-words state names, so the timeline never shows a raw database value. */
+const STATES: Record<string, string> = {
+  created: "Created",
+  queued: "Queued",
+  running: "Running",
+  awaiting_approval: "Waiting for you",
+  approved: "Approved",
+  rejected: "Blocked",
+  completed: "Done",
+  failed: "Failed",
+  partial: "Partly done",
+  canceled: "Cancelled",
+  expired: "Expired",
+};
+
+const LEVELS: Record<number, string> = {
+  1: "Read only",
+  2: "Organizes in the app",
+  3: "Needs your say-so",
+  4: "Your decision only",
+};
+
+const AGENTS: Record<string, string> = {
+  personal_assistant: "Personal Assistant",
+  receptionist: "Receptionist",
+  sales: "Sales",
+};
+
+export function stateLabel(state: string): string {
+  return STATES[state] ?? "Unknown";
+}
+
+export function levelLabel(level: number): string {
+  return LEVELS[level] ?? "Unknown";
+}
+
+export function agentLabel(key: string): string {
+  return AGENTS[key] ?? (key ? key.replace(/_/g, " ") : "Assistant");
+}
+
+/** Failed and blocked rows stand out; finished rows stay calm. */
+export function stateTone(state: string): "good" | "bad" | "wait" | "quiet" {
+  if (state === "completed" || state === "approved") return "good";
+  if (state === "failed" || state === "rejected" || state === "expired") return "bad";
+  if (state === "awaiting_approval" || state === "queued" || state === "running") return "wait";
+  return "quiet";
+}
+
+export function approvalLabel(approval: string): string {
+  if (approval === "owner_request") return "You asked for it";
+  if (approval === "card") return "You confirmed it";
+  if (approval === "blocked") return "Not allowed";
+  return "No approval needed";
+}

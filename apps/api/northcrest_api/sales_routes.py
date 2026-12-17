@@ -36,6 +36,11 @@ def board(request: Request) -> dict:
     return _run(request, None, lambda desk, user: desk.board(user.role))
 
 
+@router.get("/companies")
+def companies(request: Request) -> dict:
+    return _run(request, None, lambda desk, user: desk.companies(user.role))
+
+
 @router.post("/leads/{lead_id}/stage")
 def move(lead_id: str, body: StageBody, request: Request) -> dict:
     checked = _record_id(lead_id)

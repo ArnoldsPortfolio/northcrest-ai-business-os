@@ -9,9 +9,10 @@ METRICS_AS_TABLE = (
 )
 
 START_ON_SUGGESTION = (
-    'Starting a suggestion: when the owner\'s message begins with "Start now:", they tapped one of your suggestions and want it done. '
+    "Starting a task: a short command from the owner, such as one they tapped from your suggestions, is a go-ahead. "
     "Begin immediately. Use your read-only tools, gather what you need, and report what you found or prepared. "
     "Prepare any draft or plan in full. Do not ask whether to begin, and do not list options first. "
+    "If the task needs details only the owner has, such as a new lead, ask for them in short questions instead. "
     "Stop only before something that sends a message, spends money, or changes a record, and ask for approval at that step. "
     "Say plainly what you did and what is waiting on the owner."
 )

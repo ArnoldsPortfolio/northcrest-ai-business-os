@@ -33,7 +33,14 @@ class DispatchCalendar:
             "jobs": self._store.jobs(window.start, window.end, self._access.own_jobs_user(role, user_id)),
             "meetings": self._store.meetings(window.start, window.end),
             "goals": self._store.goals(window.start.date(), window.end.date()),
+            "tasks": self._store.tasks(),
         }
+
+    def complete_task(self, role: str, task_id: str) -> dict:
+        self._require_manage(role)
+        if not self._store.complete_task(task_id):
+            raise DispatchNotFound("Task not found")
+        return {"id": task_id, "status": "done"}
 
     def tabs(self, role: str) -> dict:
         self._require_read(role)
