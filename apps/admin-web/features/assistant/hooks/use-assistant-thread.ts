@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { beginSpokenTurn, speakReply } from "../chat-voice";
+import type { ActivityStep } from "../chat/activity";
 import type { AssistantPort } from "../ports";
 import type { AssistantMessage, AssistantStatus, ProposedAction, Suggestion, ThreadDetail, ThreadSummary, TurnResult } from "../types";
 import { appendTurn, loadAssistant } from "../view-models";
@@ -30,6 +31,9 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
   const abortRef = useRef<AbortController | null>(null);
   const liveRef = useRef("");
   const lastRef = useRef<{ text: string; modality: "text" | "voice" } | null>(null);
+  const [tools, setTools] = useState<ActivityStep[]>([]);
+  const [toolsFor, setToolsFor] = useState<Record<string, ActivityStep[]>>({});
+  const toolsRef = useRef<ActivityStep[]>([]);
   const [marks, setMarks] = useState<Record<string, "stopped" | "interrupted">>({});
   const agentRef = useRef(agentKey);
   agentRef.current = agentKey;
@@ -84,7 +88,7 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
     };
   }, [enabled, port]);
 
-  async function deliver(text: string, modality: "text" | "voice", reuseOwner = false) {
+  async function deliver(text: string, modality: "text" | "voice", reuseOwner = false, edit?: { id: string; original: ThreadDetail }) {
     const cleaned = text.trim();
     const current = detailRef.current;
     if (!cleaned || !current || sendingRef.current) return;
@@ -92,6 +96,8 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
     setSending(true);
     setLive("");
     liveRef.current = "";
+    toolsRef.current = [];
+    setTools([]);
     lastRef.current = { text: cleaned, modality };
     const controller = new AbortController();
     abortRef.current = controller;
@@ -120,7 +126,21 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
         },
         modality,
         controller.signal,
+        {
+          editMessageId: edit?.id,
+          onActivity: (step) => {
+            const known = toolsRef.current.some((item) => item.id === step.id);
+            toolsRef.current = known
+              ? toolsRef.current.map((item) => (item.id === step.id ? { ...item, ...step } : item))
+              : [...toolsRef.current, step];
+            setTools(toolsRef.current);
+          },
+        },
       );
+      if (toolsRef.current.length > 0) {
+        const ran = toolsRef.current.map((item) => ({ ...item, state: item.state === "active" ? ("done" as const) : item.state }));
+        setToolsFor((known) => ({ ...known, [turn.reply.id]: ran }));
+      }
       speakReply(playbackRef.current, turn.reply.body);
       const nextStatus = await port.status();
       setDetail(
@@ -160,7 +180,7 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
         setDetail({ ...shown, messages: [...shown.messages, kept] });
         setMarks((current) => ({ ...current, [kept.id]: stopped ? "stopped" : "interrupted" }));
       } else if (!keepOwner) {
-        setDetail(current);
+        setDetail(edit?.original ?? current);
         if (modality === "text") setDraft(cleaned);
       }
       if (!stopped) setError(reason instanceof Error ? reason.message : "The message was not sent.");
@@ -195,6 +215,20 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
     const base = detailRef.current;
     const lastOwner = [...(base?.messages ?? [])].reverse().find((message) => message.role === "owner");
     if (lastOwner) await deliver(lastOwner.body, "text");
+  }
+
+  /** Replaces one sent line, and everything after it, with a fresh answer. */
+  async function editMessage(messageId: string, text: string) {
+    const base = detailRef.current;
+    if (!base || sendingRef.current) return;
+    const at = base.messages.findIndex((message) => message.id === messageId);
+    if (at < 0) return;
+    const trimmed = { ...base, messages: base.messages.slice(0, at) };
+    detailRef.current = trimmed;
+    setDetail(trimmed);
+    setActions([]);
+    setOutboundDraft(null);
+    await deliver(text, "text", false, { id: messageId, original: base });
   }
 
   async function send() {
@@ -316,6 +350,9 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
     stop,
     retry,
     askAgain,
+    editMessage,
+    tools,
+    toolsFor,
     marks,
     outboundDraft,
     threads,

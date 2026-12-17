@@ -85,6 +85,9 @@ export function HomeScreen() {
               error={thread.error}
               onAskAgain={() => void thread.askAgain()}
               onRetry={() => void thread.retry()}
+              tools={thread.tools}
+              toolsFor={thread.toolsFor}
+              onEdit={(id, text) => void thread.editMessage(id, text)}
             />
             <ActionCards
               actions={thread.actions}

@@ -127,6 +127,36 @@ def test_a_streamed_reply_uses_the_model_tokens(client: TestClient, monkeypatch:
     assert [item["body"] for item in detail.json()["messages"] if item["role"] == "assistant"] == ["Plan the day"]
 
 
+def test_a_streamed_chat_reports_lookups_and_an_edit_replaces_the_line(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    import json
+
+    from northcrest_assistant.tool_loop import ScriptedToolTokens
+
+    call = {"id": "c1", "name": "fleet_counts", "arguments": "{}"}
+    rounds = [(call,), ("Counted.",), ("Fresh answer.",)]
+    monkeypatch.setattr("northcrest_api.assistant_wiring.build_token_stream", lambda: ScriptedToolTokens(rounds))
+    _login(client, "jordan.hale@summitpeak.example")
+    thread_id = client.post("/v1/assistant/threads", json={"channel": "text"}).json()["id"]
+    url = f"/v1/assistant/threads/{thread_id}/stream"
+
+    def events(payload: dict) -> list[dict]:
+        with client.stream("POST", url, json=payload) as response:
+            assert response.status_code == 200, response.read()
+            body = "".join(response.iter_text())
+        return [json.loads(block[5:]) for block in body.split("\n\n") if block.startswith("data:")]
+
+    first = events({"text": "How busy are we?", "modality": "text"})
+    assert [event["activity"]["state"] for event in first if "activity" in event] == ["active", "done"]
+    done = first[-1]
+    assert done["done"] and done["owner_message_id"]
+    second = events({"text": "How busy is today?", "modality": "text", "edit_message_id": done["owner_message_id"]})
+    assert second[-1]["done"]
+    detail = client.get(f"/v1/assistant/threads/{thread_id}").json()
+    assert [item["body"] for item in detail["messages"] if item["role"] == "owner"] == ["How busy is today?"]
+    missing = events({"text": "x", "modality": "text", "edit_message_id": "00000000-0000-0000-0000-000000000000"})
+    assert "error" in missing[-1]
+
+
 def test_voice_without_a_key_stays_typed(client: TestClient) -> None:
     _login(client, "jordan.hale@summitpeak.example")
     thread_id = client.post("/v1/assistant/threads", json={"channel": "text"}).json()["id"]

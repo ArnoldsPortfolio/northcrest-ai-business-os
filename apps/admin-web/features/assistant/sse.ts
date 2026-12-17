@@ -6,6 +6,8 @@ export type StreamEvent = {
   suggestions?: unknown[];
   outbound_draft?: { channel?: string; body?: string };
   actions?: unknown[];
+  owner_message_id?: string;
+  activity?: { id: string; tool: string; label: string; state: "active" | "done" | "failed" };
 };
 
 export function takeEvents(buffer: string): { events: StreamEvent[]; rest: string } {

@@ -25,3 +25,22 @@ describe("agent activity", () => {
     expect(currentStep(turnSteps({ ...idle, waitingApproval: true }))?.label).toBe("Waiting for your approval");
   });
 });
+
+describe("turnSteps with real lookups", () => {
+  const lookup = (state: "active" | "done") => [{ id: "t1", label: "Counting open work", state }] as const;
+
+  it("shows the running lookup as the current step", () => {
+    const steps = turnSteps({ tools: [...lookup("active")], sending: true, hasText: false, waitingApproval: false, failed: false });
+    expect(currentStep(steps)?.label).toBe("Counting open work");
+  });
+
+  it("goes back to writing once every lookup is done", () => {
+    const steps = turnSteps({ tools: [...lookup("done")], sending: true, hasText: false, waitingApproval: false, failed: false });
+    expect(currentStep(steps)?.id).toBe("writing");
+  });
+
+  it("adds no lookups when there are none", () => {
+    const steps = turnSteps({ sending: true, hasText: false, waitingApproval: false, failed: false });
+    expect(steps.map((step) => step.id)).toEqual(["received", "thinking", "writing"]);
+  });
+});

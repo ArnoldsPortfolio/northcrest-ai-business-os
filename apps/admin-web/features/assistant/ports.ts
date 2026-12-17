@@ -9,6 +9,12 @@ import type {
   TurnResult,
 } from "./types";
 
+/** onActivity reports each real lookup the agent runs. editMessageId replaces that owner line and everything after it. */
+export type StreamOptions = {
+  onActivity?: (step: { id: string; label: string; state: "active" | "done" | "failed" }) => void;
+  editMessageId?: string;
+};
+
 export interface AssistantPort {
   status(): Promise<AssistantStatus>;
   listThreads(agentKey?: string): Promise<ThreadSummary[]>;
@@ -24,6 +30,7 @@ export interface AssistantPort {
     onDelta: (delta: string) => void,
     modality?: "text" | "voice",
     signal?: AbortSignal,
+    options?: StreamOptions,
   ): Promise<TurnResult>;
   confirmAction(actionId: string): Promise<ProposedAction>;
   cancelAction(actionId: string): Promise<ProposedAction>;

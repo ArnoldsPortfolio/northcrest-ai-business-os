@@ -5,6 +5,9 @@ import { memo } from "react";
 import { MessageBubble } from "../components/MessageBubble";
 import type { AssistantMessage } from "../types";
 import { MessageActions } from "./MessageActions";
+import { MessageEdit } from "./MessageEdit";
+import { ToolChips } from "./ToolChips";
+import type { ActivityStep } from "./activity";
 
 type Props = {
   message: AssistantMessage;
@@ -13,14 +16,20 @@ type Props = {
   busy: boolean;
   onAskAgain: () => void;
   onRetry: () => void;
+  tools?: ActivityStep[];
+  onEdit: (messageId: string, text: string) => void;
 };
 
 /** One line of the chat. Answers get quiet actions; an unfinished answer says so and offers a retry. */
-export const MessageItem = memo(function MessageItem({ message, mark, isLastAnswer, busy, onAskAgain, onRetry }: Props) {
+export const MessageItem = memo(function MessageItem({ message, mark, isLastAnswer, busy, onAskAgain, onRetry, tools, onEdit }: Props) {
   const answer = message.role === "assistant";
+  // Lines still waiting for their server id cannot be edited yet.
+  const editable = message.role === "owner" && !message.id.startsWith("local-");
   return (
     <div className="group">
+      {answer && tools ? <ToolChips steps={tools} /> : null}
       <MessageBubble message={message} />
+      {editable ? <MessageEdit body={message.body} busy={busy} onSave={(text) => onEdit(message.id, text)} /> : null}
       {answer && mark ? (
         <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
           {mark === "stopped" ? "You stopped this reply." : "Something interrupted the response."}

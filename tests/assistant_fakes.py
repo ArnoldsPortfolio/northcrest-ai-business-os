@@ -70,6 +70,15 @@ class MemoryThreads:
         rows = [row for row in self.messages if row["thread_id"] == thread_id]
         return rows[-limit:]
 
+    def truncate_from(self, thread_id: str, message_id: str) -> int:
+        rows = self.messages
+        at = next((i for i, row in enumerate(rows) if row["id"] == message_id and row["thread_id"] == thread_id and row["role"] == "owner"), None)
+        if at is None:
+            return 0
+        gone = [row for row in rows[at:] if row["thread_id"] == thread_id]
+        self.messages = [row for row in rows if row not in gone]
+        return len(gone)
+
     def append_message(self, message: NewMessage) -> dict:
         self._seq += 1
         saved = {
