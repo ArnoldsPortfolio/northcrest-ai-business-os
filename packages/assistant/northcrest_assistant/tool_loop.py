@@ -61,7 +61,9 @@ class ToolLoop:
         writers: Sequence[WriteTool] = (),
         audit: Callable[[dict], None] | None = None,
         role: str = "owner",
+        earlier: Callable[[str], dict | None] | None = None,
     ) -> None:
+        self._earlier = earlier
         self._runner = runner
         self._tokens = tokens
         self._audit = audit
@@ -100,6 +102,9 @@ class ToolLoop:
             return "failed", json.dumps({"error": no})
         if self._made.get(name, 0) >= tool.limit:
             return "failed", json.dumps({"error": "That was already saved in this turn."})
+        again = self._repeat(name, arguments)
+        if again is not None:
+            return "done", as_json(again)
         try:
             result = tool.run(arguments)
         except Rejected as exc:
@@ -111,6 +116,17 @@ class ToolLoop:
         self._made[name] = self._made.get(name, 0) + 1
         self._log(name, arguments, "completed", result, "")
         return "done", as_json(result)
+
+    def _repeat(self, name: str, arguments: dict) -> dict | None:
+        """If the very same save went through moments ago, say so instead of saving it twice."""
+        if self._earlier is None:
+            return None
+        try:
+            found = self._earlier(permissions.idempotency_key(name, arguments))
+        except Exception:
+            logger.exception("repeat check failed tool=%s", name)
+            return None
+        return None if found is None else {**found, "duplicate": True, "note": "This was already saved a moment ago, so nothing new was added."}
 
     def _log(self, name: str, arguments: dict, state: str, result: dict, error: str, blocked: bool = False) -> None:
         """One ledger row per attempt. A failing ledger never stops the owner's request."""
@@ -129,6 +145,7 @@ class ToolLoop:
                     "state": state,
                     "result": result,
                     "error": error,
+                    "key": permissions.idempotency_key(name, arguments),
                 }
             )
         except Exception:

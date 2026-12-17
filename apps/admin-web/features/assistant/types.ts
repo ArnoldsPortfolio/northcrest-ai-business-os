@@ -72,7 +72,7 @@ export type ProposedAction = {
   kind: "add_contact" | "create_meeting" | "create_task" | "send_email";
   summary: string;
   details: Record<string, string>;
-  status: "proposed" | "done" | "failed" | "cancelled";
+  status: "proposed" | "done" | "failed" | "cancelled" | "expired";
   note: string;
   href: string;
 };

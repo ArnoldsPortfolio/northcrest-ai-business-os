@@ -5,6 +5,8 @@ from decimal import Decimal
 from northcrest_db.dispatch_store import DispatchCalendarStore
 from psycopg import Connection
 
+from northcrest_adapters.insights_read import PostgresInsights
+
 
 class PostgresDeskWriter:
     def __init__(self, conn: Connection) -> None:
@@ -76,6 +78,10 @@ class PostgresDeskWriter:
                 {"contact": contact_id, "total": fields["total"], "due": fields["due_on"]},
             ).fetchone()
         return {"invoice_id": str(row["id"]), "total": fields["total"], "due_on": row["due_on"], "status": "draft", "not_sent": True, "seen_in": "Invoices"}
+
+    def add_vendor(self, fields: dict) -> dict:
+        saved = PostgresInsights(self._conn).add_vendor(fields)
+        return {"vendor_id": str(saved["id"]), "name": saved["name"], "seen_in": "Vendors"}
 
     def add_goal(self, fields: dict, user_id: str) -> dict:
         saved = self._calendar.insert_goal(fields, user_id)

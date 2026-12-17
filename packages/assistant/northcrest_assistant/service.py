@@ -35,6 +35,9 @@ _ACTION_WAIT_SECONDS = 20
 logger = logging.getLogger("northcrest.assistant")
 
 
+REPEAT_MINUTES = 10
+
+
 class AssistantService:
     def __init__(
         self,
@@ -243,7 +246,8 @@ class AssistantService:
             return None
         audit = self._audit_sink(thread_id, agent_key, user_id)
         role = "owner" if owner else "member"
-        return ToolLoop(ToolRunner(self._fleet, SystemClock()), self._tokens, self._write_tools(owner, user_id), audit, role)  # type: ignore[arg-type]
+        earlier = (lambda key: self._action_log.completed_since(key, REPEAT_MINUTES)) if self._action_log is not None else None
+        return ToolLoop(ToolRunner(self._fleet, SystemClock()), self._tokens, self._write_tools(owner, user_id), audit, role, earlier)  # type: ignore[arg-type]
 
     def _write_rules(self, owner: bool, user_id: str) -> str:
         """The chat rules for the save tools this owner can use, plus the clock the calendar needs."""

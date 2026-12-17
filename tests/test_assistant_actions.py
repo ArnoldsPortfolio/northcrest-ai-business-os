@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 import pytest
 from northcrest_assistant import actions
 from northcrest_assistant.action_service import NO_EMAIL, ActionService, present_action
-from northcrest_assistant.errors import AssistantForbidden
+from northcrest_assistant.errors import AssistantForbidden, AssistantRejected
 from northcrest_assistant.tools import ToolRunner
 from tests.assistant_fakes import FixedFleet
 
@@ -204,3 +204,70 @@ def test_live_turn_returns_confirm_cards_for_an_instruction_and_none_for_a_quest
     assert question["actions"] == []
     other = service.open_thread("dispatcher", "user-9", "text")
     assert service.send("dispatcher", "user-9", other["id"], "Add a contact named X", "text")["actions"] == []
+
+
+class BoundStore(Store):
+    """Like the real store: each proposal carries a hash of what was shown, an expiry and a snooze."""
+
+    def insert(self, thread_id, kind, args, summary, created_by):
+        row = super().insert(thread_id, kind, args, summary, created_by)
+        stored = self.rows[row["id"]]
+        stored.update(payload_hash=actions.payload_hash(kind, args), expires_at="2999-01-01T00:00:00+00:00", deferred_until=None)
+        return dict(stored)
+
+    def revise(self, action_id, args, summary):
+        row = self.rows[action_id]
+        row.update(args=args, summary=summary, payload_hash=actions.payload_hash(row["kind"], args))
+        return dict(row)
+
+    def defer(self, action_id, hours):
+        self.rows[action_id]["deferred_until"] = f"+{hours}h"
+        return dict(self.rows[action_id])
+
+
+def test_edit_and_approve_runs_the_edited_text_and_rebinds_approval():
+    store = BoundStore()
+    service = ActionService(store, Outbound(), Mailer())
+    action_id = propose(store, "create_task", {"title": "Call Val", "due_at": ""})
+    done = service.confirm("owner", "u1", action_id, {"title": "Call Val about the quote"})
+    assert done["status"] == "done"
+    assert store.writes == [("task", {"title": "Call Val about the quote", "due_at": None})]
+    assert store.rows[action_id]["payload_hash"] == actions.payload_hash("create_task", store.rows[action_id]["args"])
+
+
+def test_a_bad_edit_is_refused_and_nothing_runs():
+    store = BoundStore()
+    service = ActionService(store, Outbound(), Mailer())
+    action_id = propose(store, "create_task", {"title": "Call Val"})
+    with pytest.raises(AssistantRejected):
+        service.confirm("owner", "u1", action_id, {"title": "   "})
+    assert store.writes == [] and store.rows[action_id]["status"] == "proposed"
+
+
+def test_an_expired_proposal_is_not_run():
+    store = BoundStore()
+    service = ActionService(store, Outbound(), Mailer())
+    action_id = propose(store, "create_task", {"title": "Call Val"})
+    store.rows[action_id]["expires_at"] = "2000-01-01T00:00:00+00:00"
+    assert service.confirm("owner", "u1", action_id)["status"] == "expired"
+    assert store.writes == []
+
+
+def test_a_changed_payload_is_not_run():
+    store = BoundStore()
+    service = ActionService(store, Outbound(), Mailer())
+    action_id = propose(store, "create_task", {"title": "Call Val"})
+    store.rows[action_id]["args"] = {"title": "Something else", "due_at": ""}  # changed behind the owner's back
+    result = service.confirm("owner", "u1", action_id)
+    assert result["status"] == "failed" and "changed" in result["note"]
+    assert store.writes == []
+
+
+def test_defer_keeps_it_open_and_only_the_owner_may_do_it():
+    store = BoundStore()
+    service = ActionService(store, Outbound(), Mailer())
+    action_id = propose(store, "create_task", {"title": "Call Val"})
+    assert service.defer("owner", action_id, 999)["status"] == "proposed"
+    assert store.rows[action_id]["deferred_until"] == "+168h"
+    with pytest.raises(AssistantForbidden):
+        service.defer("technician", action_id)

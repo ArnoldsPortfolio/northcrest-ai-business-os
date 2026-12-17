@@ -11,7 +11,15 @@ export type InboxRow = {
 };
 export type OverdueRow = { id: string; contact_name: string; balance: number; days_late: number; follow_up: string };
 export type QuietLead = { id: string; contact_name: string; problem: string; idle_days: number; tier: string | null };
-export type LowReview = { id: string; contact_name: string; rating: number; status: string };
+export type LowReview = { id: string; contact_name: string; rating: number; status: string; draft_reply?: string };
+export type ReviewAsk = { contact_id: string; contact_name: string; draft: string };
+export type CashFlow = { expected_in: number; of_which_overdue: number; no_due_date: number; expected_out: number; net: number };
+export type Unmatched = {
+  payment_id: string;
+  amount: number;
+  confidence: "exact" | "ambiguous" | "none";
+  matches: { invoice_id: string; contact_name: string; balance: number }[];
+};
 export type Renewal = { id: string; name: string; contract_end: string; days_left: number; monthly_cost: number };
 
 export type Overview = {
@@ -27,9 +35,16 @@ export type Overview = {
 
 export type Details = {
   inbox: InboxRow[];
-  finance: { owed: number; paid_30d: number; aging: Record<string, number>; overdue: OverdueRow[] };
+  finance: {
+    owed: number;
+    paid_30d: number;
+    aging: Record<string, number>;
+    overdue: OverdueRow[];
+    cash_flow?: CashFlow;
+    unmatched?: Unmatched[];
+  };
   sales: { open: number; quiet: QuietLead[]; new_top_tier: number };
-  reputation: { count: number; average: number | null; needs_reply: LowReview[] };
+  reputation: { count: number; average: number | null; needs_reply: LowReview[]; requests?: ReviewAsk[] };
   vendors: { renewing: Renewal[]; monthly_cost: number };
   recommendations: Recommendation[];
 };

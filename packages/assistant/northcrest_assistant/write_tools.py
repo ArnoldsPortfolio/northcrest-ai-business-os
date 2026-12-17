@@ -25,7 +25,7 @@ class WriteTool:
 
 
 GENERAL_RULES = (
-    "Saving things from chat: you can add leads, contacts, companies, tasks, meetings, goals, and draft quotes and invoices with your tools. "
+    "Saving things from chat: you can add leads, contacts, companies, tasks, meetings, goals, vendors, and draft quotes and invoices with your tools. "
     "Asking for it is the permission, so never ask the owner to confirm before you save. "
     "If a key detail is missing, ask for it in one or two short questions first. "
     "Never make up a detail, and never say something was saved unless the tool returned success. "
@@ -86,6 +86,7 @@ def _desk_tools(desk, user_id: str) -> list[WriteTool]:
         tool("create_task", "Creating the task", 5, lambda a: _task(desk, user_id, a)),
         tool("create_quote", "Drafting the quote", 1, lambda a: _clean_save(desk_intake.clean_quote, a, desk.create_quote)),
         tool("create_invoice", "Drafting the invoice", 1, lambda a: _clean_save(desk_intake.clean_invoice, a, desk.create_invoice)),
+        tool("add_vendor", "Adding the vendor", 3, lambda a: _clean_save(desk_intake.clean_vendor, a, desk.add_vendor)),
         tool("add_goal", "Adding the goal", 3, lambda a: _goal(desk, user_id, a)),
     ]
 

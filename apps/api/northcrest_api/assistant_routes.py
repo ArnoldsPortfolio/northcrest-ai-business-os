@@ -241,14 +241,29 @@ def approvals(request: Request) -> dict:
     user, database_url = _session(request)
     _guard(user.role)
     with tenant_connection(database_url, user.tenant_id) as conn:
-        pending = [present_action(row) for row in PostgresActionStore(conn).pending(50)]
+        pending = [{**present_action(row), "fields": row["args"], "expires_at": row["expires_at"]} for row in PostgresActionStore(conn).pending(50)]
         recent = PostgresActionLog(conn).recent(100)
     return jsonable({"pending": pending, "recent": recent})
 
 
+class ConfirmBody(BaseModel):
+    edits: dict[str, str] = {}
+
+
+class DeferBody(BaseModel):
+    hours: int = 24
+
+
 @router.post("/actions/{action_id}/confirm")
-def confirm_action(action_id: str, request: Request) -> dict:
-    return _act(request, action_id, lambda service, user: service.confirm(user.role, user.user_id, action_id))
+def confirm_action(action_id: str, request: Request, body: ConfirmBody | None = None) -> dict:
+    edits = body.edits if body else None
+    return _act(request, action_id, lambda service, user: service.confirm(user.role, user.user_id, action_id, edits))
+
+
+@router.post("/actions/{action_id}/defer")
+def defer_action(action_id: str, request: Request, body: DeferBody | None = None) -> dict:
+    hours = body.hours if body else 24
+    return _act(request, action_id, lambda service, user: service.defer(user.role, action_id, hours))
 
 
 @router.post("/actions/{action_id}/cancel")

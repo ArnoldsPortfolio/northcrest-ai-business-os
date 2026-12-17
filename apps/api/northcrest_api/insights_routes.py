@@ -4,6 +4,8 @@ from datetime import datetime, time, timedelta, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request
+from northcrest_adapters.action_log import PostgresActionLog
+from northcrest_adapters.briefing_email import PostgresBriefingEmail
 from northcrest_adapters.briefing_store import ensure_briefing
 from northcrest_adapters.insights_read import PostgresInsights, clean_vendor
 from northcrest_assistant import insights
@@ -13,6 +15,15 @@ from pydantic import BaseModel
 from northcrest_api.serialize import jsonable
 
 router = APIRouter(prefix="/v1/insights", tags=["insights"])
+
+
+class MatchBody(BaseModel):
+    payment_id: str
+    invoice_id: str
+
+
+class EmailBody(BaseModel):
+    enabled: bool
 
 
 class VendorBody(BaseModel):
@@ -67,6 +78,51 @@ def details(request: Request) -> dict:
         picture = insights.build_picture(PostgresInsights(conn), datetime.now(timezone.utc))
     picture["inbox"] = picture["inbox"][:30]
     return jsonable(picture)
+
+
+@router.get("/briefing-email")
+def briefing_email(request: Request) -> dict:
+    user, url = _owner(request)
+    with tenant_connection(url, user.tenant_id) as conn:
+        return {"enabled": PostgresBriefingEmail(conn).enabled(user.user_id)}
+
+
+@router.put("/briefing-email")
+def set_briefing_email(body: EmailBody, request: Request) -> dict:
+    user, url = _owner(request)
+    with tenant_connection(url, user.tenant_id) as conn:
+        PostgresBriefingEmail(conn).set_enabled(user.user_id, body.enabled)
+    return {"enabled": body.enabled}
+
+
+@router.post("/reconcile")
+def reconcile_payment(body: MatchBody, request: Request) -> dict:
+    """The owner's own click is the approval: a payment is tied to one invoice, and the move goes in the ledger."""
+    user, url = _owner(request)
+    try:
+        UUID(body.payment_id)
+        UUID(body.invoice_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail="Not found") from exc
+    with tenant_connection(url, user.tenant_id) as conn:
+        reason = PostgresInsights(conn).apply_payment(body.payment_id, body.invoice_id)
+        state = "failed" if reason else "completed"
+        PostgresActionLog(conn).record(
+            {
+                "tool": "match_payment",
+                "level": 3,
+                "approval": "owner_request",
+                "summary": "Matched a payment to an invoice",
+                "args": body.model_dump(),
+                "state": state,
+                "error": reason,
+                "actor": user.user_id,
+                "agent_key": "owner",
+            }
+        )
+    if reason:
+        raise HTTPException(status_code=400, detail=reason)
+    return {"matched": True}
 
 
 @router.get("/vendors")

@@ -4,6 +4,8 @@ import {
   type ApprovalsPayload,
   type LedgerRow,
   type PendingAction,
+  changedFields,
+  editableFields,
   agentLabel,
   approvalLabel,
   levelLabel,
@@ -11,7 +13,7 @@ import {
   stateTone,
 } from "@/features/approvals/view";
 import { api } from "@/lib/api";
-import { Check, ShieldCheck, X } from "lucide-react";
+import { Check, Clock, Pencil, ShieldCheck, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 const TONE = {
@@ -27,25 +29,59 @@ function when(iso: string): string {
   return date.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
-function PendingCard({ item, onAnswer }: { item: PendingAction; onAnswer: (id: string, verb: "confirm" | "cancel") => void }) {
+type Answer = (id: string, verb: "confirm" | "cancel" | "defer", edits?: Record<string, string>) => void;
+
+function PendingCard({ item, onAnswer }: { item: PendingAction; onAnswer: Answer }) {
+  const original = editableFields(item.fields);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(original);
   return (
     <li className="glass-tile rounded-2xl p-4">
       <p className="text-sm font-medium text-ink">{item.summary}</p>
-      <dl className="mt-2 grid gap-x-4 gap-y-1 text-xs text-muted sm:grid-cols-2">
-        {Object.entries(item.details).map(([key, value]) => (
-          <div key={key} className="flex gap-2">
-            <dt className="capitalize">{key}:</dt>
-            <dd className="min-w-0 break-words text-ink">{value}</dd>
-          </div>
-        ))}
-      </dl>
-      <div className="mt-3 flex gap-2">
+      {editing ? (
+        <div className="mt-2 space-y-2">
+          {Object.keys(original).map((key) => (
+            <label key={key} className="block text-xs capitalize text-muted">
+              {key.replace(/_/g, " ")}
+              <input
+                className="mt-1 min-h-9 w-full rounded-lg border border-line px-2 py-1 text-sm normal-case text-ink"
+                value={draft[key] ?? ""}
+                onChange={(event) => setDraft({ ...draft, [key]: event.target.value })}
+              />
+            </label>
+          ))}
+        </div>
+      ) : (
+        <dl className="mt-2 grid gap-x-4 gap-y-1 text-xs text-muted sm:grid-cols-2">
+          {Object.entries(item.details).map(([key, value]) => (
+            <div key={key} className="flex gap-2">
+              <dt className="capitalize">{key}:</dt>
+              <dd className="min-w-0 break-words text-ink">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      <div className="mt-3 flex flex-wrap gap-2">
         <button
           type="button"
-          onClick={() => onAnswer(item.id, "confirm")}
+          onClick={() => onAnswer(item.id, "confirm", editing ? changedFields(original, draft) : undefined)}
           className="inline-flex h-9 items-center gap-1.5 rounded-full bg-ink px-4 text-xs text-paper"
         >
-          <Check size={14} aria-hidden /> Approve
+          <Check size={14} aria-hidden /> {editing ? "Approve with changes" : "Approve"}
+        </button>
+        <button
+          type="button"
+          onClick={() => setEditing(!editing)}
+          className="inline-flex h-9 items-center gap-1.5 rounded-full border border-ink/20 px-4 text-xs text-ink hover:bg-ink/10"
+        >
+          <Pencil size={14} aria-hidden /> {editing ? "Stop editing" : "Edit"}
+        </button>
+        <button
+          type="button"
+          onClick={() => onAnswer(item.id, "defer")}
+          className="inline-flex h-9 items-center gap-1.5 rounded-full border border-ink/20 px-4 text-xs text-ink hover:bg-ink/10"
+        >
+          <Clock size={14} aria-hidden /> Later
         </button>
         <button
           type="button"
@@ -89,8 +125,9 @@ export default function ApprovalsPage() {
 
   useEffect(load, [load]);
 
-  async function answer(id: string, verb: "confirm" | "cancel") {
-    await api(`/v1/assistant/actions/${id}/${verb}`, { method: "POST" }).catch(() => undefined);
+  async function answer(id: string, verb: "confirm" | "cancel" | "defer", edits?: Record<string, string>) {
+    const body = verb === "confirm" && edits && Object.keys(edits).length > 0 ? JSON.stringify({ edits }) : undefined;
+    await api(`/v1/assistant/actions/${id}/${verb}`, { method: "POST", body }).catch(() => undefined);
     load();
   }
 

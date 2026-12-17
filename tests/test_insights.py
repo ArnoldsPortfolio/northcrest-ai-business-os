@@ -53,3 +53,33 @@ def test_quiet_leads_low_reviews_and_renewals_become_recommendations() -> None:
 def test_the_briefing_is_calm_when_nothing_needs_the_owner() -> None:
     text = insights.briefing("morning", [], [], [])
     assert "No meetings" in text and "Nothing needs you" in text
+
+
+def test_cash_flow_counts_what_is_due_and_what_vendors_cost() -> None:
+    today = date(2026, 12, 17)
+    invoices = [
+        {"balance_amount": 500, "due_on": date(2026, 12, 25)},
+        {"balance_amount": 200, "due_on": date(2026, 12, 1)},
+        {"balance_amount": 900, "due_on": date(2027, 3, 1)},
+        {"balance_amount": 50, "due_on": None},
+    ]
+    result = insights.cash_flow(invoices, [{"monthly_cost": 300, "status": "active"}, {"monthly_cost": 999, "status": "ended"}], today)
+    assert result == {"expected_in": 700.0, "of_which_overdue": 200.0, "no_due_date": 50.0, "expected_out": 300.0, "net": 400.0}
+
+
+def test_a_payment_matches_only_an_invoice_of_the_same_amount() -> None:
+    invoices = [
+        {"id": "a", "balance_amount": 120, "contact_name": "Ana Cruz"},
+        {"id": "b", "balance_amount": 80, "contact_name": "Bo Lee"},
+        {"id": "c", "balance_amount": 80, "contact_name": "Cy Wu"},
+    ]
+    rows = insights.reconcile([{"id": "p1", "amount": 120}, {"id": "p2", "amount": 80}, {"id": "p3", "amount": 5}], invoices)
+    assert [row["confidence"] for row in rows] == ["exact", "ambiguous", "none"]
+    assert rows[0]["matches"][0]["invoice_id"] == "a"
+
+
+def test_low_ratings_get_a_reply_draft_and_paid_customers_get_a_rating_ask() -> None:
+    rep = insights.reputation([{"id": "r", "private_rating": 2, "status": "asked", "contact_name": "Bo Lee"}])
+    assert rep["needs_reply"][0]["draft_reply"].startswith("Hi Bo, ")
+    asks = insights.review_requests([{"contact_id": "c1", "contact_name": "Ana Cruz"}])
+    assert asks[0]["draft"].startswith("Hi Ana, ") and "http" not in asks[0]["draft"]

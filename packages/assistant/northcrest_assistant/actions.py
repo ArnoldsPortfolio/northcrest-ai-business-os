@@ -1,5 +1,6 @@
 """Actions the owner can ask the Personal Assistant to take. The model only proposes them. Nothing runs until the owner confirms."""
 
+import hashlib
 import json
 import re
 from datetime import datetime, timedelta, timezone
@@ -60,6 +61,11 @@ def parse(raw: str, now: datetime) -> list[dict]:
         if args is not None:
             found.append({"kind": str(item["kind"]), "args": args})
     return found[:MAX_PER_TURN]
+
+
+def payload_hash(kind: str, args: dict) -> str:
+    """A fingerprint of exactly what the owner is asked to approve. Confirming checks it again."""
+    return hashlib.sha256(json.dumps({"kind": kind, "args": args}, sort_keys=True, default=str).encode()).hexdigest()
 
 
 def clean(kind: str, args: dict, now: datetime) -> dict | None:

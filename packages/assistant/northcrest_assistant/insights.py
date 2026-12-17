@@ -94,8 +94,7 @@ def finance(invoices: list[dict], paid_30d: float, today: date) -> dict:
                     "balance": balance,
                     "days_late": late,
                     "follow_up": (
-                        f"Hi {who.split()[0]}, a friendly reminder that ${balance:,.2f} is {late} days past due. "
-                        "Let me know if you have any questions."
+                        f"Hi {who.split()[0]}, a friendly reminder that ${balance:,.2f} is {late} days past due. Let me know if you have any questions."
                     ),
                 }
             )
@@ -137,10 +136,65 @@ def reputation(reviews: list[dict]) -> dict:
         "count": len(reviews),
         "average": average,
         "needs_reply": [
-            {"id": str(row["id"]), "contact_name": str(row.get("contact_name") or "Unknown"), "rating": int(row["private_rating"]), "status": row["status"]}
+            {
+                "id": str(row["id"]),
+                "contact_name": str(row.get("contact_name") or "Unknown"),
+                "rating": int(row["private_rating"]),
+                "status": row["status"],
+                "draft_reply": _first(row.get("contact_name"))
+                + ", thank you for telling us. I am sorry we missed the mark, and I would like to make it right. Can I call you today?",
+            }
             for row in low
         ],
     }
+
+
+def _first(name) -> str:
+    text = str(name or "").strip()
+    return f"Hi {text.split()[0]}" if text else "Hi there"
+
+
+def review_requests(customers: list[dict]) -> list[dict]:
+    """Paid customers who were never asked for a rating. Drafts only, with no link, for the owner to send."""
+    return [
+        {
+            "contact_id": str(row["contact_id"]),
+            "contact_name": str(row["contact_name"]),
+            "draft": f"{_first(row['contact_name'])}, thanks for choosing us. On a scale of 1 to 5, how did we do? Reply with a number and any comments.",
+        }
+        for row in customers[:10]
+    ]
+
+
+def cash_flow(invoices: list[dict], vendors: list[dict], today: date) -> dict:
+    """What should come in and go out over the next 30 days, from open invoices and active vendor costs. A plain estimate, not a promise."""
+    horizon = today + timedelta(days=30)
+    due_in = sum(float(row["balance_amount"]) for row in invoices if row.get("due_on") and row["due_on"] <= horizon)
+    overdue = sum(float(row["balance_amount"]) for row in invoices if row.get("due_on") and row["due_on"] < today)
+    no_date = sum(float(row["balance_amount"]) for row in invoices if not row.get("due_on"))
+    out = sum(float(row.get("monthly_cost") or 0) for row in vendors if row.get("status") == "active")
+    return {
+        "expected_in": round(due_in, 2),
+        "of_which_overdue": round(overdue, 2),
+        "no_due_date": round(no_date, 2),
+        "expected_out": round(out, 2),
+        "net": round(due_in - out, 2),
+    }
+
+
+def reconcile(payments: list[dict], invoices: list[dict]) -> list[dict]:
+    """Payments with no invoice, each with the open invoices of the same amount. One match is a suggestion; the owner applies it."""
+    rows = []
+    for payment in payments:
+        amount = round(float(payment["amount"]), 2)
+        matches = [
+            {"invoice_id": str(inv["id"]), "contact_name": str(inv.get("contact_name") or "Unknown"), "balance": float(inv["balance_amount"])}
+            for inv in invoices
+            if round(float(inv["balance_amount"]), 2) == amount
+        ]
+        verdict = "exact" if len(matches) == 1 else ("ambiguous" if matches else "none")
+        rows.append({"payment_id": str(payment["id"]), "amount": amount, "received_at": payment.get("created_at"), "confidence": verdict, "matches": matches})
+    return rows
 
 
 def vendor_watch(vendors: list[dict], today: date) -> dict:
@@ -234,4 +288,13 @@ def build_picture(read, now: datetime) -> dict:
     sal = sales(read.open_leads(), now)
     rep = reputation(read.reviews())
     vend = vendor_watch(read.vendors(), today)
-    return {"inbox": inbox, "finance": fin, "sales": sal, "reputation": rep, "vendors": vend, "recommendations": recommendations(fin, sal, rep, inbox, vend)}
+    invoices = read.open_invoices()
+    unmatched = reconcile(read.unmatched_payments(), invoices)
+    return {
+        "inbox": inbox,
+        "finance": {**fin, "cash_flow": cash_flow(invoices, read.vendors(), today), "unmatched": unmatched},
+        "sales": sal,
+        "reputation": {**rep, "requests": review_requests(read.unreviewed_customers())},
+        "vendors": vend,
+        "recommendations": recommendations(fin, sal, rep, inbox, vend),
+    }

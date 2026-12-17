@@ -6,6 +6,8 @@ Level 3  an external or committing step. The owner's own request, or a confirm c
 Level 4  needs the owner's explicit decision (prices, discounts, refunds, contracts, deleting records). An agent never runs it.
 """
 
+import hashlib
+import json
 from dataclasses import dataclass
 
 READ_ONLY_LEVEL = 1
@@ -24,6 +26,7 @@ POLICIES: dict[str, Policy] = {
     "add_company": Policy(2, "owner_request"),
     "create_task": Policy(2, "owner_request"),
     "add_goal": Policy(2, "owner_request"),
+    "add_vendor": Policy(2, "owner_request"),
     "create_quote": Policy(2, "owner_request"),
     "create_invoice": Policy(2, "owner_request"),
     "schedule_meeting": Policy(3, "owner_request"),
@@ -58,3 +61,8 @@ def refusal(tool: str, role: str) -> str:
     if policy.level >= 4:
         return "That needs the owner's own decision."
     return ""
+
+
+def idempotency_key(tool: str, arguments: dict) -> str:
+    """The same save asked twice (a retry, a double send) has the same key, so it can be recognised and run once."""
+    return hashlib.sha256(json.dumps({"tool": tool, "args": arguments}, sort_keys=True, default=str).encode()).hexdigest()

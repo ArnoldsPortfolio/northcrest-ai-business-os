@@ -1,4 +1,28 @@
-export type PendingAction = { id: string; kind: string; summary: string; details: Record<string, string>; status: string };
+export type PendingAction = {
+  id: string;
+  kind: string;
+  summary: string;
+  details: Record<string, string>;
+  status: string;
+  fields?: Record<string, unknown>;
+  expires_at?: string;
+};
+
+/** The fields an owner can change before approving: text and numbers only, sent back as text. */
+export function editableFields(fields: Record<string, unknown> | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(fields ?? {})) {
+    if (typeof value === "string" || typeof value === "number") out[key] = String(value);
+  }
+  return out;
+}
+
+/** Only what changed, so an untouched card is approved exactly as it was shown. */
+export function changedFields(before: Record<string, string>, after: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(after)) if (before[key] !== value) out[key] = value;
+  return out;
+}
 
 export type LedgerRow = {
   id: string;
