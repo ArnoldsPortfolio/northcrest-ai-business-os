@@ -62,6 +62,18 @@ export default function SettingsPage() {
         </span>
       </Link>
       <Link
+        href="/settings/setup"
+        className="glass-tile flex items-center justify-between gap-3 rounded-3xl p-5 transition-transform duration-200 hover:-translate-y-0.5"
+      >
+        <span>
+          <span className="block text-base font-medium text-ink">Connect your accounts</span>
+          <span className="block text-sm text-muted">What texting, Meta lead ads and HubSpot still need, checked live.</span>
+        </span>
+        <span aria-hidden className="text-muted">
+          →
+        </span>
+      </Link>
+      <Link
         href="/import"
         className="glass-tile flex items-center justify-between gap-3 rounded-3xl p-5 transition-transform duration-200 hover:-translate-y-0.5"
       >

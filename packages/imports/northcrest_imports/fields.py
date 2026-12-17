@@ -16,9 +16,7 @@ LEAD_FIELDS = frozenset(
         "quote_total",
     }
 )
-APPOINTMENT_FIELDS = frozenset(
-    {"technician_name", "starts_at", "ends_at", "title", "phone", "email", "status"}
-)
+APPOINTMENT_FIELDS = frozenset({"technician_name", "starts_at", "ends_at", "title", "phone", "email", "status"})
 STAGES = frozenset({"new", "contacted", "quoted", "won", "lost"})
 VISIT_STATUSES = frozenset({"held", "booked", "in_progress", "done", "cancelled", "no_show"})
 CLAIM_HEADERS = frozenset({"consent", "opt_in", "opt-in", "sms", "email_opt_in"})
@@ -44,8 +42,10 @@ _ALIASES = {
 SYNONYMS = {word: field for field, words in _ALIASES.items() for word in words.split()}
 STAGE_WORDS = {
     "new": "new open lead new_lead",
-    "contacted": "contacted talked_to working qualified in_progress follow_up",
-    "quoted": "quoted quote_sent proposal proposal_sent estimate_sent",
+    "contacted": (
+        "contacted talked_to working qualified in_progress follow_up attempted_to_contact connected marketingqualifiedlead salesqualifiedlead subscriber"
+    ),
+    "quoted": "quoted quote_sent proposal proposal_sent estimate_sent opportunity open_deal",
     "won": "won closed_won customer booked sold",
     "lost": "lost closed_lost dead unqualified",
 }
