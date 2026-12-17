@@ -66,10 +66,22 @@ export type ThreadDetail = {
   messages: AssistantMessage[];
 };
 
+/** One thing the assistant proposes to do. It runs only after the owner confirms. */
+export type ProposedAction = {
+  id: string;
+  kind: "add_contact" | "create_meeting" | "create_task" | "send_email";
+  summary: string;
+  details: Record<string, string>;
+  status: "proposed" | "done" | "failed" | "cancelled";
+  note: string;
+  href: string;
+};
+
 export type TurnResult = {
   reply: AssistantMessage;
   suggestions: Suggestion[];
   memoriesProposed: unknown[];
   mode: AssistantMode;
   outboundDraft?: { channel: "sms" | "email" | "voice"; body: string } | null;
+  actions?: ProposedAction[];
 };

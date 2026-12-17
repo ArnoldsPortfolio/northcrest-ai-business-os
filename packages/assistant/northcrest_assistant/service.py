@@ -2,11 +2,14 @@
 
 import logging
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 from northcrest_harness.errors import HarnessBlocked
 
+from northcrest_assistant import actions
 from northcrest_assistant.access import AssistantAccess
+from northcrest_assistant.action_service import present_action
 from northcrest_assistant.agent_catalog import PERSONAL_KEY, AgentCatalog, AgentSpec
 from northcrest_assistant.agent_replies import merge_draft, offline_reply, outbound_draft, system_for
 from northcrest_assistant.context import ContextBuilder
@@ -24,6 +27,7 @@ _CHANNELS = frozenset({"text", "voice"})
 _MODALITIES = frozenset({"text", "voice"})
 _HISTORY_LIMIT = 50
 _TITLE_LIMIT = 80
+_ACTION_WAIT_SECONDS = 20
 logger = logging.getLogger("northcrest.assistant")
 
 
@@ -46,6 +50,7 @@ class AssistantService:
         catalog: AgentCatalog | None = None,
         departments=None,
         personalities=None,
+        action_store=None,
     ) -> None:
         self._graph = graph
         self._threads = threads
@@ -64,6 +69,8 @@ class AssistantService:
         self._catalog = catalog or AgentCatalog()
         self._departments = departments or _EmptyDepartments()
         self._personalities = personalities
+        self._action_store = action_store
+        self._last_actions: list[dict] = []
         self._builder = ContextBuilder()
         self._presenter = SuggestionPresenter()
 
@@ -182,6 +189,8 @@ class AssistantService:
         fleet = self._desk_rows()
         offline = offline_reply(spec, cleaned, fleet)
         self._pending_draft = outbound_draft(cleaned)
+        self._last_actions = []
+        proposal = self._start_proposal(role, user_id, history, cleaned)
         turn = LiveTurn(self._threads, self._tokens, self._propose)
         try:
             yield from turn.play(
@@ -197,7 +206,35 @@ class AssistantService:
             raise AssistantRejected(str(exc)) from exc
         saved_body = str((turn.saved or {}).get("body") or "")
         self._pending_draft = merge_draft(self._pending_draft, saved_body)
+        self._last_actions = self._finish_proposal(proposal, thread_id, user_id)
         self._last_live = turn
+
+    def _start_proposal(self, role: str, user_id: str, history: list[dict[str, str]], text: str):
+        """Ask the model for actions while the reply streams, so the owner waits for neither."""
+        if role != "owner" or self._tokens is None or self._action_store is None or not actions.wants_action(text):
+            return None
+        now = datetime.now(timezone.utc)
+        agenda = self._action_store.agenda(now, now + timedelta(days=7)) if actions.wants_agenda(text) else []
+        messages = actions.build_messages(history, text, now, agenda)
+        tokens = self._tokens
+        pool = ThreadPoolExecutor(max_workers=1)
+        future = pool.submit(lambda: "".join(tokens.stream(messages)))
+        pool.shutdown(wait=False)
+        return future, now
+
+    def _finish_proposal(self, proposal, thread_id: str, user_id: str) -> list[dict]:
+        if proposal is None or self._action_store is None:
+            return []
+        future, now = proposal
+        try:
+            proposed = actions.parse(future.result(timeout=_ACTION_WAIT_SECONDS), now)
+        except Exception:
+            logger.exception("action proposal failed")
+            return []
+        return [
+            present_action(self._action_store.insert(thread_id, item["kind"], item["args"], actions.summary(item["kind"], item["args"]), user_id))
+            for item in proposed
+        ]
 
     def _collect_live(self, role: str, user_id: str, thread_id: str, text: str, modality: str) -> dict:
         deltas = list(self.iter_live(role, user_id, thread_id, text, modality))
@@ -211,6 +248,7 @@ class AssistantService:
             "mode": self._mode,
             "chunks": deltas,
             "brain": "harness",
+            "actions": self._last_actions,
         }
 
     @property
@@ -224,6 +262,8 @@ class AssistantService:
         payload = {"reply": self._message(saved), "suggestions": suggestions}
         if self._pending_draft:
             payload["outbound_draft"] = self._pending_draft
+        if self._last_actions:
+            payload["actions"] = self._last_actions
         return payload
 
     def voice_session(self, role: str, user_id: str, thread_id: str, audio: bytes) -> dict:

@@ -543,7 +543,10 @@ PERSONAL_ASSISTANT_LIMITS = (
     "Limits in this product that override anything above: you answer from the fleet data below and from read-only tools. "
     "Do not invent amounts, tenant ids, prices, or consent flags. "
     "Do not send messages, change prices, book work, refund money, or edit settings. "
-    "Anything you would do beyond reading is a recommendation for the owner to approve, not an action you took."
+    "Anything you would do beyond reading is a recommendation for the owner to approve, not an action you took. "
+    "One exception: when the owner asks you to add a contact, schedule a meeting, create a task, or send an email, "
+    "say you lined it up for their confirmation. The product shows a Confirm card and runs it only after they tap Confirm. "
+    "Never say it is done before then."
 )
 
 PERSONAL_ASSISTANT_PROMPT = r"""SYSTEM PROMPT: AUTONOMOUS EXECUTIVE PERSONAL ASSISTANT AGENT

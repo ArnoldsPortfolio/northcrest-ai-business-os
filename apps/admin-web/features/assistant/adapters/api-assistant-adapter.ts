@@ -7,6 +7,7 @@ import type {
   AssistantMessage,
   AssistantStatus,
   DeskAgent,
+  ProposedAction,
   Suggestion,
   ThreadDetail,
   ThreadSummary,
@@ -128,6 +129,7 @@ export class ApiAssistantAdapter implements AssistantPort {
       suggestions: SuggestionDto[];
       memories_proposed: unknown[];
       mode: "mock" | "live";
+      actions?: ProposedAction[];
     }>(`v1/assistant/threads/${threadId}/messages`, {
       method: "POST",
       body: JSON.stringify({ text, modality }),
@@ -136,8 +138,17 @@ export class ApiAssistantAdapter implements AssistantPort {
       reply: mapMessage(body.reply),
       suggestions: body.suggestions.map(mapSuggestion),
       memoriesProposed: body.memories_proposed,
+      actions: body.actions ?? [],
       mode: body.mode,
     };
+  }
+
+  async confirmAction(actionId: string): Promise<ProposedAction> {
+    return this.request<ProposedAction>(`v1/assistant/actions/${actionId}/confirm`, { method: "POST" });
+  }
+
+  async cancelAction(actionId: string): Promise<ProposedAction> {
+    return this.request<ProposedAction>(`v1/assistant/actions/${actionId}/cancel`, { method: "POST" });
   }
 
   async streamMessage(
@@ -160,6 +171,7 @@ export class ApiAssistantAdapter implements AssistantPort {
     let reply: AssistantMessage | null = null;
     let suggestions: Suggestion[] = [];
     let outboundDraft: TurnResult["outboundDraft"] = null;
+    let actions: ProposedAction[] = [];
     while (true) {
       const step = await reader.read();
       if (step.done) break;
@@ -172,10 +184,11 @@ export class ApiAssistantAdapter implements AssistantPort {
         if (event.reply) reply = mapMessage(event.reply);
         if (event.suggestions) suggestions = (event.suggestions as SuggestionDto[]).map(mapSuggestion);
         if (event.outbound_draft?.body) outboundDraft = mapOutbound(event.outbound_draft);
+        if (event.actions) actions = event.actions as ProposedAction[];
       }
     }
     if (!reply) throw new Error("The message was not sent.");
-    return { reply, suggestions, memoriesProposed: [], mode: "live", outboundDraft };
+    return { reply, suggestions, memoriesProposed: [], mode: "live", outboundDraft, actions };
   }
 }
 

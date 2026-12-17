@@ -1,4 +1,13 @@
-import type { AgentCatalogResponse, AgentProfile, AssistantStatus, Suggestion, ThreadDetail, ThreadSummary, TurnResult } from "./types";
+import type {
+  AgentCatalogResponse,
+  AgentProfile,
+  AssistantStatus,
+  ProposedAction,
+  Suggestion,
+  ThreadDetail,
+  ThreadSummary,
+  TurnResult,
+} from "./types";
 
 export interface AssistantPort {
   status(): Promise<AssistantStatus>;
@@ -10,6 +19,8 @@ export interface AssistantPort {
   listSuggestions(): Promise<Suggestion[]>;
   sendMessage(threadId: string, text: string, modality?: "text" | "voice"): Promise<TurnResult>;
   streamMessage(threadId: string, text: string, onDelta: (delta: string) => void, modality?: "text" | "voice"): Promise<TurnResult>;
+  confirmAction(actionId: string): Promise<ProposedAction>;
+  cancelAction(actionId: string): Promise<ProposedAction>;
   agents(): Promise<AgentCatalogResponse>;
   saveDepartments(enabled: string[]): Promise<AgentCatalogResponse>;
   profile(agentKey: string): Promise<AgentProfile>;

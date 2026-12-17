@@ -1,7 +1,7 @@
 # Plan: bring the "Nova" CRM-agent features into the Personal Assistant
 
 Source: the video notes the owner supplied (Overview and Key Features Demonstrated only). Nothing else from that file is in scope.
-Status: plan only. No code changed.
+Status: decision made (A, confirm each action). Phases 1 to 5 built. Phases 6 and 7 are open. Phase 3 receipts link only to the calendar; contacts and tasks have no page yet.
 
 ## 1. Comparison
 

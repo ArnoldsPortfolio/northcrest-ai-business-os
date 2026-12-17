@@ -3,6 +3,7 @@
 import { AgentOrb } from "@/components/agent-orb/AgentOrb";
 import { orbForAgentKey, orbStateFrom } from "@/components/agent-orb/orb";
 import { canUseAssistant } from "@/features/assistant/access";
+import { ActionCards } from "@/features/assistant/components/ActionCards";
 import { HistoryButton, HistoryPanel, RecentChats } from "@/features/assistant/components/ChatHistoryPanel";
 import { ListenButton } from "@/features/assistant/components/ListenButton";
 import { MessageBubble } from "@/features/assistant/components/MessageBubble";
@@ -249,7 +250,14 @@ export function AgentChat({ agentKey }: { agentKey: string }) {
         ) : null}
         {thread.sending ? <p className="text-sm text-muted">{thread.live || "Typing"}</p> : null}
         {thread.error ? <p className="text-sm text-muted">{thread.error}</p> : null}
-        {!off && !thread.loading && gate !== "loading" && !thread.sending ? (
+        <ActionCards
+          actions={thread.actions}
+          busy={thread.acting || thread.sending}
+          onConfirm={(id) => void thread.confirmAction(id)}
+          onCancel={(id) => void thread.cancelAction(id)}
+          onConfirmAll={() => void thread.confirmAll()}
+        />
+        {!off && !thread.loading && gate !== "loading" && !thread.sending && !thread.actions.some((item) => item.status === "proposed") ? (
           <SuggestionTiles
             tiles={
               messages.length === 0

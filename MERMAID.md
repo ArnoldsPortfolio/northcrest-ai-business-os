@@ -529,3 +529,8 @@ When a route, table, or agent container is added, update this file and `docs/arc
 ## Coverage limits
 
 `tests/test_flows.py` compiles all 23 graphs and checks every decision label. Journey tests cover F2, F4, F5, F7, F19, F22, F23, and a chained run from F1. Phase-2 flows F15–F17 compile and route. They are not the inbox's default path.
+
+
+## Owner-confirmed actions
+
+`AssistantService.iter_live` starts a parallel proposal call (`actions.build_messages`, a keyword gate in `actions.wants_action`) while `LiveTurn` streams the reply. `_finish_proposal` stores each valid action through `PostgresActionStore.insert` and returns it in the final stream event as `actions`. `POST /v1/assistant/actions/{id}/confirm` builds `ActionService` with `PostgresActionStore`, `OwnerSend` and `SmtpMailer.from_env()`, locks the row, and writes `contacts`, `team_meetings`, `tasks` or sends email. Confirmed by `tests/test_assistant_actions.py` and `apps/admin-web/features/assistant/__tests__/actions.test.ts`.

@@ -1,5 +1,7 @@
 """Load prior messages and a fleet snapshot. Memories are a later phase."""
 
+from datetime import datetime, timedelta, timezone
+
 from northcrest_governance.service import GovernanceService
 
 from northcrest_assistant.agent_catalog import PERSONAL_KEY, PLACEHOLDER_TOOLS, AgentCatalog
@@ -91,8 +93,19 @@ class LoadContext:
             return ""
         return prompt_note(self._personalities.effective(agent_key))
 
+    def _sales_this_month(self) -> dict:
+        now = datetime.now(timezone.utc)
+        start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        summary = self._fleet.sales_summary(start, now + timedelta(days=1))
+        return {
+            "month": f"{now:%Y-%m}",
+            **summary,
+            "note": "Only this month is loaded. If asked about another period, say you only have this month here.",
+        }
+
     def _personal(self) -> dict:
         return {
+            "sales_this_month": self._sales_this_month(),
             "counts": self._fleet.counts(),
             "quotes": self._fleet.list_records("quotes", _RECORDS),
             "invoices": self._fleet.list_records("invoices", _RECORDS),

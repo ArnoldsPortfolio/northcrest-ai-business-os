@@ -1,3 +1,4 @@
+import { TextScale } from "@/features/shell/TextScale";
 import type { Metadata } from "next";
 import "./globals.css";
 
@@ -22,7 +23,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           rel="stylesheet"
         />
       </head>
-      <body>{children}</body>
+      <body>
+        <TextScale />
+        {children}
+      </body>
     </html>
   );
 }
