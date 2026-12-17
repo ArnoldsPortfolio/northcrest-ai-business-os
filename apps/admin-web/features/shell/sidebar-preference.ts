@@ -1,7 +1,8 @@
 const KEY = "northcrest.sidebar.collapsed";
 
+/** The rail starts collapsed on desktop until the user opens it. */
 export function readCollapsed(storage: Pick<Storage, "getItem">): boolean {
-  return storage.getItem(KEY) === "1";
+  return storage.getItem(KEY) !== "0";
 }
 
 export function writeCollapsed(storage: Pick<Storage, "setItem">, collapsed: boolean): void {

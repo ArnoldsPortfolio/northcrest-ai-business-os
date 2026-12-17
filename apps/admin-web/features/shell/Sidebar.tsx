@@ -187,7 +187,7 @@ export function Sidebar() {
   const home = isFullBleed(pathname);
   const canTalk = canUseAssistant(session.role);
   const workNav = navForRole(session.role).work;
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(true);
   const [ready, setReady] = useState(false);
   const [phoneOpen, setPhoneOpen] = useState(false);
   const collapsePhone = () => setPhoneOpen(false);
