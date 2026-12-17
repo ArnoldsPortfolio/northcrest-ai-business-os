@@ -33,3 +33,19 @@ def _stage(value: str) -> str:
     """A stage this app knows, or blank. HubSpot has statuses we have no match for, and one odd word must not fail a row."""
     word = stage_word(value)
     return word if word in STAGES else ""
+
+
+def records_csv(records: list[dict], prefix: str) -> str:
+    """Salesforce, Jobber and the like arrive as plain dicts (id, first, last, email, phone, stage, zip, notes, message)."""
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(HEADERS)
+    for item in records:
+        notes = " · ".join(part for part in (f"Company: {item.get('notes')}" if item.get("notes") else "", item.get("message") or "") if part)
+        writer.writerow(
+            [
+                item.get("first") or "", item.get("last") or "", item.get("email") or "", item.get("phone") or "",
+                _stage(item.get("stage") or ""), item.get("zip") or "", notes, f"{prefix}-{item['id']}" if item.get("id") else "",
+            ]
+        )  # fmt: skip
+    return out.getvalue()
