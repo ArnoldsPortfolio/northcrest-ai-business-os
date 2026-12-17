@@ -48,6 +48,7 @@ def seed_billing(conn, owner_id: str) -> None:
         """,
         (dana, owner_id),
     )
+    _finance(conn, owner_id)
 
 
 def _customer_invoices(conn, owner_id: str, dana: str, elena: str, greg: str) -> None:
@@ -136,3 +137,80 @@ def _supplier_invoice(conn, owner_id: str, spend: dict, row: tuple) -> None:
             scheduled, scheduled, paid, paid, po, spend.get(po), block,
         ),
     )  # fmt: skip
+
+
+# vendor, description, amount, category, days ago, status, job (an invoice number, or None)
+_EXPENSES = (
+    ("Ridgeline Hardware", "Fittings and copper line", "186.40", "Materials", 4, "approved", "INV-1102"),
+    ("Ridgeline Hardware", "Furnace igniter and filters", "96.20", "Materials", 12, "approved", "INV-1101"),
+    ("Ridgeline Hardware", "Duct and sealant", "410.55", "Materials", 38, "approved", "INV-1095"),
+    ("Ridgeline Hardware", "Pipe and fittings", "380.00", "Materials", 68, "approved", "INV-1081"),
+    ("Summit Fuel Card", "Van fuel", "212.75", "Fuel & vehicles", 6, "approved", None),
+    ("Summit Fuel Card", "Van fuel", "198.30", "Fuel & vehicles", 36, "approved", None),
+    ("Summit Fuel Card", "Van fuel", "205.10", "Fuel & vehicles", 66, "approved", None),
+    ("Pinecrest Software", "Scheduling software", "79.00", "Software", 9, "approved", None),
+    ("Pinecrest Software", "Scheduling software", "79.00", "Software", 40, "approved", None),
+    ("Pinecrest Software", "Scheduling software", "79.00", "Software", 70, "approved", None),
+    ("Trailhead Tools", "Impact driver set", "640.00", "Tools & equipment", 2, "submitted", None),
+    ("Mesa Marketing", "Yard signs", "150.00", "Marketing", 3, "submitted", None),
+)  # fmt: skip
+
+_BUDGETS = (
+    ("Materials", "800.00", 80),
+    ("Fuel & vehicles", "450.00", 80),
+    ("Tools & equipment", "400.00", 80),
+    ("Software", "100.00", 90),
+    ("Marketing", "300.00", 80),
+)
+
+# title, kind, days from today, note
+_COMPLIANCE = (
+    ("Sales tax filing", "tax", -3, "Placeholder date. Confirm the real date with your accountant."),
+    ("General liability insurance renewal", "insurance", 9, "Placeholder date. Check your policy."),
+    ("Quarterly estimated tax payment", "tax", 20, "Placeholder date. Confirm the amount and date with your accountant."),
+    ("Contractor license renewal", "license", 45, "Placeholder date. Check your license."),
+)  # fmt: skip
+
+
+def _finance(conn, owner_id: str) -> None:
+    jobs = {row["number"]: row for row in conn.execute("SELECT id, number, contact_id FROM invoices WHERE number IS NOT NULL").fetchall()}
+    for vendor, description, amount, category, ago, status, number in _EXPENSES:
+        job = jobs.get(number or "")
+        conn.execute(
+            """
+            INSERT INTO expenses (
+              tenant_id, spent_on, vendor, description, amount, category, status, contact_id, invoice_id, submitted_by, decided_by, decided_at)
+            VALUES (app_tenant(), CURRENT_DATE - %s::int, %s, %s, %s, %s, %s, %s, %s, %s,
+                    CASE WHEN %s = 'approved' THEN %s::uuid ELSE NULL END, CASE WHEN %s = 'approved' THEN now() ELSE NULL END)
+            """,
+            (
+                ago,
+                vendor,
+                description,
+                Decimal(amount),
+                category,
+                status,
+                job["contact_id"] if job else None,
+                job["id"] if job else None,
+                owner_id,
+                status,
+                owner_id,
+                status,
+            ),
+        )
+    for category, amount, alert in _BUDGETS:
+        conn.execute(
+            "INSERT INTO budgets (tenant_id, category, monthly_amount, alert_at_pct) VALUES (app_tenant(), %s, %s, %s)", (category, Decimal(amount), alert)
+        )
+    for title, kind, offset, note in _COMPLIANCE:
+        conn.execute(
+            "INSERT INTO compliance_items (tenant_id, title, kind, due_on, note, created_by) VALUES (app_tenant(), %s, %s, CURRENT_DATE + %s::int, %s, %s)",
+            (title, kind, offset, note, owner_id),
+        )
+    conn.execute(
+        """
+        UPDATE supplier_invoices SET category = CASE supplier_name
+          WHEN 'Cascade Supply Co.' THEN 'Materials' WHEN 'Redline Parts Wholesale' THEN 'Materials'
+          WHEN 'Northwind Fuel & Fleet' THEN 'Fuel & vehicles' WHEN 'Harbor Tool Rental' THEN 'Tools & equipment' ELSE 'Other' END
+        """
+    )

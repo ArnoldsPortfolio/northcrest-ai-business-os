@@ -25,6 +25,15 @@ def read_invoice_text(text: str) -> dict:
     }
 
 
+def read_receipt_text(text: str) -> dict:
+    """Best-effort capture from receipt text: vendor, total and date. What it cannot find stays empty."""
+    lines = [line.strip() for line in (text or "").splitlines() if line.strip()]
+    labelled = _first(_FROM, text) or _first(re.compile(r"^(?:merchant|store)\s*[:\-]\s*(.+)$", re.I | re.M), text)
+    amount = _first(_TOTAL, text).replace(",", "")
+    day = _date(_first(re.compile(r"(\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2}/\d{4})"), text))
+    return {"vendor": (labelled or (lines[0] if lines else ""))[:160], "amount": float(amount) if amount else 0.0, "spent_on": day}
+
+
 def _first(pattern: re.Pattern, text: str) -> str:
     found = pattern.search(text or "")
     return found.group(1).strip() if found else ""

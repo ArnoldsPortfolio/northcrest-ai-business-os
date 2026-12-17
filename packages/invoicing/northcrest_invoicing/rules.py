@@ -219,3 +219,22 @@ def next_run(current: date, cadence: str) -> date:
     month_index = current.month - 1 + months
     year, month = current.year + month_index // 12, month_index % 12 + 1
     return date(year, month, min(current.day, 28))
+
+
+# costs ----------------------------------------------------------------------------------------
+
+CATEGORIES = ("Materials", "Fuel & vehicles", "Subcontractors", "Tools & equipment", "Software", "Insurance", "Marketing", "Office", "Other")
+DIRECT_COSTS = ("Materials", "Fuel & vehicles", "Subcontractors")
+OWNER_ONLY_OVER = 500
+
+
+def clean_category(value: object) -> str:
+    text = str(value or "").strip()
+    return text if text in CATEGORIES else "Other"
+
+
+def may_decide_expense(role: str, user_id: str, expense: dict) -> bool:
+    """An owner decides any expense. Anyone else may decide only a small one that they did not submit."""
+    if role == "owner":
+        return True
+    return money(expense["amount"]) < OWNER_ONLY_OVER and str(expense.get("submitted_by") or "") != user_id

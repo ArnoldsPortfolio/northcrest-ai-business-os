@@ -17,9 +17,18 @@ import {
   receivableRow,
   receivableState,
 } from "../engine";
+import { CATEGORIES, OWNER_ONLY_OVER, readReceipt } from "../finance";
 import type { BillingPort } from "../ports";
 import type {
   AuditItem,
+  Budget,
+  ComplianceInput,
+  ComplianceItem,
+  ExpenseBoard,
+  ExpenseDetail,
+  ExpenseEdit,
+  ExpenseInput,
+  ExpenseResult,
   Automations,
   AutomationSettings,
   CaptureInput,
@@ -85,6 +94,9 @@ export class MockBillingAdapter implements BillingPort {
   private payments: (Payment & { invoiceId: string | null })[] = [];
   private events = new Map<string, InvoiceEvent[]>();
   private recurringList: Recurring[] = [];
+  private expenseList: ExpenseDetail[] = [];
+  private budgetList: Budget[] = [];
+  private complianceList: ComplianceItem[] = [];
   private settings: AutomationSettings = structuredClone(DEFAULT_SETTINGS);
   private lastRun: RunResult | null = null;
   private seeded = false;
@@ -182,6 +194,41 @@ export class MockBillingAdapter implements BillingPort {
     history(10, "Redline Parts Wholesale", "RP-5302", 315.4, -58, -43);
     history(11, "Cascade Supply Co.", "INV-8702", 1190, -75, -50);
     history(12, "Northwind Fuel & Fleet", "NF-3188", 342, -50, -30);
+    const groups: Record<string, string> = { "Cascade Supply Co.": "Materials", "Redline Parts Wholesale": "Materials", "Northwind Fuel & Fleet": "Fuel & vehicles", "Harbor Tool Rental": "Tools & equipment" };
+    for (const bill of this.bills) bill.category = groups[bill.supplier] ?? "Other";
+    const exp = (n: number, vendor: string, description: string, amount: number, category: string, ago: number, status: ExpenseDetail["status"], job: string | null) => {
+      const inv = job ? this.invoices.find((item) => item.number === job) : undefined;
+      this.expenseList.push({
+        id: `exp-${n}`, spentOn: addDays(t, -ago), vendor, description, amount, category, status, source: "manual", contactId: inv?.contactId ?? null, contactName: inv?.customer ?? "",
+        invoiceId: inv?.id ?? null, invoiceNumber: inv?.number ?? "", submittedBy: OWNER, decidedBy: status === "approved" ? OWNER : "", decidedAt: status === "approved" ? t : null, rejectReason: "",
+        ownerOnly: amount >= OWNER_ONLY_OVER, receiptText: "", events: [],
+      });
+    };
+    exp(1, "Ridgeline Hardware", "Fittings and copper line", 186.4, "Materials", 4, "approved", "INV-1102");
+    exp(2, "Ridgeline Hardware", "Furnace igniter and filters", 96.2, "Materials", 12, "approved", "INV-1101");
+    exp(3, "Ridgeline Hardware", "Duct and sealant", 410.55, "Materials", 38, "approved", "INV-1095");
+    exp(4, "Ridgeline Hardware", "Pipe and fittings", 380, "Materials", 68, "approved", "INV-1081");
+    exp(5, "Summit Fuel Card", "Van fuel", 212.75, "Fuel & vehicles", 6, "approved", null);
+    exp(6, "Summit Fuel Card", "Van fuel", 198.3, "Fuel & vehicles", 36, "approved", null);
+    exp(7, "Summit Fuel Card", "Van fuel", 205.1, "Fuel & vehicles", 66, "approved", null);
+    exp(8, "Pinecrest Software", "Scheduling software", 79, "Software", 9, "approved", null);
+    exp(9, "Pinecrest Software", "Scheduling software", 79, "Software", 40, "approved", null);
+    exp(10, "Pinecrest Software", "Scheduling software", 79, "Software", 70, "approved", null);
+    exp(11, "Trailhead Tools", "Impact driver set", 640, "Tools & equipment", 2, "submitted", null);
+    exp(12, "Mesa Marketing", "Yard signs", 150, "Marketing", 3, "submitted", null);
+    this.budgetList = [
+      { category: "Materials", monthlyAmount: 800, alertAtPct: 80 },
+      { category: "Fuel & vehicles", monthlyAmount: 450, alertAtPct: 80 },
+      { category: "Tools & equipment", monthlyAmount: 400, alertAtPct: 80 },
+      { category: "Software", monthlyAmount: 100, alertAtPct: 90 },
+      { category: "Marketing", monthlyAmount: 300, alertAtPct: 80 },
+    ];
+    const due = (n: number, title: string, kind: ComplianceItem["kind"], offset: number, note: string) =>
+      this.complianceList.push({ id: `cmp-${n}`, title, kind, dueOn: addDays(t, offset), note, done: false, doneAt: null });
+    due(1, "Sales tax filing", "tax", -3, "Placeholder date. Confirm the real date with your accountant.");
+    due(2, "General liability insurance renewal", "insurance", 9, "Placeholder date. Check your policy.");
+    due(3, "Quarterly estimated tax payment", "tax", 20, "Placeholder date. Confirm the amount and date with your accountant.");
+    due(4, "Contractor license renewal", "license", 45, "Placeholder date. Check your license.");
     this.log("inv-1", "Sent", "Invoice sent to the customer.");
     this.log("inv-1", "Reminder queued", "Three days after the due date.", true);
     this.log("sup-2", "Approved", `Scheduled for ${addDays(t, 20)}.`);
@@ -294,16 +341,142 @@ export class MockBillingAdapter implements BillingPort {
       recurring: this.recurringList,
     };
   }
+  private exp(id: string): ExpenseDetail {
+    this.seed();
+    return this.expenseList.find((item) => item.id === id) ?? fail("Expense not found");
+  }
+
+  private expResult(id: string, message: string): ExpenseResult {
+    const row = this.exp(id);
+    return { message, expense: { ...row, events: this.events.get(id) ?? [] } };
+  }
+
+  async expenses(): Promise<ExpenseBoard> {
+    this.seed();
+    const items = [...this.expenseList].sort((a, b) => b.spentOn.localeCompare(a.spentOn)).map(({ receiptText: _r, events: _e, ...rest }) => rest);
+    return { items, categories: [...CATEGORIES], ownerOnlyOver: OWNER_ONLY_OVER };
+  }
+
+  async expense(id: string): Promise<ExpenseDetail> {
+    return this.expResult(id, "").expense;
+  }
+
+  async createExpense(input: ExpenseInput): Promise<ExpenseResult> {
+    this.seed();
+    const found = input.text?.trim() ? readReceipt(input.text) : null;
+    const vendor = (input.vendor ?? found?.vendor ?? "").trim();
+    const amount = input.amount ?? (found?.amount || 0);
+    if (!vendor) fail("A vendor is required");
+    if (!(amount > 0)) fail("The total could not be read. Enter it by hand.");
+    const spentOn = input.spentOn ?? found?.spentOn ?? this.today();
+    if (spentOn > addDays(this.today(), 1)) fail("The date is in the future");
+    const inv = input.invoiceId ? (this.invoices.find((item) => item.id === input.invoiceId) ?? fail("Choose a job from your invoices")) : null;
+    this.seq += 1;
+    const id = `exp-${this.seq}`;
+    this.expenseList.push({
+      id, spentOn, vendor, description: input.description?.trim() ?? "", amount, category: (CATEGORIES as readonly string[]).includes(input.category ?? "") ? (input.category as string) : "Other",
+      status: "submitted", source: input.text?.trim() ? "receipt" : "manual", contactId: inv?.contactId ?? input.contactId ?? null,
+      contactName: inv?.customer ?? CONTACTS.find((c) => c.id === input.contactId)?.fullName ?? "", invoiceId: inv?.id ?? null, invoiceNumber: inv?.number ?? "", submittedBy: OWNER,
+      decidedBy: "", decidedAt: null, rejectReason: "", ownerOnly: amount >= OWNER_ONLY_OVER, receiptText: input.text ?? "", events: [],
+    });
+    this.log(id, "Submitted", input.text?.trim() ? "Read from the receipt text. Check the vendor, total and date." : "Entered by hand.");
+    return this.expResult(id, "Expense submitted for approval");
+  }
+
+  async updateExpense(id: string, edit: ExpenseEdit): Promise<ExpenseResult> {
+    const row = this.exp(id);
+    if (row.status !== "submitted") fail("Only an expense that is waiting for approval can be edited");
+    if (edit.vendor !== undefined) row.vendor = edit.vendor.trim() || fail("A vendor is required");
+    if (edit.amount !== undefined) {
+      row.amount = edit.amount > 0 ? edit.amount : fail("The total must be more than 0");
+      row.ownerOnly = row.amount >= OWNER_ONLY_OVER;
+    }
+    if (edit.spentOn) row.spentOn = edit.spentOn;
+    if (edit.description !== undefined) row.description = edit.description.trim();
+    if (edit.category !== undefined) row.category = (CATEGORIES as readonly string[]).includes(edit.category) ? edit.category : "Other";
+    if (edit.invoiceId !== undefined || edit.contactId !== undefined) {
+      const inv = edit.invoiceId ? (this.invoices.find((item) => item.id === edit.invoiceId) ?? fail("Choose a job from your invoices")) : null;
+      Object.assign(row, { invoiceId: inv?.id ?? null, invoiceNumber: inv?.number ?? "", contactId: inv?.contactId ?? edit.contactId ?? null, contactName: inv?.customer ?? CONTACTS.find((c) => c.id === edit.contactId)?.fullName ?? "" });
+    }
+    this.log(id, "Details updated", "Details changed.");
+    return this.expResult(id, "Expense updated");
+  }
+
+  async approveExpense(id: string): Promise<ExpenseResult> {
+    const row = this.exp(id);
+    if (row.status !== "submitted") fail("This expense was already decided");
+    Object.assign(row, { status: "approved", decidedBy: OWNER, decidedAt: this.today() });
+    this.log(id, "Approved");
+    return this.expResult(id, "Expense approved");
+  }
+
+  async rejectExpense(id: string, note: string): Promise<ExpenseResult> {
+    const row = this.exp(id);
+    if (row.status !== "submitted") fail("This expense was already decided");
+    if (note.trim().length < 3) fail("A reason is required");
+    Object.assign(row, { status: "rejected", decidedBy: OWNER, decidedAt: this.today(), rejectReason: note.trim() });
+    this.log(id, "Rejected", note.trim());
+    return this.expResult(id, "Expense rejected");
+  }
+
+  async budgets(): Promise<Budget[]> {
+    this.seed();
+    return structuredClone(this.budgetList);
+  }
+
+  async saveBudgets(items: Budget[]) {
+    this.seed();
+    for (const item of items) {
+      if (!(CATEGORIES as readonly string[]).includes(item.category)) fail("Choose a category from the list");
+      if (item.monthlyAmount < 0) fail("A budget must be between 0 and 10,000,000");
+      if (item.alertAtPct < 50 || item.alertAtPct > 100) fail("The alert level must be between 50 and 100 percent");
+    }
+    const next = items.filter((item) => item.monthlyAmount > 0);
+    for (const item of next) {
+      const before = this.budgetList.find((entry) => entry.category === item.category);
+      if (!before || before.monthlyAmount !== item.monthlyAmount || before.alertAtPct !== item.alertAtPct) this.log(`bud-${item.category}`, "Budget set", `${item.category}: ${item.monthlyAmount} a month, alert at ${item.alertAtPct}%.`);
+    }
+    for (const before of this.budgetList) if (!next.some((item) => item.category === before.category)) this.log(`bud-${before.category}`, "Budget removed", `${before.category}.`);
+    this.budgetList = structuredClone(next);
+    return { message: "Budgets saved", items: structuredClone(this.budgetList) };
+  }
+
+  async compliance(): Promise<ComplianceItem[]> {
+    this.seed();
+    return [...this.complianceList].sort((a, b) => a.dueOn.localeCompare(b.dueOn));
+  }
+
+  async addCompliance(input: ComplianceInput) {
+    this.seed();
+    if (input.title.trim().length < 2) fail("A title is required");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.dueOn)) fail("Due date must be a date");
+    this.seq += 1;
+    const id = `cmp-${this.seq}`;
+    this.complianceList.push({ id, title: input.title.trim(), kind: input.kind, dueOn: input.dueOn, note: input.note?.trim() ?? "", done: false, doneAt: null });
+    this.log(id, "Date added", `${input.title.trim()}, due ${input.dueOn}.`);
+    return { message: "Date added", items: await this.compliance() };
+  }
+
+  async completeCompliance(id: string, done: boolean) {
+    this.seed();
+    const item = this.complianceList.find((entry) => entry.id === id) ?? fail("Reminder not found");
+    Object.assign(item, { done, doneAt: done ? this.today() : null });
+    this.log(id, done ? "Marked done" : "Reopened");
+    return { message: done ? "Marked done" : "Reopened", items: await this.compliance() };
+  }
+
   async audit(): Promise<AuditItem[]> {
     this.seed();
     const items: AuditItem[] = [];
     for (const [id, list] of this.events) {
       const inv = this.invoices.find((item) => item.id === id);
       const bill = this.bills.find((item) => item.id === id);
-      if (!inv && !bill) continue;
-      for (const event of list) {
-        items.push({ ...event, kind: inv ? "customer" : "supplier", subjectId: id, number: inv?.number ?? bill?.number ?? "", who: inv?.customer ?? bill?.supplier ?? "" });
-      }
+      const expense = this.expenseList.find((item) => item.id === id);
+      const item = this.complianceList.find((entry) => entry.id === id);
+      const kind: AuditItem["kind"] | null = inv ? "customer" : bill ? "supplier" : expense ? "expense" : id.startsWith("bud-") ? "budget" : item ? "compliance" : null;
+      if (!kind) continue;
+      const who = inv?.customer ?? bill?.supplier ?? expense?.vendor ?? item?.title ?? id.replace("bud-", "");
+      for (const event of list) items.push({ ...event, kind, subjectId: id, number: inv?.number ?? bill?.number ?? "", who });
     }
     return items.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 100);
   }
@@ -547,7 +720,7 @@ export class MockBillingAdapter implements BillingPort {
     if (flags.length) fail(`Review the ${flags[0].label.toLowerCase()} before you ${verb}. ${flags[0].detail}`);
   }
 
-  async updatePayable(id: string, edit: { supplierName?: string; number?: string; amount?: number; dueOn?: string; poNumber?: string }) {
+  async updatePayable(id: string, edit: { supplierName?: string; number?: string; amount?: number; dueOn?: string; poNumber?: string; category?: string }) {
     const inv = this.sup(id);
     if (inv.status === "paid") fail("A paid invoice cannot be edited");
     if (edit.supplierName !== undefined) inv.supplier = edit.supplierName.trim();
@@ -555,8 +728,15 @@ export class MockBillingAdapter implements BillingPort {
     if (edit.poNumber !== undefined) inv.poNumber = edit.poNumber.trim();
     if (edit.amount !== undefined) inv.amount = edit.amount;
     if (edit.dueOn) inv.dueOn = edit.dueOn;
-    inv.cleared = [];
-    this.log(id, "Details updated", "Earlier review decisions were reset because the details changed.");
+    const detailsChanged = [edit.supplierName, edit.number, edit.poNumber, edit.amount, edit.dueOn].some((value) => value !== undefined && value !== "");
+    if (detailsChanged) {
+      inv.cleared = [];
+      this.log(id, "Details updated", "Earlier review decisions were reset because the details changed.");
+    }
+    if (edit.category !== undefined && edit.category !== (inv.category ?? "Other")) {
+      inv.category = (CATEGORIES as readonly string[]).includes(edit.category) ? edit.category : "Other";
+      this.log(id, "Category set", `Counted as ${inv.category}.`);
+    }
     return this.pResult(id, "Supplier invoice updated");
   }
 

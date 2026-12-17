@@ -19,7 +19,7 @@ WHERE i.deleted_at IS NULL
 
 _PAYABLE = """
 SELECT s.id, s.supplier_name, s.number, s.amount, s.due_on, s.received_on, s.status, s.source, s.approver_user_id, s.approved_at,
-  s.scheduled_for, s.paid_on, s.po_number, s.spend_record_id, s.block_reason, s.cleared_flags, s.notes, s.created_at,
+  s.scheduled_for, s.paid_on, s.po_number, s.spend_record_id, s.block_reason, s.cleared_flags, s.notes, s.category, s.created_at,
   a.full_name AS approver_name
 FROM supplier_invoices s
 LEFT JOIN users a ON a.id = s.approver_user_id
@@ -32,7 +32,7 @@ _RECEIVABLE_COLUMNS = (
 )  # fmt: skip
 _PAYABLE_COLUMNS = (
     "supplier_name", "number", "amount", "due_on", "status", "approver_user_id", "approved_at", "approved_by", "scheduled_for", "paid_on",
-    "po_number", "spend_record_id", "block_reason", "cleared_flags", "notes",
+    "po_number", "spend_record_id", "block_reason", "cleared_flags", "notes", "category",
 )  # fmt: skip
 
 
@@ -175,16 +175,91 @@ class InvoicingStore:
         return self._rows(
             """
             SELECT e.event, e.detail, e.automated, e.created_at, e.subject_kind AS kind, e.subject_id AS subject_id, u.full_name AS actor,
-              COALESCE(i.number, s.number, '') AS number, COALESCE(c.full_name, s.supplier_name, '') AS who
+              COALESCE(i.number, s.number, '') AS number, COALESCE(c.full_name, s.supplier_name, x.vendor, b.category, ci.title, '') AS who
             FROM invoice_events e
             LEFT JOIN users u ON u.id = e.actor_user_id
             LEFT JOIN invoices i ON i.id = e.subject_id
             LEFT JOIN contacts c ON c.id = i.contact_id
             LEFT JOIN supplier_invoices s ON s.id = e.subject_id
+            LEFT JOIN expenses x ON x.id = e.subject_id
+            LEFT JOIN budgets b ON b.id = e.subject_id
+            LEFT JOIN compliance_items ci ON ci.id = e.subject_id
             ORDER BY e.created_at DESC LIMIT %(n)s
             """,
             {"n": limit},
         )
+
+    # expenses, budgets, compliance ------------------------------------------------------------
+
+    _EXPENSE = """
+        SELECT x.id, x.spent_on, x.vendor, x.description, x.amount, x.category, x.status, x.source, x.receipt_text, x.contact_id, x.invoice_id,
+          x.submitted_by, x.decided_by, x.decided_at, x.reject_reason, x.created_at,
+          c.full_name AS contact_name, i.number AS invoice_number, u.full_name AS submitter, d.full_name AS decider
+        FROM expenses x
+        LEFT JOIN contacts c ON c.id = x.contact_id
+        LEFT JOIN invoices i ON i.id = x.invoice_id
+        LEFT JOIN users u ON u.id = x.submitted_by
+        LEFT JOIN users d ON d.id = x.decided_by
+        WHERE x.deleted_at IS NULL
+    """
+
+    def expenses(self) -> list[dict]:
+        return self._rows(self._EXPENSE + " ORDER BY x.spent_on DESC, x.created_at DESC LIMIT 500")
+
+    def expense(self, expense_id: str) -> dict | None:
+        return self._one(self._EXPENSE + " AND x.id = %(id)s", {"id": expense_id})
+
+    def insert_expense(self, fields: dict) -> str:
+        columns = list(fields)
+        marks = ", ".join(f"%({name})s" for name in columns)
+        row = self._conn.execute(
+            f"INSERT INTO expenses (tenant_id, {', '.join(columns)}) VALUES (app_tenant(), {marks}) RETURNING id",  # noqa: S608
+            fields,
+        ).fetchone()
+        return str((row or {})["id"])
+
+    def update_expense(self, expense_id: str, fields: dict) -> None:
+        sets = ", ".join(f"{name} = %({name})s" for name in fields)
+        self._conn.execute(f"UPDATE expenses SET {sets}, updated_at = now() WHERE id = %(id)s AND deleted_at IS NULL", {**fields, "id": expense_id})  # noqa: S608
+
+    def budgets(self) -> list[dict]:
+        return self._rows("SELECT id, category, monthly_amount, alert_at_pct FROM budgets ORDER BY category")
+
+    def upsert_budget(self, category: str, amount: float, alert: int) -> tuple[str, bool]:
+        before = self._one("SELECT id, monthly_amount, alert_at_pct FROM budgets WHERE category = %(c)s", {"c": category})
+        row = self._conn.execute(
+            """
+            INSERT INTO budgets (tenant_id, category, monthly_amount, alert_at_pct) VALUES (app_tenant(), %(c)s, %(a)s, %(p)s)
+            ON CONFLICT (tenant_id, category) DO UPDATE SET monthly_amount = EXCLUDED.monthly_amount, alert_at_pct = EXCLUDED.alert_at_pct, updated_at = now()
+            RETURNING id
+            """,
+            {"c": category, "a": amount, "p": alert},
+        ).fetchone()
+        changed = before is None or float(before["monthly_amount"]) != amount or before["alert_at_pct"] != alert
+        return str((row or {})["id"]), changed
+
+    def delete_budget(self, budget_id: str) -> None:
+        self._conn.execute("DELETE FROM budgets WHERE id = %(id)s", {"id": budget_id})
+
+    def compliance_items(self) -> list[dict]:
+        return self._rows("SELECT id, title, kind, due_on, note, done_at FROM compliance_items WHERE deleted_at IS NULL ORDER BY due_on, created_at LIMIT 200")
+
+    def insert_compliance(self, fields: dict, user_id: str) -> str:
+        row = self._conn.execute(
+            """
+            INSERT INTO compliance_items (tenant_id, title, kind, due_on, note, created_by)
+            VALUES (app_tenant(), %(title)s, %(kind)s, %(due_on)s, %(note)s, %(u)s) RETURNING id
+            """,
+            {**fields, "u": user_id},
+        ).fetchone()
+        return str((row or {})["id"])
+
+    def set_compliance_done(self, item_id: str, done: bool) -> bool:
+        result = self._conn.execute(
+            "UPDATE compliance_items SET done_at = CASE WHEN %(d)s THEN now() ELSE NULL END WHERE id = %(id)s AND deleted_at IS NULL",
+            {"d": done, "id": item_id},
+        )
+        return result.rowcount > 0
 
     def recurring(self) -> list[dict]:
         return self._rows(

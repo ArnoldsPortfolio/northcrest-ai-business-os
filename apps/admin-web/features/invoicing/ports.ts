@@ -1,6 +1,14 @@
 import type {
   Automations,
   AuditItem,
+  Budget,
+  ComplianceInput,
+  ComplianceItem,
+  ExpenseBoard,
+  ExpenseDetail,
+  ExpenseEdit,
+  ExpenseInput,
+  ExpenseResult,
   CaptureInput,
   Cash,
   Dashboard,
@@ -32,6 +40,17 @@ export interface BillingPort {
   sources(): Promise<Sources>;
   automations(): Promise<Automations>;
   audit(): Promise<AuditItem[]>;
+  expenses(): Promise<ExpenseBoard>;
+  expense(id: string): Promise<ExpenseDetail>;
+  budgets(): Promise<Budget[]>;
+  compliance(): Promise<ComplianceItem[]>;
+  createExpense(input: ExpenseInput): Promise<ExpenseResult>;
+  updateExpense(id: string, edit: ExpenseEdit): Promise<ExpenseResult>;
+  approveExpense(id: string): Promise<ExpenseResult>;
+  rejectExpense(id: string, note: string): Promise<ExpenseResult>;
+  saveBudgets(items: Budget[]): Promise<{ message: string; items: Budget[] }>;
+  addCompliance(input: ComplianceInput): Promise<{ message: string; items: ComplianceItem[] }>;
+  completeCompliance(id: string, done: boolean): Promise<{ message: string; items: ComplianceItem[] }>;
 
   createInvoice(input: NewInvoiceInput): Promise<ReceivableResult>;
   updateInvoice(id: string, edit: ReceivableEdit): Promise<ReceivableResult>;

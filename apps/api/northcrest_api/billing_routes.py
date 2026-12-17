@@ -56,6 +56,66 @@ def audit(request: Request, limit: int = 100) -> dict:
     return _run(request, None, lambda desk, user: desk.board.audit(user.role, limit))
 
 
+@router.get("/expenses")
+def expenses(request: Request) -> dict:
+    return _run(request, None, lambda desk, user: desk.finance.expenses(user.role))
+
+
+@router.get("/expenses/{expense_id}")
+def expense(expense_id: str, request: Request) -> dict:
+    checked = _record_id(expense_id)
+    return _run(request, None, lambda desk, user: desk.finance.expense(user.role, checked))
+
+
+@router.post("/expenses")
+def create_expense(request: Request, body: dict = Body(...)) -> dict:
+    return _run(request, body, lambda desk, user: desk.create_expense(user.role, user.user_id, body))
+
+
+@router.patch("/expenses/{expense_id}")
+def update_expense(expense_id: str, request: Request, body: dict = Body(...)) -> dict:
+    checked = _record_id(expense_id)
+    return _run(request, body, lambda desk, user: desk.update_expense(user.role, user.user_id, checked, body))
+
+
+@router.post("/expenses/{expense_id}/approve")
+def approve_expense(expense_id: str, request: Request) -> dict:
+    checked = _record_id(expense_id)
+    return _run(request, None, lambda desk, user: desk.decide_expense(user.role, user.user_id, checked, True))
+
+
+@router.post("/expenses/{expense_id}/reject")
+def reject_expense(expense_id: str, request: Request, body: dict = Body(...)) -> dict:
+    checked = _record_id(expense_id)
+    return _run(request, body, lambda desk, user: desk.decide_expense(user.role, user.user_id, checked, False, body.get("note")))
+
+
+@router.get("/budgets")
+def budgets(request: Request) -> dict:
+    return _run(request, None, lambda desk, user: desk.finance.budgets(user.role))
+
+
+@router.put("/budgets")
+def save_budgets(request: Request, body: dict = Body(...)) -> dict:
+    return _run(request, body, lambda desk, user: desk.save_budgets(user.role, user.user_id, body.get("items")))
+
+
+@router.get("/compliance")
+def compliance(request: Request) -> dict:
+    return _run(request, None, lambda desk, user: desk.finance.compliance(user.role))
+
+
+@router.post("/compliance")
+def add_compliance(request: Request, body: dict = Body(...)) -> dict:
+    return _run(request, body, lambda desk, user: desk.add_compliance(user.role, user.user_id, body))
+
+
+@router.post("/compliance/{item_id}/done")
+def complete_compliance(item_id: str, request: Request, body: dict = Body(...)) -> dict:
+    checked = _record_id(item_id)
+    return _run(request, body, lambda desk, user: desk.complete_compliance(user.role, user.user_id, checked, bool(body.get("done", True))))
+
+
 @router.get("/sources")
 def sources(request: Request) -> dict:
     return _run(request, None, lambda desk, user: desk.board.sources(user.role))
