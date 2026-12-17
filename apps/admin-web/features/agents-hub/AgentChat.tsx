@@ -164,7 +164,7 @@ export function AgentChat({ agentKey }: { agentKey: string }) {
   }
 
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-1.5rem)] w-full max-w-lg flex-col md:max-w-xl">
+    <div className="mx-auto flex min-h-[calc(100dvh-1.5rem)] w-full max-w-lg flex-col md:max-w-xl lg:max-w-4xl 2xl:max-w-5xl">
       <header className="flex items-center gap-2">
         <Link href="/agents" aria-label="Back to Agents" className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-ink">
           <ChevronLeft size={20} aria-hidden />

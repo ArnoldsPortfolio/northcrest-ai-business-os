@@ -49,7 +49,7 @@ export function SuggestionTiles({
 }) {
   if (tiles.length === 0) return null;
   return (
-    <section aria-label="Suggestions" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+    <section aria-label="Suggestions" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
       {tiles.map((tile) => (
         <button
           key={tile.id}

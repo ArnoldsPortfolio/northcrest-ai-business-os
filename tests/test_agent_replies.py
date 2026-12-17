@@ -138,3 +138,37 @@ def test_next_steps_follow_the_topic_of_the_conversation():
     assert plain[0] == "quote_needs_review"
     assert about_invoices[0] == "invoice_unpaid"
     assert Decimal("0") < steps.propose(fleet, "t1", "invoice")[0].score  # stored score is untouched by topic
+
+
+def test_followups_come_from_the_conversation_and_skip_asked_tasks():
+    from northcrest_assistant.suggestions import followups
+
+    raw = (
+        'Sure: [{"title": "Draft invoice reminder", "reason": "The 420 balance is open."}, '
+        '{"title": "Which leads called?", "reason": "x"}, {"title": "", "reason": "y"}]'
+    )
+    items = followups.parse(raw, asked=["which leads called?"])
+    assert [item["title"] for item in items] == ["Draft invoice reminder"]
+    shaped = followups.present(items, "t1")[0]
+    assert shaped["prompt"] == "Draft invoice reminder" and shaped["action_kind"] == "follow_up" and shaped["gate_kind"] == "none"
+    assert followups.parse("not json at all") == []
+
+
+def test_live_turn_uses_model_followups_and_falls_back_to_desk():
+    from northcrest_assistant.live_turn import LiveTurn, TokenSource
+
+    class Tokens(TokenSource):
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def stream(self, messages):
+            self.calls += 1
+            yield "Reply text." if self.calls == 1 else '[{"title": "Check the water heater quote", "reason": "It was just discussed."}]'
+
+    class Threads:
+        def append_message(self, message):
+            return {"id": "m", "body": message.body}
+
+    turn = LiveTurn(Threads(), Tokens(), lambda thread_id: [{"title": "desk", "action_kind": "open_quote_review"}])
+    list(turn.play("t1", "Tell me about the quote", "text", []))
+    assert [item["title"] for item in turn.suggestions] == ["Check the water heater quote"]
