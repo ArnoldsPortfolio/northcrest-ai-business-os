@@ -4,9 +4,11 @@ import { PipelineBoard } from "@/features/pipeline/components/PipelineBoard";
 import { cn } from "@/lib/utils";
 import { useRouter, useSearchParams } from "next/navigation";
 import { salesHref, salesView } from "../view";
+import { CompaniesTable } from "./CompaniesTable";
 import { SalesBoard } from "./SalesBoard";
 
 const VIEWS = [
+  { id: "companies", label: "Companies" },
   { id: "leads", label: "Leads" },
   { id: "pipeline", label: "Pipeline" },
 ] as const;
@@ -38,7 +40,7 @@ export function SalesDesk() {
           );
         })}
       </div>
-      {view === "pipeline" ? <PipelineBoard /> : <SalesBoard />}
+      {view === "companies" ? <CompaniesTable /> : view === "pipeline" ? <PipelineBoard /> : <SalesBoard />}
     </div>
   );
 }

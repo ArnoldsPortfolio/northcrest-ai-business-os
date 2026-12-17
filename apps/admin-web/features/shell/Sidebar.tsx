@@ -166,6 +166,16 @@ export function Sidebar() {
   }, [collapsed, ready]);
   useEffect(() => onDeskNav(() => setPhoneOpen(true)), []);
   useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "b") {
+        event.preventDefault();
+        setCollapsed((value) => !value);
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  useEffect(() => {
     if (!phoneOpen) return undefined;
     return releaseScrollLock();
   }, [phoneOpen]);
@@ -192,10 +202,22 @@ export function Sidebar() {
           phoneOpen
             ? "fixed inset-y-0 left-0 z-50 w-60 px-3 shadow-2xl max-md:!bg-[var(--card)] max-md:backdrop-blur-none"
             : "sticky top-0 z-40 h-dvh w-[4.25rem] px-1.5",
-          "md:static md:z-auto md:h-auto md:min-h-screen md:py-4 md:shadow-[8px_0_32px_-12px_rgb(0_0_0/0.45)]",
+          "md:sticky md:top-0 md:z-auto md:h-dvh md:overflow-y-auto md:py-4 md:shadow-[8px_0_32px_-12px_rgb(0_0_0/0.45)]",
           collapsed ? "md:w-[4.5rem] md:px-2" : "md:w-60 md:px-3",
         )}
       >
+        <button
+          type="button"
+          aria-expanded={!collapsed}
+          aria-controls="desk-sidebar"
+          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          title="Toggle sidebar (Ctrl or Cmd + B)"
+          onClick={() => setCollapsed((value) => !value)}
+          className="mb-2 hidden items-center justify-center gap-2 rounded-xl px-2 py-2 text-sm text-muted hover:bg-ink/5 hover:text-ink md:flex"
+        >
+          {collapsed ? <ChevronRight size={16} aria-hidden /> : <ChevronLeft size={16} aria-hidden />}
+          {collapsed ? null : <span>Collapse</span>}
+        </button>
         <button
           type="button"
           className={cn(
@@ -263,17 +285,6 @@ export function Sidebar() {
             <Mic size={16} aria-hidden />
           </button>
         ) : null}
-        <button
-          type="button"
-          aria-expanded={!collapsed}
-          aria-controls="desk-sidebar"
-          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          onClick={() => setCollapsed((value) => !value)}
-          className="mt-3 hidden items-center justify-center gap-2 rounded-xl px-2 py-2 text-sm text-muted hover:bg-ink/5 hover:text-ink md:flex"
-        >
-          {collapsed ? <ChevronRight size={16} aria-hidden /> : <ChevronLeft size={16} aria-hidden />}
-          {collapsed ? null : <span>Collapse</span>}
-        </button>
       </aside>
     </>
   );
