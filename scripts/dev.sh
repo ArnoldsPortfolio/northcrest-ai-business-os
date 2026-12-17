@@ -6,6 +6,7 @@ cd "$ROOT"
 export NORTHCREST_ENV=local
 export SESSION_SECRET="${SESSION_SECRET:-local-dev-only-change-me}"
 export DEMO_PASSWORD="${DEMO_PASSWORD:-summit-peak-demo}"
+export SEED_DEMO_DATA="${SEED_DEMO_DATA:-1}"
 export DATABASE_URL="${DATABASE_URL:-postgresql://northcrest_app:northcrest_app@localhost:5432/northcrest}"
 export DATABASE_URL_MIGRATE="${DATABASE_URL_MIGRATE:-postgresql://postgres:postgres@localhost:5432/northcrest}"
 export DATABASE_URL_WORKER="${DATABASE_URL_WORKER:-postgresql://northcrest_worker:northcrest_worker@localhost:5432/northcrest}"

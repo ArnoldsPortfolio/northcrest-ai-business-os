@@ -308,8 +308,9 @@ def simulate_lead(body: LeadBody, request: Request) -> dict:
         for event in events:
             recorder.record(event)
         allowed = records.granted("sms", body.phone)
+        company = conn.execute("SELECT name FROM tenants WHERE id = app_tenant()").fetchone()
         MessageRepository(conn).insert(
-            f"Hi {body.name}, Summit Peak received your request about {body.problem}.",
+            f"Hi {body.name}, {(company or {}).get('name') or 'we'} received your request about {body.problem}.",
             "outbound",
             "sms",
             not allowed,

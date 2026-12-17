@@ -408,4 +408,10 @@ def _metrics_and_activity(conn, tenant_id: str) -> None:
 
 
 if __name__ == "__main__":
-    seed(os.environ["DATABASE_URL_MIGRATE"], os.environ.get("DEMO_PASSWORD", "summit-peak-demo"))
+    # Demo companies and fictional people only when asked. A real deployment runs bootstrap and gets none.
+    if os.environ.get("SEED_DEMO_DATA", "").strip() == "1":
+        seed(os.environ["DATABASE_URL_MIGRATE"], os.environ.get("DEMO_PASSWORD", "summit-peak-demo"))
+    else:
+        from northcrest_db.bootstrap import main as bootstrap_main
+
+        bootstrap_main()

@@ -46,6 +46,7 @@ services:
     environment:
       DATABASE_URL_MIGRATE: postgresql://northcrest:northcrest@postgres:5432/northcrest
       DEMO_PASSWORD: summit-peak-demo
+      SEED_DEMO_DATA: "1"
       PLATFORM_ADMIN_PASSWORD: ${PLATFORM_ADMIN_PASSWORD:-}
       NORTHCREST_PLATFORM_DB_PASSWORD: northcrest_platform
     command: ["sh", "-c", "python -m northcrest_db.migrate && python -m northcrest_db.seed"]
@@ -62,6 +63,7 @@ services:
       NORTHCREST_ENV: local
       SESSION_SECRET: local-dev-only-change-me
       DEMO_PASSWORD: summit-peak-demo
+      SEED_DEMO_DATA: "1"
       PLATFORM_ADMIN_PASSWORD: ${PLATFORM_ADMIN_PASSWORD:-}
       HOSTING_TARGET: budget_vm
       AGENT_RUNTIME: http

@@ -32,6 +32,8 @@ jobs:
       NORTHCREST_ENV: local
       SESSION_SECRET: local-dev-only-change-me
       DEMO_PASSWORD: summit-peak-demo
+      # The tests sign in as the fictional demo staff, so CI seeds them.
+      SEED_DEMO_DATA: "1"
       # Ephemeral CI database only. Staging sets its own value outside git.
       PLATFORM_ADMIN_PASSWORD: ci-platform-admin
     steps:

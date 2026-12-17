@@ -25,7 +25,20 @@ Set these on the API service, per environment (staging and production are differ
 | `DATABASE_URL_PLATFORM` | `northcrest_platform` connection. Required. There is no localhost fallback. |
 | `DEMO_PASSWORD` | Used only when seed creates the fictional tenant staff. Set it per environment so the in-code local default is not the one that runs. |
 | `PLATFORM_ADMIN_PASSWORD` | Password for the seeded platform admin `admin@test.com`. Required when seed creates that account. Set it per environment. Do not commit a value. Staging updates that row in the database separately. |
+| `SEED_DEMO_DATA` | Leave unset on real deployments. Only `1` creates the fictional demo companies and people. |
+| `COMPANY_NAME`, `OWNER_EMAIL`, `OWNER_PASSWORD` | When all three are set, start creates your real company and its first owner (once). Optional: `OWNER_FULL_NAME`, `COMPANY_TIMEZONE`. The owner sees first-run setup on first sign-in. Keep `OWNER_PASSWORD` in Railway only. |
 | `ENABLE_API_DOCS` | Leave unset or `false`. Docs stay off on staging and production even if this is true, because `NORTHCREST_ENV` is not local. |
+
+### Removing the demo companies from an existing database
+
+A database that was started with demo data still holds Summit Peak and Red Mesa (and demo records in North Crest). Nothing deletes them on deploy. Set `COMPANY_NAME`, `OWNER_EMAIL` and `OWNER_PASSWORD`, redeploy, and confirm you can sign in as that owner. Then, from a Railway shell on the API service:
+
+```bash
+python -m northcrest_db.purge_demo          # lists what would be removed
+python -m northcrest_db.purge_demo --yes    # removes it
+```
+
+It refuses to run when no real owner exists. The platform admin and the built-in workflows stay. This cannot be undone, so take a database backup first.
 
 The worker service, if it is separate, also needs `DATABASE_URL_WORKER` for `northcrest_worker`. It must keep its own start command (`python -m northcrest_worker.main`). It does not use `start-api.sh`.
 
