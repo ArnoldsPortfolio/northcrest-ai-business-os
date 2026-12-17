@@ -156,6 +156,10 @@ class FixedFleet:
         _ = since
         return []
 
+    def sales_summary(self, start: datetime, end: datetime, limit: int = 5) -> dict:
+        _ = (start, end, limit)
+        return {"revenue": "0", "payments": 0, "top_sellers": []}
+
 
 def waiting_quote_fleet() -> FixedFleet:
     return FixedFleet(

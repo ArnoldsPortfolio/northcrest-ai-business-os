@@ -39,3 +39,7 @@ class OwnerSend:
             return {"sent": False, "reason": "No consent is recorded for that channel. Nothing was sent."}
         self._messages.insert(cleaned, "outbound", channel, False, "")
         return {"sent": True, "reason": "Sent after the consent check."}
+
+    def log_own(self, body: str) -> None:
+        """Mail to the owner's own address. No consent is needed, but the send is still logged."""
+        self._messages.insert(body.strip(), "outbound", "email", False, "")

@@ -5,6 +5,7 @@ import { SendConfirm } from "@/features/agents-hub/SendConfirm";
 import { agentChips } from "@/features/agents-hub/chips";
 import { draftFromReply } from "@/features/agents-hub/drafts";
 import { canUseAssistant } from "@/features/assistant/access";
+import { ActionCards } from "@/features/assistant/components/ActionCards";
 import { HistoryButton, HistoryPanel, RecentChats } from "@/features/assistant/components/ChatHistoryPanel";
 import { MessageBubble } from "@/features/assistant/components/MessageBubble";
 import { MessageList } from "@/features/assistant/components/MessageList";
@@ -110,7 +111,14 @@ export function HomeScreen() {
               <MessageBubble message={{ id: "pending-owner", role: "owner", modality: "text", body: pending, model: null }} />
             ) : null}
             {thread.sending ? <p className="text-sm text-muted">{thread.live || "Typing"}</p> : null}
-            {!thread.sending && messages.length > 0 ? (
+            <ActionCards
+              actions={thread.actions}
+              busy={thread.acting || thread.sending}
+              onConfirm={(id) => void thread.confirmAction(id)}
+              onCancel={(id) => void thread.cancelAction(id)}
+              onConfirmAll={() => void thread.confirmAll()}
+            />
+            {!thread.sending && messages.length > 0 && !thread.actions.some((item) => item.status === "proposed") ? (
               <SuggestionTiles
                 tiles={keepTiles(tilesFromSuggestions(thread.suggestions, 3, ownerBodies), agentChips("personal-assistant"), ownerBodies)}
                 disabled={thread.sending}

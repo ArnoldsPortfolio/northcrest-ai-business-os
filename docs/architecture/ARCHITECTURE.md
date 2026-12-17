@@ -2,7 +2,7 @@
 
 Status: **proposed design, waiting for Arnold Morales to review.** Nothing is deployed.
 
-The Personal Assistant Agent is in the product. See [ADR 0015](../adr/0015-personal-assistant-agent.md) and [ADR 0016](../adr/0016-assistant-elevenlabs-voice.md). Every agent follows the shared policy in [ADR 0019](../adr/0019-agent-self-governance.md). It is a desk chat for the owner and dispatcher. It is not one of F1–F23. Spoken replies use ElevenLabs when a key is set, and the browser's speech synthesis when it is not. Memory learning and the event-driven suggestion worker are later phases.
+The Personal Assistant Agent is in the product. See [ADR 0015](../adr/0015-personal-assistant-agent.md) and [ADR 0016](../adr/0016-assistant-elevenlabs-voice.md). Every agent follows the shared policy in [ADR 0019](../adr/0019-agent-self-governance.md). It is a desk chat for the owner and dispatcher. It is not one of F1–F23. Spoken replies use ElevenLabs when a key is set, and the browser's speech synthesis when it is not. The owner can ask it to add a contact, schedule a meeting, create a task or send an email. It only proposes these; each runs after the owner taps Confirm (see "Owner-confirmed actions"). Memory learning and the event-driven suggestion worker are later phases.
 
 This document is the design he can read from top to bottom. Decisions that would be expensive to undo are ADRs in [docs/adr](../adr). How agents behave is in [docs/agents](../agents/README.md). The requirements record is [docs/BUSINESS_REQUIREMENTS_RECORD.md](../BUSINESS_REQUIREMENTS_RECORD.md). Proposed product requirements that are not in that record yet start with [Agent personas and avatars](../requirements/agent-personas-and-avatars.md).
 
@@ -324,6 +324,14 @@ classDiagram
 ```
 
 `MockModelAdapter` is used when `OPENAI_API_KEY` is empty. Amounts in that reply are copied from the fleet snapshot. See [ADR 0015](../adr/0015-personal-assistant-agent.md).
+
+### Owner-confirmed actions
+
+While the reply streams, `AssistantService` starts one parallel model call that turns an instruction ("add a contact, book a meeting tomorrow at 1, email me my week") into up to six proposed actions. A cheap keyword gate skips plain questions, and only the owner role gets proposals. Each proposal is validated in `northcrest_assistant/actions.py` and stored in `assistant_actions` (migration 0022) with status `proposed`. The final stream event carries them as `actions`, and the desk shows one card each with Confirm, Cancel and Confirm all.
+
+`POST /v1/assistant/actions/{id}/confirm` and `/cancel` go through `ActionService`. It locks the row (`FOR UPDATE`), runs the write inside a savepoint, and records `done`, `failed` or `cancelled` with a plain note. Confirming twice runs it once. The browser sends only the id, never the content. Writes: `contacts`, `team_meetings`, `tasks`. Email goes through `SmtpMailer` (`EMAIL_SMTP_HOST`, `EMAIL_SMTP_PORT`, `EMAIL_SMTP_USER`, `EMAIL_SMTP_PASSWORD`, `EMAIL_FROM`). With no host set the receipt says email is not set up and nothing is sent. Mail to the owner's own address skips the consent check; any other address goes through `OwnerSend` and the consent book. Consent, recording and quiet-hours wording stays a marked placeholder.
+
+The `sales_summary` read tool and the "this month" block in the live prompt answer revenue and best-seller questions. Money received counts payments with status paid, succeeded, completed or captured. Best sellers come from accepted quotes.
 
 ### Spoken assistant reply
 

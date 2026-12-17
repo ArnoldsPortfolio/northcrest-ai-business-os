@@ -1,6 +1,6 @@
 """Read-only tools. None of them send, book, price, or change settings."""
 
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
 from northcrest_assistant.agent_catalog import PLACEHOLDER_REASON, PLACEHOLDER_TOOLS
 from northcrest_assistant.ports import ClockPort, FleetReadPort
@@ -18,6 +18,16 @@ _LISTS = {
     "list_reviews": "reviews",
     "list_payments": "payments",
 }
+
+
+_MAX_DAYS = 366
+
+
+def _day(value) -> datetime | None:
+    try:
+        return datetime.strptime(str(value), "%Y-%m-%d").replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
 
 
 class ToolCatalog:
@@ -47,6 +57,16 @@ class ToolCatalog:
                 "recent_events",
                 "Recent domain events for this tenant. Payloads are ids and statuses.",
                 {"type": "object", "properties": {"limit": {"type": "integer"}}, "additionalProperties": False},
+            ),
+            ToolSpec(
+                "sales_summary",
+                "Money received and best-selling items for one period. Dates are YYYY-MM-DD. Start is included, end is not. "
+                "At most 366 days. Leave both out for this month so far.",
+                {
+                    "type": "object",
+                    "properties": {"start": {"type": "string"}, "end": {"type": "string"}},
+                    "additionalProperties": False,
+                },
             ),
             ToolSpec(
                 "propose_banned_term",
@@ -102,18 +122,29 @@ class ToolRunner:
         if name in _LISTS:
             kind = _LISTS[name]
             return {"kind": kind, "records": self._fleet.list_records(kind, self._limit(arguments.get("limit"), 20))}
-        if name == "fleet_counts":
-            return {"counts": self._fleet.counts()}
-        if name == "fleet_metrics":
-            return {"metrics": self._fleet.metrics()}
-        if name == "fleet_activity":
-            return {"activity": self._fleet.activity(self._limit(arguments.get("limit"), 20))}
-        if name == "list_records":
-            return self._records(arguments)
-        if name == "recent_events":
-            since = self._clock.now() - timedelta(days=7)
-            return {"events": self._fleet.recent_events(since, self._limit(arguments.get("limit"), 20))}
-        return {"error": "unknown_tool"}
+        handler = {
+            "fleet_counts": lambda: {"counts": self._fleet.counts()},
+            "fleet_metrics": lambda: {"metrics": self._fleet.metrics()},
+            "fleet_activity": lambda: {"activity": self._fleet.activity(self._limit(arguments.get("limit"), 20))},
+            "list_records": lambda: self._records(arguments),
+            "recent_events": lambda: self._events(arguments),
+            "sales_summary": lambda: self._sales(arguments),
+        }.get(name)
+        return handler() if handler else {"error": "unknown_tool"}
+
+    def _events(self, arguments: dict) -> dict:
+        since = self._clock.now() - timedelta(days=7)
+        return {"events": self._fleet.recent_events(since, self._limit(arguments.get("limit"), 20))}
+
+    def _sales(self, arguments: dict) -> dict:
+        now = self._clock.now()
+        month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        start, end = _day(arguments.get("start")), _day(arguments.get("end"))
+        if start is None or end is None:
+            start, end = month_start, now + timedelta(days=1)
+        if end <= start or (end - start).days > _MAX_DAYS:
+            return {"error": "bad_period", "reason": f"Use a start before the end and at most {_MAX_DAYS} days."}
+        return {"period": {"start": start.date().isoformat(), "end": end.date().isoformat()}, **self._fleet.sales_summary(start, end)}
 
     def _records(self, arguments: dict) -> dict:
         kind = str(arguments.get("kind") or "")

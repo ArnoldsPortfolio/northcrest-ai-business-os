@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { beginSpokenTurn, speakReply } from "../chat-voice";
 import type { AssistantPort } from "../ports";
-import type { AssistantStatus, Suggestion, ThreadDetail, ThreadSummary, TurnResult } from "../types";
+import type { AssistantStatus, ProposedAction, Suggestion, ThreadDetail, ThreadSummary, TurnResult } from "../types";
 import { appendTurn, loadAssistant } from "../view-models";
 import type { ReplyPlayback } from "../voice/types";
 
@@ -20,8 +20,12 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
   const [live, setLive] = useState("");
   const [outboundDraft, setOutboundDraft] = useState<TurnResult["outboundDraft"]>(null);
   const [threads, setThreads] = useState<ThreadSummary[]>([]);
+  const [actions, setActions] = useState<ProposedAction[]>([]);
+  const [acting, setActing] = useState(false);
   const detailRef = useRef(detail);
   detailRef.current = detail;
+  const actionsRef = useRef(actions);
+  actionsRef.current = actions;
   const sendingRef = useRef(false);
   const agentRef = useRef(agentKey);
   agentRef.current = agentKey;
@@ -34,6 +38,7 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
       .then((loaded) => {
         if (cancelled) return;
         setDetail(loaded.detail);
+        setActions([]);
         setStatus(loaded.status);
         setSuggestions(loaded.suggestions);
         setError("");
@@ -90,6 +95,7 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
       const nextStatus = await port.status();
       setDetail(appendTurn(current, cleaned, turn, modality));
       setOutboundDraft(turn.outboundDraft ?? null);
+      setActions(turn.actions ?? []);
       setSuggestions(turn.suggestions.length > 0 ? turn.suggestions : await port.listSuggestions().catch(() => []));
       setStatus(nextStatus);
       setLive("");
@@ -129,6 +135,7 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
     if (agentRef.current !== key) return;
     setThreads(listed.some((item) => item.id === created.id) ? listed : [created, ...listed]);
     setDetail({ thread: created, messages: [] });
+    setActions([]);
     setOutboundDraft(null);
     setDraft("");
     setError("");
@@ -140,6 +147,7 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
     const next = await port.getThread(id);
     if (agentRef.current !== key) return;
     setDetail(next);
+    setActions([]);
     setOutboundDraft(null);
     setDraft("");
     setError("");
@@ -168,11 +176,50 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
       setThreads(listed);
       setDetail(await port.getThread(listed[0].id));
     }
+    setActions([]);
     setOutboundDraft(null);
     setDraft("");
   }
 
+  function replaceAction(saved: ProposedAction) {
+    setActions((current) => current.map((item) => (item.id === saved.id ? saved : item)));
+  }
+
+  async function runAction(id: string, run: (actionId: string) => Promise<ProposedAction>) {
+    setActing(true);
+    try {
+      replaceAction(await run(id));
+      setError("");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "That action did not go through.");
+    } finally {
+      setActing(false);
+    }
+  }
+
+  const confirmAction = (id: string) => runAction(id, (actionId) => port.confirmAction(actionId));
+  const cancelAction = (id: string) => runAction(id, (actionId) => port.cancelAction(actionId));
+
+  async function confirmAll() {
+    setActing(true);
+    try {
+      for (const item of actionsRef.current.filter((row) => row.status === "proposed")) {
+        replaceAction(await port.confirmAction(item.id));
+      }
+      setError("");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "That action did not go through.");
+    } finally {
+      setActing(false);
+    }
+  }
+
   return {
+    actions,
+    acting,
+    confirmAction,
+    cancelAction,
+    confirmAll,
     detail,
     status,
     suggestions,

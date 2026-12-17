@@ -4,6 +4,7 @@ import type {
   AgentProfile,
   AssistantMessage,
   AssistantStatus,
+  ProposedAction,
   Suggestion,
   ThreadDetail,
   ThreadSummary,
@@ -264,6 +265,64 @@ export class MockAssistantAdapter implements AssistantPort {
     return this.suggestions.map((item) => ({ ...item }));
   }
 
+  private actionRows = new Map<string, ProposedAction>();
+
+  /** Demo only: reads the message for contact, meeting, task and email asks. The live API asks the model. */
+  private proposeActions(text: string): ProposedAction[] {
+    const found: Omit<ProposedAction, "id" | "status" | "note" | "href">[] = [];
+    if (/contact/i.test(text)) {
+      found.push({
+        kind: "add_contact",
+        summary: "Add contact Valerie Michaels",
+        details: { Name: "Valerie Michaels", Email: "val@example.com" },
+      });
+    }
+    if (/meeting|schedule/i.test(text)) {
+      found.push({
+        kind: "create_meeting",
+        summary: "Schedule $1 million business deal with Val",
+        details: { When: "Tomorrow, 1:00 PM", Minutes: "60" },
+      });
+    }
+    if (/task|remind/i.test(text)) {
+      found.push({ kind: "create_task", summary: "Create task: Make proposal for Val", details: { Due: "Today" } });
+    }
+    if (/email/i.test(text)) {
+      found.push({
+        kind: "send_email",
+        summary: "Email: Your week ahead",
+        details: { To: "You", Subject: "Your week ahead", Body: "Meetings for the next 7 days, plus a quote to end on." },
+      });
+    }
+    return found.map((item) => {
+      this.seq += 1;
+      const row: ProposedAction = { ...item, id: `action-${this.seq}`, status: "proposed", note: "", href: "" };
+      this.actionRows.set(row.id, row);
+      return { ...row };
+    });
+  }
+
+  async confirmAction(actionId: string): Promise<ProposedAction> {
+    const row = this.actionRows.get(actionId);
+    if (!row) throw new Error("That action was not found.");
+    if (row.status === "proposed") {
+      row.status = row.kind === "send_email" ? "failed" : "done";
+      row.note = row.kind === "send_email" ? "Email isn't set up on this server. Nothing was sent." : "Saved.";
+      row.href = row.kind === "create_meeting" ? "/dispatch" : "";
+    }
+    return { ...row };
+  }
+
+  async cancelAction(actionId: string): Promise<ProposedAction> {
+    const row = this.actionRows.get(actionId);
+    if (!row) throw new Error("That action was not found.");
+    if (row.status === "proposed") {
+      row.status = "cancelled";
+      row.note = "Cancelled. Nothing was changed.";
+    }
+    return { ...row };
+  }
+
   async streamMessage(threadId: string, text: string, onDelta: (delta: string) => void): Promise<TurnResult> {
     const turn = await this.sendMessage(threadId, text);
     onDelta(turn.reply.body);
@@ -296,7 +355,7 @@ export class MockAssistantAdapter implements AssistantPort {
     const suggestions = aboutMoney
       ? [...all].sort((a, b) => Number(b.actionKind === "follow_up_invoice") - Number(a.actionKind === "follow_up_invoice"))
       : all;
-    return { reply, suggestions, memoriesProposed: [], mode: "mock" };
+    return { reply, suggestions, memoriesProposed: [], mode: "mock", actions: this.proposeActions(text) };
   }
 
   private requireThread(threadId: string): StoredThread {

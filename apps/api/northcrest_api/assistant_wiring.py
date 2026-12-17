@@ -4,6 +4,7 @@ import logging
 import os
 from dataclasses import dataclass
 
+from northcrest_adapters.action_store import PostgresActionStore
 from northcrest_adapters.assistant_store import AssistantSuggestionRepository, AssistantThreadStore
 from northcrest_adapters.department_access import PostgresDepartmentAccess
 from northcrest_adapters.elevenlabs_voice import ElevenLabsSynthesizer
@@ -188,6 +189,7 @@ def build_assistant(conn: Connection, binding: ModelBinding | None = None) -> As
         speech_key=_optional_secret("ELEVENLABS_API_KEY"),
         departments=PostgresDepartmentAccess(conn),
         personalities=personalities,
+        action_store=PostgresActionStore(conn),
     )
 
 

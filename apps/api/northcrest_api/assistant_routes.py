@@ -230,6 +230,39 @@ def confirm_outbound(body: OutboundBody, request: Request) -> dict:
     return result
 
 
+@router.post("/actions/{action_id}/confirm")
+def confirm_action(action_id: str, request: Request) -> dict:
+    return _act(request, action_id, lambda service, user: service.confirm(user.role, user.user_id, action_id))
+
+
+@router.post("/actions/{action_id}/cancel")
+def cancel_action(action_id: str, request: Request) -> dict:
+    return _act(request, action_id, lambda service, user: service.cancel(user.role, action_id))
+
+
+def _act(request: Request, action_id: str, action) -> dict:
+    from northcrest_adapters.action_store import PostgresActionStore
+    from northcrest_adapters.email_smtp import SmtpMailer
+    from northcrest_assistant.action_service import ActionService
+    from northcrest_assistant.outbound import OwnerSend
+    from northcrest_db.consent_records import ConsentRepository
+    from northcrest_db.repositories import MessageRepository
+
+    user, database_url = _session(request)
+    _guard(user.role)
+    _thread_id(action_id)
+    try:
+        with tenant_connection(database_url, user.tenant_id) as conn:
+            outbound = OwnerSend(ConsentRepository(conn), MessageRepository(conn))
+            return jsonable(action(ActionService(PostgresActionStore(conn), outbound, SmtpMailer.from_env()), user))
+    except AssistantNotFound as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except AssistantForbidden as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except AssistantRejected as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @router.get("/voice")
 def voice_status(request: Request) -> dict:
     user, _database_url = _session(request)

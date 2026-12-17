@@ -66,6 +66,9 @@ _KINDS = {
 }
 
 
+_RECEIVED = ("paid", "succeeded", "completed", "captured")
+
+
 class PostgresFleetRead:
     def __init__(self, conn: Connection) -> None:
         self._conn = conn
@@ -133,3 +136,32 @@ class PostgresFleetRead:
         if value > 50:
             return 50
         return value
+
+    def sales_summary(self, start: datetime, end: datetime, limit: int = 5) -> dict:
+        """Money received and accepted-quote best sellers for one window. Window is start inclusive, end exclusive."""
+        received = self._conn.execute(
+            """
+            SELECT coalesce(sum(amount), 0) AS total, count(*) AS payments
+            FROM payments
+            WHERE deleted_at IS NULL AND status = ANY(%(received)s) AND created_at >= %(start)s AND created_at < %(end)s
+            """,
+            {"received": list(_RECEIVED), "start": start, "end": end},
+        ).fetchone()
+        sellers = self._conn.execute(
+            """
+            SELECT coalesce(c.name, l.sku) AS name, sum(l.qty) AS units, sum(l.qty * l.unit_price) AS sales
+            FROM quote_lines l
+            JOIN quotes q ON q.id = l.quote_id AND q.deleted_at IS NULL AND q.status = 'accepted'
+            LEFT JOIN catalog_items c ON c.tenant_id = l.tenant_id AND c.sku = l.sku AND c.deleted_at IS NULL
+            WHERE l.deleted_at IS NULL AND q.created_at >= %(start)s AND q.created_at < %(end)s
+            GROUP BY coalesce(c.name, l.sku)
+            ORDER BY sum(l.qty * l.unit_price) DESC
+            LIMIT %(limit)s
+            """,
+            {"start": start, "end": end, "limit": limit},
+        ).fetchall()
+        return {
+            "revenue": str(received["total"]) if received else "0",
+            "payments": int(received["payments"]) if received else 0,
+            "top_sellers": [plain_row(row) for row in sellers],
+        }

@@ -63,6 +63,8 @@ class FleetReadPort(Protocol):
 
     def recent_events(self, since: datetime, limit: int) -> list[dict]: ...
 
+    def sales_summary(self, start: datetime, end: datetime, limit: int = 5) -> dict: ...
+
 
 class ThreadStorePort(Protocol):
     """Threads and messages. The spec's store has no separate port; the service must not import adapters."""
