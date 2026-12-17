@@ -39,6 +39,7 @@ from northcrest_api.harness_routes import router as harness_router
 from northcrest_api.health import HealthStatusFactory
 from northcrest_api.import_routes import router as import_router
 from northcrest_api.insights_routes import router as insights_router
+from northcrest_api.intake_routes import router as intake_router
 from northcrest_api.job_routes import router as job_router
 from northcrest_api.onboarding_routes import router as onboarding_router
 from northcrest_api.platform_routes import router as platform_router
@@ -76,6 +77,7 @@ app.include_router(sales_router)
 app.include_router(spend_router)
 app.include_router(insights_router)
 app.include_router(import_router)
+app.include_router(intake_router)
 app.include_router(team_router)
 app.include_router(job_router)
 _POLICY = StaffPolicy()

@@ -37,6 +37,30 @@ export default function SettingsPage() {
           →
         </span>
       </Link>
+      <Link
+        href="/settings/lead-intake"
+        className="glass-tile flex items-center justify-between gap-3 rounded-3xl p-5 transition-transform duration-200 hover:-translate-y-0.5"
+      >
+        <span>
+          <span className="block text-base font-medium text-ink">Lead sources</span>
+          <span className="block text-sm text-muted">Where new leads come from: web forms, Zapier and Meta lead ads.</span>
+        </span>
+        <span aria-hidden className="text-muted">
+          →
+        </span>
+      </Link>
+      <Link
+        href="/settings/texting"
+        className="glass-tile flex items-center justify-between gap-3 rounded-3xl p-5 transition-transform duration-200 hover:-translate-y-0.5"
+      >
+        <span>
+          <span className="block text-base font-medium text-ink">Texting</span>
+          <span className="block text-sm text-muted">Automatic and manual texts to leads, quiet hours and opt-outs.</span>
+        </span>
+        <span aria-hidden className="text-muted">
+          →
+        </span>
+      </Link>
       <DepartmentSettings />
       <p className="rounded-2xl border border-ink/30 bg-[var(--card)] p-4 text-sm">
         Recording is off. Disclosure, consent, quiet-hours explanation, and deletion copy are placeholders for Arnold or counsel. They are
