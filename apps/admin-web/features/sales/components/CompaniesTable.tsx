@@ -11,7 +11,10 @@ export function CompaniesTable() {
     <section aria-label="Companies" className="space-y-3">
       <div>
         <h1 className="text-lg font-semibold">Companies</h1>
-        <p className="text-sm text-muted">Every company you work with, in one place. {mock ? "These are sample companies for the demo." : "Rows will fill in once companies are added."}</p>
+        <p className="text-sm text-muted">
+          Every company you work with, in one place.{" "}
+          {mock ? "These are sample companies for the demo." : "Rows will fill in once companies are added."}
+        </p>
       </div>
       <div className="glass-tile overflow-x-auto rounded-3xl p-2">
         <table className="w-full min-w-[60rem] border-collapse text-left text-sm">
