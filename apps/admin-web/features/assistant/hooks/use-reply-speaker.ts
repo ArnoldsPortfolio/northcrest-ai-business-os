@@ -55,6 +55,11 @@ export function useReplySpeaker(voice: VoicePort) {
     [],
   );
 
+  /** Call from a click or tap. Lets the browser play a reply later with no click. */
+  const prime = useCallback(() => {
+    playerRef.current?.prime();
+  }, []);
+
   const setActive = useCallback((next: boolean) => {
     playerRef.current?.setEnabled(next);
     setEnabled(next);
@@ -66,5 +71,5 @@ export function useReplySpeaker(voice: VoicePort) {
     setEnabled(next);
   }
 
-  return { enabled, toggle, setActive, playback, stop, speaking, playbackLevel };
+  return { enabled, toggle, setActive, prime, playback, stop, speaking, playbackLevel };
 }

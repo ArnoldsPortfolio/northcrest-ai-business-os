@@ -120,6 +120,7 @@ export function AgentsDesk({ agentKey }: { agentKey: string }) {
 
   async function toggleListen() {
     if (!canChat) return;
+    speaker.prime();
     const next = await listenRef.current?.toggle();
     if (next) applyPhase(next);
   }
@@ -191,7 +192,12 @@ export function AgentsDesk({ agentKey }: { agentKey: string }) {
         ) : null}
       </div>
       {phase === "needs-gesture" ? (
-        <ListenGesturePrompt onAllow={() => void listenRef.current?.start().then((next) => applyPhase(next))} />
+        <ListenGesturePrompt
+          onAllow={() => {
+            speaker.prime();
+            void listenRef.current?.start().then((next) => applyPhase(next));
+          }}
+        />
       ) : null}
       <AgentProfileSheet profile={profile} onClose={() => setProfile(null)} />
       <ConfirmDialog

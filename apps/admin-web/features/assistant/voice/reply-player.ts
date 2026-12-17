@@ -32,6 +32,7 @@ export class ReplyPlayer {
 
   prime(): void {
     this.engine.prime?.();
+    this.fallback.prime?.();
   }
 
   async play(text: string): Promise<PlaybackEngine> {

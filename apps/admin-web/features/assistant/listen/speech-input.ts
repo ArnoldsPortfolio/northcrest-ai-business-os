@@ -32,6 +32,10 @@ export type RecognitionLike = {
 
 export type RecognitionCtor = new () => RecognitionLike;
 
+const RESTART_FIRST_MS = 150;
+const RESTART_RETRY_MS = 500;
+const RESTART_TRIES = 6;
+
 export class BrowserSpeechInput implements SpeechInput {
   private recognition: RecognitionLike | null = null;
   private running = false;
@@ -55,7 +59,7 @@ export class BrowserSpeechInput implements SpeechInput {
     recognition.lang = "en-US";
     recognition.onresult = (event) => this.publish(event);
     recognition.onerror = (event) => this.fail(event.error);
-    recognition.onend = () => this.restart();
+    recognition.onend = () => this.restart(0);
     this.recognition = recognition;
     this.onEvent = onEvent;
     this.running = true;
@@ -94,13 +98,25 @@ export class BrowserSpeechInput implements SpeechInput {
     this.onEvent?.({ type: "error", error: "unavailable" });
   }
 
-  private restart(): void {
+  /** Browsers end recognition on their own (silence, a hiccup). Start it again, a few times if the first try is refused. */
+  private restart(attempt = 0): void {
     if (!this.running || !this.recognition) return;
-    try {
-      this.recognition.start();
-    } catch {
-      this.running = false;
-    }
+    const recognition = this.recognition;
+    globalThis.setTimeout(
+      () => {
+        if (!this.running || this.recognition !== recognition) return;
+        try {
+          recognition.start();
+        } catch {
+          if (attempt < RESTART_TRIES) this.restart(attempt + 1);
+          else {
+            this.running = false;
+            this.onEvent?.({ type: "error", error: "unavailable" });
+          }
+        }
+      },
+      attempt === 0 ? RESTART_FIRST_MS : RESTART_RETRY_MS,
+    );
   }
 }
 
