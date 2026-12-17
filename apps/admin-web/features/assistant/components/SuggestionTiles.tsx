@@ -6,7 +6,7 @@ import type { Suggestion } from "../types";
 export type SuggestionTile = { id: string; title: string; detail?: string; send: string };
 
 /** Each real suggestion becomes one tile. The tile sends the structured prompt, not the reply text. */
-export function tilesFromSuggestions(suggestions: Suggestion[], limit = 3, alreadySent: readonly string[] = []): SuggestionTile[] {
+export function tilesFromSuggestions(suggestions: Suggestion[], limit = 4, alreadySent: readonly string[] = []): SuggestionTile[] {
   const started = new Set(alreadySent.map((body) => body.trim()));
   return clickableSuggestions(suggestions)
     .map((suggestion) => ({
@@ -29,7 +29,7 @@ export function keepTiles(
   tiles: SuggestionTile[],
   prompts: readonly string[],
   alreadySent: readonly string[] = [],
-  limit = 3,
+  limit = 4,
 ): SuggestionTile[] {
   if (tiles.length >= limit) return tiles.slice(0, limit);
   const asked = new Set(alreadySent.map((body) => body.trim()));
@@ -47,25 +47,24 @@ export function SuggestionTiles({
   tiles: SuggestionTile[];
   disabled: boolean;
   onChoose: (text: string) => void;
-  /** One tile per row, for a narrow side panel. */
+  /** Side panel: always two squares across, all tiles shown. */
   narrow?: boolean;
 }) {
   if (tiles.length === 0) return null;
   return (
-    <section
-      aria-label="Suggestions"
-      className={narrow ? "grid grid-cols-1 gap-3" : "grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3"}
-    >
-      {tiles.map((tile) => (
+    <section aria-label="Suggestions" className={narrow ? "grid grid-cols-2 gap-3" : "grid grid-cols-2 gap-3 lg:grid-cols-3"}>
+      {tiles.map((tile, index) => (
         <button
           key={tile.id}
           type="button"
           disabled={disabled}
           onClick={() => onChoose(tile.send)}
-          className="glass-tile flex min-h-28 flex-col justify-between gap-3 rounded-3xl p-5 text-left transition-transform duration-200 hover:-translate-y-0.5 disabled:opacity-50 motion-reduce:transition-none"
+          className={`glass-tile flex aspect-square flex-col justify-between gap-2 overflow-hidden rounded-3xl p-4 text-left transition-transform duration-200 hover:-translate-y-0.5 disabled:opacity-50 motion-reduce:transition-none ${
+            narrow ? "" : "sm:aspect-auto sm:min-h-28 sm:gap-3 sm:p-5"
+          } ${!narrow && index >= 3 ? "lg:hidden" : ""}`}
         >
-          <span className="text-base font-medium leading-snug text-ink">{tile.title}</span>
-          {tile.detail ? <span className="line-clamp-2 text-sm text-muted">{tile.detail}</span> : null}
+          <span className="line-clamp-4 text-base font-medium leading-snug text-ink">{tile.title}</span>
+          {tile.detail ? <span className="line-clamp-2 text-xs text-muted sm:text-sm">{tile.detail}</span> : null}
         </button>
       ))}
     </section>
