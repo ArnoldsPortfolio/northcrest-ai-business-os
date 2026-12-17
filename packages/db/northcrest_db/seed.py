@@ -11,6 +11,7 @@ from psycopg.rows import dict_row
 from northcrest_db.passwords import hash_password
 from northcrest_db.platform_admin import PlatformAdminAccount
 from northcrest_db.repositories import ContactRepository, EventRepository, LeadRepository
+from northcrest_db.seed_billing import seed_billing
 from northcrest_db.session import set_tenant
 from northcrest_db.showcase import seed_showcase
 
@@ -197,6 +198,9 @@ def _pipeline(conn, tenant_id: str, riley_user_id: str) -> None:
     _quote(conn, morgan["id"], "AC diagnostic", Decimal("89.00"), "accepted", False)
     _invoice(conn, parker["id"], Decimal("420.00"), Decimal("420.00"), "day_7")
     _invoice(conn, morgan["id"], Decimal("89.00"), Decimal("0.00"), "paid")
+    owner = conn.execute("SELECT id FROM users WHERE email = 'jordan.hale@summitpeak.example'").fetchone()
+    if owner is not None:
+        seed_billing(conn, str(owner["id"]))
     _review(conn, parker["id"], 5, "public_link_sent")
     _review(conn, avery["id"], 2, "recovery_open")
     conn.execute(

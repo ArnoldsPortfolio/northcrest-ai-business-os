@@ -13,6 +13,9 @@ import type { AssistantPort } from "@/features/assistant/ports";
 import { ApiVoiceAdapter } from "@/features/assistant/voice/api-voice-adapter";
 import { MockVoiceAdapter } from "@/features/assistant/voice/mock-voice-adapter";
 import type { VoicePort } from "@/features/assistant/voice/ports";
+import { ApiBillingAdapter } from "@/features/invoicing/adapters/api-billing-adapter";
+import { MockBillingAdapter } from "@/features/invoicing/adapters/mock-billing-adapter";
+import type { BillingPort } from "@/features/invoicing/ports";
 import { ApiDispatchAdapter } from "@/features/dispatch/adapters/api-dispatch-adapter";
 import { MockDispatchAdapter } from "@/features/dispatch/adapters/mock-dispatch-adapter";
 import type { DispatchPort } from "@/features/dispatch/ports";
@@ -37,6 +40,7 @@ export type Ports = {
   voice: VoicePort;
   listenPreference: ListenPreferencePort;
   dispatch: DispatchPort;
+  billing: BillingPort;
   onboarding: OnboardingPort;
   glance: GlancePort;
   hub: AgentHubPort;
@@ -54,6 +58,7 @@ export function createPorts(mode: string | undefined): Ports {
       voice: new MockVoiceAdapter(),
       listenPreference: new MockListenPreferenceAdapter(),
       dispatch: new MockDispatchAdapter(),
+      billing: new MockBillingAdapter(),
       onboarding: new MockOnboardingAdapter(),
       glance: new MockGlanceAdapter(),
       hub: new MockAgentHubAdapter(),
@@ -69,6 +74,7 @@ export function createPorts(mode: string | undefined): Ports {
     voice: new ApiVoiceAdapter(),
     listenPreference: new ApiListenPreferenceAdapter(),
     dispatch: new ApiDispatchAdapter(),
+    billing: new ApiBillingAdapter(),
     onboarding: new ApiOnboardingAdapter(),
     glance: new ApiGlanceAdapter(source),
     hub: new ApiAgentHubAdapter(),

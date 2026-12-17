@@ -1,5 +1,10 @@
-import { RecordList } from "@/components/record-list";
+import { BillingScreen } from "@/features/invoicing/components/BillingScreen";
+import { Suspense } from "react";
 
 export default function InvoicesPage() {
-  return <RecordList title="Invoices" path="/v1/invoices" empty="No invoices." />;
+  return (
+    <Suspense>
+      <BillingScreen />
+    </Suspense>
+  );
 }
