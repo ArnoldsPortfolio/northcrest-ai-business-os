@@ -291,7 +291,12 @@ export class MockAssistantAdapter implements AssistantPort {
       if (!thread.title.trim()) thread.title = text.trim().slice(0, 80);
       thread.updatedAt = new Date().toISOString();
     }
-    return { reply, suggestions: await this.listSuggestions(), memoriesProposed: [], mode: "mock" };
+    const all = await this.listSuggestions();
+    const aboutMoney = /invoice|unpaid|balance|paid|owe/i.test(text);
+    const suggestions = aboutMoney
+      ? [...all].sort((a, b) => Number(b.actionKind === "follow_up_invoice") - Number(a.actionKind === "follow_up_invoice"))
+      : all;
+    return { reply, suggestions, memoriesProposed: [], mode: "mock" };
   }
 
   private requireThread(threadId: string): StoredThread {

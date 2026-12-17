@@ -61,12 +61,6 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
       if (sendingRef.current || document.visibilityState === "hidden") return;
       const key = agentRef.current;
       port
-        .listSuggestions()
-        .then((next) => {
-          if (agentRef.current === key && !sendingRef.current) setSuggestions(next);
-        })
-        .catch(() => undefined);
-      port
         .listThreads(key)
         .then((listed) => {
           if (agentRef.current === key) setThreads(listed);

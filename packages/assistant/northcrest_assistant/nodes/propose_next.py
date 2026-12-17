@@ -15,13 +15,18 @@ class ProposeNext:
 
     def run(self, state: dict) -> dict:
         agent_key = state.get("agent_key") or PERSONAL_KEY
-        proposed = self._steps.propose(state.get("fleet") or {}, state["thread_id"])
+        proposed = self._steps.propose(state.get("fleet") or {}, state["thread_id"], self._context(state))
         if not proposed:
             if agent_key != PERSONAL_KEY:
                 return {"suggestions": []}
             return {"suggestions": [self._steps.fallback()]}
         stored = [self._keep(item) for item in proposed]
         return {"suggestions": self._presenter.many(stored)}
+
+    def _context(self, state: dict) -> str:
+        """The chat so far: earlier lines, the owner's line, and the reply just written."""
+        lines = [str(item.get("content") or "") for item in state.get("history") or []]
+        return "\n".join([*lines[-3:], str(state.get("user_text") or ""), str(state.get("reply_text") or ""), str(state.get("context") or "")])
 
     def _keep(self, item: NewSuggestion) -> Suggestion:
         inserted = self._suggestions.insert_if_new(item)
