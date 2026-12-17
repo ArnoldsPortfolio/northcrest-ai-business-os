@@ -6,6 +6,7 @@ import { canUseAssistant } from "@/features/assistant/access";
 import { ActionCards } from "@/features/assistant/components/ActionCards";
 import { ListenButton } from "@/features/assistant/components/ListenButton";
 import { MessageBubble } from "@/features/assistant/components/MessageBubble";
+import { SendButton } from "@/features/assistant/components/SendButton";
 import { SuggestionTiles, keepTiles, tilesFromPrompts, tilesFromSuggestions } from "@/features/assistant/components/SuggestionTiles";
 import { useAssistantThread } from "@/features/assistant/hooks/use-assistant-thread";
 import { useReplySpeaker } from "@/features/assistant/hooks/use-reply-speaker";
@@ -277,6 +278,7 @@ export function AgentChat({ agentKey }: { agentKey: string }) {
           disabled={Boolean(off)}
           className="min-w-0 flex-1 bg-transparent py-2 text-sm outline-none focus-visible:outline-none placeholder:text-muted"
         />
+        <SendButton disabled={Boolean(off) || thread.sending || thread.draft.trim().length === 0} />
         <ListenButton phase={phase} onToggle={() => void listen.current?.toggle().then(setPhase)} agent={orb} appearance="mic" />
       </form>
     </div>
