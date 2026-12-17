@@ -29,7 +29,7 @@ WHERE s.deleted_at IS NULL
 
 _RECEIVABLE_COLUMNS = (
     "number", "title", "status", "total_amount", "balance_amount", "due_on", "issued_on", "sent_at", "viewed_at", "paid_at",
-    "contact_id", "quote_id", "recurring_id", "owner_user_id", "pay_link", "dispute_reason", "reminders_on", "last_reminder_at", "reminder_count",
+    "contact_id", "quote_id", "recurring_id", "owner_user_id", "pay_link", "pay_token", "dispute_reason", "reminders_on", "last_reminder_at", "reminder_count",
 )  # fmt: skip
 _PAYABLE_COLUMNS = (
     "supplier_name", "number", "amount", "due_on", "status", "approver_user_id", "approved_at", "approved_by", "scheduled_for", "paid_on",
@@ -98,13 +98,14 @@ class InvoicingStore:
     def add_payment(self, invoice_id: str, fields: dict) -> str:
         row = self._conn.execute(
             """
-            INSERT INTO payments (tenant_id, invoice_id, amount, status, kind, method, note, received_on)
-            VALUES (app_tenant(), %(invoice)s, %(amount)s, %(status)s, %(kind)s, %(method)s, %(note)s, %(received_on)s)
+            INSERT INTO payments (tenant_id, invoice_id, amount, status, kind, method, note, received_on, external_id)
+            VALUES (app_tenant(), %(invoice)s, %(amount)s, %(status)s, %(kind)s, %(method)s, %(note)s, %(received_on)s, %(external_id)s)
+            ON CONFLICT (external_id) WHERE external_id IS NOT NULL DO NOTHING
             RETURNING id
             """,
-            {**fields, "invoice": invoice_id},
+            {"external_id": None, **fields, "invoice": invoice_id},
         ).fetchone()
-        return str((row or {})["id"])
+        return str(row["id"]) if row else ""
 
     def insert_receivable(self, fields: dict) -> str:
         columns = [name for name in _RECEIVABLE_COLUMNS if name in fields]

@@ -44,6 +44,7 @@ from northcrest_api.insights_routes import router as insights_router
 from northcrest_api.intake_routes import router as intake_router
 from northcrest_api.job_routes import router as job_router
 from northcrest_api.onboarding_routes import router as onboarding_router
+from northcrest_api.payment_routes import router as payment_router
 from northcrest_api.platform_routes import router as platform_router
 from northcrest_api.sales_routes import router as sales_router
 from northcrest_api.serialize import jsonable
@@ -81,6 +82,7 @@ app.include_router(insights_router)
 app.include_router(import_router)
 app.include_router(intake_router)
 app.include_router(connection_router)
+app.include_router(payment_router)
 app.include_router(device_router)
 app.include_router(team_router)
 app.include_router(job_router)

@@ -215,6 +215,24 @@ def setup_status(request: Request) -> dict:
             ],
         },
     ]
+    stripe = _env(["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "PUBLIC_BASE_URL"])
+    items.append(
+        {
+            "id": "stripe",
+            "name": "Card payments (Stripe)",
+            "purpose": "Let customers pay an invoice by card from the link in the invoice email.",
+            "env": stripe,
+            "ready": _ready(stripe),
+            "urls": [{"label": "Webhook address", "value": f"{base}/v1/webhooks/stripe"}],
+            "steps": [
+                "Create a Stripe account and finish activating it with your business details.",
+                "In Stripe, Developers, API keys, copy the secret key and add it to Railway as STRIPE_SECRET_KEY.",
+                "In Stripe, Developers, Webhooks, add the address below and send the event checkout.session.completed.",
+                "Copy that webhook's signing secret into Railway as STRIPE_WEBHOOK_SECRET.",
+                "Send an invoice with Online payment on and pay it with Stripe's test card 4242 4242 4242 4242.",
+            ],
+        }
+    )
     items.append(
         {
             "id": "push",
