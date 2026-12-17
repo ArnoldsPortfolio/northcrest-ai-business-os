@@ -66,7 +66,8 @@ def what_you_can_do(names: set[str]) -> str:
     return (
         "If the owner asks what you can do, answer with a short bulleted list in plain words: look up live numbers from their own records; "
         + "; ".join(items)
-        + ". Add that anything to do with email or money going out waits for their tap, and that you never change prices, refunds, contracts or delete records. "
+        + ". Add that anything to do with email or money going out waits for their tap, "
+        "and that you never change prices, refunds, contracts or delete records. "
         "Do not claim abilities that are not in this list."
     )
 
