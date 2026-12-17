@@ -25,6 +25,18 @@ class MeetingBody(BaseModel):
     tenant_id: str | None = None
 
 
+class TaskBody(BaseModel):
+    title: str
+    due_at: str = ""
+    tenant_id: str | None = None
+
+
+class MoveBody(BaseModel):
+    starts_at: str
+    ends_at: str
+    tenant_id: str | None = None
+
+
 class GoalBody(BaseModel):
     title: str
     detail: str = ""
@@ -80,6 +92,51 @@ def finish_task(task_id: str, request: Request) -> dict:
     return _run(request, None, lambda calendar, user: calendar.complete_task(user.role, checked))
 
 
+@router.delete("/meetings/{meeting_id}")
+def delete_meeting(meeting_id: str, request: Request) -> dict:
+    checked = _record_id(meeting_id)
+    return _run(request, None, lambda calendar, user: calendar.delete_meeting(user.role, checked))
+
+
+@router.delete("/goals/{goal_id}")
+def delete_goal(goal_id: str, request: Request) -> dict:
+    checked = _record_id(goal_id)
+    return _run(request, None, lambda calendar, user: calendar.delete_goal(user.role, checked))
+
+
+@router.post("/tasks")
+def create_task(body: TaskBody, request: Request) -> dict:
+    payload = body.model_dump()
+    return _run(request, payload, lambda calendar, user: calendar.create_task(user.role, user.user_id, _task_raw(body)))
+
+
+@router.patch("/tasks/{task_id}")
+def update_task(task_id: str, body: TaskBody, request: Request) -> dict:
+    checked = _record_id(task_id)
+    payload = body.model_dump()
+    return _run(request, payload, lambda calendar, user: calendar.update_task(user.role, checked, _task_raw(body)))
+
+
+@router.delete("/tasks/{task_id}")
+def delete_task(task_id: str, request: Request) -> dict:
+    checked = _record_id(task_id)
+    return _run(request, None, lambda calendar, user: calendar.delete_task(user.role, checked))
+
+
+@router.post("/jobs/{appointment_id}/move")
+def move_job(appointment_id: str, body: MoveBody, request: Request) -> dict:
+    checked = _record_id(appointment_id)
+    payload = body.model_dump()
+    starts, ends = _instant(body.starts_at), _instant(body.ends_at)
+    return _run(request, payload, lambda calendar, user: calendar.move_job(user.role, checked, starts, ends))
+
+
+@router.post("/jobs/{appointment_id}/cancel")
+def cancel_job(appointment_id: str, request: Request) -> dict:
+    checked = _record_id(appointment_id)
+    return _run(request, None, lambda calendar, user: calendar.cancel_job(user.role, checked))
+
+
 @router.post("/goals")
 def create_goal(body: GoalBody, request: Request) -> dict:
     payload = body.model_dump()
@@ -91,6 +148,10 @@ def update_goal(goal_id: str, body: GoalBody, request: Request) -> dict:
     checked = _record_id(goal_id)
     payload = body.model_dump()
     return _run(request, payload, lambda calendar, user: calendar.update_goal(user.role, checked, payload))
+
+
+def _task_raw(body: TaskBody) -> dict:
+    return {"title": body.title, "due_at": _instant(body.due_at) if body.due_at else None}
 
 
 def _meeting_raw(body: MeetingBody) -> dict:

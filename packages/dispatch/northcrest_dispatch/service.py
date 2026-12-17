@@ -1,7 +1,9 @@
 """Dispatch calendar use cases. Tenant id stays in the database session."""
 
+from datetime import datetime
+
 from northcrest_dispatch.access import DispatchAccess
-from northcrest_dispatch.errors import DispatchForbidden, DispatchNotFound
+from northcrest_dispatch.errors import DispatchForbidden, DispatchNotFound, DispatchRejected
 from northcrest_dispatch.goals import GoalDraft
 from northcrest_dispatch.meetings import MeetingDraft
 from northcrest_dispatch.ports import DispatchCalendarPort
@@ -63,6 +65,52 @@ class DispatchCalendar:
             raise DispatchNotFound("Meeting not found")
         return row
 
+    def delete_meeting(self, role: str, meeting_id: str) -> dict:
+        self._require_manage(role)
+        if not self._store.delete_meeting(meeting_id):
+            raise DispatchNotFound("Meeting not found")
+        return {"id": meeting_id, "deleted": True}
+
+    def delete_goal(self, role: str, goal_id: str) -> dict:
+        self._require_manage(role)
+        if not self._store.delete_goal(goal_id):
+            raise DispatchNotFound("Goal not found")
+        return {"id": goal_id, "deleted": True}
+
+    def create_task(self, role: str, user_id: str, raw: dict) -> dict:
+        self._require_manage(role)
+        return self._store.insert_task(_task_fields(raw), user_id)
+
+    def update_task(self, role: str, task_id: str, raw: dict) -> dict:
+        self._require_manage(role)
+        row = self._store.update_task(task_id, _task_fields(raw))
+        if row is None:
+            raise DispatchNotFound("Task not found")
+        return row
+
+    def delete_task(self, role: str, task_id: str) -> dict:
+        self._require_manage(role)
+        if not self._store.delete_task(task_id):
+            raise DispatchNotFound("Task not found")
+        return {"id": task_id, "deleted": True}
+
+    def move_job(self, role: str, appointment_id: str, starts_at: datetime, ends_at: datetime) -> dict:
+        self._require_manage(role)
+        if ends_at <= starts_at:
+            raise DispatchRejected("The visit must end after it starts")
+        outcome = self._store.move_job(appointment_id, starts_at, ends_at)
+        if outcome == "missing":
+            raise DispatchNotFound("Visit not found, or it is already finished")
+        if outcome == "overlap":
+            raise DispatchRejected("That time overlaps another visit for the same technician")
+        return {"id": appointment_id, "starts_at": starts_at, "ends_at": ends_at}
+
+    def cancel_job(self, role: str, appointment_id: str) -> dict:
+        self._require_manage(role)
+        if not self._store.cancel_job(appointment_id):
+            raise DispatchNotFound("Visit not found, or it is already finished")
+        return {"id": appointment_id, "status": "cancelled"}
+
     def create_goal(self, role: str, user_id: str, raw: dict) -> dict:
         self._require_manage(role)
         return self._store.insert_goal(self._goals.parse(raw), user_id)
@@ -85,3 +133,10 @@ class DispatchCalendar:
         if detail is None:
             return
         raise DispatchForbidden(detail)
+
+
+def _task_fields(raw: dict) -> dict:
+    title = str(raw.get("title") or "").strip()
+    if not 1 <= len(title) <= 200:
+        raise DispatchRejected("A task needs a title of 1 to 200 characters")
+    return {"title": title, "due_at": raw.get("due_at")}

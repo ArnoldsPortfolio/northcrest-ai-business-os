@@ -58,6 +58,7 @@ export type GoalInput = {
 };
 
 export type TaskItem = { id: string; title: string; dueAt: string | null };
+export type TaskInput = { title: string; dueAt: string | null };
 
 export type DispatchBoard = {
   timezone: string;

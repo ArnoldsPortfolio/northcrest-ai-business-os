@@ -46,7 +46,7 @@ class DispatchCalendarStore:
               ORDER BY created_at
               LIMIT 1
             ) j ON true
-            WHERE a.deleted_at IS NULL
+            WHERE a.deleted_at IS NULL AND a.status <> 'cancelled'
               AND a.starts_at < %(end)s
               AND a.ends_at > %(start)s
               AND (%(only_user)s::uuid IS NULL OR t.user_id = %(only_user)s::uuid)
@@ -160,6 +160,69 @@ class DispatchCalendarStore:
         if row is None:
             return None
         return dict(row)
+
+    def delete_meeting(self, meeting_id: str) -> bool:
+        result = self._conn.execute("UPDATE team_meetings SET deleted_at = now() WHERE id = %(id)s AND deleted_at IS NULL", {"id": meeting_id})
+        return bool(result.rowcount)
+
+    def delete_goal(self, goal_id: str) -> bool:
+        result = self._conn.execute("UPDATE quarterly_goals SET deleted_at = now() WHERE id = %(id)s AND deleted_at IS NULL", {"id": goal_id})
+        return bool(result.rowcount)
+
+    def insert_task(self, fields: dict, created_by: str) -> dict:
+        row = self._conn.execute(
+            """
+            INSERT INTO tasks (tenant_id, title, due_at, created_by)
+            VALUES (app_tenant(), %(title)s, %(due_at)s, %(created_by)s)
+            RETURNING id, title, due_at, status
+            """,
+            {**fields, "created_by": created_by},
+        ).fetchone()
+        return dict(row or {})
+
+    def update_task(self, task_id: str, fields: dict) -> dict | None:
+        row = self._conn.execute(
+            """
+            UPDATE tasks SET title = %(title)s, due_at = %(due_at)s
+            WHERE id = %(id)s AND deleted_at IS NULL AND status = 'open'
+            RETURNING id, title, due_at, status
+            """,
+            {**fields, "id": task_id},
+        ).fetchone()
+        return dict(row) if row else None
+
+    def delete_task(self, task_id: str) -> bool:
+        result = self._conn.execute("UPDATE tasks SET deleted_at = now() WHERE id = %(id)s AND deleted_at IS NULL", {"id": task_id})
+        return bool(result.rowcount)
+
+    def move_job(self, appointment_id: str, starts_at: datetime, ends_at: datetime) -> str:
+        """Move a visit. A visit cannot land on top of another one for the same technician."""
+        row = self._conn.execute(
+            "SELECT technician_id FROM appointments WHERE id = %(id)s AND deleted_at IS NULL AND status IN ('held', 'booked') FOR UPDATE",
+            {"id": appointment_id},
+        ).fetchone()
+        if row is None:
+            return "missing"
+        clash = self._conn.execute(
+            """
+            SELECT 1 FROM appointments
+            WHERE technician_id = %(t)s AND id <> %(id)s AND deleted_at IS NULL AND status NOT IN ('cancelled', 'no_show')
+              AND starts_at < %(e)s AND ends_at > %(s)s
+            LIMIT 1
+            """,
+            {"t": row["technician_id"], "id": appointment_id, "s": starts_at, "e": ends_at},
+        ).fetchone()
+        if clash:
+            return "overlap"
+        self._conn.execute("UPDATE appointments SET starts_at = %(s)s, ends_at = %(e)s WHERE id = %(id)s", {"s": starts_at, "e": ends_at, "id": appointment_id})
+        return "ok"
+
+    def cancel_job(self, appointment_id: str) -> bool:
+        result = self._conn.execute(
+            "UPDATE appointments SET status = 'cancelled' WHERE id = %(id)s AND deleted_at IS NULL AND status IN ('held', 'booked')",
+            {"id": appointment_id},
+        )
+        return bool(result.rowcount)
 
     def save_tabs(self, payload: dict) -> dict:
         row = self._conn.execute(

@@ -81,9 +81,9 @@ export function CalendarChrome({
             ))}
           </TabsList>
         </Tabs>
-        {canManage && tab !== "jobs" ? (
+        {canManage ? (
           <Button type="button" size="sm" onClick={onCreate}>
-            {tab === "meetings" ? "New meeting" : "New goal"}
+            {tab === "goals" ? "New goal" : "New meeting"}
           </Button>
         ) : null}
       </div>

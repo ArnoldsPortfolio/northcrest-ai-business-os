@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { useState } from "react";
+import { DeleteRow, MoveRow } from "./entry-actions";
 import { isoToLocalInput, zonedInputToIso } from "../clock";
 import { quarterLabel, statusWord } from "../place";
 import type { DispatchPort } from "../ports";
@@ -37,8 +38,10 @@ export function EditorSheet({
       }}
     >
       {editor ? (
-        <SheetContent title={title}>
-          {editor.kind === "job" ? <JobDetail job={editor.job} timeZone={timeZone} /> : null}
+        <SheetContent title={title} overlay={false}>
+          {editor.kind === "job" ? (
+            <JobDetail job={editor.job} timeZone={timeZone} canManage={canManage} port={port} onSaved={onSaved} />
+          ) : null}
           {editor.kind === "meeting" ? (
             <MeetingForm
               meeting={editor.meeting}
@@ -63,7 +66,49 @@ function sheetTitle(editor: Editor | null): string {
   return editor.meeting ? "Edit meeting" : "New meeting";
 }
 
-function JobDetail({ job, timeZone }: { job: JobItem; timeZone: string }) {
+function JobDetail({
+  job,
+  timeZone,
+  canManage,
+  port,
+  onSaved,
+}: {
+  job: JobItem;
+  timeZone: string;
+  canManage: boolean;
+  port: DispatchPort;
+  onSaved: () => void;
+}) {
+  const open = job.status === "booked" || job.status === "held";
+  return (
+    <>
+      <JobFacts job={job} timeZone={timeZone} />
+      {canManage && open ? (
+        <>
+          <MoveRow
+            startsAt={job.startsAt}
+            endsAt={job.endsAt}
+            timeZone={timeZone}
+            onMove={async (startsAt, endsAt) => {
+              await port.moveJob(job.id, startsAt, endsAt);
+              onSaved();
+            }}
+          />
+          <DeleteRow
+            label="Cancel this visit"
+            asking="Cancel this visit? It comes off the calendar."
+            onRemove={async () => {
+              await port.cancelJob(job.id);
+              onSaved();
+            }}
+          />
+        </>
+      ) : null}
+    </>
+  );
+}
+
+function JobFacts({ job, timeZone }: { job: JobItem; timeZone: string }) {
   const when = `${isoToLocalInput(job.startsAt, timeZone).replace("T", " ")} – ${isoToLocalInput(job.endsAt, timeZone).slice(11)}`;
   return (
     <dl className="space-y-3 text-sm">
@@ -146,32 +191,61 @@ function MeetingForm({
   if (!canManage && meeting) return <MeetingRead meeting={meeting} timeZone={timeZone} />;
 
   return (
-    <form onSubmit={submit} className="space-y-3">
-      <label className="block text-sm">
-        Title
-        <input className={FIELD} value={title} onChange={(event) => setTitle(event.target.value)} required />
-      </label>
-      <label className="block text-sm">
-        Starts
-        <input className={FIELD} type="datetime-local" value={starts} onChange={(event) => setStarts(event.target.value)} required />
-      </label>
-      <label className="block text-sm">
-        Ends
-        <input className={FIELD} type="datetime-local" value={ends} onChange={(event) => setEnds(event.target.value)} required />
-      </label>
-      <label className="block text-sm">
-        Location
-        <input className={FIELD} value={location} onChange={(event) => setLocation(event.target.value)} />
-      </label>
-      <label className="block text-sm">
-        Notes
-        <textarea className={FIELD} rows={3} value={notes} onChange={(event) => setNotes(event.target.value)} />
-      </label>
-      {error ? <p className="text-sm text-ink">{error}</p> : null}
-      <Button type="submit" disabled={pending}>
-        {pending ? "Saving" : "Save meeting"}
-      </Button>
-    </form>
+    <>
+      <form onSubmit={submit} className="space-y-3">
+        <label className="block text-sm">
+          Title
+          <input className={FIELD} value={title} onChange={(event) => setTitle(event.target.value)} required />
+        </label>
+        <label className="block text-sm">
+          Starts
+          <input className={FIELD} type="datetime-local" value={starts} onChange={(event) => setStarts(event.target.value)} required />
+        </label>
+        <label className="block text-sm">
+          Ends
+          <input className={FIELD} type="datetime-local" value={ends} onChange={(event) => setEnds(event.target.value)} required />
+        </label>
+        <label className="block text-sm">
+          Location
+          <input className={FIELD} value={location} onChange={(event) => setLocation(event.target.value)} />
+        </label>
+        <label className="block text-sm">
+          Notes
+          <textarea className={FIELD} rows={3} value={notes} onChange={(event) => setNotes(event.target.value)} />
+        </label>
+        {error ? <p className="text-sm text-ink">{error}</p> : null}
+        <Button type="submit" disabled={pending}>
+          {pending ? "Saving" : "Save meeting"}
+        </Button>
+      </form>
+      {meeting ? (
+        <>
+          <MoveRow
+            startsAt={meeting.startsAt}
+            endsAt={meeting.endsAt}
+            timeZone={timeZone}
+            onMove={async (startsAt, endsAt) => {
+              await port.updateMeeting(meeting.id, {
+                title: meeting.title,
+                notes: meeting.notes,
+                location: meeting.location,
+                startsAt,
+                endsAt,
+              });
+              onSaved();
+            }}
+          />
+          <DeleteRow
+            label="Delete this meeting"
+            asking="Delete this meeting? This cannot be undone."
+            onRemove={async () => {
+              await port.deleteMeeting(meeting.id);
+              onSaved();
+            }}
+          />
+        </>
+      ) : null}
+    </>
   );
 }
 
@@ -244,63 +318,75 @@ function GoalForm({
   if (!canManage) return <GoalRead goal={goal} />;
 
   return (
-    <form onSubmit={submit} className="space-y-3">
-      <label className="block text-sm">
-        Title
-        <input className={FIELD} value={title} onChange={(event) => setTitle(event.target.value)} required />
-      </label>
-      <div className="grid grid-cols-2 gap-2">
+    <>
+      <form onSubmit={submit} className="space-y-3">
         <label className="block text-sm">
-          Year
+          Title
+          <input className={FIELD} value={title} onChange={(event) => setTitle(event.target.value)} required />
+        </label>
+        <div className="grid grid-cols-2 gap-2">
+          <label className="block text-sm">
+            Year
+            <input
+              className={FIELD}
+              type="number"
+              min={2000}
+              max={2100}
+              value={year}
+              onChange={(event) => setYear(Number(event.target.value))}
+            />
+          </label>
+          <label className="block text-sm">
+            Quarter
+            <select className={FIELD} value={quarter} onChange={(event) => setQuarter(Number(event.target.value))}>
+              {[1, 2, 3, 4].map((item) => (
+                <option key={item} value={item}>
+                  {quarterLabel(year, item)}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <label className="block text-sm">
+          Status
+          <select className={FIELD} value={status} onChange={(event) => setStatus(event.target.value as GoalStatus)}>
+            <option value="planned">Planned</option>
+            <option value="on_track">On track</option>
+            <option value="at_risk">At risk</option>
+            <option value="done">Done</option>
+          </select>
+        </label>
+        <label className="block text-sm">
+          Progress ({progress}%)
           <input
-            className={FIELD}
-            type="number"
-            min={2000}
-            max={2100}
-            value={year}
-            onChange={(event) => setYear(Number(event.target.value))}
+            className="mt-2 w-full accent-current"
+            type="range"
+            min={0}
+            max={100}
+            value={progress}
+            onChange={(event) => setProgress(Number(event.target.value))}
           />
         </label>
         <label className="block text-sm">
-          Quarter
-          <select className={FIELD} value={quarter} onChange={(event) => setQuarter(Number(event.target.value))}>
-            {[1, 2, 3, 4].map((item) => (
-              <option key={item} value={item}>
-                {quarterLabel(year, item)}
-              </option>
-            ))}
-          </select>
+          Detail
+          <textarea className={FIELD} rows={3} value={detail} onChange={(event) => setDetail(event.target.value)} />
         </label>
-      </div>
-      <label className="block text-sm">
-        Status
-        <select className={FIELD} value={status} onChange={(event) => setStatus(event.target.value as GoalStatus)}>
-          <option value="planned">Planned</option>
-          <option value="on_track">On track</option>
-          <option value="at_risk">At risk</option>
-          <option value="done">Done</option>
-        </select>
-      </label>
-      <label className="block text-sm">
-        Progress ({progress}%)
-        <input
-          className="mt-2 w-full accent-current"
-          type="range"
-          min={0}
-          max={100}
-          value={progress}
-          onChange={(event) => setProgress(Number(event.target.value))}
+        {error ? <p className="text-sm text-ink">{error}</p> : null}
+        <Button type="submit" disabled={pending}>
+          {pending ? "Saving" : "Save goal"}
+        </Button>
+      </form>
+      {goal ? (
+        <DeleteRow
+          label="Delete this goal"
+          asking="Delete this goal? This cannot be undone."
+          onRemove={async () => {
+            await port.deleteGoal(goal.id);
+            onSaved();
+          }}
         />
-      </label>
-      <label className="block text-sm">
-        Detail
-        <textarea className={FIELD} rows={3} value={detail} onChange={(event) => setDetail(event.target.value)} />
-      </label>
-      {error ? <p className="text-sm text-ink">{error}</p> : null}
-      <Button type="submit" disabled={pending}>
-        {pending ? "Saving" : "Save goal"}
-      </Button>
-    </form>
+      ) : null}
+    </>
   );
 }
 

@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { usePorts } from "@/lib/ports";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { dayKeyInZone } from "../clock";
+import { type DragRef, movedTimes } from "../move";
 import { coversDay, dayInQuarter, statusWord } from "../place";
 import { daysFor, shiftAnchor } from "../range";
 import type { DispatchBoard as Board, CalendarTab, CalendarView, GoalItem, JobItem, MeetingItem } from "../types";
@@ -28,6 +29,7 @@ export function DispatchBoard() {
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(true);
   const [editor, setEditor] = useState<Editor | null>(null);
+  const [notice, setNotice] = useState("");
   const moved = useRef(false);
 
   const reload = useCallback(() => {
@@ -55,6 +57,27 @@ export function DispatchBoard() {
     setAnchor(next);
   }
 
+  async function dropEntry(ref: DragRef, day: string, minutes: number | null) {
+    if (!board) return;
+    setNotice("");
+    try {
+      if (ref.kind === "meeting") {
+        const meeting = board.meetings.find((item) => item.id === ref.id);
+        if (!meeting) return;
+        const next = movedTimes(meeting.startsAt, meeting.endsAt, day, minutes, board.timezone);
+        await dispatch.updateMeeting(meeting.id, { title: meeting.title, notes: meeting.notes, location: meeting.location, ...next });
+      } else {
+        const job = board.jobs.find((item) => item.id === ref.id);
+        if (!job) return;
+        const next = movedTimes(job.startsAt, job.endsAt, day, minutes, board.timezone);
+        await dispatch.moveJob(job.id, next.startsAt, next.endsAt);
+      }
+      reload();
+    } catch (caught) {
+      setNotice(caught instanceof Error ? caught.message : "That did not move");
+    }
+  }
+
   if (!board && loading) return <Skeleton className="h-[70vh] rounded-3xl" />;
   if (!board) return <ErrorState what="Dispatch" onRetry={reload} />;
 
@@ -78,7 +101,7 @@ export function DispatchBoard() {
         onTab={setTab}
         onShift={(direction) => go(shiftAnchor(anchor, view, direction))}
         onToday={() => go(today)}
-        onCreate={() => setEditor(tabNow === "meetings" ? { kind: "meeting", meeting: null, day: anchor } : { kind: "goal", goal: null })}
+        onCreate={() => setEditor(tabNow === "goals" ? { kind: "goal", goal: null } : { kind: "meeting", meeting: null, day: anchor })}
       />
       {tabNow === "goals" ? (
         <QuarterStrip goals={activeGoals} canManage={board.canManage} onOpen={(goal) => setEditor({ kind: "goal", goal })} />
@@ -89,23 +112,40 @@ export function DispatchBoard() {
           days={days}
           today={today}
           goals={activeGoals}
-          chipsFor={(day) => chipsFor(day, tabNow, board, zone, setEditor)}
+          chipsFor={(day) => chipsFor(day, tabNow, board, zone, setEditor, board.canManage)}
           onOpenDay={(day) => {
             go(day);
             setView("day");
           }}
           onOpenGoal={(goal) => setEditor({ kind: "goal", goal })}
+          onDropEntry={board.canManage ? dropEntry : undefined}
         />
       ) : null}
       {view === "week" && tabNow === "goals" ? <WeekMarks days={days} marksFor={(day) => goalMarks(day, days, activeGoals)} /> : null}
       {view === "week" && tabNow !== "goals" ? (
-        <WeekGrid days={days} today={today} timeZone={zone} entriesFor={(day) => entriesFor(day, tabNow, board, zone, setEditor)} />
+        <WeekGrid
+          days={days}
+          today={today}
+          timeZone={zone}
+          entriesFor={(day) => entriesFor(day, tabNow, board, zone, setEditor, board.canManage)}
+          onDropEntry={board.canManage ? dropEntry : undefined}
+        />
       ) : null}
       {view === "day" && tabNow !== "goals" ? (
-        <DayAgenda day={anchor} timeZone={zone} entries={entriesFor(anchor, tabNow, board, zone, setEditor)} empty={emptyCopy(tabNow)} />
+        <DayAgenda
+          day={anchor}
+          timeZone={zone}
+          entries={entriesFor(anchor, tabNow, board, zone, setEditor, board.canManage)}
+          empty={emptyCopy(tabNow)}
+        />
       ) : null}
       {view === "day" && tabNow === "goals" && activeGoals.length === 0 ? (
         <p className="rounded-2xl border border-dashed border-line px-4 py-8 text-center text-sm text-muted">{emptyCopy(tabNow)}</p>
+      ) : null}
+      {notice ? (
+        <p role="alert" className="rounded-2xl border border-line px-4 py-2 text-sm text-ink">
+          {notice}
+        </p>
       ) : null}
       <TasksList
         tasks={board.tasks}
@@ -114,6 +154,9 @@ export function DispatchBoard() {
         onDone={(id) => {
           void dispatch.completeTask(id).then(reload);
         }}
+        onAdd={(input) => dispatch.createTask(input).then(reload)}
+        onChange={(id, input) => dispatch.updateTask(id, input).then(reload)}
+        onDelete={(id) => dispatch.deleteTask(id).then(reload)}
       />
       <EditorSheet
         editor={editor}
@@ -136,12 +179,14 @@ function chipsFor(
   board: Board,
   zone: string,
   open: (editor: Editor) => void,
-): { id: string; label: string; onOpen: () => void }[] {
+  canDrag: boolean,
+): { id: string; label: string; onOpen: () => void; drag?: DragRef }[] {
   if (tab === "jobs") {
     return jobsOn(day, board.jobs, zone).map((job) => ({
       id: job.id,
       label: job.title,
       onOpen: () => open({ kind: "job", job }),
+      drag: canDrag && isOpenVisit(job) ? { kind: "job", id: job.id } : undefined,
     }));
   }
   if (tab === "meetings") {
@@ -149,12 +194,20 @@ function chipsFor(
       id: meeting.id,
       label: meeting.title,
       onOpen: () => open({ kind: "meeting", meeting, day }),
+      drag: canDrag ? { kind: "meeting", id: meeting.id } : undefined,
     }));
   }
   return [];
 }
 
-function entriesFor(day: string, tab: CalendarTab, board: Board, zone: string, open: (editor: Editor) => void): TimedEntry[] {
+function entriesFor(
+  day: string,
+  tab: CalendarTab,
+  board: Board,
+  zone: string,
+  open: (editor: Editor) => void,
+  canDrag: boolean,
+): TimedEntry[] {
   if (tab === "jobs") {
     return jobsOn(day, board.jobs, zone).map((job) => ({
       id: job.id,
@@ -163,6 +216,7 @@ function entriesFor(day: string, tab: CalendarTab, board: Board, zone: string, o
       startsAt: job.startsAt,
       endsAt: job.endsAt,
       onOpen: () => open({ kind: "job", job }),
+      drag: canDrag && isOpenVisit(job) ? { kind: "job", id: job.id } : undefined,
     }));
   }
   if (tab !== "meetings") return [];
@@ -173,7 +227,12 @@ function entriesFor(day: string, tab: CalendarTab, board: Board, zone: string, o
     startsAt: meeting.startsAt,
     endsAt: meeting.endsAt,
     onOpen: () => open({ kind: "meeting", meeting, day }),
+    drag: canDrag ? { kind: "meeting", id: meeting.id } : undefined,
   }));
+}
+
+function isOpenVisit(job: JobItem): boolean {
+  return job.status === "booked" || job.status === "held";
 }
 
 function goalMarks(day: string, days: string[], goals: GoalItem[]): { id: string; label: string }[] {

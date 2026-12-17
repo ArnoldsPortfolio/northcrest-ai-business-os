@@ -3,7 +3,18 @@ import { quarterOverlaps } from "../place";
 import type { DispatchPort } from "../ports";
 import { addDays, daysFor, parseCivil } from "../range";
 import { DEFAULT_TABS } from "../tabs";
-import type { BoardQuery, DispatchBoard, GoalInput, GoalItem, JobItem, MeetingInput, MeetingItem, TabSettings, TaskItem } from "../types";
+import type {
+  BoardQuery,
+  DispatchBoard,
+  GoalInput,
+  GoalItem,
+  JobItem,
+  MeetingInput,
+  MeetingItem,
+  TabSettings,
+  TaskInput,
+  TaskItem,
+} from "../types";
 
 const ZONE = "America/Los_Angeles";
 
@@ -16,6 +27,7 @@ export class MockDispatchAdapter implements DispatchPort {
     { id: "task-1", title: "Call Avery about the water heater quote", dueAt: null },
     { id: "task-2", title: "Send the Henderson invoice reminder", dueAt: null },
   ];
+  private jobs: JobItem[] | null = null;
   private seq = 1;
 
   constructor(private readonly now: () => Date = () => new Date()) {
@@ -46,6 +58,11 @@ export class MockDispatchAdapter implements DispatchPort {
 
   async loadBoard(query: BoardQuery): Promise<DispatchBoard> {
     const days = daysFor(query.anchor, query.view);
+    // The two sample visits are placed once, around the first day looked at, then they can be moved.
+    this.jobs ??= [
+      job("job-riley", query.anchor, 9, "AC not cooling", "Riley Brooks", "booked"),
+      job("job-quinn", addDays(query.anchor, 1), 13, "Water heater look", "Quinn Alvarez", "booked"),
+    ];
     const start = zonedInputToIso(`${days[0]}T00:00`, ZONE);
     const end = zonedInputToIso(`${addDays(days[days.length - 1], 1)}T00:00`, ZONE);
     return {
@@ -55,11 +72,44 @@ export class MockDispatchAdapter implements DispatchPort {
       window: { start, end },
       tabs: { tabs: [...this.tabs.tabs], defaultTab: this.tabs.defaultTab },
       canManage: true,
-      jobs: jobsFor(query.anchor, days),
+      jobs: this.jobs.filter((row) => overlaps(row.startsAt, row.endsAt, start, end)),
       meetings: this.meetings.filter((meeting) => overlaps(meeting.startsAt, meeting.endsAt, start, end)),
       goals: this.goals.filter((goal) => quarterOverlaps(goal.year, goal.quarter, days[0], addDays(days[days.length - 1], 1))),
       tasks: [...this.tasks],
     };
+  }
+
+  async deleteMeeting(id: string): Promise<void> {
+    this.meetings = this.meetings.filter((item) => item.id !== id);
+  }
+
+  async deleteGoal(id: string): Promise<void> {
+    this.goals = this.goals.filter((item) => item.id !== id);
+  }
+
+  async createTask(input: TaskInput): Promise<TaskItem> {
+    const task = { id: `task-${this.seq}`, title: input.title, dueAt: input.dueAt };
+    this.seq += 1;
+    this.tasks = [...this.tasks, task];
+    return task;
+  }
+
+  async updateTask(id: string, input: TaskInput): Promise<TaskItem> {
+    const task = { id, title: input.title, dueAt: input.dueAt };
+    this.tasks = this.tasks.map((item) => (item.id === id ? task : item));
+    return task;
+  }
+
+  async deleteTask(id: string): Promise<void> {
+    this.tasks = this.tasks.filter((item) => item.id !== id);
+  }
+
+  async moveJob(id: string, startsAt: string, endsAt: string): Promise<void> {
+    this.jobs = (this.jobs ?? []).map((item) => (item.id === id ? { ...item, startsAt, endsAt } : item));
+  }
+
+  async cancelJob(id: string): Promise<void> {
+    this.jobs = (this.jobs ?? []).filter((item) => item.id !== id);
   }
 
   async completeTask(id: string): Promise<void> {
@@ -101,14 +151,6 @@ export class MockDispatchAdapter implements DispatchPort {
     this.goals = this.goals.map((item) => (item.id === id ? goal : item));
     return goal;
   }
-}
-
-function jobsFor(anchor: string, days: string[]): JobItem[] {
-  const rows = [
-    job("job-riley", anchor, 9, "AC not cooling", "Riley Brooks", "booked"),
-    job("job-quinn", addDays(anchor, 1), 13, "Water heater look", "Quinn Alvarez", "booked"),
-  ];
-  return rows.filter((row) => days.includes(dayKeyInZone(row.startsAt, ZONE)));
 }
 
 function job(id: string, day: string, hour: number, title: string, technicianName: string, status: string): JobItem {

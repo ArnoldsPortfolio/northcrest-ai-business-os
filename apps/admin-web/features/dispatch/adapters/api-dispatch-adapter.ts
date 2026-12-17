@@ -12,6 +12,8 @@ import type {
   MeetingInput,
   MeetingItem,
   TabSettings,
+  TaskInput,
+  TaskItem,
 } from "../types";
 
 type RequestFn = <T>(path: string, init?: RequestInit) => Promise<T>;
@@ -96,6 +98,45 @@ export class ApiDispatchAdapter implements DispatchPort {
 
   async completeTask(id: string): Promise<void> {
     await this.request<unknown>(`v1/dispatch/tasks/${id}/done`, { method: "POST" });
+  }
+
+  async deleteMeeting(id: string): Promise<void> {
+    await this.request<unknown>(`v1/dispatch/meetings/${id}`, { method: "DELETE" });
+  }
+
+  async deleteGoal(id: string): Promise<void> {
+    await this.request<unknown>(`v1/dispatch/goals/${id}`, { method: "DELETE" });
+  }
+
+  async createTask(input: TaskInput): Promise<TaskItem> {
+    const row = await this.request<{ id: string; title: string; due_at: string | null }>("v1/dispatch/tasks", {
+      method: "POST",
+      body: JSON.stringify({ title: input.title, due_at: input.dueAt ?? "" }),
+    });
+    return { id: row.id, title: row.title, dueAt: row.due_at };
+  }
+
+  async updateTask(id: string, input: TaskInput): Promise<TaskItem> {
+    const row = await this.request<{ id: string; title: string; due_at: string | null }>(`v1/dispatch/tasks/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ title: input.title, due_at: input.dueAt ?? "" }),
+    });
+    return { id: row.id, title: row.title, dueAt: row.due_at };
+  }
+
+  async deleteTask(id: string): Promise<void> {
+    await this.request<unknown>(`v1/dispatch/tasks/${id}`, { method: "DELETE" });
+  }
+
+  async moveJob(id: string, startsAt: string, endsAt: string): Promise<void> {
+    await this.request<unknown>(`v1/dispatch/jobs/${id}/move`, {
+      method: "POST",
+      body: JSON.stringify({ starts_at: startsAt, ends_at: endsAt }),
+    });
+  }
+
+  async cancelJob(id: string): Promise<void> {
+    await this.request<unknown>(`v1/dispatch/jobs/${id}/cancel`, { method: "POST" });
   }
 
   async updateGoal(id: string, input: GoalInput): Promise<GoalItem> {
