@@ -18,7 +18,13 @@ export interface AssistantPort {
   deleteThread(threadId: string): Promise<void>;
   listSuggestions(): Promise<Suggestion[]>;
   sendMessage(threadId: string, text: string, modality?: "text" | "voice"): Promise<TurnResult>;
-  streamMessage(threadId: string, text: string, onDelta: (delta: string) => void, modality?: "text" | "voice"): Promise<TurnResult>;
+  streamMessage(
+    threadId: string,
+    text: string,
+    onDelta: (delta: string) => void,
+    modality?: "text" | "voice",
+    signal?: AbortSignal,
+  ): Promise<TurnResult>;
   confirmAction(actionId: string): Promise<ProposedAction>;
   cancelAction(actionId: string): Promise<ProposedAction>;
   agents(): Promise<AgentCatalogResponse>;

@@ -5,9 +5,11 @@ import { SendConfirm } from "@/features/agents-hub/SendConfirm";
 import { agentChips } from "@/features/agents-hub/chips";
 import { draftFromReply } from "@/features/agents-hub/drafts";
 import { canUseAssistant } from "@/features/assistant/access";
+import { Conversation } from "@/features/assistant/chat/Conversation";
+import { MessageComposer } from "@/features/assistant/chat/MessageComposer";
+import { ScrollToBottom } from "@/features/assistant/chat/ScrollToBottom";
+import { useFollowScroll } from "@/features/assistant/chat/follow-scroll";
 import { ActionCards } from "@/features/assistant/components/ActionCards";
-import { MessageBubble } from "@/features/assistant/components/MessageBubble";
-import { MessageList } from "@/features/assistant/components/MessageList";
 import { SuggestionTiles, keepTiles, tilesFromSuggestions } from "@/features/assistant/components/SuggestionTiles";
 import { useAssistantRuntime } from "@/features/assistant/runtime";
 import { visibleMessages } from "@/features/assistant/view-models";
@@ -16,8 +18,7 @@ import { usePorts } from "@/lib/ports";
 import { useResource } from "@/lib/use-resource";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
-import { AskBar } from "./AskBar";
+import { useState } from "react";
 import { HomeHeader } from "./HomeHeader";
 import { HomeHero } from "./HomeHero";
 import { canReadLeads, canSeeMoney } from "./access";
@@ -34,22 +35,18 @@ export function HomeScreen() {
   const { thread, phase, speaker } = runtime;
   const messages = visibleMessages(thread.detail?.messages ?? []);
   const orbState = orbStateFrom(phase === "listening", speaker.speaking);
-  const [pending, setPending] = useState("");
   const [sendDraft, setSendDraft] = useState<{ channel: string; body: string } | null>(null);
   const ownerBodies = messages.filter((message) => message.role === "owner").map((message) => message.body);
-  const opened = showAssistantThread(messages.length, pending.length > 0, thread.sending);
+  const opened = showAssistantThread(messages.length, false, thread.sending);
+  const follow = useFollowScroll(`${messages.length}-${thread.live.length}-${thread.sending}-${thread.actions.length}`);
+  const waitingApproval = thread.actions.some((item) => item.status === "proposed");
 
   function ask(text: string) {
     const cleaned = text.trim();
     if (!cleaned) return;
-    setPending(cleaned);
+    follow.followNow();
     void thread.sendText(cleaned);
   }
-
-  useEffect(() => {
-    if (thread.error) setPending("");
-    if (!thread.sending && messages.some((message) => message.role === "owner" && message.body === pending)) setPending("");
-  }, [messages, pending, thread.error, thread.sending]);
 
   function onQuick(id: Parameters<typeof quickTarget>[0]) {
     const target = quickTarget(id, money);
@@ -79,11 +76,16 @@ export function HomeScreen() {
         {thread.loading && !opened ? <p className="text-sm text-muted">Opening this chat.</p> : null}
         {opened ? (
           <div className="space-y-3">
-            {messages.length > 0 ? <MessageList messages={thread.detail?.messages ?? []} /> : null}
-            {pending && !messages.some((message) => message.role === "owner" && message.body === pending) ? (
-              <MessageBubble message={{ id: "pending-owner", role: "owner", modality: "text", body: pending, model: null }} />
-            ) : null}
-            {thread.sending ? <p className="text-sm text-muted">{thread.live || "Typing"}</p> : null}
+            <Conversation
+              messages={thread.detail?.messages ?? []}
+              marks={thread.marks}
+              live={thread.live}
+              sending={thread.sending}
+              waitingApproval={waitingApproval}
+              error={thread.error}
+              onAskAgain={() => void thread.askAgain()}
+              onRetry={() => void thread.retry()}
+            />
             <ActionCards
               actions={thread.actions}
               busy={thread.acting || thread.sending}
@@ -124,18 +126,19 @@ export function HomeScreen() {
           />
         ) : null}
       </div>
-      {thread.error ? <p className="mt-2 text-xs text-muted">{thread.error}</p> : null}
       {sendDraft ? (
         <div className="mt-3">
           <SendConfirm key={`${sendDraft.channel}-${sendDraft.body}`} initial={sendDraft} onClose={() => setSendDraft(null)} />
         </div>
       ) : null}
-      <AskBar
+      <ScrollToBottom show={opened && !follow.atBottom} onClick={follow.jumpToBottom} />
+      <MessageComposer
         draft={thread.draft}
         sending={thread.sending}
         phase={phase}
         onDraft={thread.setDraft}
         onSend={() => ask(thread.draft)}
+        onStop={thread.stop}
         onListen={runtime.toggleListen}
       />
     </div>

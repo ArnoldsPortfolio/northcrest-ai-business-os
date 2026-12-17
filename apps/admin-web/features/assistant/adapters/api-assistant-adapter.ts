@@ -156,8 +156,10 @@ export class ApiAssistantAdapter implements AssistantPort {
     text: string,
     onDelta: (delta: string) => void,
     modality: "text" | "voice" = "text",
+    signal?: AbortSignal,
   ): Promise<TurnResult> {
     const response = await fetch(`/api/backend/v1/assistant/threads/${threadId}/stream`, {
+      signal,
       method: "POST",
       headers: { "content-type": "application/json", accept: "text/event-stream" },
       body: JSON.stringify({ text, modality }),

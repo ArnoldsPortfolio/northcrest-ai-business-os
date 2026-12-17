@@ -323,9 +323,26 @@ export class MockAssistantAdapter implements AssistantPort {
     return { ...row };
   }
 
-  async streamMessage(threadId: string, text: string, onDelta: (delta: string) => void): Promise<TurnResult> {
+  /** Demo only: a short pause, then the reply in word chunks, so the thinking and streaming states can be seen. */
+  async streamMessage(
+    threadId: string,
+    text: string,
+    onDelta: (delta: string) => void,
+    _modality?: "text" | "voice",
+    signal?: AbortSignal,
+  ): Promise<TurnResult> {
     const turn = await this.sendMessage(threadId, text);
-    onDelta(turn.reply.body);
+    const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    const stopIfAsked = () => {
+      if (signal?.aborted) throw new DOMException("Stopped", "AbortError");
+    };
+    await pause(700);
+    stopIfAsked();
+    for (const word of turn.reply.body.split(/(?<=\s)/)) {
+      onDelta(word);
+      await pause(35);
+      stopIfAsked();
+    }
     return turn;
   }
 
