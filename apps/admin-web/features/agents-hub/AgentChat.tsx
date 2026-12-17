@@ -3,10 +3,10 @@
 import { AgentOrb } from "@/components/agent-orb/AgentOrb";
 import { orbForAgentKey, orbStateFrom } from "@/components/agent-orb/orb";
 import { canUseAssistant } from "@/features/assistant/access";
-import { HistoryButton, HistoryPanel } from "@/features/assistant/components/ChatHistoryPanel";
+import { HistoryButton, HistoryPanel, RecentChats } from "@/features/assistant/components/ChatHistoryPanel";
 import { ListenButton } from "@/features/assistant/components/ListenButton";
 import { MessageBubble } from "@/features/assistant/components/MessageBubble";
-import { SuggestionTiles, tilesFromPrompts, tilesFromSuggestions } from "@/features/assistant/components/SuggestionTiles";
+import { SuggestionTiles, keepTiles, tilesFromPrompts, tilesFromSuggestions } from "@/features/assistant/components/SuggestionTiles";
 import { useAssistantThread } from "@/features/assistant/hooks/use-assistant-thread";
 import { useReplySpeaker } from "@/features/assistant/hooks/use-reply-speaker";
 import { ListenSession } from "@/features/assistant/listen/listen-session";
@@ -148,6 +148,7 @@ export function AgentChat({ agentKey }: { agentKey: string }) {
   }
 
   const messages = oneReply(visibleMessages(thread.detail?.messages ?? []));
+  const asked = messages.filter((message) => message.role === "owner").map((message) => message.body);
   const orbState = orbStateFrom(phase === "listening", speaker.speaking);
   const title = label || known?.title || "Desk agent";
   const agent = known ?? { key: agentKey, orb, title, blurb: "Desk agent." };
@@ -184,6 +185,15 @@ export function AgentChat({ agentKey }: { agentKey: string }) {
         ) : null}
         <HistoryButton open={historyOpen} onToggle={() => setHistoryOpen((open) => !open)} />
       </header>
+      {historyOpen ? null : (
+        <RecentChats
+          threads={thread.threads}
+          activeId={thread.detail?.thread.id ?? null}
+          busy={thread.sending}
+          onNew={thread.startNew}
+          onOpen={thread.openThread}
+        />
+      )}
       {historyOpen ? (
         <HistoryPanel
           threads={thread.threads}
@@ -244,11 +254,7 @@ export function AgentChat({ agentKey }: { agentKey: string }) {
             tiles={
               messages.length === 0
                 ? tilesFromPrompts(agentChips(agentKey))
-                : tilesFromSuggestions(
-                    thread.suggestions,
-                    3,
-                    messages.filter((message) => message.role === "owner").map((message) => message.body),
-                  )
+                : keepTiles(tilesFromSuggestions(thread.suggestions, 3, asked), agentChips(agentKey), asked)
             }
             disabled={thread.sending}
             onChoose={(text) => void thread.sendText(text)}

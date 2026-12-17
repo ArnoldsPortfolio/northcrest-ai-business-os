@@ -120,3 +120,21 @@ def test_every_agent_is_told_to_start_a_tapped_suggestion_and_the_mock_starts_it
     assert "Nothing was sent or changed." in reply
     assert "You asked" not in reply
     assert "You asked" in MockReplyWriter().write("How many leads?", fleet)
+
+
+def test_next_steps_follow_the_topic_of_the_conversation():
+    from decimal import Decimal
+
+    from northcrest_assistant.suggestions.chat_steps import ChatNextSteps
+
+    fleet = {
+        "quotes": [{"id": "q1", "title": "Water heater", "needs_review": True, "total_amount": "6800"}],
+        "invoices": [{"id": "i1", "status": "open", "balance_amount": "420"}],
+        "leads": [{"id": "l1", "status": "open", "problem": "Leak"}],
+    }
+    steps = ChatNextSteps(limit=3)
+    plain = [item.rule_key for item in steps.propose(fleet, "t1")]
+    about_invoices = [item.rule_key for item in steps.propose(fleet, "t1", "Which invoice is overdue? The unpaid balance matters.")]
+    assert plain[0] == "quote_needs_review"
+    assert about_invoices[0] == "invoice_unpaid"
+    assert Decimal("0") < steps.propose(fleet, "t1", "invoice")[0].score  # stored score is untouched by topic

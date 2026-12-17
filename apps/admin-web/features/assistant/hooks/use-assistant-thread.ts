@@ -55,6 +55,26 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
     };
   }, [agentKey, enabled, port]);
 
+  useEffect(() => {
+    if (!enabled) return;
+    const refresh = () => {
+      if (sendingRef.current || document.visibilityState === "hidden") return;
+      const key = agentRef.current;
+      port
+        .listThreads(key)
+        .then((listed) => {
+          if (agentRef.current === key) setThreads(listed);
+        })
+        .catch(() => undefined);
+    };
+    const timer = window.setInterval(refresh, 30_000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [enabled, port]);
+
   async function deliver(text: string, modality: "text" | "voice") {
     const cleaned = text.trim();
     const current = detailRef.current;
@@ -70,7 +90,7 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
       const nextStatus = await port.status();
       setDetail(appendTurn(current, cleaned, turn, modality));
       setOutboundDraft(turn.outboundDraft ?? null);
-      setSuggestions(turn.suggestions);
+      setSuggestions(turn.suggestions.length > 0 ? turn.suggestions : await port.listSuggestions().catch(() => []));
       setStatus(nextStatus);
       setLive("");
       setError("");

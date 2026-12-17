@@ -12,9 +12,10 @@ export function HistoryButton({ open, onToggle }: { open: boolean; onToggle: () 
       aria-expanded={open}
       title="Chat history"
       onClick={onToggle}
-      className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-ink/15 text-ink"
+      className="flex h-11 shrink-0 items-center gap-2 rounded-full border border-ink/15 px-4 text-sm text-ink"
     >
       <History size={18} aria-hidden />
+      <span className="max-sm:sr-only">History</span>
     </button>
   );
 }
@@ -55,5 +56,42 @@ export function HistoryPanel({
         onDelete={onDelete}
       />
     </div>
+  );
+}
+
+/** Past chats always on screen, inside the chat. The History button still opens rename and delete. */
+export function RecentChats({
+  threads,
+  activeId,
+  busy,
+  onNew,
+  onOpen,
+}: {
+  threads: ThreadSummary[];
+  activeId: string | null;
+  busy: boolean;
+  onNew: () => Promise<void>;
+  onOpen: (id: string) => Promise<void>;
+}) {
+  if (threads.length === 0) return null;
+  const chip = "shrink-0 rounded-full border px-3 py-1.5 text-sm transition-colors disabled:opacity-50";
+  return (
+    <nav aria-label="Recent chats" className="-mx-1 mt-3 flex gap-2 overflow-x-auto px-1 pb-1">
+      <button type="button" disabled={busy} onClick={() => void onNew()} className={`${chip} border-ink/15 text-ink`}>
+        + New chat
+      </button>
+      {threads.slice(0, 8).map((item) => (
+        <button
+          key={item.id}
+          type="button"
+          disabled={busy}
+          aria-current={item.id === activeId ? "true" : undefined}
+          onClick={() => void onOpen(item.id)}
+          className={`${chip} max-w-48 truncate ${item.id === activeId ? "border-ink/40 bg-ink/10 text-ink" : "border-ink/10 text-muted hover:text-ink"}`}
+        >
+          {item.title.trim() || "New chat"}
+        </button>
+      ))}
+    </nav>
   );
 }

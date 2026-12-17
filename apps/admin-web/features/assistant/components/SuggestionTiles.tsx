@@ -24,6 +24,20 @@ export function tilesFromPrompts(prompts: readonly string[]): SuggestionTile[] {
   return prompts.map((prompt) => ({ id: prompt, title: prompt, send: prompt }));
 }
 
+/** Keeps tiles on screen: real suggestions first, then starter prompts not yet asked, up to `limit`. */
+export function keepTiles(
+  tiles: SuggestionTile[],
+  prompts: readonly string[],
+  alreadySent: readonly string[] = [],
+  limit = 3,
+): SuggestionTile[] {
+  if (tiles.length >= limit) return tiles.slice(0, limit);
+  const asked = new Set(alreadySent.map((body) => body.trim()));
+  const used = new Set(tiles.map((tile) => tile.title));
+  const extra = tilesFromPrompts(prompts).filter((tile) => !asked.has(tile.send.trim()) && !used.has(tile.title));
+  return [...tiles, ...extra].slice(0, limit);
+}
+
 export function SuggestionTiles({
   tiles,
   disabled,

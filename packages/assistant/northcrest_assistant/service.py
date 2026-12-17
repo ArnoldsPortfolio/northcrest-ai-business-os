@@ -17,6 +17,7 @@ from northcrest_assistant.personality import prompt_note
 from northcrest_assistant.ports import SuggestionStorePort, ThreadStorePort
 from northcrest_assistant.schemas import NewThread, ThreadRecord
 from northcrest_assistant.suggestions.present import SuggestionPresenter
+from northcrest_assistant.suggestions.topics import recent_text
 
 _NAME = "Personal Assistant Agent"
 _CHANNELS = frozenset({"text", "voice"})
@@ -267,6 +268,7 @@ class AssistantService:
         return history
 
     def _propose(self, thread_id: str) -> list:
+        context = recent_text(self._history(thread_id))
         from northcrest_assistant.nodes.propose_next import ProposeNext
         from northcrest_assistant.suggestions.chat_steps import ChatNextSteps
 
@@ -278,7 +280,7 @@ class AssistantService:
                 "escalations": self._fleet.list_records("escalations", 20),
                 "leads": self._fleet.list_records("leads", 20),
             }
-        return ProposeNext(ChatNextSteps(), self._suggestions).run({"fleet": view, "thread_id": thread_id})["suggestions"]
+        return ProposeNext(ChatNextSteps(), self._suggestions).run({"fleet": view, "thread_id": thread_id, "context": context})["suggestions"]
 
     def _live_system(self, spec: AgentSpec) -> str:
         note = self._personality_note(spec.key)
