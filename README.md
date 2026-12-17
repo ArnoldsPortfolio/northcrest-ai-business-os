@@ -34,8 +34,12 @@ A web desk (and an iPhone shell) for the owner and office staff of a service com
 - **Lead intake**: signed webhook `POST /v1/webhooks/leads` (per-source key shown once, stored hashed, rotate or switch off); **Meta lead ads** (`GET/POST /v1/webhooks/meta`, verify token, signature check, Graph fetch); dedupe by external id or fingerprint; every arrival logged. Configure at Settings → Lead intake.
 - **Texting**: consent never assumed (needs "agreed" plus the consent wording); STOP wins when latest, START re-grants; quiet hours (default 20:00–08:00 tenant time); two automations, off by default; Twilio adapter with signature check; HELP reply only from owner-typed text. Settings → Texting.
 - **Import wizard** at `/import`, three steps: pick the source, drop files or paste, check and import. Reads xlsx (multi-sheet), csv/tsv/semicolon/pipe; guesses columns; maps CRM stage words to the five stages; shows a dry run; commits; **undo for 7 days**. Imports never grant text consent.
-- **CRM connections**: one-click HubSpot connect (OAuth, tokens sealed with `CONNECTOR_SECRET`), export feeds the same wizard.
-- **Setup checklist** (Settings → Setup): "Connect your accounts", shows which env var names are set or missing (never values) and the webhook URLs to paste into Twilio, Meta, HubSpot, and Apple.
+- **CRM connections**: one-click connect for HubSpot, Salesforce, and Jobber (OAuth, tokens sealed with `CONNECTOR_SECRET`); each pull becomes a CSV that goes through the same wizard checks, dry run, and undo.
+- **Setup checklist** (Settings → Setup): "Connect your accounts", with a Books and bank panel, shows which env var names are set or missing (never values) and the webhook URLs to paste into Twilio, Meta, HubSpot, and Apple.
+
+### Phone receptionist
+- **Automated receptionist on Twilio Voice** (Settings → Phone receptionist): answers the company's number, says it is automated, asks what the caller needs and their name, and saves a lead for the calling number. During open hours, saying "representative" connects a live person; a gas, smoke, or flood word connects at any hour and marks the lead URGENT. After hours it only takes a message. Two silent turns end the call politely. Calls are never recorded. A call log shows each call's outcome.
+- Fixed script, not a language model, so it cannot promise prices or invent answers.
 
 ### Operations
 - **Dispatch calendar**: day, week, month. Technician jobs from scheduled visits, owner and dispatcher meetings and quarterly goals, per-company tab order and default tab.
@@ -45,6 +49,9 @@ A web desk (and an iPhone shell) for the owner and office staff of a service com
 
 ### Money
 - **Invoicing**: quote to invoice, deposit credit, tax from tenant config, payments and dunning flow.
+- **Card payments (Stripe)**: an invoice sent with Online payment gets a private pay link. Each visit opens a fresh Stripe Checkout page for what is still owed. A signed Stripe webhook records the card payment once and lowers the balance. No card data touches this app.
+- **QuickBooks**: sends sent invoices and their payments to QuickBooks Online, 25 at a time, never twice. Nothing in QuickBooks is edited or deleted.
+- **Bank feed (Plaid)**: sign in to your bank on Plaid's page; settled transactions flow through the same matching as a pasted statement. Matches are evidence only and never mark an invoice paid.
 - **Finance**: insights, expenses, budgets, profit; bank statement import and matching; early-pay discounts; tax prep. Calculations are client-side pure TypeScript; the backend persists and enforces.
 
 ### Mobile
@@ -76,7 +83,7 @@ A web desk (and an iPhone shell) for the owner and office staff of a service com
 | `apps/worker` | Background jobs, outbox |
 | `apps/mobile` | Capacitor iOS shell |
 | `packages/*` | Domain code: `adapters`, `agents`, `assistant`, `contracts`, `core-domain`, `db`, `dispatch`, `governance`, `harness`, `imports`, `invoicing`, `observability`, `onboarding`, `ports`, `sales`, `spend`, `team`, `tenancy`, `verticals`, `workflows` |
-| `alembic/versions` | 38 migrations, head `0036_device_tokens` |
+| `alembic/versions` | 41 migrations, head `0039_more_connections` |
 | `docs/` | Architecture, ADRs, agent playbooks, plans |
 
 **Architecture**: ports and adapters. Every outside service (SMS, email, calendar, payments, push, models, voice) is a port with a mock and a real adapter, so the app runs end to end with no accounts.
@@ -92,11 +99,11 @@ A web desk (and an iPhone shell) for the owner and office staff of a service com
 | technician | own assigned jobs only |
 | platform admin | create tenants; no inbox browsing |
 
-**API route families** (`/v1/...`): auth, team, assistant, agents, sales (contacts, leads, pipeline), dispatch and meetings, invoices and finance, `webhooks/leads`, `webhooks/meta`, `webhooks/twilio`, `imports/*` (detect, preview, dry-run, commit, history, undo), `connections/*`, `setup/status`, `devices/*`, `texting/*`. `/docs` is off unless `ENABLE_API_DOCS` is true on a local or dev environment.
+**API route families** (`/v1/...`): auth, team, assistant, agents, sales (contacts, leads, pipeline), dispatch and meetings, invoices and finance, `webhooks/leads`, `webhooks/meta`, `webhooks/twilio` (sms, status, voice), `webhooks/stripe`, `pay/{token}`, `voice/*`, `bank-feed/*`, `imports/*` (detect, preview, dry-run, commit, history, undo), `connections/*`, `setup/status`, `devices/*`, `texting/*`. `/docs` is off unless `ENABLE_API_DOCS` is true on a local or dev environment.
 
 **Security**: hashed passwords, httpOnly session cookies, desk proxy allows only `/health` and `/v1/*`, secrets only in environment variables, connector tokens encrypted at rest, OAuth state HMAC-signed with a 10-minute life.
 
-**Tests (last full run)**: 659 pytest, 286 Vitest. CI runs image build, Vitest, and pytest with Postgres.
+**Tests (last full run)**: 688 pytest, 288 Vitest. CI runs image build, Vitest, and pytest with Postgres.
 
 ## Environment variables
 
@@ -109,10 +116,14 @@ Set these as Railway variables (or in a local `.env`). Never paste keys into cha
 | Assistant | `OPENAI_API_KEY`, `ASSISTANT_MODEL` |
 | Voice | `ELEVENLABS_API_KEY`, `ELEVENLABS_MODEL_ID`, `ELEVENLABS_VOICE_ID` |
 | Email | `EMAIL_SMTP_HOST`, `EMAIL_FROM`, `EMAIL_SMTP_PORT`, `EMAIL_SMTP_USER`, `EMAIL_SMTP_PASSWORD` |
-| Texting (Twilio) | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_MESSAGING_SERVICE_SID`, `PUBLIC_BASE_URL` |
+| Texting and phone (Twilio) | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_MESSAGING_SERVICE_SID`, `PUBLIC_BASE_URL` |
+| Card payments | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` |
 | Meta lead ads | Meta app id/secret, verify token and page token (see Settings → Setup for exact names) |
 | HubSpot | `HUBSPOT_CLIENT_ID`, `HUBSPOT_CLIENT_SECRET`, `WEB_BASE_URL` |
 | Connections | `CONNECTOR_SECRET` (encrypts stored tokens) |
+| Salesforce, Jobber | `SALESFORCE_CLIENT_ID`, `SALESFORCE_CLIENT_SECRET`, `JOBBER_CLIENT_ID`, `JOBBER_CLIENT_SECRET` |
+| QuickBooks | `QUICKBOOKS_CLIENT_ID`, `QUICKBOOKS_CLIENT_SECRET`, `QUICKBOOKS_ENV` (`sandbox` while testing) |
+| Bank feed | `PLAID_CLIENT_ID`, `PLAID_SECRET`, `PLAID_ENV` (`sandbox` or `production`) |
 | Push (Apple) | `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_BUNDLE_ID`, `APNS_KEY_P8`, `APNS_ENV` (`sandbox` for Xcode builds) |
 | iPhone shell | `CAP_SERVER_URL` (URL the app loads) |
 
@@ -131,19 +142,21 @@ Set these as Railway variables (or in a local `.env`). Never paste keys into cha
 |---|---|---|
 | Assistant model | Mock replies from fleet counts | OpenAI |
 | Voice | Browser speech | ElevenLabs |
-| Texting | `MockSms` (recorded) | Twilio |
+| Texting and calls | `MockSms` (recorded); calls need Twilio | Twilio |
+| Card payments | Pay page says online payment is off | Stripe |
+| QuickBooks, Salesforce, Jobber, bank feed | Setup checklist shows missing | Real connect |
 | Push | `MockPush` | Apple APNs |
 | Email | "Not set up" notice | SMTP |
 | HubSpot / Meta | Setup checklist shows missing | Real connect |
 | Payments, bank feed, calendar, telephony | Mock ports | Adapters can be added one at a time |
 
-Real Twilio, Meta, HubSpot, APNs, and Xcode builds have not been exercised from this repo's test environment.
+Real Twilio (texts and calls), Stripe, Meta, HubSpot, Salesforce, Jobber, QuickBooks, Plaid, APNs, and Xcode builds have not been exercised from this repo's test environment. Each is tested with its outside calls simulated.
 
 ## Not built yet
 
-Face ID unlock, in-app account deletion, App Store assets and privacy policy, other CRM connectors (Salesforce, Jobber, etc.), live bank feed, payment provider, transactional email provider, payroll, receipt OCR, sales tax engine, notification preferences by type, Android.
+Face ID unlock, in-app account deletion, App Store assets and privacy policy, transactional email provider, payroll, Housecall Pro and ServiceTitan connectors (file import works today), refunds from the desk, receipt OCR, sales tax engine, notification preferences by type, Android.
 
-Outside-account steps Arnold owns: Twilio account, number, and A2P 10DLC registration; Meta Business, Page, and app review; HubSpot developer app; Apple Developer account, APNs key, final app identifier, and a Mac with Xcode.
+Outside-account steps Arnold owns: Twilio account, number (with voice on), and A2P 10DLC registration; Stripe account; QuickBooks, Salesforce, Jobber developer apps; Plaid account; Meta Business, Page, and app review; HubSpot developer app; Apple Developer account, APNs key, final app identifier, and a Mac with Xcode.
 
 ## Run locally
 
