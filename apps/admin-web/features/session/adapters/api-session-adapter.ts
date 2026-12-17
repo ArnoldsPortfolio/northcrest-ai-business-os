@@ -1,3 +1,4 @@
+import { forgetToken } from "@/features/native/push";
 import { api } from "@/lib/api";
 import type { SessionPort } from "../ports";
 import type { SessionInfo } from "../types";
@@ -25,6 +26,7 @@ export class ApiSessionAdapter implements SessionPort {
   }
 
   async signOut(): Promise<void> {
+    await forgetToken();
     await api("/v1/session/logout", { method: "POST" });
   }
 }

@@ -362,6 +362,8 @@ function route(path: string): unknown | undefined {
   if (clean === "/v1/jobs") return { items: jobs };
   if (clean === "/v1/intake/sources") return intakeOverview;
   if (clean === "/v1/setup/status") return setupStatus;
+  if (clean === "/v1/devices/status")
+    return { provider: "mock", live: false, devices: 0, note: "No push provider is connected yet, so notifications are only recorded." };
   if (clean === "/v1/texting/status") return textingStatus;
   if (clean === "/v1/texting/threads") return { items: [] };
   if (clean === "/v1/invoices") return { items: invoices };

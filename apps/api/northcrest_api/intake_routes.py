@@ -6,6 +6,7 @@ signature) before any tenant data is touched, and each finds the tenant through 
 
 import hmac
 import json
+import logging
 import os
 from urllib.parse import parse_qs
 from xml.sax.saxutils import escape
@@ -52,7 +53,23 @@ def _dsn() -> str:
 
 def _services(conn, request: Request | None = None) -> tuple[IntakeService, TextingService]:
     store = IntakeStore(conn)
-    return IntakeService(store), TextingService(store, sms_provider(), base_url=_base_url(request))
+    notify = _notifier(conn)
+    return IntakeService(store, notify), TextingService(store, sms_provider(), base_url=_base_url(request), notify=notify)
+
+
+def _notifier(conn):
+    """Push to office phones. Whatever goes wrong, the lead or text that caused it is still saved."""
+    from northcrest_api.device_routes import push_service
+
+    service = push_service(conn)
+
+    def notify(title: str, body: str, href: str) -> None:
+        try:
+            service.notify_office(title, body, href)
+        except Exception:  # noqa: BLE001
+            logging.getLogger(__name__).exception("push notification failed")
+
+    return notify
 
 
 def _guard(call):
