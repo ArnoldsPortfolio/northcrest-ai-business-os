@@ -22,6 +22,7 @@ class MeetingBody(BaseModel):
     location: str = ""
     starts_at: str
     ends_at: str
+    calendar: str | None = None
     tenant_id: str | None = None
 
 
@@ -82,7 +83,7 @@ def update_meeting(meeting_id: str, body: MeetingBody, request: Request) -> dict
     return _run(
         request,
         payload,
-        lambda calendar, user: calendar.update_meeting(user.role, checked, _meeting_raw(body)),
+        lambda calendar, user: calendar.update_meeting(user.role, user.user_id, checked, _meeting_raw(body)),
     )
 
 
@@ -95,7 +96,7 @@ def finish_task(task_id: str, request: Request) -> dict:
 @router.delete("/meetings/{meeting_id}")
 def delete_meeting(meeting_id: str, request: Request) -> dict:
     checked = _record_id(meeting_id)
-    return _run(request, None, lambda calendar, user: calendar.delete_meeting(user.role, checked))
+    return _run(request, None, lambda calendar, user: calendar.delete_meeting(user.role, user.user_id, checked))
 
 
 @router.delete("/goals/{goal_id}")
@@ -161,6 +162,7 @@ def _meeting_raw(body: MeetingBody) -> dict:
         "location": body.location,
         "starts_at": _instant(body.starts_at),
         "ends_at": _instant(body.ends_at),
+        "calendar": body.calendar,
     }
 
 

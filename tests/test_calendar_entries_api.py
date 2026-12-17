@@ -114,3 +114,22 @@ def test_a_technician_cannot_change_the_calendar(client: TestClient) -> None:
     _login(client, "riley.brooks@summitpeak.example")
     assert client.post("/v1/dispatch/tasks", json={"title": "Entry test nope"}).status_code == 403
     assert client.delete("/v1/dispatch/meetings/00000000-0000-0000-0000-000000000000").status_code == 403
+
+
+def test_personal_entries_are_private_to_their_owner(client: TestClient) -> None:
+    _login(client, OWNER)
+    made = client.post(
+        "/v1/dispatch/meetings",
+        json={"title": "Entry test personal", "starts_at": "2031-03-12T17:00:00Z", "ends_at": "2031-03-12T18:00:00Z", "calendar": "personal"},
+    )
+    assert made.status_code == 200 and made.json()["calendar"] == "personal"
+    moved = client.patch(
+        f"/v1/dispatch/meetings/{made.json()['id']}",
+        json={"title": "Entry test personal", "starts_at": "2031-03-12T18:00:00Z", "ends_at": "2031-03-12T19:00:00Z"},
+    )
+    assert moved.json()["calendar"] == "personal"
+    mine = [item for item in _board(client)["meetings"] if item["title"] == "Entry test personal"]
+    assert mine and mine[0]["calendar"] == "personal"
+    other = TestClient(app)
+    _login(other, "riley.brooks@summitpeak.example")
+    assert all(item["title"] != "Entry test personal" for item in _board(other)["meetings"])

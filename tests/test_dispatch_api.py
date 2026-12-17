@@ -48,7 +48,7 @@ def test_defaults_list_every_tab(client: TestClient) -> None:
     _login(client, "jordan.hale@summitpeak.example")
     tabs = client.get("/v1/dispatch/tabs")
     assert tabs.status_code == 200
-    assert tabs.json() == {"tabs": ["jobs", "meetings", "goals"], "default_tab": "jobs"}
+    assert tabs.json() == {"tabs": ["jobs", "meetings", "goals", "personal", "all"], "default_tab": "jobs"}
 
 
 def test_owner_saves_tab_order_without_wiping_other_settings(client: TestClient) -> None:
@@ -66,7 +66,7 @@ def test_owner_saves_tab_order_without_wiping_other_settings(client: TestClient)
         ).fetchone()
     assert row["config"]["quiet_hours"]["start"] == "21:00"
     assert row["config"]["dispatch_calendar"]["tabs"] == ["goals", "meetings"]
-    restored = client.put("/v1/dispatch/tabs", json={"tabs": ["jobs", "meetings", "goals"], "default_tab": "jobs"})
+    restored = client.put("/v1/dispatch/tabs", json={"tabs": ["jobs", "meetings", "goals", "personal", "all"], "default_tab": "jobs"})
     assert restored.status_code == 200
 
 

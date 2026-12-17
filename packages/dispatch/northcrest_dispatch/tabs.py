@@ -5,14 +5,16 @@ from northcrest_dispatch.errors import DispatchRejected
 JOBS = "jobs"
 MEETINGS = "meetings"
 GOALS = "goals"
-KNOWN = (JOBS, MEETINGS, GOALS)
+PERSONAL = "personal"
+ALL = "all"
+KNOWN = (JOBS, MEETINGS, GOALS, PERSONAL, ALL)
 
 def _default_payload() -> dict:
-    return {"tabs": [JOBS, MEETINGS, GOALS], "default_tab": JOBS}
+    return {"tabs": [JOBS, MEETINGS, GOALS, PERSONAL, ALL], "default_tab": JOBS}
 
 
 class TabSelection:
-    """The company shares one tab layout. Missing or empty config uses all three tabs."""
+    """The company shares one tab layout. Missing or empty config uses every tab."""
 
     def from_stored(self, raw: object) -> dict:
         if not isinstance(raw, dict):

@@ -39,6 +39,7 @@ type MeetingDto = {
   location: string;
   starts_at: string;
   ends_at: string;
+  calendar?: string;
 };
 
 type GoalDto = {
@@ -185,6 +186,7 @@ function mapMeeting(body: MeetingDto): MeetingItem {
     location: body.location,
     startsAt: body.starts_at,
     endsAt: body.ends_at,
+    calendar: body.calendar === "personal" ? "personal" : "team",
   };
 }
 
@@ -212,6 +214,7 @@ function meetingBody(input: MeetingInput): string {
     location: input.location,
     starts_at: input.startsAt,
     ends_at: input.endsAt,
+    calendar: input.calendar,
   });
 }
 

@@ -1,3 +1,4 @@
+import { type EntryKind, toneClass } from "../tone";
 import { useState } from "react";
 import { DRAG_TYPE, type DragRef, decodeDrag } from "../move";
 import { isQuarterMarker } from "../place";
@@ -5,7 +6,7 @@ import { civilLabel, sameMonth } from "../range";
 import type { GoalItem } from "../types";
 import { type DropEntry, dragProps } from "./week-grid";
 
-type Chip = { id: string; label: string; onOpen: () => void; drag?: DragRef };
+type Chip = { id: string; label: string; kind?: EntryKind; onOpen: () => void; drag?: DragRef };
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -104,7 +105,7 @@ function MonthCell({
       </button>
       <div className="flex flex-col gap-0.5">
         {markers.map((goal) => (
-          <button key={goal.id} type="button" onClick={() => onOpenGoal(goal)} className="truncate text-left text-[10px] text-muted">
+          <button key={goal.id} type="button" onClick={() => onOpenGoal(goal)} className={`truncate rounded-md border border-l-4 px-1 text-left text-[10px] ${toneClass("goal")}`}>
             Q{goal.quarter} {goal.title}
           </button>
         ))}
@@ -115,7 +116,7 @@ function MonthCell({
             onClick={chip.onOpen}
             {...dragProps(chip)}
             title={chip.label}
-            className="line-clamp-2 whitespace-normal rounded-md border border-ink/25 px-1 text-left text-[10px] leading-tight hover:bg-ink/5 sm:text-xs"
+            className={`line-clamp-2 whitespace-normal rounded-md border border-l-4 px-1 text-left text-[10px] leading-tight sm:text-xs ${toneClass(chip.kind)}`}
           >
             {chip.label}
           </button>

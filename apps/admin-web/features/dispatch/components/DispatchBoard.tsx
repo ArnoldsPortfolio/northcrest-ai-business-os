@@ -18,6 +18,8 @@ import { QuarterStrip } from "./quarter-strip";
 import { TasksList } from "./TasksList";
 import { type TimedEntry, WeekGrid, WeekMarks } from "./week-grid";
 
+import { type EntryKind, KIND_LABEL, dotClass } from "../tone";
+
 const FALLBACK_ZONE = "America/Los_Angeles";
 
 export function DispatchBoard() {
@@ -86,11 +88,11 @@ export function DispatchBoard() {
   const zone = board.timezone;
   const today = dayKeyInZone(new Date().toISOString(), zone);
   const days = daysFor(anchor, view);
-  const activeGoals = tabNow === "goals" ? board.goals : [];
+  const activeGoals = tabNow === "goals" || tabNow === "all" ? board.goals : [];
 
   return (
     <div>
-      <PageHeader title="Calendar" hint="Technician visits, team meetings, and the quarter." />
+      <PageHeader title="Calendar" hint="Technician visits, team meetings, your personal entries, and the quarter." />
       <CalendarChrome
         anchor={anchor}
         view={view}
@@ -101,7 +103,7 @@ export function DispatchBoard() {
         onTab={setTab}
         onShift={(direction) => go(shiftAnchor(anchor, view, direction))}
         onToday={() => go(today)}
-        onCreate={() => setEditor(tabNow === "goals" ? { kind: "goal", goal: null } : { kind: "meeting", meeting: null, day: anchor })}
+        onCreate={() => setEditor(newEntry(tabNow, anchor))}
       />
       {tabNow === "goals" ? (
         <QuarterStrip goals={activeGoals} canManage={board.canManage} onOpen={(goal) => setEditor({ kind: "goal", goal })} />
@@ -121,7 +123,7 @@ export function DispatchBoard() {
           onDropEntry={board.canManage ? dropEntry : undefined}
         />
       ) : null}
-      {view === "week" && tabNow === "goals" ? <WeekMarks days={days} marksFor={(day) => goalMarks(day, days, activeGoals)} /> : null}
+      {view === "week" && (tabNow === "goals" || tabNow === "all") ? <WeekMarks days={days} marksFor={(day) => goalMarks(day, days, activeGoals)} /> : null}
       {view === "week" && tabNow !== "goals" ? (
         <WeekGrid
           days={days}
@@ -147,6 +149,7 @@ export function DispatchBoard() {
           {notice}
         </p>
       ) : null}
+      <Legend />
       <TasksList
         tasks={board.tasks}
         timeZone={zone}
@@ -181,23 +184,46 @@ function chipsFor(
   open: (editor: Editor) => void,
   canDrag: boolean,
 ): { id: string; label: string; onOpen: () => void; drag?: DragRef }[] {
-  if (tab === "jobs") {
+  const chips = [
+    ...(tab === "jobs" || tab === "all" ? jobChips(day, board, zone, open, canDrag) : []),
+    ...(wantsMeetings(tab) ? meetingChips(day, tab, board, zone, open, canDrag) : []),
+  ];
+  return chips;
+}
+
+function jobChips(
+  day: string,
+  board: Board,
+  zone: string,
+  open: (editor: Editor) => void,
+  canDrag: boolean,
+): { id: string; label: string; onOpen: () => void; drag?: DragRef }[] {
+  {
     return jobsOn(day, board.jobs, zone).map((job) => ({
       id: job.id,
       label: job.title,
+      kind: "job",
       onOpen: () => open({ kind: "job", job }),
       drag: canDrag && isOpenVisit(job) ? { kind: "job", id: job.id } : undefined,
     }));
   }
-  if (tab === "meetings") {
-    return meetingsOn(day, board.meetings, zone).map((meeting) => ({
-      id: meeting.id,
-      label: meeting.title,
-      onOpen: () => open({ kind: "meeting", meeting, day }),
-      drag: canDrag ? { kind: "meeting", id: meeting.id } : undefined,
-    }));
-  }
-  return [];
+}
+
+function meetingChips(
+  day: string,
+  tab: CalendarTab,
+  board: Board,
+  zone: string,
+  open: (editor: Editor) => void,
+  canDrag: boolean,
+): { id: string; label: string; onOpen: () => void; drag?: DragRef }[] {
+  return meetingsOn(day, tabMeetings(board.meetings, tab), zone).map((meeting) => ({
+    id: meeting.id,
+    label: meeting.calendar === "personal" && tab === "all" ? `${meeting.title} (personal)` : meeting.title,
+    kind: meeting.calendar === "personal" ? "personal" : "team",
+    onOpen: () => open({ kind: "meeting", meeting, day }),
+    drag: canDrag ? { kind: "meeting", id: meeting.id } : undefined,
+  }));
 }
 
 function entriesFor(
@@ -208,27 +234,51 @@ function entriesFor(
   open: (editor: Editor) => void,
   canDrag: boolean,
 ): TimedEntry[] {
-  if (tab === "jobs") {
+  const jobs = tab === "jobs" || tab === "all" ? jobEntries(day, board, zone, open, canDrag) : [];
+  const meetings = wantsMeetings(tab) ? meetingEntries(day, tab, board, zone, open, canDrag) : [];
+  return [...jobs, ...meetings].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+}
+
+function jobEntries(day: string, board: Board, zone: string, open: (editor: Editor) => void, canDrag: boolean): TimedEntry[] {
+  {
     return jobsOn(day, board.jobs, zone).map((job) => ({
       id: job.id,
       title: job.title,
       meta: `${job.technicianName} · ${statusWord(job.status)}`,
+      kind: "job",
       startsAt: job.startsAt,
       endsAt: job.endsAt,
       onOpen: () => open({ kind: "job", job }),
       drag: canDrag && isOpenVisit(job) ? { kind: "job", id: job.id } : undefined,
     }));
   }
-  if (tab !== "meetings") return [];
-  return meetingsOn(day, board.meetings, zone).map((meeting) => ({
+}
+
+function meetingEntries(day: string, tab: CalendarTab, board: Board, zone: string, open: (editor: Editor) => void, canDrag: boolean): TimedEntry[] {
+  return meetingsOn(day, tabMeetings(board.meetings, tab), zone).map((meeting) => ({
     id: meeting.id,
     title: meeting.title,
-    meta: meeting.location || "Team meeting",
+    meta: meeting.location || (meeting.calendar === "personal" ? "Personal" : "Team meeting"),
+    kind: meeting.calendar === "personal" ? "personal" : "team",
     startsAt: meeting.startsAt,
     endsAt: meeting.endsAt,
     onOpen: () => open({ kind: "meeting", meeting, day }),
     drag: canDrag ? { kind: "meeting", id: meeting.id } : undefined,
   }));
+}
+
+function wantsMeetings(tab: CalendarTab): boolean {
+  return tab === "meetings" || tab === "personal" || tab === "all";
+}
+
+function tabMeetings(meetings: MeetingItem[], tab: CalendarTab): MeetingItem[] {
+  if (tab === "all") return meetings;
+  return meetings.filter((meeting) => meeting.calendar === (tab === "personal" ? "personal" : "team"));
+}
+
+function newEntry(tab: CalendarTab, day: string): Editor {
+  if (tab === "goals") return { kind: "goal", goal: null };
+  return { kind: "meeting", meeting: null, day, calendar: tab === "personal" ? "personal" : "team" };
 }
 
 function isOpenVisit(job: JobItem): boolean {
@@ -253,5 +303,22 @@ function meetingsOn(day: string, meetings: MeetingItem[], zone: string): Meeting
 function emptyCopy(tab: CalendarTab): string {
   if (tab === "jobs") return "No technician visits on this day.";
   if (tab === "meetings") return "No team meetings on this day.";
+  if (tab === "personal") return "Nothing personal on this day.";
+  if (tab === "all") return "Nothing on the calendar this day.";
   return "No quarterly goal covers this day.";
+}
+
+const LEGEND: EntryKind[] = ["job", "team", "personal", "goal"];
+
+function Legend() {
+  return (
+    <ul aria-label="Colors" className="my-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
+      {LEGEND.map((kind) => (
+        <li key={kind} className="flex items-center gap-1.5">
+          <span aria-hidden className={`h-2.5 w-2.5 rounded-full ${dotClass(kind)}`} />
+          {KIND_LABEL[kind]}
+        </li>
+      ))}
+    </ul>
+  );
 }

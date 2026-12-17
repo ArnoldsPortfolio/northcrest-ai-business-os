@@ -5,12 +5,12 @@ import { DeleteRow, MoveRow } from "./entry-actions";
 import { isoToLocalInput, zonedInputToIso } from "../clock";
 import { quarterLabel, statusWord } from "../place";
 import type { DispatchPort } from "../ports";
-import type { GoalInput, GoalItem, GoalStatus, JobItem, MeetingInput, MeetingItem } from "../types";
+import type { GoalInput, GoalItem, GoalStatus, JobItem, MeetingCalendar, MeetingInput, MeetingItem } from "../types";
 
 const FIELD = "mt-1 w-full rounded-xl border border-line bg-[var(--card)] px-3 py-2 text-sm";
 
 export type Editor =
-  | { kind: "meeting"; meeting: MeetingItem | null; day: string }
+  | { kind: "meeting"; meeting: MeetingItem | null; day: string; calendar?: MeetingCalendar }
   | { kind: "goal"; goal: GoalItem | null }
   | { kind: "job"; job: JobItem };
 
@@ -46,6 +46,7 @@ export function EditorSheet({
             <MeetingForm
               meeting={editor.meeting}
               day={editor.day}
+              startCalendar={editor.calendar ?? "team"}
               timeZone={timeZone}
               canManage={canManage}
               port={port}
@@ -63,7 +64,8 @@ function sheetTitle(editor: Editor | null): string {
   if (!editor) return "Dispatch";
   if (editor.kind === "job") return "Technician job";
   if (editor.kind === "goal") return editor.goal ? "Edit goal" : "New goal";
-  return editor.meeting ? "Edit meeting" : "New meeting";
+  if (editor.meeting) return editor.meeting.calendar === "personal" ? "Edit personal entry" : "Edit meeting";
+  return editor.calendar === "personal" ? "New personal entry" : "New meeting";
 }
 
 function JobDetail({
@@ -138,6 +140,7 @@ function JobFacts({ job, timeZone }: { job: JobItem; timeZone: string }) {
 function MeetingForm({
   meeting,
   day,
+  startCalendar,
   timeZone,
   canManage,
   port,
@@ -145,6 +148,7 @@ function MeetingForm({
 }: {
   meeting: MeetingItem | null;
   day: string;
+  startCalendar: MeetingCalendar;
   timeZone: string;
   canManage: boolean;
   port: DispatchPort;
@@ -155,6 +159,7 @@ function MeetingForm({
   const [notes, setNotes] = useState(meeting?.notes ?? "");
   const [starts, setStarts] = useState(meeting ? isoToLocalInput(meeting.startsAt, timeZone) : `${day}T09:00`);
   const [ends, setEnds] = useState(meeting ? isoToLocalInput(meeting.endsAt, timeZone) : `${day}T10:00`);
+  const [calendar, setCalendar] = useState<MeetingCalendar>(meeting?.calendar ?? startCalendar);
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
 
@@ -175,6 +180,7 @@ function MeetingForm({
       notes: notes.trim(),
       startsAt: zonedInputToIso(starts, timeZone),
       endsAt: zonedInputToIso(ends, timeZone),
+      calendar,
     };
     setPending(true);
     setError("");
@@ -196,6 +202,13 @@ function MeetingForm({
         <label className="block text-sm">
           Title
           <input className={FIELD} value={title} onChange={(event) => setTitle(event.target.value)} required />
+        </label>
+        <label className="block text-sm">
+          Calendar
+          <select className={FIELD} value={calendar} onChange={(event) => setCalendar(event.target.value as MeetingCalendar)}>
+            <option value="team">Team (everyone sees it)</option>
+            <option value="personal">Personal (only you)</option>
+          </select>
         </label>
         <label className="block text-sm">
           Starts

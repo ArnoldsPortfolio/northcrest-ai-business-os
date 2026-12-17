@@ -33,7 +33,7 @@ class DispatchCalendar:
             "tabs": self._tabs.from_stored(tenant.get("dispatch_calendar")),
             "can_manage": self._access.can_manage(role),
             "jobs": self._store.jobs(window.start, window.end, self._access.own_jobs_user(role, user_id)),
-            "meetings": self._store.meetings(window.start, window.end),
+            "meetings": self._store.meetings(window.start, window.end, user_id),
             "goals": self._store.goals(window.start.date(), window.end.date()),
             "tasks": self._store.tasks(),
         }
@@ -58,16 +58,16 @@ class DispatchCalendar:
         self._require_manage(role)
         return self._store.insert_meeting(self._meetings.parse(raw), user_id)
 
-    def update_meeting(self, role: str, meeting_id: str, raw: dict) -> dict:
+    def update_meeting(self, role: str, user_id: str, meeting_id: str, raw: dict) -> dict:
         self._require_manage(role)
-        row = self._store.update_meeting(meeting_id, self._meetings.parse(raw))
+        row = self._store.update_meeting(meeting_id, self._meetings.parse(raw), user_id)
         if row is None:
             raise DispatchNotFound("Meeting not found")
         return row
 
-    def delete_meeting(self, role: str, meeting_id: str) -> dict:
+    def delete_meeting(self, role: str, user_id: str, meeting_id: str) -> dict:
         self._require_manage(role)
-        if not self._store.delete_meeting(meeting_id):
+        if not self._store.delete_meeting(meeting_id, user_id):
             raise DispatchNotFound("Meeting not found")
         return {"id": meeting_id, "deleted": True}
 

@@ -40,6 +40,16 @@ export class MockDispatchAdapter implements DispatchPort {
         location: "Shop office",
         startsAt: zonedInputToIso(`${day}T08:00`, ZONE),
         endsAt: zonedInputToIso(`${day}T08:30`, ZONE),
+        calendar: "team",
+      },
+      {
+        id: "meet-dentist",
+        title: "Dentist",
+        notes: "",
+        location: "",
+        startsAt: zonedInputToIso(`${day}T12:00`, ZONE),
+        endsAt: zonedInputToIso(`${day}T13:00`, ZONE),
+        calendar: "personal",
       },
     ];
     const { year, month } = parseCivil(day);
@@ -127,14 +137,15 @@ export class MockDispatchAdapter implements DispatchPort {
   }
 
   async createMeeting(input: MeetingInput): Promise<MeetingItem> {
-    const meeting = { ...input, id: `meet-${this.seq}` };
+    const meeting: MeetingItem = { ...input, calendar: input.calendar ?? "team", id: `meet-${this.seq}` };
     this.seq += 1;
     this.meetings = [...this.meetings, meeting];
     return meeting;
   }
 
   async updateMeeting(id: string, input: MeetingInput): Promise<MeetingItem> {
-    const meeting = { ...input, id };
+    const before = this.meetings.find((item) => item.id === id);
+    const meeting: MeetingItem = { ...input, calendar: input.calendar ?? before?.calendar ?? "team", id };
     this.meetings = this.meetings.map((item) => (item.id === id ? meeting : item));
     return meeting;
   }

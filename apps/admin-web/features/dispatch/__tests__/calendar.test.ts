@@ -10,12 +10,12 @@ describe("dispatch calendar", () => {
   it("keeps the company's tab order and falls back when the default is hidden", () => {
     expect(parseTabs(["goals", "jobs", "goals"], "goals").tabs).toEqual(["goals", "jobs"]);
     expect(parseTabs(["meetings"], "jobs").defaultTab).toBe("meetings");
-    expect(parseTabs([], "jobs").tabs).toEqual(["jobs", "meetings", "goals"]);
+    expect(parseTabs([], "jobs").tabs).toEqual(["jobs", "meetings", "goals", "personal", "all"]);
   });
 
   it("turns a checked list into a layout and refuses an empty one", () => {
     const rows = rowsFromSettings({ tabs: ["goals", "meetings"], defaultTab: "goals" });
-    expect(rows.map((row) => `${row.id}:${row.on}`)).toEqual(["goals:true", "meetings:true", "jobs:false"]);
+    expect(rows.map((row) => `${row.id}:${row.on}`)).toEqual(["goals:true", "meetings:true", "jobs:false", "personal:false", "all:false"]);
     expect(settingsFromRows(moveRow(rows, 0, 1), "goals")?.tabs).toEqual(["meetings", "goals"]);
     expect(
       settingsFromRows(
@@ -75,6 +75,6 @@ describe("dispatch calendar", () => {
     const board = await port.loadBoard({ anchor: "2026-12-14", view: "day" });
     expect(board.meetings.map((meeting) => meeting.title)).toContain("Parts review");
     expect(board.jobs.map((job) => job.technicianName)).toContain("Riley Brooks");
-    expect(board.tabs.tabs).toEqual(["jobs", "meetings", "goals"]);
+    expect(board.tabs.tabs).toEqual(["jobs", "meetings", "goals", "personal", "all"]);
   });
 });

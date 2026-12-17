@@ -1,3 +1,4 @@
+import { type EntryKind, toneClass } from "../tone";
 import { useState } from "react";
 import { DRAG_TYPE, type DragRef, decodeDrag, encodeDrag, minutesAtOffset } from "../move";
 import { HOURS, HOUR_PX, placeTimed, sliceLabel, sliceOnDay } from "../place";
@@ -11,7 +12,7 @@ export function WeekMarks({ days, marksFor }: { days: string[]; marksFor: (day: 
           <div key={day} className="rounded-xl border border-line p-2">
             <p className="text-xs text-muted">{civilLabel(day, { weekday: "short", day: "numeric" })}</p>
             {marksFor(day).map((mark) => (
-              <p key={mark.id} className="mt-1 truncate text-xs">
+              <p key={mark.id} className={`mt-1 truncate rounded-md border border-l-4 px-1 text-xs ${toneClass("goal")}`}>
                 {mark.label}
               </p>
             ))}
@@ -28,6 +29,7 @@ export type TimedEntry = {
   startsAt: string;
   endsAt: string;
   meta: string;
+  kind?: EntryKind;
   onOpen: () => void;
   drag?: DragRef;
 };
@@ -145,11 +147,11 @@ function WeekBlock({ day, entry, index, timeZone }: { day: string; entry: TimedE
       type="button"
       onClick={entry.onOpen}
       {...dragProps(entry)}
-      className="absolute overflow-hidden rounded-md border border-ink/40 bg-[var(--card)] px-1 py-0.5 text-left text-[10px] leading-tight hover:bg-ink/5 sm:text-xs"
+      className={`absolute overflow-hidden rounded-md border border-l-4 px-1 py-0.5 text-left text-[10px] leading-tight sm:text-xs ${toneClass(entry.kind)}`}
       style={{ top: placed.top, height: placed.height, left: 4 + index * 4, right: 4 }}
     >
       <span className="block truncate font-medium">{entry.title}</span>
-      <span className="block truncate text-muted">{entry.meta}</span>
+      <span className="block truncate opacity-70">{entry.meta}</span>
     </button>
   );
 }

@@ -1,6 +1,8 @@
 export type CalendarView = "day" | "week" | "month";
 
-export type CalendarTab = "jobs" | "meetings" | "goals";
+export type CalendarTab = "jobs" | "meetings" | "goals" | "personal" | "all";
+
+export type MeetingCalendar = "team" | "personal";
 
 export type TabSettings = {
   tabs: CalendarTab[];
@@ -26,6 +28,7 @@ export type MeetingItem = {
   location: string;
   startsAt: string;
   endsAt: string;
+  calendar: MeetingCalendar;
 };
 
 export type GoalStatus = "planned" | "on_track" | "at_risk" | "done";
@@ -46,6 +49,7 @@ export type MeetingInput = {
   location: string;
   startsAt: string;
   endsAt: string;
+  calendar?: MeetingCalendar;
 };
 
 export type GoalInput = {

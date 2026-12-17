@@ -55,42 +55,43 @@ class DispatchCalendarStore:
             {"start": start, "end": end, "only_user": only_user},
         )
 
-    def meetings(self, start: datetime, end: datetime) -> list[dict]:
+    def meetings(self, start: datetime, end: datetime, user_id: str) -> list[dict]:
         return self._rows(
             """
-            SELECT id, title, notes, location, starts_at, ends_at
+            SELECT id, title, notes, location, starts_at, ends_at, calendar
             FROM team_meetings
             WHERE deleted_at IS NULL
+              AND (calendar = 'team' OR created_by = %(user)s::uuid)
               AND starts_at < %(end)s
               AND ends_at > %(start)s
             ORDER BY starts_at
             """,
-            {"start": start, "end": end},
+            {"start": start, "end": end, "user": user_id},
         )
 
     def insert_meeting(self, fields: dict, created_by: str) -> dict:
         row = self._conn.execute(
             """
-            INSERT INTO team_meetings (tenant_id, title, notes, location, starts_at, ends_at, created_by)
+            INSERT INTO team_meetings (tenant_id, title, notes, location, starts_at, ends_at, calendar, created_by)
             VALUES (
-              app_tenant(), %(title)s, %(notes)s, %(location)s, %(starts_at)s, %(ends_at)s, %(created_by)s
+              app_tenant(), %(title)s, %(notes)s, %(location)s, %(starts_at)s, %(ends_at)s, %(calendar)s, %(created_by)s
             )
-            RETURNING id, title, notes, location, starts_at, ends_at
+            RETURNING id, title, notes, location, starts_at, ends_at, calendar
             """,
-            {**fields, "created_by": created_by},
+            {**fields, "calendar": fields.get("calendar") or "team", "created_by": created_by},
         ).fetchone()
         return dict(row or {})
 
-    def update_meeting(self, meeting_id: str, fields: dict) -> dict | None:
+    def update_meeting(self, meeting_id: str, fields: dict, user_id: str) -> dict | None:
         row = self._conn.execute(
             """
             UPDATE team_meetings
             SET title = %(title)s, notes = %(notes)s, location = %(location)s,
-                starts_at = %(starts_at)s, ends_at = %(ends_at)s
-            WHERE id = %(id)s AND deleted_at IS NULL
-            RETURNING id, title, notes, location, starts_at, ends_at
+                starts_at = %(starts_at)s, ends_at = %(ends_at)s, calendar = COALESCE(%(calendar)s, calendar)
+            WHERE id = %(id)s AND deleted_at IS NULL AND (calendar = 'team' OR created_by = %(user)s::uuid)
+            RETURNING id, title, notes, location, starts_at, ends_at, calendar
             """,
-            {**fields, "id": meeting_id},
+            {**fields, "calendar": fields.get("calendar"), "id": meeting_id, "user": user_id},
         ).fetchone()
         if row is None:
             return None
@@ -161,8 +162,11 @@ class DispatchCalendarStore:
             return None
         return dict(row)
 
-    def delete_meeting(self, meeting_id: str) -> bool:
-        result = self._conn.execute("UPDATE team_meetings SET deleted_at = now() WHERE id = %(id)s AND deleted_at IS NULL", {"id": meeting_id})
+    def delete_meeting(self, meeting_id: str, user_id: str) -> bool:
+        result = self._conn.execute(
+            "UPDATE team_meetings SET deleted_at = now() WHERE id = %(id)s AND deleted_at IS NULL AND (calendar = 'team' OR created_by = %(user)s::uuid)",
+            {"id": meeting_id, "user": user_id},
+        )
         return bool(result.rowcount)
 
     def delete_goal(self, goal_id: str) -> bool:
