@@ -26,6 +26,7 @@ Set these on the API service, per environment (staging and production are differ
 | `DEMO_PASSWORD` | Used only when seed creates the fictional tenant staff. Set it per environment so the in-code local default is not the one that runs. |
 | `PLATFORM_ADMIN_PASSWORD` | Password for the seeded platform admin `admin@test.com`. Required when seed creates that account. Set it per environment. Do not commit a value. Staging updates that row in the database separately. |
 | `SEED_DEMO_DATA` | Leave unset on real deployments. Only `1` creates the fictional demo companies and people. |
+| `PURGE_DEMO_ON_START` | Set to `1` for one deploy to remove demo companies already in the database (needs `COMPANY_NAME`, `OWNER_EMAIL`, `OWNER_PASSWORD` set first; take a backup). Unset it afterwards. |
 | `COMPANY_NAME`, `OWNER_EMAIL`, `OWNER_PASSWORD` | When all three are set, start creates your real company and its first owner (once). Optional: `OWNER_FULL_NAME`, `COMPANY_TIMEZONE`. The owner sees first-run setup on first sign-in. Keep `OWNER_PASSWORD` in Railway only. |
 | `ENABLE_API_DOCS` | Leave unset or `false`. Docs stay off on staging and production even if this is true, because `NORTHCREST_ENV` is not local. |
 
