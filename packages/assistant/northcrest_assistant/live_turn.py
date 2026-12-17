@@ -7,6 +7,7 @@ from typing import Protocol
 from northcrest_harness.gates import InputGate
 
 from northcrest_assistant.schemas import NewMessage
+from northcrest_assistant.suggestions import followups
 
 logger = logging.getLogger("northcrest.assistant")
 
@@ -64,7 +65,21 @@ class LiveTurn:
             yield delta
         body = "".join(parts) or MISSING_MODEL
         self.saved = self._threads.append_message(NewMessage(thread_id, "assistant", modality, body, model="harness"))  # type: ignore[arg-type]
-        self.suggestions = self._suggestions_for(thread_id)
+        self.suggestions = self._next_steps(thread_id, history, cleaned, body)
+
+    def _next_steps(self, thread_id: str, history: list[dict[str, str]], text: str, reply: str) -> list:
+        """Steps written from the conversation. If the model gives none, the desk steps ranked by topic stand in."""
+        desk = self._suggestions_for(thread_id)
+        if self._tokens is None or reply in (MISSING_MODEL, FAILED_MODEL):
+            return desk
+        try:
+            raw = "".join(self._tokens.stream(followups.build_messages(history, text, reply)))
+        except Exception:
+            logger.exception("follow-up suggestions failed")
+            return desk
+        asked = [item["content"] for item in history if item.get("role") == "user"] + [text]
+        own = followups.present(followups.parse(raw, asked), thread_id)
+        return own or desk
 
     def _deltas(self, history: list[dict[str, str]], text: str, note: str = "", system: str = "", offline: str = "") -> Iterator[str]:
         if self._tokens is None:
