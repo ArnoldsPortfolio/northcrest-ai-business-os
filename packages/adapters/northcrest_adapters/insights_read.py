@@ -1,7 +1,8 @@
 """Reads for the insights views, and the vendor list. Row security keeps every query inside the owner's company."""
 
-from datetime import date, datetime
+from datetime import datetime
 
+from northcrest_assistant.desk_intake import clean_vendor  # noqa: F401  (the API route validates with it)
 from psycopg import Connection
 
 from northcrest_adapters.rows import plain_row
@@ -44,6 +45,46 @@ class PostgresInsights:
             {"s": since},
         ).fetchone()
         return float(row["total"]) if row else 0.0
+
+    def unmatched_payments(self) -> list[dict]:
+        return self._rows(
+            """
+            SELECT id, amount, created_at FROM payments
+            WHERE deleted_at IS NULL AND invoice_id IS NULL AND status IN ('succeeded', 'paid', 'completed')
+            ORDER BY created_at DESC LIMIT 20
+            """
+        )
+
+    def unreviewed_customers(self) -> list[dict]:
+        return self._rows(
+            """
+            SELECT DISTINCT c.id AS contact_id, c.full_name AS contact_name
+            FROM invoices i JOIN contacts c ON c.id = i.contact_id
+            WHERE i.deleted_at IS NULL AND i.status = 'paid'
+              AND NOT EXISTS (SELECT 1 FROM reviews r WHERE r.contact_id = c.id AND r.deleted_at IS NULL)
+            LIMIT 10
+            """
+        )
+
+    def apply_payment(self, payment_id: str, invoice_id: str) -> str:
+        """Match one unmatched payment to one open invoice. Returns an empty string on success, otherwise the reason."""
+        payment = self._conn.execute(
+            "SELECT id, amount FROM payments WHERE id = %(id)s AND deleted_at IS NULL AND invoice_id IS NULL FOR UPDATE", {"id": payment_id}
+        ).fetchone()
+        invoice = self._conn.execute(
+            "SELECT id, balance_amount FROM invoices WHERE id = %(id)s AND deleted_at IS NULL AND balance_amount > 0 FOR UPDATE", {"id": invoice_id}
+        ).fetchone()
+        if payment is None or invoice is None:
+            return "That payment or invoice is not open any more."
+        if payment["amount"] > invoice["balance_amount"]:
+            return "The payment is more than the invoice still owes."
+        self._conn.execute("UPDATE payments SET invoice_id = %(i)s WHERE id = %(p)s", {"i": invoice_id, "p": payment_id})
+        self._conn.execute(
+            "UPDATE invoices SET balance_amount = balance_amount - %(a)s, "
+            "status = CASE WHEN balance_amount - %(a)s = 0 THEN 'paid' ELSE status END WHERE id = %(i)s",
+            {"a": payment["amount"], "i": invoice_id},
+        )
+        return ""
 
     def open_leads(self) -> list[dict]:
         return self._rows(
@@ -95,31 +136,3 @@ class PostgresInsights:
     def end_vendor(self, vendor_id: str) -> bool:
         row = self._conn.execute("UPDATE vendors SET status = 'ended' WHERE id = %(id)s AND deleted_at IS NULL RETURNING id", {"id": vendor_id}).fetchone()
         return row is not None
-
-
-def clean_vendor(body: dict) -> tuple[dict, str]:
-    """Returns the fields to save, or a reason in plain words."""
-    name = str(body.get("name") or "").strip()
-    if not name:
-        return {}, "A vendor needs a name."
-    end_text = str(body.get("contract_end") or "").strip()
-    end: date | None = None
-    if end_text:
-        try:
-            end = date.fromisoformat(end_text)
-        except ValueError:
-            return {}, "The contract end date should look like 2027-03-31."
-    try:
-        cost = float(body.get("monthly_cost") or 0)
-    except (TypeError, ValueError):
-        return {}, "Monthly cost should be a number."
-    if cost < 0:
-        return {}, "Monthly cost cannot be negative."
-    return {
-        "name": name[:120],
-        "category": str(body.get("category") or "").strip()[:60],
-        "contact_email": str(body.get("contact_email") or "").strip()[:200],
-        "monthly_cost": cost,
-        "contract_end": end,
-        "notes": str(body.get("notes") or "").strip()[:500],
-    }, ""

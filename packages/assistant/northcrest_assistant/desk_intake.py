@@ -66,6 +66,12 @@ SPECS = {
         {**_props(customer="string", email="string", phone="string", total="number", due_on="string", description="string"), "lines": _LINES},
         ["customer"],
     ),
+    "add_vendor": _spec(
+        "add_vendor",
+        "Add a vendor or supplier the owner pays, with the monthly cost and when the contract ends. Shows on the Vendors page.",
+        _props(name="string", category="string", contact_email="string", monthly_cost="number", contract_end="string", notes="string"),
+        ["name"],
+    ),
     "add_goal": _spec(
         "add_goal",
         "Add a quarterly goal to the Calendar page under Quarterly goals. Year and quarter default to this quarter.",
@@ -80,6 +86,7 @@ RULES = {
     "create_task": "Tasks: ask what it is and when it is due if the owner did not say. Times are in the company time zone.",
     "create_quote": "Quotes: ask who it is for and what is on it (item, quantity, price). Save it as a draft. Never send it.",
     "create_invoice": "Invoices: ask who it is for and the amount. Save it as a draft. Never send it.",
+    "add_vendor": "Vendors: ask who the vendor is, what they supply, the monthly cost and when the contract ends (YYYY-MM-DD). Name is required.",
     "add_goal": "Goals: ask what the goal is. Use this quarter unless the owner names another.",
 }
 
@@ -232,3 +239,31 @@ def _whole(value, default: int) -> int:
         return int(value) if value not in (None, "") else default
     except (TypeError, ValueError):
         return -1
+
+
+def clean_vendor(body: dict) -> tuple[dict, str]:
+    """Returns the fields to save, or a reason in plain words."""
+    name = str(body.get("name") or "").strip()
+    if not name:
+        return {}, "A vendor needs a name."
+    end_text = str(body.get("contract_end") or "").strip()
+    end: date | None = None
+    if end_text:
+        try:
+            end = date.fromisoformat(end_text)
+        except ValueError:
+            return {}, "The contract end date should look like 2027-03-31."
+    try:
+        cost = float(body.get("monthly_cost") or 0)
+    except (TypeError, ValueError):
+        return {}, "Monthly cost should be a number."
+    if cost < 0:
+        return {}, "Monthly cost cannot be negative."
+    return {
+        "name": name[:120],
+        "category": str(body.get("category") or "").strip()[:60],
+        "contact_email": str(body.get("contact_email") or "").strip()[:200],
+        "monthly_cost": cost,
+        "contract_end": end,
+        "notes": str(body.get("notes") or "").strip()[:500],
+    }, ""

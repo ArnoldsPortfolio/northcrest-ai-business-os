@@ -163,6 +163,10 @@ const insightsDetails = {
     owed: 1260,
     paid_30d: 3400,
     aging: { current: 840, "1-30": 420, "31-60": 0, "60+": 0 },
+    cash_flow: { expected_in: 1260, of_which_overdue: 420, no_due_date: 0, expected_out: 540, net: 720 },
+    unmatched: [
+      { payment_id: "p1", amount: 420, confidence: "exact", matches: [{ invoice_id: "i1", contact_name: "Marcus Reyes", balance: 420 }] },
+    ],
     overdue: [
       {
         id: "i1",
@@ -178,7 +182,27 @@ const insightsDetails = {
     quiet: [{ id: "l1", contact_name: "Dana Whitfield", problem: "Thermostat blank", idle_days: 9, tier: "A" }],
     new_top_tier: 1,
   },
-  reputation: { count: 8, average: 4.5, needs_reply: [] },
+  reputation: {
+    count: 8,
+    average: 4.5,
+    needs_reply: [
+      {
+        id: "r1",
+        contact_name: "Casey Lin",
+        rating: 2,
+        status: "asked",
+        draft_reply:
+          "Hi Casey, thank you for telling us. I am sorry we missed the mark, and I would like to make it right. Can I call you today?",
+      },
+    ],
+    requests: [
+      {
+        contact_id: "c9",
+        contact_name: "Dana Whitfield",
+        draft: "Hi Dana, thanks for choosing us. On a scale of 1 to 5, how did we do? Reply with a number and any comments.",
+      },
+    ],
+  },
   vendors: { renewing: [], monthly_cost: 540 },
   recommendations: recs,
 };
@@ -202,6 +226,7 @@ const approvals = {
       summary: "Email Jordan Ellis the revised estimate",
       details: { to: "jordan@example.com", subject: "Revised estimate", body: "Hi Jordan, here is the revised estimate we talked about." },
       status: "proposed",
+      fields: { to: "jordan@example.com", subject: "Revised estimate", body: "Hi Jordan, here is the revised estimate we talked about." },
     },
   ],
   recent: [

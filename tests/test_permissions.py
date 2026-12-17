@@ -61,3 +61,32 @@ def test_a_broken_ledger_does_not_stop_the_save() -> None:
     tokens = ScriptedToolTokens([(_call(title="Review", starts_at="2026-12-18T09:00:00"),), ("ok",)])
     loop = ToolLoop(ToolRunner(object(), object()), tokens, build_write_tools(None, _Calendar(), None, "u"), broken)  # type: ignore[arg-type]
     assert [i["state"] for i in loop.run([]) if isinstance(i, dict)] == ["active", "done"]
+
+
+def test_the_same_save_twice_in_a_row_runs_once() -> None:
+    ran: list[dict] = []
+
+    class _Counting(_Calendar):
+        def create(self, fields: dict, user_id: str) -> dict:
+            ran.append(fields)
+            return {"id": "m1"}
+
+    saved: dict[str, dict] = {}
+
+    def audit(entry: dict) -> None:
+        if entry["state"] == "completed":
+            saved[entry["key"]] = entry["result"]
+
+    def build() -> ToolLoop:
+        tokens = ScriptedToolTokens([(_call(title="Review", starts_at="2026-12-18T09:00:00"),), ("ok",)])
+        return ToolLoop(ToolRunner(object(), object()), tokens, build_write_tools(None, _Counting(), None, "u"), audit, "owner", saved.get)  # type: ignore[arg-type]
+
+    list(build().run([]))
+    items = list(build().run([]))
+    assert len(ran) == 1
+    assert [i["state"] for i in items if isinstance(i, dict)] == ["active", "done"]
+
+
+def test_add_vendor_is_a_level_two_owner_tool() -> None:
+    assert permissions.policy_for("add_vendor").level == 2
+    assert permissions.refusal("add_vendor", "owner") == ""

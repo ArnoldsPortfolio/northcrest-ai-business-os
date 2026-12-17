@@ -1,12 +1,12 @@
 """Email the briefing to owners who asked for it. A briefing is marked sent only after every send worked."""
 
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from psycopg import Connection
 
 logger = logging.getLogger("northcrest.worker")
-FRESH_FOR = timedelta(hours=6)  # an old briefing is not worth sending once email is finally set up
+FRESH_HOURS = 6  # an old briefing is not worth sending once email is finally set up
 
 
 class PostgresBriefingEmail:
@@ -26,8 +26,9 @@ class PostgresBriefingEmail:
         return [
             dict(row)
             for row in self._conn.execute(
-                "SELECT id, kind, body, recommendations FROM briefings WHERE emailed_at IS NULL AND created_at >= %(since)s ORDER BY created_at",
-                {"since": now - FRESH_FOR},
+                "SELECT id, kind, body, recommendations FROM briefings "
+                "WHERE emailed_at IS NULL AND created_at >= now() - make_interval(hours => %(hours)s) ORDER BY created_at",
+                {"hours": FRESH_HOURS},
             ).fetchall()
         ]
 

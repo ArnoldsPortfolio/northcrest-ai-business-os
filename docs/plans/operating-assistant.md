@@ -40,15 +40,16 @@ created, queued, running, awaiting approval, approved, rejected, completed, fail
 
 Insights page (briefing, recommendations, message triage with draft replies, money aging with follow-up drafts, quiet leads, reviews) and Vendors page (list, add, end, renewal watch). All rule-based and read-only except adding a vendor. Drafts are shown, never sent.
 
-## Not done yet
+## Built since
 
-- Real inbox connections (email and SMS providers), reply sending with delivery state, and a voice profile learned from sent mail.
-- Payment reconciliation against a bank feed, and cash-flow forecasting beyond the last 30 days.
-- Review requests and public review replies. Today only private ratings are read.
-- Phone push or SMS for the briefing. Email is built and needs SMTP settings on the worker.
+Approval binding to the exact text with expiry, edit and approve, and defer. Idempotency keys on chat saves. Payment matching (owner applies one match at a time), a 30 day cash estimate, review reply and rating-request drafts, and an `add_vendor` chat tool.
+
+## Not done yet, and why
+
+- Real inbox connections, reply sending with delivery state, and a voice profile learned from sent mail. These need email and SMS provider accounts and keys.
+- A bank feed for payment matching. Matching works on payments already in the app.
+- Public review replies and review requests with a link. These need a review site account.
+- Phone push or SMS for the briefing. Needs a provider.
 - Reading vendor contracts from uploaded files.
-
-- Approval bound to an exact payload hash and data version, with expiry.
-- Edit-and-approve, request revision, defer, escalate.
-- Idempotency keys on every write.
-- Everything in the build order after Slice 1.
+- Escalating a card to another person. There is only one approver role (the owner).
+- Idempotency keys on the confirm-card path and on direct form saves. The card path is already once-only by row lock.

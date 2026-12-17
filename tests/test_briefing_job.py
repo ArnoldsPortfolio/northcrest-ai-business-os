@@ -71,7 +71,7 @@ def _clear() -> None:
 def test_only_opted_in_owners_get_the_briefing_and_only_once() -> None:
     _clear()
     try:
-        now = datetime.now(timezone.utc)
+        now = datetime(2026, 12, 17, 18, 0, tzinfo=timezone.utc)  # 10:00 in Los Angeles, so a morning briefing is due
         mailer = _Mailer()
         briefings.run_once(WORKER, now, mailer)
         assert mailer.sent == []  # nobody asked for email
@@ -90,7 +90,7 @@ def test_a_failed_send_is_retried_and_not_marked_sent() -> None:
     _clear()
     _optin(True)
     try:
-        now = datetime.now(timezone.utc)
+        now = datetime(2026, 12, 17, 18, 0, tzinfo=timezone.utc)  # 10:00 in Los Angeles, so a morning briefing is due
         briefings.run_once(WORKER, now, _Mailer(fail=True))
         with psycopg.connect(MIGRATE, row_factory=dict_row) as conn:
             assert conn.execute("SELECT count(*) AS n FROM briefings WHERE emailed_at IS NULL").fetchone()["n"] >= 1

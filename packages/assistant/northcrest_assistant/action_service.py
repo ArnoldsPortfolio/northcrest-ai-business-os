@@ -1,9 +1,9 @@
 """Run one owner-confirmed action and give back a receipt. Confirming twice runs it once."""
 
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 
-from northcrest_assistant.actions import details, meeting_end, summary
+from northcrest_assistant.actions import clean, details, meeting_end, payload_hash, summary
 from northcrest_assistant.errors import AssistantForbidden, AssistantNotFound, AssistantRejected
 from northcrest_assistant.permissions import CARD_POLICIES
 
@@ -37,10 +37,16 @@ class ActionService:
     def present(self, row: dict) -> dict:
         return present_action(row)
 
-    def confirm(self, role: str, user_id: str, action_id: str) -> dict:
+    def confirm(self, role: str, user_id: str, action_id: str, edits: dict | None = None) -> dict:
+        """Approve, optionally with the owner's edits. Approval holds only for the exact text that was shown, and only until it expires."""
         row = self._claim(role, action_id)
         if row["status"] != "proposed":
             return self.present(row)
+        stop = self._unfit(row)
+        if stop:
+            return stop
+        if edits:
+            row = self._edited(row, edits)
         try:
             # A savepoint: if the write or the send fails, nothing it logged along the way is kept.
             with self._store.attempt():
@@ -53,6 +59,31 @@ class ActionService:
             note, status = "That did not go through. Nothing was changed.", "failed"
         self._record(row, user_id, {"done": "completed"}.get(status, "failed"), note)
         return self.present(self._store.finish(action_id, status, {"note": note}))
+
+    def _unfit(self, row: dict) -> dict | None:
+        if row.get("expires_at") and datetime.fromisoformat(str(row["expires_at"])) <= datetime.now(timezone.utc):
+            self._record(row, "", "expired", "This waited too long. Ask again.")
+            return self.present(self._store.finish(str(row["id"]), "expired", {"note": "This waited too long. Ask again."}))
+        if row.get("payload_hash") and row["payload_hash"] != payload_hash(str(row["kind"]), row["args"]):
+            note = "This changed after it was proposed. Nothing was done. Ask again."
+            self._record(row, "", "failed", note)
+            return self.present(self._store.finish(str(row["id"]), "failed", {"note": note}))
+        return None
+
+    def _edited(self, row: dict, edits: dict) -> dict:
+        kind = str(row["kind"])
+        merged = {**row["args"], **{key: value for key, value in edits.items() if key in row["args"]}}
+        cleaned = clean(kind, merged, datetime.now(timezone.utc))
+        if cleaned is None:
+            raise AssistantRejected("Those changes do not look right.")
+        return self._store.revise(str(row["id"]), cleaned, summary(kind, cleaned))
+
+    def defer(self, role: str, action_id: str, hours: int = 24) -> dict:
+        """Set it aside. It leaves the pending list and comes back later, still bound to the same text."""
+        row = self._claim(role, action_id)
+        if row["status"] != "proposed":
+            return self.present(row)
+        return self.present(self._store.defer(action_id, min(max(hours, 1), 168)))
 
     def cancel(self, role: str, action_id: str) -> dict:
         row = self._claim(role, action_id)

@@ -15,11 +15,11 @@ class PostgresActionLog:
         row = self._conn.execute(
             """
             INSERT INTO action_log (
-              tenant_id, thread_id, agent_key, tool, level, approval, summary, args, state, result, error, actor_user_id, finished_at
+              tenant_id, thread_id, agent_key, tool, level, approval, summary, args, state, result, error, actor_user_id, idempotency_key, finished_at
             )
             VALUES (
               app_tenant(), %(thread_id)s, %(agent_key)s, %(tool)s, %(level)s, %(approval)s, %(summary)s,
-              %(args)s, %(state)s, %(result)s, %(error)s, %(actor)s,
+              %(args)s, %(state)s, %(result)s, %(error)s, %(actor)s, %(key)s,
               CASE WHEN %(state)s IN ('completed', 'failed', 'rejected', 'canceled', 'expired', 'partial') THEN now() END
             )
             RETURNING id, request_id, state
@@ -36,9 +36,22 @@ class PostgresActionLog:
                 "result": json.dumps(entry.get("result") or {}, default=str),
                 "error": entry.get("error", "")[:500],
                 "actor": entry.get("actor") or None,
+                "key": entry.get("key"),
             },
         ).fetchone()
         return plain_row(row or {})
+
+    def completed_since(self, key: str, minutes: int) -> dict | None:
+        """The result of the same save if it completed in the last few minutes."""
+        row = self._conn.execute(
+            """
+            SELECT result FROM action_log
+            WHERE idempotency_key = %(key)s AND state = 'completed' AND created_at >= now() - make_interval(mins => %(m)s)
+            ORDER BY created_at DESC LIMIT 1
+            """,
+            {"key": key, "m": minutes},
+        ).fetchone()
+        return dict(row["result"]) if row else None
 
     def recent(self, limit: int) -> list[dict]:
         rows = self._conn.execute(

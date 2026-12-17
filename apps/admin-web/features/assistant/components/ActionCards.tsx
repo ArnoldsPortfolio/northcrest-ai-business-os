@@ -8,6 +8,7 @@ const STATUS_LABEL: Record<ProposedAction["status"], string> = {
   done: "Done",
   failed: "Not done",
   cancelled: "Cancelled",
+  expired: "Expired",
 };
 
 /** Things the assistant wants to do. Nothing happens until the owner taps Confirm. Finished ones become a receipt table. */
