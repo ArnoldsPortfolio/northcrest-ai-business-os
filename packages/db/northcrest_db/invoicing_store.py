@@ -9,7 +9,8 @@ _RECEIVABLE = """
 SELECT i.id, i.number, i.title, i.status, i.total_amount, i.balance_amount, i.due_on, i.issued_on, i.sent_at, i.viewed_at, i.paid_at,
   i.contact_id, i.quote_id, i.recurring_id, i.owner_user_id, i.pay_link, i.dispute_reason, i.reminders_on,
   i.last_reminder_at, i.reminder_count, i.created_at,
-  c.full_name AS contact_name, c.email AS contact_email, u.full_name AS owner_name,
+  i.quickbooks_id, i.quickbooks_paid,
+  c.full_name AS contact_name, c.email AS contact_email, c.phone AS contact_phone, u.full_name AS owner_name,
   (SELECT count(*) FROM payments p WHERE p.invoice_id = i.id AND p.deleted_at IS NULL AND p.status = 'failed') AS failed_payments
 FROM invoices i
 LEFT JOIN contacts c ON c.id = i.contact_id
@@ -29,7 +30,8 @@ WHERE s.deleted_at IS NULL
 
 _RECEIVABLE_COLUMNS = (
     "number", "title", "status", "total_amount", "balance_amount", "due_on", "issued_on", "sent_at", "viewed_at", "paid_at",
-    "contact_id", "quote_id", "recurring_id", "owner_user_id", "pay_link", "dispute_reason", "reminders_on", "last_reminder_at", "reminder_count",
+    "contact_id", "quote_id", "recurring_id", "owner_user_id", "pay_link", "pay_token", "quickbooks_id", "quickbooks_paid",
+    "dispute_reason", "reminders_on", "last_reminder_at", "reminder_count",
 )  # fmt: skip
 _PAYABLE_COLUMNS = (
     "supplier_name", "number", "amount", "due_on", "status", "approver_user_id", "approved_at", "approved_by", "scheduled_for", "paid_on",
@@ -55,6 +57,14 @@ class InvoicingStore:
 
     def receivable(self, invoice_id: str) -> dict | None:
         return self._one(_RECEIVABLE + " AND i.id = %(id)s", {"id": invoice_id})
+
+    def unsynced_receivables(self, limit: int) -> list[dict]:
+        """Sent or paid invoices that QuickBooks has not been given yet, or whose payment it has not been given."""
+        return self._rows(
+            _RECEIVABLE + " AND i.status <> 'draft' AND (i.quickbooks_id IS NULL OR (i.status = 'paid' AND NOT i.quickbooks_paid)) "
+            "ORDER BY i.created_at LIMIT %(limit)s",
+            {"limit": limit},
+        )
 
     def payments_for(self, invoice_id: str) -> list[dict]:
         return self._rows(
@@ -98,13 +108,14 @@ class InvoicingStore:
     def add_payment(self, invoice_id: str, fields: dict) -> str:
         row = self._conn.execute(
             """
-            INSERT INTO payments (tenant_id, invoice_id, amount, status, kind, method, note, received_on)
-            VALUES (app_tenant(), %(invoice)s, %(amount)s, %(status)s, %(kind)s, %(method)s, %(note)s, %(received_on)s)
+            INSERT INTO payments (tenant_id, invoice_id, amount, status, kind, method, note, received_on, external_id)
+            VALUES (app_tenant(), %(invoice)s, %(amount)s, %(status)s, %(kind)s, %(method)s, %(note)s, %(received_on)s, %(external_id)s)
+            ON CONFLICT (external_id) WHERE external_id IS NOT NULL DO NOTHING
             RETURNING id
             """,
-            {**fields, "invoice": invoice_id},
+            {"external_id": None, **fields, "invoice": invoice_id},
         ).fetchone()
-        return str((row or {})["id"])
+        return str(row["id"]) if row else ""
 
     def insert_receivable(self, fields: dict) -> str:
         columns = [name for name in _RECEIVABLE_COLUMNS if name in fields]

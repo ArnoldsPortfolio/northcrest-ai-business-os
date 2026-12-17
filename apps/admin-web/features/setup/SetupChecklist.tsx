@@ -3,6 +3,7 @@
 import { api } from "@/lib/api";
 import { useResource } from "@/lib/use-resource";
 import { useState } from "react";
+import { ServicesPanel } from "./ServicesPanel";
 
 type Provider = {
   id: string;
@@ -31,9 +32,11 @@ export function SetupChecklist() {
       <div>
         <h1 className="display text-4xl">Connect your accounts</h1>
         <p className="mt-1 text-sm text-muted">
-          Texting, Meta lead ads and HubSpot each need an account outside this app. Here is what is done and what is left.
+          Texting, phone calls, card payments, lead sources, CRMs, QuickBooks and your bank each need an account outside this app. Here is
+          what is done and what is left.
         </p>
       </div>
+      <ServicesPanel />
       {board.status === "error" ? (
         <p className="text-sm text-muted">This could not load. Only an owner or a dispatcher can see it.</p>
       ) : null}

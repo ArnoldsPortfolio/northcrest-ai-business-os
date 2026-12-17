@@ -31,8 +31,11 @@ def _secret() -> bytes:
     return settings().session_secret.encode()
 
 
-def sign_state(tenant_id: str, user_id: str, provider: str, now: float | None = None) -> str:
-    body = json.dumps({"t": tenant_id, "u": user_id, "p": provider, "x": int((now or time.time()) + STATE_MINUTES * 60)}, separators=(",", ":"))
+def sign_state(tenant_id: str, user_id: str, provider: str, now: float | None = None, link: str = "") -> str:
+    data = {"t": tenant_id, "u": user_id, "p": provider, "x": int((now or time.time()) + STATE_MINUTES * 60)}
+    if link:
+        data["l"] = link
+    body = json.dumps(data, separators=(",", ":"))
     payload = base64.urlsafe_b64encode(body.encode()).decode().rstrip("=")
     return f"{payload}.{hmac.new(_secret(), payload.encode(), hashlib.sha256).hexdigest()}"
 
@@ -88,10 +91,10 @@ def connections(request: Request) -> dict:
     ready = HubspotConfig.from_env(_base_url(request)) is not None and sealing_ready()
     with tenant_connection(_dsn(), user.tenant_id) as conn:
         linked = ConnectionStore(conn).connected()
-    items = [
-        {"provider": key, "name": name, "configured": ready, "connected": key in linked, "connected_at": linked.get(key, {}).get("created_at")}
-        for key, name in PROVIDERS.items()
-    ]
+    from northcrest_api.connector_routes import provider_status
+
+    known = [{"provider": key, "name": name, "configured": ready} for key, name in PROVIDERS.items()] + provider_status(request)
+    items = [{**item, "connected": item["provider"] in linked, "connected_at": linked.get(item["provider"], {}).get("created_at")} for item in known]
     return jsonable({"items": items})
 
 
@@ -186,6 +189,24 @@ def setup_status(request: Request) -> dict:
             ],
         },
         {
+            "id": "voice",
+            "name": "Phone receptionist (Twilio Voice)",
+            "purpose": "Answer calls with an automated receptionist that saves the caller as a lead, and connects a live person.",
+            "env": texting,
+            "ready": _ready(texting),
+            "urls": [
+                {"label": "When a call comes in", "value": f"{base}/v1/webhooks/twilio/voice"},
+                {"label": "Call status updates", "value": f"{base}/v1/webhooks/twilio/voice/status"},
+            ],
+            "steps": [
+                "Use the same Twilio number as texting (a number with voice turned on).",
+                "In Twilio, open the number, and under Voice set the incoming call webhook (POST) to the first address below.",
+                "Set the call status callback to the second address below.",
+                "In Settings, Phone receptionist, enter the number calls should transfer to, set your open hours, and turn it on.",
+                "Call the number from your own phone and check that the lead appears in Sales.",
+            ],
+        },
+        {
             "id": "meta",
             "name": "Facebook and Instagram lead ads (Meta)",
             "purpose": "Bring leads from Meta lead forms straight into Sales.",
@@ -215,6 +236,88 @@ def setup_status(request: Request) -> dict:
             ],
         },
     ]
+    more = [
+        (
+            "salesforce",
+            "Salesforce one-click connect",
+            "Pull leads and contacts from Salesforce in the import wizard.",
+            ["SALESFORCE_CLIENT_ID", "SALESFORCE_CLIENT_SECRET", "CONNECTOR_SECRET", "PUBLIC_BASE_URL"],
+            "/v1/connections/salesforce/callback",
+            [
+                "In Salesforce Setup, create a Connected App with OAuth on and the scopes api and refresh_token.",
+                "Use the callback address below as the app's callback URL.",
+                "Add the consumer key and secret to Railway as SALESFORCE_CLIENT_ID and SALESFORCE_CLIENT_SECRET, plus CONNECTOR_SECRET.",
+            ],
+        ),
+        (
+            "jobber",
+            "Jobber one-click connect",
+            "Pull clients from Jobber in the import wizard.",
+            ["JOBBER_CLIENT_ID", "JOBBER_CLIENT_SECRET", "CONNECTOR_SECRET", "PUBLIC_BASE_URL"],
+            "/v1/connections/jobber/callback",
+            [
+                "Create an app in the Jobber Developer Center and allow read access to clients.",
+                "Add the callback address below as the app's OAuth callback URL.",
+                "Add the client ID and secret to Railway as JOBBER_CLIENT_ID and JOBBER_CLIENT_SECRET, plus CONNECTOR_SECRET.",
+            ],
+        ),
+        (
+            "quickbooks",
+            "QuickBooks",
+            "Send invoices and their payments to your QuickBooks books. Nothing in QuickBooks is edited or deleted.",
+            ["QUICKBOOKS_CLIENT_ID", "QUICKBOOKS_CLIENT_SECRET", "CONNECTOR_SECRET", "PUBLIC_BASE_URL", "QUICKBOOKS_ENV"],
+            "/v1/connections/quickbooks/callback",
+            [
+                "Create an app at developer.intuit.com with the Accounting scope.",
+                "Add the redirect address below to the app's keys.",
+                "Add the client ID and secret to Railway as QUICKBOOKS_CLIENT_ID and QUICKBOOKS_CLIENT_SECRET, plus CONNECTOR_SECRET.",
+                "Set QUICKBOOKS_ENV to sandbox while testing, and leave it unset for your real books.",
+            ],
+        ),
+        (
+            "plaid",
+            "Bank feed (Plaid)",
+            "Pull settled bank transactions straight into bank matching.",
+            ["PLAID_CLIENT_ID", "PLAID_SECRET", "CONNECTOR_SECRET", "PUBLIC_BASE_URL", "PLAID_ENV"],
+            "/v1/bank-feed/callback",
+            [
+                "Create a Plaid account and get your client ID and secret from the dashboard.",
+                "In the dashboard, add the redirect address below under Allowed redirect URIs.",
+                "Add PLAID_CLIENT_ID and PLAID_SECRET to Railway, plus CONNECTOR_SECRET. Set PLAID_ENV to sandbox while testing, production when live.",
+            ],
+        ),
+    ]
+    for key, label, purpose, names, path, steps in more:
+        env = _env(names, ("PLAID_ENV", "QUICKBOOKS_ENV"))
+        items.append(
+            {
+                "id": key,
+                "name": label,
+                "purpose": purpose,
+                "env": env,
+                "ready": _ready(env),
+                "urls": [{"label": "Redirect address", "value": f"{base}{path}"}],
+                "steps": steps,
+            }
+        )
+    stripe = _env(["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "PUBLIC_BASE_URL"])
+    items.append(
+        {
+            "id": "stripe",
+            "name": "Card payments (Stripe)",
+            "purpose": "Let customers pay an invoice by card from the link in the invoice email.",
+            "env": stripe,
+            "ready": _ready(stripe),
+            "urls": [{"label": "Webhook address", "value": f"{base}/v1/webhooks/stripe"}],
+            "steps": [
+                "Create a Stripe account and finish activating it with your business details.",
+                "In Stripe, Developers, API keys, copy the secret key and add it to Railway as STRIPE_SECRET_KEY.",
+                "In Stripe, Developers, Webhooks, add the address below and send the event checkout.session.completed.",
+                "Copy that webhook's signing secret into Railway as STRIPE_WEBHOOK_SECRET.",
+                "Send an invoice with Online payment on and pay it with Stripe's test card 4242 4242 4242 4242.",
+            ],
+        }
+    )
     items.append(
         {
             "id": "push",
