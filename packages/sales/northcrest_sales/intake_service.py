@@ -22,8 +22,9 @@ def _new_key() -> tuple[str, str, str]:
 
 
 class IntakeService:
-    def __init__(self, store) -> None:
+    def __init__(self, store, notify=None) -> None:
         self._store = store
+        self._notify = notify or (lambda title, body, href: None)
 
     @staticmethod
     def _owner(role: str) -> None:
@@ -98,6 +99,7 @@ class IntakeService:
         note = self._consent(lead)
         self._store.insert_event(source_id, kind, "created", note, lead_id, _summary(lead))
         self._store.touch_source(source_id)
+        self._notify("New lead", f"From {lead['source'] or 'a lead source'}", "/sales")
         return {"outcome": "created", "lead_id": lead_id, "reason": note, "phone": lead["phone"]}
 
     def _consent(self, lead: dict) -> str:

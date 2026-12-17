@@ -165,6 +165,7 @@ def setup_status(request: Request) -> dict:
     texting = _env(["TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "PUBLIC_BASE_URL", "TWILIO_MESSAGING_SERVICE_SID"], ("TWILIO_MESSAGING_SERVICE_SID",))
     meta = _env(["META_APP_SECRET", "META_VERIFY_TOKEN", "META_PAGE_ACCESS_TOKEN", "PUBLIC_BASE_URL"])
     hubspot = _env(["HUBSPOT_CLIENT_ID", "HUBSPOT_CLIENT_SECRET", "CONNECTOR_SECRET", "PUBLIC_BASE_URL"])
+    push = _env(["APNS_KEY_ID", "APNS_TEAM_ID", "APNS_KEY_P8", "APNS_BUNDLE_ID", "APNS_ENV"], ("APNS_ENV",))
     items = [
         {
             "id": "twilio",
@@ -214,4 +215,21 @@ def setup_status(request: Request) -> dict:
             ],
         },
     ]
+    items.append(
+        {
+            "id": "push",
+            "name": "iPhone app notifications (Apple)",
+            "purpose": "Push new leads and texts to owners' and dispatchers' phones.",
+            "env": push,
+            "ready": _ready(push),
+            "urls": [],
+            "steps": [
+                "Join the Apple Developer Program and create the app's identifier, with Push Notifications turned on.",
+                "In Apple's Keys section create an APNs key and download the .p8 file once. Note its Key ID and your Team ID.",
+                "Add APNS_KEY_ID, APNS_TEAM_ID, APNS_BUNDLE_ID (the app's identifier) and APNS_KEY_P8 (the whole file's text) to Railway.",
+                "Set APNS_ENV to sandbox while testing from Xcode, and leave it unset for TestFlight and the App Store.",
+                "In Settings, Phone notifications, press Send a test.",
+            ],
+        }
+    )
     return {"items": items}
