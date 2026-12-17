@@ -6,6 +6,10 @@ import time
 import psycopg
 from psycopg.rows import dict_row
 
+from northcrest_worker import briefings
+
+BRIEFING_EVERY_SECONDS = 300
+
 
 def drain_once(dsn: str) -> int:
     with psycopg.connect(dsn, row_factory=dict_row) as conn:
@@ -22,8 +26,12 @@ def drain_once(dsn: str) -> int:
 
 def main() -> None:
     dsn = os.environ["DATABASE_URL_WORKER"]
+    last_briefing = 0.0
     while True:
         drain_once(dsn)
+        if time.monotonic() - last_briefing > BRIEFING_EVERY_SECONDS:
+            last_briefing = time.monotonic()
+            briefings.run_once(dsn)
         time.sleep(2)
 
 

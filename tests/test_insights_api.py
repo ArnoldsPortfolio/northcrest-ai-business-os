@@ -33,12 +33,21 @@ def _forget_vendors() -> None:
         conn.execute("DELETE FROM vendors WHERE name LIKE 'Test Vendor%'")
 
 
+@pytest.fixture(autouse=True)
+def _clean_briefings():
+    yield
+    with psycopg.connect(MIGRATE, autocommit=True) as conn:
+        conn.execute("DELETE FROM briefings")
+
+
 def test_the_owner_sees_the_overview_and_details(client: TestClient) -> None:
     _login(client, OWNER)
     overview = client.get("/v1/insights/overview")
     assert overview.status_code == 200, overview.text
     body = overview.json()
     assert body["briefing"]["kind"] in {"morning", "evening"} and body["briefing"]["text"]
+    again = client.get("/v1/insights/overview").json()
+    assert again["briefing"] == body["briefing"]  # written once, then read back
     assert isinstance(body["recommendations"], list)
     details = client.get("/v1/insights/details").json()
     assert set(details) >= {"inbox", "finance", "sales", "reputation", "vendors", "recommendations"}
