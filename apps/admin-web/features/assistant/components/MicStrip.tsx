@@ -1,0 +1,59 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { noSoundHint, stripHeights } from "../listen/strip";
+
+const COUNT = 24;
+
+/** A live voice-vibration strip: it moves as the microphone hears you, and says so when it hears nothing. */
+export function MicStrip({ readBars, reducedMotion = false }: { readBars: () => number[]; reducedMotion?: boolean }) {
+  const [heights, setHeights] = useState<number[]>(() => stripHeights([], COUNT));
+  const [quietMs, setQuietMs] = useState(0);
+  const read = useRef(readBars);
+  read.current = readBars;
+
+  useEffect(() => {
+    let frame = 0;
+    let last = performance.now();
+    let quiet = 0;
+    let shown = 0;
+    const tick = (now: number) => {
+      const bars = read.current();
+      const peak = Math.max(0, ...bars);
+      quiet = peak > 0.08 ? 0 : quiet + (now - last);
+      last = now;
+      setHeights(stripHeights(bars, COUNT, now / 1000));
+      if (Math.abs(quiet - shown) > 400 || (quiet === 0 && shown !== 0)) {
+        shown = quiet;
+        setQuietMs(quiet);
+      }
+      frame = window.requestAnimationFrame(tick);
+    };
+    if (reducedMotion) {
+      const timer = window.setInterval(() => tick(performance.now()), 250);
+      return () => {
+        window.clearInterval(timer);
+      };
+    }
+    frame = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(frame);
+  }, [reducedMotion]);
+
+  const hint = noSoundHint(quietMs);
+  return (
+    <output className="mb-2 flex items-center gap-3 rounded-2xl border border-ink/20 bg-[var(--card)] px-4 py-2" data-mic-strip>
+      <div className="flex h-8 flex-1 items-center justify-center gap-[3px]" role="img" aria-label="Microphone level">
+        {heights.map((h, index) => (
+          <span
+            // biome-ignore lint/suspicious/noArrayIndexKey: fixed-length strip
+            key={index}
+            aria-hidden
+            className="w-[3px] rounded-full bg-ink"
+            style={{ height: `${Math.round(h * 100)}%`, transition: reducedMotion ? "none" : "height 70ms linear" }}
+          />
+        ))}
+      </div>
+      <p className="shrink-0 text-sm font-bold text-ink">{hint ?? "Listening… I hear you"}</p>
+    </output>
+  );
+}

@@ -33,8 +33,8 @@ export function HomeHero({
   return (
     <div className="flex flex-col gap-5">
       <div>
-        <h1 className="text-center text-3xl font-semibold tracking-tight text-ink md:text-4xl">{hello}</h1>
-        <p className="mt-1 text-center font-serif text-2xl italic text-ink/90 md:text-3xl">what should we close today?</p>
+        <h1 className="text-center text-3xl font-bold tracking-tight text-ink md:text-4xl">{hello}</h1>
+        <p className="mt-1 text-center font-serif text-2xl font-bold italic text-ink md:text-3xl">what should we close today?</p>
       </div>
       <div className={showOwed ? "grid grid-cols-3 gap-2" : "grid grid-cols-2 gap-2"}>
         {tiles.map((tile) => (

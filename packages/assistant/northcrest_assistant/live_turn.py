@@ -6,6 +6,7 @@ from typing import Protocol
 
 from northcrest_harness.gates import InputGate
 
+from northcrest_assistant.plain_text import STYLE_RULE, strip_dividers_stream
 from northcrest_assistant.schemas import NewMessage
 from northcrest_assistant.suggestions import followups
 
@@ -92,12 +93,12 @@ class LiveTurn:
         prompt = system.strip() or _SYSTEM
         if note.strip() and note.strip() not in prompt:
             prompt = f"{prompt} {note.strip()}"
+        if STYLE_RULE not in prompt:
+            prompt = f"{prompt}\n\n{STYLE_RULE}"
         messages = [{"role": "system", "content": prompt}, *history, {"role": "user", "content": text}]
         try:
-            if self._loop is not None:
-                yield from self._loop.run(messages)
-            else:
-                yield from self._tokens.stream(messages)
+            source = self._loop.run(messages) if self._loop is not None else self._tokens.stream(messages)
+            yield from strip_dividers_stream(source)
         except Exception:
             logger.exception("assistant model stream failed")
             yield FAILED_MODEL
