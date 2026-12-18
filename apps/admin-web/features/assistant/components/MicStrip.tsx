@@ -17,20 +17,23 @@ export function MicStrip({ readBars, reducedMotion = false }: { readBars: () => 
     let last = performance.now();
     let quiet = 0;
     let shown = 0;
-    const tick = (now: number) => {
+    const draw = (now: number) => {
       const bars = read.current();
       const peak = Math.max(0, ...bars);
-      quiet = peak > 0.08 ? 0 : quiet + (now - last);
+      quiet = peak > 0.12 ? 0 : quiet + (now - last);
       last = now;
       setHeights(stripHeights(bars, COUNT, now / 1000));
       if (Math.abs(quiet - shown) > 400 || (quiet === 0 && shown !== 0)) {
         shown = quiet;
         setQuietMs(quiet);
       }
+    };
+    const tick = (now: number) => {
+      draw(now);
       frame = window.requestAnimationFrame(tick);
     };
     if (reducedMotion) {
-      const timer = window.setInterval(() => tick(performance.now()), 250);
+      const timer = window.setInterval(() => draw(performance.now()), 250);
       return () => {
         window.clearInterval(timer);
       };

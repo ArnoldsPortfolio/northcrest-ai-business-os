@@ -25,6 +25,12 @@ export function barsFromTimeDomain(samples: Uint8Array, count: number): number[]
   return bars;
 }
 
+/** Speech is quiet on the raw scale (about 0.02 to 0.15). Gate the room noise, then lift the rest so the bars visibly move. */
+export function boostLevel(level: number): number {
+  if (!(level > 0.008)) return 0;
+  return Math.min(1, Math.sqrt(level) * 3.4);
+}
+
 export function phaserMotion(reduced: boolean): "static" | "live" {
   return reduced ? "static" : "live";
 }

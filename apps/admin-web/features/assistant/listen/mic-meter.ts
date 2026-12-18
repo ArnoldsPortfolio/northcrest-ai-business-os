@@ -1,6 +1,6 @@
 /** Microphone level for the visualizer. Speech recognition is a separate port. */
 
-import { barsFromTimeDomain } from "./levels";
+import { barsFromTimeDomain, boostLevel } from "./levels";
 
 export type MicStart = "live" | "blocked" | "missing";
 
@@ -22,6 +22,8 @@ type MeterContext = {
   createMediaStreamSource(stream: MediaStream): { connect(node: unknown): void };
   createAnalyser(): AnalyserLike;
   close(): Promise<void> | void;
+  resume?(): Promise<void> | void;
+  state?: string;
 };
 
 export class AnalyserMicMeter implements MicMeter {
@@ -45,6 +47,14 @@ export class AnalyserMicMeter implements MicMeter {
     const analyser = context.createAnalyser();
     analyser.fftSize = 256;
     source.connect(analyser);
+    // A context made after an await can start suspended (Safari, some Chrome). A suspended one reads flat silence.
+    if (context.state === "suspended") {
+      try {
+        await context.resume?.();
+      } catch {
+        // The bars stay flat, but listening still works.
+      }
+    }
     this.context = context;
     this.analyser = analyser;
     this.buffer = new Uint8Array(analyser.fftSize);
@@ -65,7 +75,7 @@ export class AnalyserMicMeter implements MicMeter {
   bars(): number[] {
     if (!this.analyser) return SILENT.slice();
     this.analyser.getByteTimeDomainData(this.buffer);
-    return barsFromTimeDomain(this.buffer, 5);
+    return barsFromTimeDomain(this.buffer, 5).map(boostLevel);
   }
 }
 
