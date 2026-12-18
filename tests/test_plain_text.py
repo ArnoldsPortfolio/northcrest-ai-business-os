@@ -46,3 +46,4 @@ def test_prompt_carries_style_rule():
     turn = LiveTurn(None, Spy(("ok",)), lambda _t: [])
     list(turn._deltas([], "hi"))
     assert STYLE_RULE in seen[0]
+    assert "casually professional" in seen[0]
