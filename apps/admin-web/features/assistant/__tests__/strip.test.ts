@@ -21,3 +21,36 @@ describe("mic strip", () => {
     expect(noSoundHint(7000)).toMatch(/No sound/);
   });
 });
+
+describe("mic level boost", () => {
+  it("gates room noise and lifts speech", async () => {
+    const { boostLevel } = await import("../listen/levels");
+    expect(boostLevel(0.004)).toBe(0);
+    expect(boostLevel(0.05)).toBeGreaterThan(0.4);
+    expect(boostLevel(0.5)).toBe(1);
+  });
+});
+
+describe("mic meter", () => {
+  it("wakes a suspended audio context so the bars are not flat", async () => {
+    const { AnalyserMicMeter } = await import("../listen/mic-meter");
+    let resumed = false;
+    const track = { stop() {} };
+    Object.defineProperty(globalThis, "navigator", {
+      configurable: true,
+      value: { mediaDevices: { getUserMedia: async () => ({ getTracks: () => [track] }) } },
+    });
+    const analyser = { fftSize: 0, getByteTimeDomainData() {}, connect() {} };
+    const meter = new AnalyserMicMeter(() => ({
+      state: "suspended",
+      createMediaStreamSource: () => ({ connect() {} }),
+      createAnalyser: () => analyser,
+      close() {},
+      resume() {
+        resumed = true;
+      },
+    }));
+    expect(await meter.start()).toBe("live");
+    expect(resumed).toBe(true);
+  });
+});
