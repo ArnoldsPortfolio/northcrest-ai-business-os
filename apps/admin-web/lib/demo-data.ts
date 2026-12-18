@@ -356,6 +356,22 @@ const setupStatus = {
   ],
 };
 
+function homeOverview(): unknown {
+  const soon = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
+  return {
+    month: { revenue: "18450.00", sales: 12, new_leads: 31, goal: "50000.00", percent_of_goal: 37 },
+    upcoming: [
+      { kind: "meeting", title: "Quote walkthrough, Fox Dental", starts_at: soon(20) },
+      { kind: "appointment", title: "Furnace tune-up", starts_at: soon(44) },
+    ],
+    lead_feed: [
+      { id: "f1", source: "google_ads", created_at: soon(-0.4), name: "Dana Whitaker" },
+      { id: "f2", source: "instagram", created_at: soon(-2), name: "Mateo Ruiz" },
+      { id: "f3", source: "direct", created_at: soon(-5), name: "Priya Anand" },
+    ],
+  };
+}
+
 function route(path: string): unknown | undefined {
   const clean = path.split("?")[0].replace(/^\/+/, "/");
   if (clean === "/v1/sales") return board();
@@ -370,6 +386,7 @@ function route(path: string): unknown | undefined {
   if (clean === "/v1/dashboard") return { leads: inboxLeads };
   if (clean === "/v1/team") return team;
   if (clean === "/v1/assistant/approvals") return approvals;
+  if (clean === "/v1/home/overview") return homeOverview();
   if (clean === "/v1/insights/overview") return insightsOverview;
   if (clean === "/v1/insights/details") return insightsDetails;
   if (clean === "/v1/insights/briefing-email") return { enabled: false };
