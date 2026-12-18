@@ -15,6 +15,7 @@ from northcrest_adapters.fleet_read import PostgresFleetRead
 from northcrest_adapters.governance_store import PostgresGovernanceStore
 from northcrest_adapters.lead_writer import PostgresLeadWriter
 from northcrest_adapters.listen_preference import PostgresListenPreference
+from northcrest_adapters.mail_desk import PostgresMailDesk
 from northcrest_adapters.mock_model import MockModelAdapter
 from northcrest_adapters.openai_model import OpenAIModelAdapter
 from northcrest_adapters.openai_stream import OpenAITokenStream
@@ -38,6 +39,7 @@ from northcrest_assistant.voices import (
     VoiceCatalog,
     voice_name,
 )
+from northcrest_db.home_store import PostgresHome
 from northcrest_governance.documents import FileDocumentCatalog
 from northcrest_governance.service import GovernanceService
 from northcrest_governance.verifier import ModelJudgeVerifier
@@ -198,6 +200,8 @@ def build_assistant(conn: Connection, binding: ModelBinding | None = None) -> As
         calendar_writer=PostgresCalendarWriter(conn),
         desk_writer=PostgresDeskWriter(conn),
         action_log=PostgresActionLog(conn),
+        mail=PostgresMailDesk(conn),
+        home=PostgresHome(conn),
     )
 
 

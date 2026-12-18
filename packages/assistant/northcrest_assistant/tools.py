@@ -69,6 +69,24 @@ class ToolCatalog:
                 },
             ),
             ToolSpec(
+                "upcoming_schedule",
+                "Meetings and appointments coming up, soonest first. Times are in the company time zone.",
+                {
+                    "type": "object",
+                    "properties": {"days": {"type": "integer", "description": "How many days ahead, 1 to 31. Default 7."}},
+                    "additionalProperties": False,
+                },
+            ),
+            ToolSpec(
+                "revenue_snapshot",
+                "Revenue, number of sales, new leads and percent of the monthly revenue goal. Dates are YYYY-MM-DD. Leave both out for this month so far.",
+                {
+                    "type": "object",
+                    "properties": {"start": {"type": "string"}, "end": {"type": "string"}},
+                    "additionalProperties": False,
+                },
+            ),
+            ToolSpec(
                 "propose_banned_term",
                 "Propose a banned term. It stays pending until the owner approves it.",
                 {
@@ -129,6 +147,8 @@ class ToolRunner:
             "list_records": lambda: self._records(arguments),
             "recent_events": lambda: self._events(arguments),
             "sales_summary": lambda: self._sales(arguments),
+            "upcoming_schedule": lambda: self._upcoming(arguments),
+            "revenue_snapshot": lambda: self._snapshot(arguments),
         }.get(name)
         return handler() if handler else {"error": "unknown_tool"}
 
@@ -145,6 +165,25 @@ class ToolRunner:
         if end <= start or (end - start).days > _MAX_DAYS:
             return {"error": "bad_period", "reason": f"Use a start before the end and at most {_MAX_DAYS} days."}
         return {"period": {"start": start.date().isoformat(), "end": end.date().isoformat()}, **self._fleet.sales_summary(start, end)}
+
+    def _upcoming(self, arguments: dict) -> dict:
+        try:
+            days = int(arguments.get("days") or 7)
+        except (TypeError, ValueError):
+            days = 7
+        days = max(1, min(31, days))
+        now = self._clock.now()
+        items = self._fleet.upcoming(now, now + timedelta(days=days), 30)
+        return {"days": days, "count": len(items), "items": items}
+
+    def _snapshot(self, arguments: dict) -> dict:
+        now = self._clock.now()
+        start, end = _day(arguments.get("start")), _day(arguments.get("end"))
+        if start is None or end is None:
+            start, end = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0), now + timedelta(days=1)
+        if end <= start or (end - start).days > _MAX_DAYS:
+            return {"error": "bad_period", "reason": f"Use a start before the end and at most {_MAX_DAYS} days."}
+        return {"period": {"start": start.date().isoformat(), "end": end.date().isoformat()}, **self._fleet.revenue_snapshot(start, end)}
 
     def _records(self, arguments: dict) -> dict:
         kind = str(arguments.get("kind") or "")

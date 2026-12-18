@@ -165,3 +165,35 @@ class PostgresFleetRead:
             "payments": int(received["payments"]) if received else 0,
             "top_sellers": [plain_row(row) for row in sellers],
         }
+
+    def upcoming(self, start: datetime, end: datetime, limit: int) -> list[dict]:
+        """Meetings and appointments in the window, with times already in the company time zone."""
+        from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+        from northcrest_db.home_store import PostgresHome
+
+        row = self._conn.execute("SELECT timezone FROM tenants WHERE id = app_tenant()").fetchone()
+        try:
+            zone = ZoneInfo(str((row or {}).get("timezone") or "UTC"))
+        except (ZoneInfoNotFoundError, ValueError):
+            zone = ZoneInfo("UTC")
+        out = []
+        for item in PostgresHome(self._conn).upcoming(start, end, limit):
+            begins = item["starts_at"].astimezone(zone)
+            when = begins.strftime("%A %b %d, %I:%M %p").replace(" 0", " ")
+            out.append({"kind": item["kind"], "title": item["title"], "when": when, "where": item["location"], "zone": zone.key})
+        return out
+
+    def revenue_snapshot(self, start: datetime, end: datetime) -> dict:
+        from northcrest_db.home_store import PostgresHome, percent_of_goal
+
+        home = PostgresHome(self._conn)
+        month = home.revenue(start, end)
+        goal = home.goal()
+        return {
+            "revenue": str(month["revenue"]),
+            "sales": month["sales"],
+            "new_leads": month["new_leads"],
+            "monthly_goal": str(goal) if goal is not None else None,
+            "percent_of_goal": percent_of_goal(month["revenue"], goal),
+        }

@@ -41,6 +41,7 @@ from northcrest_api.docs_policy import ApiDocsPolicy
 from northcrest_api.governance_routes import router as governance_router
 from northcrest_api.harness_routes import router as harness_router
 from northcrest_api.health import HealthStatusFactory
+from northcrest_api.home_routes import router as home_router
 from northcrest_api.import_routes import router as import_router
 from northcrest_api.insights_routes import router as insights_router
 from northcrest_api.intake_routes import router as intake_router
@@ -89,6 +90,7 @@ app.include_router(connection_router)
 app.include_router(connector_router)
 app.include_router(payment_router)
 app.include_router(voice_router)
+app.include_router(home_router)
 app.include_router(device_router)
 app.include_router(team_router)
 app.include_router(job_router)

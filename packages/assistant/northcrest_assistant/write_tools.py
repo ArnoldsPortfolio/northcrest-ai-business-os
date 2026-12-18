@@ -4,7 +4,7 @@ import json
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from northcrest_assistant import calendar_intake, desk_intake, lead_intake
+from northcrest_assistant import calendar_intake, desk_intake, lead_intake, nova_tools
 from northcrest_assistant.schemas import ToolSpec
 
 
@@ -29,11 +29,14 @@ GENERAL_RULES = (
     "Asking for it is the permission, so never ask the owner to confirm before you save. "
     "If a key detail is missing, ask for it in one or two short questions first. "
     "Never make up a detail, and never say something was saved unless the tool returned success. "
-    "After saving, say what was saved and where the owner can see it."
+    "After saving, say what was saved and where the owner can see it. "
+    "If one request holds several jobs (for example add a contact, book a meeting, add a task and email a summary), do every one in the same turn, "
+    "calling the tools one after another without stopping to ask in between. "
+    "Then finish with a short recap: one short line per job, saying what was done and what could not be done."
 )
 
 
-def build_write_tools(leads, calendar, desk, user_id: str) -> list[WriteTool]:
+def build_write_tools(leads, calendar, desk, user_id: str, mail=None, home=None) -> list[WriteTool]:
     """Only the tools whose writers are present. Each runs one save and returns a result for the model."""
     tools: list[WriteTool] = []
     if leads is not None:
@@ -42,6 +45,10 @@ def build_write_tools(leads, calendar, desk, user_id: str) -> list[WriteTool]:
         tools.append(WriteTool(calendar_intake.SPEC, "Adding it to the calendar", 3, lambda args: _meeting(calendar, user_id, args)))
     if desk is not None:
         tools.extend(_desk_tools(desk, user_id))
+    if mail is not None:
+        tools.append(WriteTool(nova_tools.EMAIL_SPEC, "Emailing you", 2, lambda args: _email_me(mail, user_id, args)))
+    if home is not None:
+        tools.append(WriteTool(nova_tools.GOAL_SPEC, "Saving the revenue goal", 2, lambda args: _goal_set(home, args)))
     return tools
 
 
@@ -55,6 +62,8 @@ CAN_DO = {
     "add_vendor": "add a vendor and its contract end date",
     "create_quote": "save a draft quote",
     "create_invoice": "save a draft invoice",
+    "email_me": "email the owner their schedule, a summary or anything else",
+    "set_revenue_goal": "save the monthly revenue goal",
 }
 
 
@@ -81,6 +90,10 @@ def rules_for(tools: list[WriteTool], zone_line: str) -> str:
         parts.append(lead_intake.RULES)
     if calendar_intake.TOOL in names:
         parts.append(f"{zone_line} {calendar_intake.RULES}")
+    if nova_tools.EMAIL_TOOL in names:
+        parts.append(nova_tools.EMAIL_RULES)
+    if nova_tools.GOAL_TOOL in names:
+        parts.append(nova_tools.GOAL_RULES)
     if names & set(desk_intake.RULES):
         parts.extend(text for name, text in desk_intake.RULES.items() if name in names)
     return "".join(f"\n\n{part}" for part in parts if part)
@@ -137,6 +150,30 @@ def _goal(desk, user_id: str, args: dict) -> dict:
     if reason:
         raise Rejected(reason)
     return {"saved": True, **desk.add_goal(fields, user_id)}
+
+
+def _email_me(mail, user_id: str, args: dict) -> dict:
+    fields, reason = nova_tools.clean_email(args)
+    if reason:
+        raise Rejected(reason)
+    if not mail.configured():
+        return {"sent": False, "reason": "Email is not set up for this company yet. An owner can connect it in Railway (the EMAIL settings)."}
+    to = mail.owner_email(user_id)
+    if not to:
+        return {"sent": False, "reason": "There is no email address on the owner's account."}
+    try:
+        mail.send(to, fields["subject"], fields["body"])
+    except Exception:
+        return {"sent": False, "reason": "The email did not go through. Try again in a moment."}
+    return {"sent": True, "to": to, "subject": fields["subject"]}
+
+
+def _goal_set(home, args: dict) -> dict:
+    amount, reason = nova_tools.clean_goal(args)
+    if reason or amount is None:
+        raise Rejected(reason)
+    home.set_goal(amount)
+    return {"saved": True, "goal": str(amount), "seen_in": "Home page, revenue card"}
 
 
 def as_json(result: dict) -> str:

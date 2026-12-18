@@ -30,6 +30,8 @@ POLICIES: dict[str, Policy] = {
     "create_quote": Policy(2, "owner_request"),
     "create_invoice": Policy(2, "owner_request"),
     "schedule_meeting": Policy(3, "owner_request"),
+    "email_me": Policy(3, "owner_request"),
+    "set_revenue_goal": Policy(2, "owner_request"),
 }
 
 # Actions that wait on a confirm card, by action kind. The owner taps Confirm on the exact action.
