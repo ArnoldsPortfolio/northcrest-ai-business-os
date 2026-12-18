@@ -9,8 +9,8 @@ import { MessageComposer } from "@/features/assistant/chat/MessageComposer";
 import { ScrollToBottom } from "@/features/assistant/chat/ScrollToBottom";
 import { useFollowScroll } from "@/features/assistant/chat/follow-scroll";
 import { ActionCards } from "@/features/assistant/components/ActionCards";
-import { WhatCanYouDo } from "@/features/assistant/components/WhatCanYouDo";
 import { SuggestionTiles, keepTiles, tilesFromSuggestions } from "@/features/assistant/components/SuggestionTiles";
+import { WhatCanYouDo } from "@/features/assistant/components/WhatCanYouDo";
 import { useAssistantRuntime } from "@/features/assistant/runtime";
 import { visibleMessages } from "@/features/assistant/view-models";
 import { useSession } from "@/features/shell/session-context";
@@ -87,6 +87,8 @@ export function DeskChat({ onMic: _onMic }: { onMic: () => void }) {
         onUnqueue={thread.unqueue}
         onResume={thread.resumeQueue}
         onListen={runtime.toggleListen}
+        readBars={runtime.readBars}
+        reducedMotion={runtime.reducedMotion}
         fieldId="panel-ask"
       />
     </div>

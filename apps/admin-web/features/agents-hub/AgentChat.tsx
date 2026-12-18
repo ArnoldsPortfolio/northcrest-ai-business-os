@@ -231,7 +231,7 @@ export function AgentChat({ agentKey }: { agentKey: string }) {
         {!off && !thread.loading && gate !== "loading" ? (
           <div className="space-y-3">
             <WhatCanYouDo disabled={thread.sending} onAsk={(text) => void thread.sendText(text)} />
-            {messages.length === 0 ? <p className="text-sm text-muted">Ask {title} about the work on this desk.</p> : null}
+            {messages.length === 0 ? <p className="text-base font-bold text-ink">Ask {title} about the work on this desk.</p> : null}
           </div>
         ) : null}
         {!off && (messages.length > 0 || thread.sending) ? (
@@ -288,6 +288,7 @@ export function AgentChat({ agentKey }: { agentKey: string }) {
       ) : null}
       <ScrollToBottom show={messages.length > 0 && !follow.atBottom} onClick={follow.jumpToBottom} />
       <MessageComposer
+        readBars={() => listen.current?.bars() ?? [0, 0, 0, 0, 0]}
         draft={thread.draft}
         sending={thread.sending}
         phase={phase}
