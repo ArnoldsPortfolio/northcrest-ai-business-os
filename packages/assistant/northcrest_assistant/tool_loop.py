@@ -18,6 +18,8 @@ READ_ONLY = (
     "list_records",
     "recent_events",
     "sales_summary",
+    "upcoming_schedule",
+    "revenue_snapshot",
     "list_leads",
     "list_quotes",
     "list_invoices",
@@ -34,6 +36,8 @@ LABELS = {
     "list_records": "Looking up records",
     "recent_events": "Checking recent events",
     "sales_summary": "Totaling sales",
+    "upcoming_schedule": "Checking your schedule",
+    "revenue_snapshot": "Checking revenue",
     "list_leads": "Checking leads",
     "list_quotes": "Checking quotes",
     "list_invoices": "Checking invoices",
@@ -43,7 +47,7 @@ LABELS = {
     "list_reviews": "Checking reviews",
     "list_payments": "Checking payments",
 }
-MAX_ROUNDS = 4
+MAX_ROUNDS = 7
 _RESULT_LIMIT = 6000
 
 

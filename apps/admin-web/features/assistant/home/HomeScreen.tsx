@@ -15,11 +15,13 @@ import { WhatCanYouDo } from "@/features/assistant/components/WhatCanYouDo";
 import { useAssistantRuntime } from "@/features/assistant/runtime";
 import { visibleMessages } from "@/features/assistant/view-models";
 import { useSession } from "@/features/shell/session-context";
+import { GuidedTour } from "@/features/tour/GuidedTour";
 import { usePorts } from "@/lib/ports";
 import { useResource } from "@/lib/use-resource";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { HomeCards } from "./HomeCards";
 import { HomeHeader } from "./HomeHeader";
 import { HomeHero } from "./HomeHero";
 import { canReadLeads, canSeeMoney } from "./access";
@@ -132,6 +134,14 @@ export function HomeScreen() {
             showOwed={money}
             onQuick={onQuick}
           />
+        ) : null}
+        {!thread.loading && !opened ? (
+          <div className="mt-4">
+            <HomeCards owner={money} />
+            <div className="mt-4">
+              <GuidedTour />
+            </div>
+          </div>
         ) : null}
       </div>
       {sendDraft ? (

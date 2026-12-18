@@ -62,6 +62,8 @@ class AssistantService:
         calendar_writer=None,
         desk_writer=None,
         action_log=None,
+        mail=None,
+        home=None,
     ) -> None:
         self._graph = graph
         self._threads = threads
@@ -85,6 +87,8 @@ class AssistantService:
         self._calendar_writer = calendar_writer
         self._desk_writer = desk_writer
         self._action_log = action_log
+        self._mail = mail
+        self._home = home
         self._last_actions: list[dict] = []
         self._builder = ContextBuilder()
         self._presenter = SuggestionPresenter()
@@ -233,7 +237,7 @@ class AssistantService:
         """The save tools this owner can use. Only the owner role saves from chat, and only on the live path."""
         if not owner or self._fleet is None or not hasattr(self._tokens, "stream_with_tools"):
             return []
-        return build_write_tools(self._lead_writer, self._calendar_writer, self._desk_writer, user_id)
+        return build_write_tools(self._lead_writer, self._calendar_writer, self._desk_writer, user_id, self._mail, self._home)
 
     def _audit_sink(self, thread_id: str, agent_key: str, user_id: str):
         log = self._action_log

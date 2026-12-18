@@ -26,8 +26,16 @@ A web desk (and an iPhone shell) for the owner and office staff of a service com
 ### Agents and assistant
 - **Agents hub**: Receptionist, Personal Assistant, and Sales agents shown as orbs with a tone panel and status strip. No node graph (the `/workflows` canvas is deprecated).
 - **Personal Assistant Agent**: chat on every desk page and at `/assistant` for owner and dispatcher. Reads fleet counts, drafts and sends email (SMTP), speaks replies (ElevenLabs, or browser speech), listens (browser speech recognition), optional auto-activate on app open. Mock mode with no model key.
+- **Several jobs in one request**: say "add Val, book her tomorrow at 1, make a task, email me my week, and what is revenue this month?" and the assistant does each one, then gives a short recap. It can email the owner's own address straight away (`email_me`, no confirm card), look up the coming schedule (`upcoming_schedule`), report revenue against the monthly goal (`revenue_snapshot`), and save the goal (`set_revenue_goal`). Email for anyone else still waits for a confirm card.
+- **Reply style**: replies are casually professional and never use divider lines between paragraphs (dashes inside sentences are fine).
 - **Flows F1–F23**: lead capture, speed-to-lead, inbound calls, qualification and scoring, booking, reminders and no-show, quotes, deposits, dispatch, job completion and invoice, collections, reviews, upsell and recall, referrals, marketing, finance back office, HR, tenant onboarding, consent and quiet hours, data deletion/export, owner digest, human escalation, error and dead-letter handling. F1–F14, F19, F22, F23 are first-slice. See [ARCHITECTURE.md §8.4](docs/architecture/ARCHITECTURE.md).
 - **Command Center, Inbox, Approvals**: one inbox for calls, texts, and email; an approvals queue for anything an agent should not do alone; escalation hand-off stops agents from speaking.
+
+### Home, marketing and tour
+- **Home cards**: revenue this month against a monthly goal (owner sets it on the card or by asking the assistant), what is coming up this week, and a live feed of new leads with where each came from. Dispatchers see leads and the calendar but not money.
+- **Forms** (`/marketing`): create a public lead form, copy the link or an iframe embed. Each answer becomes a lead in Sales tagged with the form's source; a hidden spam field and a daily cap protect it; an optional "send me news and offers" box adds the person to the email list.
+- **Email campaigns** (`/marketing`): add people who agreed to hear from you (the owner ticks that they did), write a campaign, send yourself a test, then send in batches of 100. Every email carries the company name, the mailing address, and a one-click unsubscribe; sending stays off until a mailing address is saved and email is set up. Someone who unsubscribes stays off the list. Legal wording stays a marked placeholder for review.
+- **Guided tour**: a "Take a quick tour" button on Home walks through the places each role can open.
 
 ### Sales and leads
 - **Sales CRM** (`/sales`): leads and companies on one screen, plus a pipeline tab with five stages; lead scoring (0–100, tiers A/B).
@@ -155,7 +163,7 @@ Real Twilio (texts and calls), Stripe, Meta, HubSpot, Salesforce, Jobber, QuickB
 
 ## Not built yet
 
-Face ID unlock, in-app account deletion, App Store assets and privacy policy, transactional email provider, payroll, Housecall Pro and ServiceTitan connectors (file import works today), refunds from the desk, receipt OCR, sales tax engine, notification preferences by type, Android.
+Face ID unlock, in-app account deletion, App Store assets and privacy policy, a transactional email provider with open and click tracking (email goes over plain SMTP), funnels, digital products, courses, a community area, payroll, Housecall Pro and ServiceTitan connectors (file import works today), refunds from the desk, receipt OCR, sales tax engine, notification preferences by type, Android.
 
 Outside-account steps Arnold owns: Twilio account, number (with voice on), and A2P 10DLC registration; Stripe account; QuickBooks, Salesforce, Jobber developer apps; Plaid account; Meta Business, Page, and app review; HubSpot developer app; Apple Developer account, APNs key, final app identifier, and a Mac with Xcode.
 
