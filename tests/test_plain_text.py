@@ -1,25 +1,38 @@
 from northcrest_assistant.live_turn import LiveTurn, ScriptedTokens
-from northcrest_assistant.plain_text import STYLE_RULE, undash, undash_stream
+from northcrest_assistant.plain_text import STYLE_RULE, is_divider, strip_dividers, strip_dividers_stream
 
 
-def joined(parts):
-    return "".join(undash_stream(iter(parts)))
+def streamed(parts):
+    return "".join(strip_dividers_stream(iter(parts)))
 
 
-def test_whole_text():
-    assert undash("Call him \u2014 he is hot") == "Call him, he is hot"
-    assert undash("9\u201311 am") == "9, 11 am"
-    assert undash("one -- two") == "one, two"
-    assert undash("| --- | --- |\n---") == "| --- | --- |\n---"
-    assert undash("well-known") == "well-known"
+def test_divider_lines_are_found():
+    for line in ("---", "- - -", "-----\n", "***", "___", "\u2014\u2014\u2014", "\u2e3b", "  ---  "):
+        assert is_divider(line), line
+    for line in ("- bullet", "well-known", "a \u2014 b", "| --- | --- |", "--flag", "2 - 1"):
+        assert not is_divider(line), line
 
 
-def test_stream_split_across_pieces():
-    assert joined(["Call him", " \u2014", " he is", " hot"]) == "Call him, he is hot"
-    assert joined(["a ", "\u2014", " b"]) == "a, b"
-    assert joined(["a -", "- b"]) == "a, b"
-    assert joined(["plain text only"]) == "plain text only"
-    assert joined(["- bullet", "\n- bullet"]) == "- bullet\n- bullet"
+def test_dashes_inside_sentences_stay():
+    text = "Call him \u2014 he is hot.\n\n- one\n- two\n\nPay 9\u201311 am, well-known"
+    assert strip_dividers(text) == text
+    assert streamed([text]) == text
+
+
+def test_dividers_between_paragraphs_go():
+    assert strip_dividers("First.\n\n---\n\nSecond.") == "First.\n\n\nSecond."
+    assert strip_dividers("A\n\u2e3b\nB") == "A\nB"
+
+
+def test_stream_split_anywhere():
+    full = "First.\n\n---\n\nSecond \u2014 ok.\n- item\n"
+    want = "First.\n\n\nSecond \u2014 ok.\n- item\n"
+    for size in (1, 2, 3, 5, 7):
+        pieces = [full[i : i + size] for i in range(0, len(full), size)]
+        assert streamed(pieces) == want, size
+    assert streamed(["-", "--\nHi"]) == "Hi"
+    assert streamed(["- ", "item"]) == "- item"
+    assert streamed(["done\n", "---"]) == "done\n"
 
 
 def test_prompt_carries_style_rule():
