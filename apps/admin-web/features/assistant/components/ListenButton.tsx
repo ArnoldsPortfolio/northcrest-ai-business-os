@@ -28,7 +28,9 @@ export function ListenButton({
         aria-keyshortcuts="Alt+L"
         title={`${label} (Alt+L)`}
         data-listen-phase={phase}
-        className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-ink text-paper shadow-[0_0_18px_rgb(126_182_255/0.75)]"
+        className={`grid h-12 w-12 shrink-0 place-items-center rounded-full bg-ink/80 text-paper transition-shadow ${
+          listening ? "shadow-[0_0_12px_rgb(126_182_255/0.45)]" : "shadow-[0_0_8px_rgb(126_182_255/0.2)]"
+        }`}
         onClick={onToggle}
       >
         <ListenMark listening={listening} agent={agent ?? "assistant"} />
