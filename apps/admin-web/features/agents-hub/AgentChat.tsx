@@ -9,8 +9,8 @@ import { ScrollToBottom } from "@/features/assistant/chat/ScrollToBottom";
 import { useFollowScroll } from "@/features/assistant/chat/follow-scroll";
 import { ActionCards } from "@/features/assistant/components/ActionCards";
 import { MessageBubble } from "@/features/assistant/components/MessageBubble";
-import { WhatCanYouDo } from "@/features/assistant/components/WhatCanYouDo";
 import { SuggestionTiles, keepTiles, tilesFromPrompts, tilesFromSuggestions } from "@/features/assistant/components/SuggestionTiles";
+import { WhatCanYouDo } from "@/features/assistant/components/WhatCanYouDo";
 import { useAssistantThread } from "@/features/assistant/hooks/use-assistant-thread";
 import { useReplySpeaker } from "@/features/assistant/hooks/use-reply-speaker";
 import { ListenSession } from "@/features/assistant/listen/listen-session";
@@ -157,6 +157,13 @@ export function AgentChat({ agentKey }: { agentKey: string }) {
   useEffect(() => {
     setSpoken(phase === "listening");
   }, [phase, setSpoken]);
+  // Do not listen while the agent talks, or the mic hears the agent and answers itself. Listen again the moment it stops.
+  useEffect(() => {
+    const session = listen.current;
+    if (!session || phase !== "listening") return;
+    if (speaker.speaking) session.pauseRecognition();
+    else session.resumeRecognition();
+  }, [phase, speaker.speaking]);
 
   const orbState = orbStateFrom(phase === "listening", speaker.speaking);
   const title = label || known?.title || "Desk agent";
@@ -294,7 +301,10 @@ export function AgentChat({ agentKey }: { agentKey: string }) {
         queuePaused={thread.queuePaused}
         onUnqueue={thread.unqueue}
         onResume={thread.resumeQueue}
-        onListen={() => void listen.current?.toggle().then(setPhase)}
+        onListen={() => {
+          speaker.prime();
+          void listen.current?.toggle().then(setPhase);
+        }}
         agent={orb}
         label={`Ask ${title}`}
         placeholder={`Ask ${title}…`}

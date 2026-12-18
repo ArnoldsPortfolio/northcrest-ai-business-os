@@ -91,13 +91,16 @@ export function AssistantRuntime({ children }: { children: React.ReactNode }) {
     setNotice("");
   }, []);
 
+  const prime = speaker.prime;
   const toggleListen = useCallback(() => {
+    prime();
     void listenRef.current?.toggle().then(applyPhase);
-  }, [applyPhase]);
+  }, [applyPhase, prime]);
 
   const allowListen = useCallback(() => {
+    prime();
     void listenRef.current?.start().then(applyPhase);
-  }, [applyPhase]);
+  }, [applyPhase, prime]);
 
   useEffect(() => {
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
