@@ -1,4 +1,4 @@
-export const VOICE_UNAVAILABLE = "Voice isn't available right now — you can type instead.";
+export const VOICE_UNAVAILABLE = "Voice isn't available right now, you can type instead.";
 
 export type VoiceResult = {
   available: boolean;

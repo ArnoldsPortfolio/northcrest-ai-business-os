@@ -6,6 +6,7 @@ from typing import Protocol
 
 from northcrest_harness.gates import InputGate
 
+from northcrest_assistant.plain_text import STYLE_RULE, undash_stream
 from northcrest_assistant.schemas import NewMessage
 from northcrest_assistant.suggestions import followups
 
@@ -13,7 +14,7 @@ logger = logging.getLogger("northcrest.assistant")
 
 MISSING_MODEL = "The assistant model isn't configured right now. You can type again after it is connected."
 FAILED_MODEL = "The assistant couldn't finish that reply. You can type again."
-VOICE_UNAVAILABLE = "Voice isn't available right now — you can type instead."
+VOICE_UNAVAILABLE = "Voice isn't available right now, you can type instead."
 _SYSTEM = (
     "You are the Personal Assistant for this home-services company. "
     "Use only the conversation and the desk note. Do not invent customers or prices. "
@@ -92,12 +93,12 @@ class LiveTurn:
         prompt = system.strip() or _SYSTEM
         if note.strip() and note.strip() not in prompt:
             prompt = f"{prompt} {note.strip()}"
+        if STYLE_RULE not in prompt:
+            prompt = f"{prompt}\n\n{STYLE_RULE}"
         messages = [{"role": "system", "content": prompt}, *history, {"role": "user", "content": text}]
         try:
-            if self._loop is not None:
-                yield from self._loop.run(messages)
-            else:
-                yield from self._tokens.stream(messages)
+            source = self._loop.run(messages) if self._loop is not None else self._tokens.stream(messages)
+            yield from undash_stream(source)
         except Exception:
             logger.exception("assistant model stream failed")
             yield FAILED_MODEL

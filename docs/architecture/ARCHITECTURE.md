@@ -1057,3 +1057,7 @@ Still open, because they change a contract or a language pack:
 4. Spanish (or another language) in v1 or later.
 5. Which real telephony vendor and calendar to add when mocks are replaced.
 6. Whether a North Crest platform admin should ever browse another tenant's customers. The build does not allow that.
+
+## Reply style: no long dashes
+
+Every assistant and agent reply gets one extra system line (`STYLE_RULE` in `packages/assistant/northcrest_assistant/plain_text.py`) asking for commas, periods or colons instead of em dashes, en dashes and double hyphens. As a backstop, `undash_stream` rewrites any that still arrive while the reply streams, so the screen and the saved message both stay dash-free. Messages saved before this change are not rewritten.
