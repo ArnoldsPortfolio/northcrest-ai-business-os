@@ -3,8 +3,14 @@
 import re
 from collections.abc import Iterator
 
+TONE_RULE = (
+    "Tone: casually professional. Sound like a sharp, friendly colleague: warm, plain, direct, and confident. "
+    "Use everyday words and contractions, keep sentences short, and get to the point. "
+    "No stiff corporate phrasing, no filler openers like 'Certainly!' or 'Great question', no slang, and no emojis. "
+    "Stay accurate and respectful, and keep numbers and facts exact."
+)
 STYLE_RULE = (
-    "Style: never separate paragraphs or sections with divider lines made of dashes or rules, such as ---, ———, ⸻, ***, or ___. "
+    f"{TONE_RULE} Style: never separate paragraphs or sections with divider lines made of dashes or rules, such as ---, ———, ⸻, ***, or ___. "
     "Use a blank line or a short heading instead. Dashes inside a sentence are fine."
 )
 _DIVIDER = re.compile(r"\s*(?:(?:-\s*){3,}|(?:[*_=]\s*){3,}|(?:[\u2014\u2013\u2015\u2E3B]\s*)+)")
