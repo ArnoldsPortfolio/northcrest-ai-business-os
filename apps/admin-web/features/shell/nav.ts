@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   Lightbulb,
   type LucideIcon,
+  Mail,
   Megaphone,
   MessageSquare,
   Receipt,
@@ -31,6 +32,7 @@ export const DESK_NAV: NavItem[] = [
 
 export const WORK_NAV: NavItem[] = [
   { href: "/inbox", label: "Inbox", icon: Inbox },
+  { href: "/mail", label: "Email", icon: Mail },
   { href: "/approvals", label: "Approvals", icon: ShieldCheck },
   { href: "/sales", label: "Sales", icon: Handshake },
   { href: "/customers", label: "Customers", icon: Contact },

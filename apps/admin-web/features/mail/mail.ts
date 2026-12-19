@@ -1,0 +1,159 @@
+export type Priority = "urgent" | "high" | "normal" | "low";
+export type Status = "open" | "waiting" | "snoozed" | "resolved";
+
+export type Message = {
+  id: string;
+  direction: "in" | "out";
+  from_name: string;
+  from_email: string;
+  to_email: string;
+  body: string;
+  attachments: string[];
+  delivered: boolean;
+  sent_at: string;
+  sent_by: string | null;
+};
+
+export type Thread = {
+  id: string;
+  subject: string;
+  summary: string;
+  contact_name: string;
+  contact_email: string;
+  category: string;
+  priority: Priority;
+  priority_reason: string;
+  status: Status;
+  needs_reply: boolean;
+  owner_id: string | null;
+  owner_name: string | null;
+  follow_up_at: string | null;
+  snoozed_until: string | null;
+  last_message_at: string;
+  account_id: string;
+  account_label: string;
+  account_address: string;
+  overdue: boolean;
+  next_action: string;
+  match?: string;
+  messages?: Message[];
+};
+
+export type Account = {
+  id: string;
+  label: string;
+  address: string;
+  provider: string;
+  last_synced_at: string | null;
+  sync_error: string;
+  failed: boolean;
+};
+export type Member = { id: string; full_name: string; role: string };
+export type SummaryItem = { kind: "fact" | "suggestion"; text: string; thread_id: string | null };
+export type Counts = {
+  attention: number;
+  needs_reply: number;
+  waiting: number;
+  overdue: number;
+  unassigned: number;
+  workload: number;
+  snoozed: number;
+};
+export type Overview = { counts: Counts; summary: SummaryItem[]; accounts: Account[]; members: Member[]; categories: string[] };
+
+export type ListKey = "inbox" | "attention" | "needs_reply" | "waiting" | "overdue" | "workload" | "snoozed" | "resolved";
+
+/** The five dashboard cards. Each one opens the list with the same name, and the count comes from the same filter. */
+export const CARDS: { list: ListKey; title: string; hint: string }[] = [
+  { list: "attention", title: "Needs attention", hint: "Urgent messages and pending decisions" },
+  { list: "needs_reply", title: "Needs reply", hint: "Waiting on you" },
+  { list: "waiting", title: "Waiting on others", hint: "You wrote last" },
+  { list: "overdue", title: "Overdue follow-ups", hint: "Past the follow-up date" },
+  { list: "workload", title: "Team workload", hint: "Unassigned or overdue" },
+];
+
+export const LIST_TITLES: Record<ListKey, string> = {
+  inbox: "All open conversations",
+  attention: "Needs attention",
+  needs_reply: "Needs reply",
+  waiting: "Waiting on others",
+  overdue: "Overdue follow-ups",
+  workload: "Team workload",
+  snoozed: "Snoozed",
+  resolved: "Resolved",
+};
+
+export type Filters = { list: ListKey; q: string; account: string; category: string; owner: string; sort: "priority" | "date" };
+
+export const NO_FILTERS: Filters = { list: "inbox", q: "", account: "", category: "", owner: "", sort: "priority" };
+
+const KEYS = ["list", "q", "account", "category", "owner", "sort"] as const;
+
+/** Filters live in the address bar, so going to a conversation and back keeps them. */
+export function filtersFromParams(get: (key: string) => string | null): Filters {
+  const read = (key: (typeof KEYS)[number]) => get(key) ?? NO_FILTERS[key];
+  const list = read("list") as ListKey;
+  return {
+    list: list in LIST_TITLES ? list : "inbox",
+    q: read("q"),
+    account: read("account"),
+    category: read("category"),
+    owner: read("owner"),
+    sort: read("sort") === "date" ? "date" : "priority",
+  };
+}
+
+export function toParams(filters: Filters, thread?: string | null): URLSearchParams {
+  const params = new URLSearchParams();
+  for (const key of KEYS) {
+    if (filters[key] && filters[key] !== NO_FILTERS[key]) params.set(key, filters[key]);
+  }
+  if (thread) params.set("thread", thread);
+  return params;
+}
+
+export function threadsPath(filters: Filters): string {
+  const params = toParams({ ...filters, list: filters.list });
+  params.set("list", filters.list);
+  return `/v1/mail/threads?${params.toString()}`;
+}
+
+export const PRIORITY_LABEL: Record<Priority, string> = { urgent: "Urgent", high: "High", normal: "Normal", low: "Low" };
+export const STATUS_LABEL: Record<Status, string> = { open: "Open", waiting: "Waiting", snoozed: "Snoozed", resolved: "Resolved" };
+
+export function priorityTone(priority: Priority): "bad" | "warn" | "neutral" {
+  return priority === "urgent" ? "bad" : priority === "high" ? "warn" : "neutral";
+}
+
+/** "3 hours ago" style age, so the list shows how long something has been waiting. */
+export function age(iso: string, now: Date = new Date()): string {
+  const minutes = Math.max(0, Math.round((now.getTime() - new Date(iso).getTime()) / 60000));
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours} hr ago`;
+  const days = Math.round(hours / 24);
+  return `${days} day${days === 1 ? "" : "s"} ago`;
+}
+
+export type SnoozeChoice = { label: string; until: Date };
+
+/** Later today, tomorrow morning, next Monday morning. */
+export function snoozeChoices(now: Date = new Date()): SnoozeChoice[] {
+  const later = new Date(now.getTime() + 4 * 3600_000);
+  const tomorrow = new Date(now);
+  tomorrow.setDate(now.getDate() + 1);
+  tomorrow.setHours(9, 0, 0, 0);
+  const monday = new Date(now);
+  monday.setDate(now.getDate() + ((8 - now.getDay()) % 7 || 7));
+  monday.setHours(9, 0, 0, 0);
+  return [
+    { label: "Later today", until: later },
+    { label: "Tomorrow", until: tomorrow },
+    { label: "Next week", until: monday },
+  ];
+}
+
+export function accountsWithProblems(accounts: Account[]): Account[] {
+  return accounts.filter((account) => account.failed);
+}
