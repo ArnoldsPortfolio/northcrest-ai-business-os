@@ -14,7 +14,14 @@ Read this file first. It is the short source of truth: where the project stands,
   2. Email live with Resend (verified domain, `EMAIL_*` and `PUBLIC_BASE_URL` in Railway).
   3. Measure model cost per chat turn, then trim prompts with evidence.
   4. Stripe in test mode, then Twilio.
+  5. Bill our own customers: Stripe subscriptions for the product itself (plans, trial, cancel, failed payments). This is separate from the invoice pay links companies send their own customers.
 - **Not built:** Face ID, in-app account deletion, App Store assets, funnels, courses, refunds from the desk, OCR, sales tax, payroll, Android.
+
+## Product model
+
+- This is SaaS: one shared codebase that we host, one monthly fee per company. Multi-tenant stays the default.
+- Customize with data first (per-company settings in `tenants.config`, flags), plugins only if needed, never a fork per customer.
+- Every company can export its data. A dedicated deployment of the same code is a possible premium tier, built only when a customer pays for it. Selling the source is a special deal, not part of the product.
 
 ## Rules of work
 
