@@ -1,4 +1,4 @@
-"""Fleet reads for the Personal Assistant Agent. Customer phones and names stay out of the prompt."""
+"""Fleet reads for the Personal Assistant Agent. Customer phones stay out of the prompt."""
 
 from datetime import datetime
 
@@ -8,10 +8,11 @@ from northcrest_adapters.rows import plain_row
 
 _KINDS = {
     "leads": """
-        SELECT id, status, tier, score, problem, source, created_at
-        FROM leads
-        WHERE deleted_at IS NULL
-        ORDER BY created_at DESC
+        SELECT l.id, l.status, l.tier, l.score, l.problem, l.source, l.created_at, c.full_name
+        FROM leads l
+        LEFT JOIN contacts c ON c.id = l.contact_id AND c.deleted_at IS NULL
+        WHERE l.deleted_at IS NULL
+        ORDER BY l.created_at DESC
         LIMIT %(limit)s
     """,
     "quotes": """
@@ -74,6 +75,8 @@ class PostgresFleetRead:
         self._conn = conn
 
     def counts(self) -> dict[str, int]:
+        from northcrest_db.sales_store import SalesStore
+
         row = self._conn.execute(
             """
             SELECT
@@ -83,9 +86,30 @@ class PostgresFleetRead:
               (SELECT count(*) FROM escalation_tasks WHERE deleted_at IS NULL AND status = 'open') AS open_escalations
             """
         ).fetchone()
-        if row is None:
-            return {"leads": 0, "open_jobs": 0, "quotes_waiting": 0, "open_escalations": 0}
-        return {key: int(row[key]) for key in row}
+        counts = {"leads": 0, "open_jobs": 0, "quotes_waiting": 0, "open_escalations": 0, "customers": 0}
+        if row is not None:
+            counts.update({key: int(row[key]) for key in row})
+        counts["customers"] = SalesStore(self._conn).customer_count()
+        return counts
+
+    def find_person(self, query: str) -> list[dict]:
+        """Look up a person by name on contacts and leads. Phones and emails stay out."""
+        needle = " ".join(query.split())
+        if not needle:
+            return []
+        return self._rows(
+            """
+            SELECT c.id, c.full_name,
+                   EXISTS (
+                     SELECT 1 FROM leads l WHERE l.contact_id = c.id AND l.deleted_at IS NULL
+                   ) AS is_lead
+            FROM contacts c
+            WHERE c.deleted_at IS NULL AND c.full_name ILIKE %(q)s
+            ORDER BY c.full_name
+            LIMIT 10
+            """,
+            {"q": f"%{needle}%"},
+        )
 
     def metrics(self) -> list[dict]:
         return self._rows(

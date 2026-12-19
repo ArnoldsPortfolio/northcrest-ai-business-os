@@ -1,23 +1,27 @@
 const SEGMENT = /^[A-Za-z0-9_-]+$/;
 
+export function cleanProxySegments(segments: readonly string[]): string[] | null {
+  const cleaned: string[] = [];
+  for (const segment of segments) {
+    if (segment === "") continue;
+    if (!SEGMENT.test(segment)) return null;
+    cleaned.push(segment);
+  }
+  return cleaned;
+}
+
+export function proxyTargetUrl(apiUrl: string, segments: readonly string[], search: string): string {
+  const base = apiUrl.replace(/\/+$/, "");
+  return `${base}/${segments.join("/")}${search}`;
+}
+
 /** Forwards /health and /v1/* only. Anything else never leaves the desk. */
 export class DeskProxyAllowlist {
   target(apiUrl: string, segments: readonly string[], search: string): string | null {
-    const cleaned = this.clean(segments);
+    const cleaned = cleanProxySegments(segments);
     if (cleaned === null) return null;
     if (!this.allows(cleaned)) return null;
-    const base = apiUrl.replace(/\/+$/, "");
-    return `${base}/${cleaned.join("/")}${search}`;
-  }
-
-  private clean(segments: readonly string[]): string[] | null {
-    const cleaned: string[] = [];
-    for (const segment of segments) {
-      if (segment === "") continue;
-      if (!SEGMENT.test(segment)) return null;
-      cleaned.push(segment);
-    }
-    return cleaned;
+    return proxyTargetUrl(apiUrl, cleaned, search);
   }
 
   private allows(segments: readonly string[]): boolean {

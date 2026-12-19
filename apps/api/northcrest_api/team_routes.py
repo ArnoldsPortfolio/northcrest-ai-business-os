@@ -1,11 +1,14 @@
 """Team invitations. The company comes from the session, except when a token is claimed."""
 
+import os
 from uuid import UUID
 
 import psycopg
 from fastapi import APIRouter, HTTPException, Request, Response
+from northcrest_adapters.email_smtp import SmtpMailer
+from northcrest_adapters.invite_mail import DeskInviteMail
 from northcrest_db.session import tenant_connection
-from northcrest_db.team_store import InviteClaimStore, OutboxInviteMail, TeamStore
+from northcrest_db.team_store import InviteClaimStore, TeamStore
 from northcrest_team.errors import TeamConflict, TeamForbidden, TeamNotFound, TeamRejected
 from northcrest_team.service import TeamDesk
 from northcrest_tenancy.binding import bind_staff, reject_body_tenant
@@ -47,7 +50,11 @@ def directory(request: Request) -> dict:
 def invite(body: InviteBody, request: Request) -> dict:
     def action(user, store, mail):
         reject_body_tenant(body.model_dump(), user)
-        return _DESK.invite(user.role, user.user_id, body.email, body.role, body.full_name, store, mail)
+        created = _DESK.invite(user.role, user.user_id, body.email, body.role, body.full_name, store, mail)
+        path = str(created.pop("accept_path", "") or "")
+        created["accept_url"] = mail.accept_url(path) if path else ""
+        created["emailed"] = SmtpMailer.from_env() is not None
+        return created
 
     return _company(request, action)
 
@@ -111,7 +118,8 @@ def _company(request: Request, action) -> dict:
     user = current_user(request)
     try:
         with tenant_connection(settings().database_url, user.tenant_id) as conn:
-            result = action(user, TeamStore(conn), OutboxInviteMail(conn))
+            mail = DeskInviteMail(conn, SmtpMailer.from_env(), os.environ.get("PUBLIC_BASE_URL", "").strip())
+            result = action(user, TeamStore(conn), mail)
     except TeamForbidden as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     except TeamRejected as exc:

@@ -96,6 +96,13 @@ class MarketingStore:
     def unsubscribe(self, subscriber_id: str) -> None:
         self._conn.execute("UPDATE marketing_subscribers SET status = 'unsubscribed' WHERE id = %(id)s", {"id": subscriber_id})
 
+    def subscriber_by_email(self, email: str) -> dict | None:
+        row = self._conn.execute(
+            "SELECT id, email, full_name, token, status FROM marketing_subscribers WHERE lower(email) = %(e)s",
+            {"e": email.strip().lower()},
+        ).fetchone()
+        return _row(row) if row else None
+
     def campaigns(self) -> list[dict]:
         rows = self._conn.execute(
             "SELECT id, name, subject, body, status, sent_count, failed_count, sent_at, created_at "

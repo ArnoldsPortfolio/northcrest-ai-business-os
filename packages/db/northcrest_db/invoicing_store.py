@@ -58,6 +58,10 @@ class InvoicingStore:
     def receivable(self, invoice_id: str) -> dict | None:
         return self._one(_RECEIVABLE + " AND i.id = %(id)s", {"id": invoice_id})
 
+    def company_name(self) -> str:
+        row = self._one("SELECT name FROM tenants WHERE id = app_tenant() AND deleted_at IS NULL")
+        return str(row["name"]) if row else ""
+
     def unsynced_receivables(self, limit: int) -> list[dict]:
         """Sent or paid invoices that QuickBooks has not been given yet, or whose payment it has not been given."""
         return self._rows(

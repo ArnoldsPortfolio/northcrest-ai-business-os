@@ -8,7 +8,7 @@ import { type CustomerDto, SAMPLE_CUSTOMERS, balanceNote, dollars, lastSeen, mat
 
 const COLUMNS = ["Customer", "Email", "Phone", "Jobs", "Invoiced", "Balance", "Last activity"];
 
-/** The customer CRM: people the company has done business with. Leads and companies live in Sales. */
+/** The customer CRM: imported people, plus anyone the company has done business with. */
 export function CustomersScreen() {
   const { mock } = usePorts();
   const [rows, setRows] = useState<CustomerDto[] | null>(mock ? SAMPLE_CUSTOMERS : null);
@@ -29,10 +29,7 @@ export function CustomersScreen() {
 
   return (
     <div className="space-y-4">
-      <PageHeader
-        title="Customers"
-        hint="People you have done business with. New people start in Sales as leads and show up here once they buy."
-      />
+      <PageHeader title="Customers" hint="Imported contacts, plus people with a won lead, a sent invoice, or a job." />
       {error ? <p className="text-sm text-muted">{error}</p> : null}
       {rows ? (
         <>
@@ -56,7 +53,7 @@ export function CustomersScreen() {
           />
           {rows.length === 0 ? (
             <p className="rounded-2xl border border-line p-4 text-sm text-muted">
-              No customers yet. A person shows up here after they have an invoice, a job, or a won lead.
+              No customers yet. Import contacts, or wait until someone has an invoice, a job, or a won lead.
             </p>
           ) : (
             <div className="glass-tile overflow-x-auto rounded-3xl p-2">

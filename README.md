@@ -34,7 +34,7 @@ A web desk (and an iPhone shell) for the owner and office staff of a service com
 ### Home, marketing and tour
 - **Home cards**: revenue this month against a monthly goal (owner sets it on the card or by asking the assistant), what is coming up this week, and a live feed of new leads with where each came from. Dispatchers see leads and the calendar but not money.
 - **Forms** (`/marketing`): create a public lead form, copy the link or an iframe embed. Each answer becomes a lead in Sales tagged with the form's source; a hidden spam field and a daily cap protect it; an optional "send me news and offers" box adds the person to the email list.
-- **Email campaigns** (`/marketing`): add people who agreed to hear from you (the owner ticks that they did), write a campaign, send yourself a test, then send in batches of 100. Every email carries the company name, the mailing address, and a one-click unsubscribe; sending stays off until a mailing address is saved and email is set up. Someone who unsubscribes stays off the list. Legal wording stays a marked placeholder for review.
+- **Email campaigns** (`/marketing`): add people who agreed to hear from you (the owner ticks that they did), write a campaign, send yourself a test, then send in batches of 100. Every email carries the company name, the mailing address, and a one-click unsubscribe; a campaign test uses a real unsubscribe token for the owner's address. Sending stays off until a mailing address is saved and email is set up. Someone who unsubscribes stays off the list. Legal wording stays a marked placeholder for review.
 - **Model use** (Insights page, owner only): measured tokens in and out per chat turn, and model calls per turn, for the last 7 days.
 - **Download my data** (Settings, owner only): one ZIP of CSV files with contacts, leads, quotes, jobs, invoices, payments and more. Passwords, tokens and deleted records are left out, and each download is written to the action ledger.
 - **Get started** (public `/get-started`, linked from sign-in): a new company tells us its name, contact, industry, team size, what it wants help with and what it uses today. It is saved as an application, spam-limited, and reviewed by the platform admin at Applications. No account is created automatically.
@@ -42,7 +42,7 @@ A web desk (and an iPhone shell) for the owner and office staff of a service com
 
 ### Sales and leads
 - **Sales CRM** (`/sales`): leads and companies on one screen, plus a pipeline tab with five stages; lead scoring (0–100, tiers A/B).
-- **Customers CRM** (`/customers`): a separate list of people you have done business with (a won lead, a sent invoice, or a job), with jobs, invoiced, balance owed, and last activity. Search by name, email, or phone.
+- **Customers CRM** (`/customers`): imported contacts, plus people you have done business with (a won lead, a sent invoice, or a job), with jobs, invoiced, balance owed, and last activity. Search by name, email, or phone. The assistant customer count uses this same list.
 - **Lead intake**: signed webhook `POST /v1/webhooks/leads` (per-source key shown once, stored hashed, rotate or switch off); **Meta lead ads** (`GET/POST /v1/webhooks/meta`, verify token, signature check, Graph fetch); dedupe by external id or fingerprint; every arrival logged. Configure at Settings → Lead intake.
 - **Texting**: consent never assumed (needs "agreed" plus the consent wording); STOP wins when latest, START re-grants; quiet hours (default 20:00–08:00 tenant time); two automations, off by default; SignalWire adapter with signature check; HELP reply only from owner-typed text. Settings → Texting.
 - **Import wizard** at `/import`, three steps: pick the source, drop files or paste, check and import. Reads xlsx (multi-sheet), csv/tsv/semicolon/pipe; guesses columns; maps CRM stage words to the five stages; shows a dry run; commits; **undo for 7 days**. Imports never grant text consent.
@@ -56,12 +56,12 @@ A web desk (and an iPhone shell) for the owner and office staff of a service com
 ### Operations
 - **Dispatch calendar**: day, week, month. Technician jobs from scheduled visits, owner and dispatcher meetings and quarterly goals, per-company tab order and default tab.
 - **Jobs and field view**: technicians see only their assigned jobs.
-- **Vendors**, **Reviews** (private rating first, public link for 4–5), **Fleets**, **Engineers/Teammates** (invite by email, single-use link, 7 days).
+- **Vendors**, **Reviews** (private rating first, public link for 4–5), **Fleets**, **Engineers/Teammates** (invite by email, single-use link, 7 days). Creating an invite shows the join link on the Team screen and emails it when SMTP is set.
 - **Onboarding** for new companies; **Insights** dashboards; **Governance** modules.
 
 ### Money
 - **Invoicing**: quote to invoice, deposit credit, tax from tenant config, payments and dunning flow.
-- **Card payments (Stripe)**: an invoice sent with Online payment gets a private pay link. Each visit opens a fresh Stripe Checkout page for what is still owed. A signed Stripe webhook records the card payment once and lowers the balance. No card data touches this app.
+- **Card payments (Stripe)**: an invoice sent with Online payment gets a private pay link. Each visit opens a fresh Stripe Checkout page for what is still owed. If Stripe is not set up, the pay page still shows the company, invoice and amount, and says online payment is not turned on. A signed Stripe webhook records the card payment once and lowers the balance. No card data touches this app.
 - **QuickBooks**: sends sent invoices and their payments to QuickBooks Online, 25 at a time, never twice. Nothing in QuickBooks is edited or deleted.
 - **Bank feed (Plaid)**: sign in to your bank on Plaid's page; settled transactions flow through the same matching as a pasted statement. Matches are evidence only and never mark an invoice paid.
 - **Finance**: insights, expenses, budgets, profit; bank statement import and matching; early-pay discounts; tax prep. Calculations are client-side pure TypeScript; the backend persists and enforces.
@@ -113,7 +113,7 @@ A web desk (and an iPhone shell) for the owner and office staff of a service com
 
 **API route families** (`/v1/...`): auth, team, assistant, agents, sales (contacts, leads, pipeline), dispatch and meetings, invoices and finance, `webhooks/leads`, `webhooks/meta`, `webhooks/signalwire` (sms, status, voice), `webhooks/stripe`, `pay/{token}`, `voice/*`, `bank-feed/*`, `imports/*` (detect, preview, dry-run, commit, history, undo), `connections/*`, `setup/status`, `devices/*`, `texting/*`. `/docs` is off unless `ENABLE_API_DOCS` is true on a local or dev environment.
 
-**Security**: hashed passwords, httpOnly session cookies, desk proxy allows only `/health` and `/v1/*`, secrets only in environment variables, connector tokens encrypted at rest, OAuth state HMAC-signed with a 10-minute life.
+**Security**: hashed passwords, httpOnly session cookies, staff desk proxy allows only `/health` and `/v1/*` under `/api/backend`, public `/v1/f`, `/v1/pay`, `/v1/unsubscribe` and `/v1/webhooks` paths are forwarded to the API with signature headers kept, secrets only in environment variables, connector tokens encrypted at rest, OAuth state HMAC-signed with a 10-minute life.
 
 **Tests (last full run)**: 695 pytest, 290 Vitest. CI runs image build, Vitest, and pytest with Postgres.
 

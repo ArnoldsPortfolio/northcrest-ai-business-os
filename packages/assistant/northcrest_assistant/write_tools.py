@@ -34,7 +34,9 @@ GENERAL_RULES = (
     "calling the tools one after another without stopping to ask in between. "
     "When you need several lookups that do not depend on each other (for example today's jobs, open invoices and new leads), "
     "ask for all of them in the same step instead of one after another. "
-    "Then finish with a short recap: one short line per job, saying what was done and what could not be done."
+    "Then finish with a short recap: one short line per job, saying what was done and what could not be done. "
+    "When the owner asks how many customers they have, use the customers count from fleet_counts. That number matches the Customers page. "
+    "When the owner asks to look someone up, call find_person with their name. Do not say they were not found unless find_person returned no matches."
 )
 
 

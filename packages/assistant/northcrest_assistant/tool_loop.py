@@ -13,6 +13,7 @@ logger = logging.getLogger("northcrest.assistant")
 
 READ_ONLY = (
     "fleet_counts",
+    "find_person",
     "fleet_metrics",
     "fleet_activity",
     "list_records",
@@ -31,6 +32,7 @@ READ_ONLY = (
 )
 LABELS = {
     "fleet_counts": "Counting open work",
+    "find_person": "Looking someone up",
     "fleet_metrics": "Reading agent numbers",
     "fleet_activity": "Reading recent activity",
     "list_records": "Looking up records",

@@ -354,6 +354,9 @@ flowchart TD
 | `apps/admin-web/features/assistant/voice/` | Player, gain ramps, browser fallback, voice port |
 | `apps/admin-web/features/desk-proxy/forward.ts` | Desk proxy body as bytes |
 | `apps/admin-web/features/desk-proxy/allowlist.ts` | Desk proxy allowlist: `/health` and `/v1/*` |
+| `apps/admin-web/features/desk-proxy/public.ts` | Public desk proxy: forms, pay, unsubscribe, webhooks |
+| `apps/admin-web/app/v1/[...path]/route.ts` | Public `/v1/*` forwarder on the desk host |
+| `packages/adapters/northcrest_adapters/invite_mail.py` | Invite outbox plus SMTP when configured |
 | `apps/admin-web/app/api/health/route.ts` | Desk healthcheck. No session |
 | `apps/admin-web/features/desk-health/status.ts` | `{ok, version}` for the desk probe |
 | `apps/api/northcrest_api/health.py` | API health payload. No hosting details |
@@ -498,12 +501,15 @@ flowchart TD
   call["/api/backend/*"] --> gate["apps/admin-web/features/desk-proxy/allowlist.ts"]
   gate --> blocked["404 for any path other than /health or /v1/*"]
   gate --> forward["apps/admin-web/features/desk-proxy/forward.ts"]
+  public["/v1/f/*, /v1/pay/*, /v1/unsubscribe/*, /v1/webhooks/*"] --> publicGate["apps/admin-web/features/desk-proxy/public.ts"]
+  publicGate --> publicRoute["apps/admin-web/app/v1/[...path]/route.ts"]
+  publicRoute --> forward
   boot["apps/api/northcrest_api/main.py"] --> policy["apps/api/northcrest_api/docs_policy.py"]
   policy --> hidden["docs_url, redoc_url, and openapi_url are None"]
   policy --> shown["/docs, /redoc, /openapi.json when ENABLE_API_DOCS is true and NORTHCREST_ENV is local, dev, or development"]
 ```
 
-`GET /health` and `GET /api/health` return `{ok, version}`. Confirmed by `tests/test_public_surface.py` and `apps/admin-web/features/desk-health/__tests__/status.test.ts`. The proxy returns 404 for `/docs`, `/redoc`, and `/openapi.json` without calling the API. Confirmed by `apps/admin-web/features/desk-proxy/__tests__/allowlist.test.ts`. Docs stay unmounted unless `ENABLE_API_DOCS` is true and `NORTHCREST_ENV` is `local`, `dev`, or `development`.
+`GET /health` and `GET /api/health` return `{ok, version}`. Confirmed by `tests/test_public_surface.py` and `apps/admin-web/features/desk-health/__tests__/status.test.ts`. The proxy returns 404 for `/docs`, `/redoc`, and `/openapi.json` without calling the API. Confirmed by `apps/admin-web/features/desk-proxy/__tests__/allowlist.test.ts`. Public form, pay, unsubscribe and webhook paths keep `X-SignalWire-Signature` and the raw body. Confirmed by `apps/admin-web/features/desk-proxy/__tests__/public.test.ts`. Docs stay unmounted unless `ENABLE_API_DOCS` is true and `NORTHCREST_ENV` is `local`, `dev`, or `development`.
 
 ## Runtime: invite a team member
 
@@ -513,14 +519,17 @@ flowchart TD
   post --> policy["packages/team StaffPolicy"]
   policy --> store["packages/db team_store TeamStore"]
   store --> invites[("staff_invites RLS")]
-  store --> outbox[("outbox topic staff.invite")]
+  store --> mail["packages/adapters invite_mail DeskInviteMail"]
+  mail --> outbox[("outbox topic staff.invite")]
+  mail --> smtp["SmtpMailer when EMAIL_* is set"]
+  post --> link["accept_url on the Team screen"]
   join["apps/admin-web/app/join"] --> accept["POST /v1/team/accept"]
   accept --> claim["app_claim_invite"]
   claim --> users[("users in the invite company")]
   claim --> cookie["issue_token same session cookie"]
 ```
 
-Confirmed by `tests/test_team_api.py` and `tests/test_team_permissions.py`. The accept call ignores a company id in the body. The outbox row is the only mail write. No SMTP adapter is wired.
+Confirmed by `tests/test_team_api.py` and `tests/test_team_permissions.py`. The accept call ignores a company id in the body. The create response includes `accept_url`. SMTP sends the same link when email is configured.
 
 ## Maintenance
 

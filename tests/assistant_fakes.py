@@ -152,6 +152,13 @@ class FixedFleet:
     def counts(self) -> dict[str, int]:
         return dict(self.snapshot["counts"])
 
+    def find_person(self, query: str) -> list[dict]:
+        needle = query.strip().lower()
+        rows = list(self.snapshot.get("people") or [])
+        if not needle:
+            return []
+        return [row for row in rows if needle in str(row.get("full_name") or "").lower()]
+
     def metrics(self) -> list[dict]:
         return list(self.snapshot["metrics"])
 

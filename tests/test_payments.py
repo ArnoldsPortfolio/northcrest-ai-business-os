@@ -99,10 +99,14 @@ def test_a_wrong_or_missing_pay_token_finds_nothing(client: TestClient) -> None:
 
 
 def test_without_stripe_keys_the_pay_page_says_so(client: TestClient, monkeypatch) -> None:
-    sent = _sent_invoice(client)
+    sent = _sent_invoice(client, 300)
     monkeypatch.delenv("STRIPE_SECRET_KEY")
     response = client.get(sent["pay_link"].replace("https://api.test", ""), follow_redirects=False)
-    assert response.status_code == 503 and "not turned on" in response.text
+    assert response.status_code == 200
+    assert "not turned on" in response.text
+    assert "Summit Peak" in response.text
+    assert "$300.00" in response.text
+    assert "Pay test job" in response.text
 
 
 def test_a_signed_payment_marks_the_invoice_paid_once(client: TestClient) -> None:

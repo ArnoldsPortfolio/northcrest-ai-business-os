@@ -33,7 +33,17 @@ def _day(value) -> datetime | None:
 class ToolCatalog:
     def definitions(self) -> tuple[ToolSpec, ...]:
         return (
-            ToolSpec("fleet_counts", "Open counts for this tenant.", _EMPTY),
+            ToolSpec("fleet_counts", "Open counts for this tenant, including how many customers the Customers page lists.", _EMPTY),
+            ToolSpec(
+                "find_person",
+                "Look up a person by name among this company's contacts and leads. Use this when the owner asks to look someone up.",
+                {
+                    "type": "object",
+                    "properties": {"name": {"type": "string", "description": "The person's name, or part of it."}},
+                    "required": ["name"],
+                    "additionalProperties": False,
+                },
+            ),
             ToolSpec("fleet_metrics", "Agent metrics for this tenant.", _EMPTY),
             ToolSpec(
                 "fleet_activity",
@@ -142,6 +152,7 @@ class ToolRunner:
             return {"kind": kind, "records": self._fleet.list_records(kind, self._limit(arguments.get("limit"), 20))}
         handler = {
             "fleet_counts": lambda: {"counts": self._fleet.counts()},
+            "find_person": lambda: {"matches": self._fleet.find_person(str(arguments.get("name") or ""))},
             "fleet_metrics": lambda: {"metrics": self._fleet.metrics()},
             "fleet_activity": lambda: {"activity": self._fleet.activity(self._limit(arguments.get("limit"), 20))},
             "list_records": lambda: self._records(arguments),

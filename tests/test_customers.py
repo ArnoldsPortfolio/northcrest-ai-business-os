@@ -1,4 +1,4 @@
-"""The Customers list: people the company has done business with, kept apart from leads."""
+"""The Customers list: imported people, plus anyone the company has done business with."""
 
 import os
 
@@ -29,7 +29,8 @@ def _clean():
     with psycopg.connect(MIGRATE, autocommit=True) as conn:
         conn.execute("DELETE FROM invoice_events WHERE subject_id IN (SELECT id FROM invoices WHERE title LIKE 'Customer test%')")
         conn.execute("DELETE FROM invoices WHERE title LIKE 'Customer test%'")
-        conn.execute("DELETE FROM contacts WHERE full_name LIKE 'Customer test%'")
+        conn.execute("DELETE FROM leads WHERE contact_id IN (SELECT id FROM contacts WHERE full_name LIKE 'Import Customer%')")
+        conn.execute("DELETE FROM contacts WHERE full_name LIKE 'Customer test%' OR full_name LIKE 'Import Customer%'")
 
 
 def _contact(name: str) -> str:
@@ -37,6 +38,25 @@ def _contact(name: str) -> str:
         tenant = conn.execute("SELECT id FROM tenants WHERE slug = 'summit-peak'").fetchone()[0]
         sql = "INSERT INTO contacts (tenant_id, full_name, email) VALUES (%s, %s, 'c@example.test') RETURNING id"
         return str(conn.execute(sql, (tenant, name)).fetchone()[0])
+
+
+def test_imported_contacts_show_on_the_customers_list() -> None:
+    owner = _login("jordan.hale@summitpeak.example")
+    csv = "name,phone,email\nImport Customer One,7025550191,import.one@example.test\nImport Customer Two,7025550192,import.two@example.test\n"
+    mapping = '{"name":"full_name","phone":"phone","email":"email"}'
+    dry = owner.post(
+        "/v1/imports/dry-run",
+        files={"file": ("customers.csv", csv.encode(), "text/csv")},
+        data={"target": "leads", "mapping": mapping},
+    )
+    assert dry.status_code == 200, dry.text
+    committed = owner.post("/v1/imports/commit", json={"batch_id": dry.json()["batch_id"]})
+    assert committed.status_code == 200, committed.text
+    names = [c["full_name"] for c in owner.get("/v1/sales/customers").json()["customers"]]
+    assert "Import Customer One" in names and "Import Customer Two" in names
+    assert names.count("Import Customer One") == 1
+    body = owner.get("/v1/sales/customers").json()
+    assert body["totals"]["count"] == len(body["customers"])
 
 
 def test_a_person_with_a_sent_invoice_is_a_customer_and_a_bare_contact_is_not() -> None:
