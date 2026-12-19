@@ -18,33 +18,68 @@ def _tenant() -> str:
         return str(conn.execute("SELECT id FROM tenants WHERE slug = 'summit-peak'").fetchone()[0])
 
 
+def _lead_fields(name: str) -> dict:
+    return {
+        "name": name,
+        "email": "",
+        "phone": "",
+        "problem": "Fence repair",
+        "postal_code": "",
+        "budget": None,
+        "source": "assistant",
+    }
+
+
+def _wipe(name: str) -> None:
+    with psycopg.connect(MIGRATE, autocommit=True) as conn:
+        conn.execute("DELETE FROM leads WHERE contact_id IN (SELECT id FROM contacts WHERE full_name = %s)", (name,))
+        conn.execute("DELETE FROM contacts WHERE full_name = %s", (name,))
+
+
 def test_create_lead_reuses_a_unique_existing_name() -> None:
     tenant = _tenant()
+    name = "Lead Writer Sam"
+    _wipe(name)
     with psycopg.connect(MIGRATE, autocommit=True) as conn:
-        conn.execute("DELETE FROM leads WHERE contact_id IN (SELECT id FROM contacts WHERE full_name = 'Lead Writer Sam')")
-        conn.execute("DELETE FROM contacts WHERE full_name = 'Lead Writer Sam'")
         contact = conn.execute(
-            "INSERT INTO contacts (tenant_id, full_name, email) VALUES (%s, 'Lead Writer Sam', 'sam.writer@example.test') RETURNING id",
-            (tenant,),
+            "INSERT INTO contacts (tenant_id, full_name, email) VALUES (%s, %s, 'sam.writer@example.test') RETURNING id",
+            (tenant, name),
         ).fetchone()[0]
     try:
         with tenant_connection(DSN, tenant) as conn:
-            saved = PostgresLeadWriter(conn).create(
-                {
-                    "name": "Lead Writer Sam",
-                    "email": "",
-                    "phone": "",
-                    "problem": "Fence repair",
-                    "postal_code": "",
-                    "budget": None,
-                    "source": "assistant",
-                }
-            )
+            saved = PostgresLeadWriter(conn).create(_lead_fields(name))
         assert saved["contact_id"] == str(contact)
         with psycopg.connect(MIGRATE) as conn:
-            count = conn.execute("SELECT count(*) FROM contacts WHERE full_name = 'Lead Writer Sam' AND deleted_at IS NULL").fetchone()[0]
+            count = conn.execute("SELECT count(*) FROM contacts WHERE full_name = %s AND deleted_at IS NULL", (name,)).fetchone()[0]
         assert count == 1
     finally:
-        with psycopg.connect(MIGRATE, autocommit=True) as conn:
-            conn.execute("DELETE FROM leads WHERE contact_id IN (SELECT id FROM contacts WHERE full_name = 'Lead Writer Sam')")
-            conn.execute("DELETE FROM contacts WHERE full_name = 'Lead Writer Sam'")
+        _wipe(name)
+
+
+def test_create_lead_reuses_the_named_contact_that_has_details() -> None:
+    tenant = _tenant()
+    name = "Lead Writer Rivera"
+    _wipe(name)
+    with psycopg.connect(MIGRATE, autocommit=True) as conn:
+        blank = conn.execute(
+            "INSERT INTO contacts (tenant_id, full_name) VALUES (%s, %s) RETURNING id",
+            (tenant, name),
+        ).fetchone()[0]
+        detailed = conn.execute(
+            """
+            INSERT INTO contacts (tenant_id, full_name, email, phone)
+            VALUES (%s, %s, 'rivera.writer@example.test', '555-010-0199')
+            RETURNING id
+            """,
+            (tenant, name),
+        ).fetchone()[0]
+    try:
+        with tenant_connection(DSN, tenant) as conn:
+            saved = PostgresLeadWriter(conn).create(_lead_fields(name))
+        assert saved["contact_id"] == str(detailed)
+        assert saved["contact_id"] != str(blank)
+        with psycopg.connect(MIGRATE) as conn:
+            count = conn.execute("SELECT count(*) FROM contacts WHERE full_name = %s AND deleted_at IS NULL", (name,)).fetchone()[0]
+        assert count == 2
+    finally:
+        _wipe(name)
