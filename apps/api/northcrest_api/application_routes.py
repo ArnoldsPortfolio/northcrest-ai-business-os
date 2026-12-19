@@ -85,3 +85,18 @@ def review_application(application_id: str, body: ReviewBody, request: Request) 
     if row is None:
         raise HTTPException(status_code=404, detail="Not found")
     return jsonable(row)
+
+
+@router.post("/v1/platform/applications/{application_id}/create-company", status_code=201)
+def create_company(application_id: str, request: Request) -> dict:
+    from northcrest_api.main import settings
+
+    url = _admin(request)
+    try:
+        UUID(application_id)
+    except ValueError:
+        raise HTTPException(status_code=404, detail="Not found") from None
+    try:
+        return applications_store.create_company(url, settings().database_url, application_id)
+    except applications_store.CompanyNotCreated as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc

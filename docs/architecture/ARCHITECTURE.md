@@ -1095,3 +1095,7 @@ A new company has no account yet, so the form is public and creates nothing but 
 ### Batched lookups (parallel tool calls)
 
 The assistant asks for independent lookups in the same model step, and the stream sets `parallel_tool_calls`, so one round can hold several tool calls. `ToolLoop` runs them in order on the request's single database connection, then makes one more model call. Threads would not help: the connection serves one query at a time and the reads take milliseconds, so the saving is in fewer model rounds. Check it in Insights, "Model use" (calls per turn).
+
+### From application to company
+
+On an application card the platform admin presses "Create company and owner login". `POST /v1/platform/applications/{id}/create-company` calls the database function `platform_create_company` (migration 0043, platform role only), which makes the company, its owner (the applicant's email), its module switches and links the application, marking it approved. The API then adds the standard workflows for that company. The owner's temporary password is made once, shown once to the admin and stored only as a hash, so the admin sends it to the owner by hand until email is live. A second press is refused. A new company starts with first-run setup on its first sign-in.

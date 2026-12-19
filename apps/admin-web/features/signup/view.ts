@@ -86,5 +86,6 @@ export type ApplicationRow = {
   wants: string;
   status: ApplicationStatus;
   notes: string;
+  tenant_id?: string | null;
   created_at: string;
 };

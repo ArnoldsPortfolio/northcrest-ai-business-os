@@ -27,7 +27,9 @@ export function ApplicationsScreen() {
   return (
     <div className="max-w-3xl space-y-4">
       <h1 className="display text-4xl">Applications</h1>
-      <p className="text-sm text-muted">People who filled in the get-started page. Nothing is created for them until you set them up.</p>
+      <p className="text-sm text-muted">
+        People who filled in the get-started page. A company is created only when you press the button on its card.
+      </p>
       <label className="flex items-center gap-2 text-sm">
         Show
         <select className={FIELD} value={filter} onChange={(event) => setFilter(event.target.value as ApplicationStatus | "")}>
@@ -53,6 +55,19 @@ function ApplicationCard({ row, onSaved }: { row: ApplicationRow; onSaved: () =>
   const [notes, setNotes] = useState(row.notes);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState("");
+  const [made, setMade] = useState<{ owner_email: string; temporary_password: string } | null>(null);
+
+  async function createCompany() {
+    setSaving(true);
+    setProblem("");
+    try {
+      setMade(await api(`/v1/platform/applications/${row.id}/create-company`, { method: "POST" }));
+    } catch {
+      setProblem("Could not create the company. It may already exist, or that email already has an account.");
+    } finally {
+      setSaving(false);
+    }
+  }
 
   async function save() {
     setSaving(true);
@@ -110,6 +125,26 @@ function ApplicationCard({ row, onSaved }: { row: ApplicationRow; onSaved: () =>
           Save
         </button>
       </div>
+      {row.tenant_id && !made ? <p className="text-sm font-medium">Company created. The owner can sign in.</p> : null}
+      {!row.tenant_id && !made ? (
+        <button
+          type="button"
+          disabled={saving}
+          onClick={() => void createCompany()}
+          className="min-h-10 rounded-full bg-accent px-4 text-sm font-medium text-white disabled:opacity-50"
+        >
+          Create company and owner login
+        </button>
+      ) : null}
+      {made ? (
+        <output className="block rounded-2xl border border-line p-3 text-sm">
+          <p className="font-medium">Company created. Send these to the owner now. The password is shown only once.</p>
+          <p>Email: {made.owner_email}</p>
+          <p>
+            Temporary password: <code className="font-mono">{made.temporary_password}</code>
+          </p>
+        </output>
+      ) : null}
       {problem ? <p className="text-sm">{problem}</p> : null}
     </li>
   );
