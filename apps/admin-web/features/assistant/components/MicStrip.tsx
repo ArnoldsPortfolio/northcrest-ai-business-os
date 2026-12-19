@@ -51,7 +51,7 @@ export function MicStrip({ readBars, reducedMotion = false }: { readBars: () => 
             // biome-ignore lint/suspicious/noArrayIndexKey: fixed-length strip
             key={index}
             aria-hidden
-            className="w-[3px] rounded-full bg-ink"
+            className="w-[3px] rounded-full bg-accent"
             style={{ height: `${Math.round(h * 100)}%`, transition: reducedMotion ? "none" : "height 70ms linear" }}
           />
         ))}

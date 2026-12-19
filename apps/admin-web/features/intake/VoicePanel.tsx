@@ -60,7 +60,7 @@ export function VoicePanel() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-medium text-ink">
                     {call.from_number || "Unknown number"}
-                    {call.urgent ? <span className="ml-2 rounded-full bg-ink px-2 py-0.5 text-xs text-paper">Urgent</span> : null}
+                    {call.urgent ? <span className="ml-2 rounded-full bg-accent px-2 py-0.5 text-xs text-white">Urgent</span> : null}
                   </span>
                   <span className="text-xs text-muted">{new Date(call.created_at).toLocaleString()}</span>
                 </div>

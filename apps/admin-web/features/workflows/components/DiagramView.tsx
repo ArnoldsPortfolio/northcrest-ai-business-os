@@ -179,7 +179,7 @@ export function DiagramView({
                     className="mt-1 h-20 w-full rounded-xl border border-line bg-transparent px-2 py-1 text-sm text-ink"
                   />
                 </label>
-                <button type="submit" className="rounded-full bg-ink px-4 py-2 text-sm text-paper">
+                <button type="submit" className="rounded-full bg-accent px-4 py-2 text-sm text-white">
                   Save step
                 </button>
               </form>

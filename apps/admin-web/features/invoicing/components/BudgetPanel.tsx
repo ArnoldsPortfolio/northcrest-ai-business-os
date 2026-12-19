@@ -61,7 +61,7 @@ function Line({ line, onExpense, onBill }: { line: BudgetLine; onExpense: (id: s
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <span className="text-sm font-medium">{line.category}</span>
         <span
-          className={`rounded-full border px-2 py-0.5 text-[11px] ${line.status === "over" ? "border-ink bg-ink text-paper" : line.status === "near" ? "border-dashed border-ink" : "border-line text-muted"}`}
+          className={`rounded-full border px-2 py-0.5 text-[11px] ${line.status === "over" ? "border-accent bg-accent text-white" : line.status === "near" ? "border-dashed border-accent" : "border-line text-muted"}`}
         >
           {STATUS[line.status]}
         </span>

@@ -9,7 +9,7 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-ink text-paper shadow-[inset_0_1px_0_rgb(var(--bg)/0.35),0_2px_6px_rgb(0_0_0/0.35)] hover:-translate-y-px hover:shadow-[inset_0_1px_0_rgb(var(--bg)/0.35),0_6px_14px_rgb(0_0_0/0.4)] active:translate-y-0 active:shadow-none",
+          "bg-accent text-white shadow-[inset_0_1px_0_rgb(var(--bg)/0.35),0_2px_6px_rgb(0_0_0/0.35)] hover:-translate-y-px hover:shadow-[inset_0_1px_0_rgb(var(--bg)/0.35),0_6px_14px_rgb(0_0_0/0.4)] active:translate-y-0 active:shadow-none",
         ghost: "text-muted hover:bg-ink/5 hover:text-ink",
         outline:
           "border border-line bg-ink/[0.03] text-ink shadow-[inset_0_1px_0_rgb(var(--fg)/0.08),0_1px_2px_rgb(0_0_0/0.2)] hover:bg-ink/[0.07] active:shadow-none",

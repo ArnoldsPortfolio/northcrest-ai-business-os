@@ -73,7 +73,7 @@ function RevenueCard({ month, onSaved }: { month: HomeOverview["month"]; onSaved
         {month.sales ?? 0} sales · {month.new_leads ?? 0} new leads
       </p>
       <div aria-hidden className="mt-3 h-2 overflow-hidden rounded-full bg-ink/15">
-        <div className="h-full rounded-full bg-ink" style={{ width: `${barWidth(month.percent_of_goal)}%` }} />
+        <div className="h-full rounded-full bg-accent" style={{ width: `${barWidth(month.percent_of_goal)}%` }} />
       </div>
       <div className="mt-2 flex items-center justify-between gap-2">
         <p className="text-xs font-medium text-ink">{goalLine(month)}</p>
@@ -96,7 +96,7 @@ function RevenueCard({ month, onSaved }: { month: HomeOverview["month"]; onSaved
             placeholder="50000"
             className="min-w-0 flex-1 rounded-xl border border-ink/25 bg-transparent px-3 py-1.5 text-sm text-ink"
           />
-          <button type="button" onClick={() => void save()} className="rounded-xl bg-ink px-3 py-1.5 text-sm font-medium text-paper">
+          <button type="button" onClick={() => void save()} className="rounded-xl bg-accent px-3 py-1.5 text-sm font-medium text-white">
             Save
           </button>
         </div>

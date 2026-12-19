@@ -30,7 +30,7 @@ export function TalkToAssistantButton({ onTalk, compact = false }: { onTalk: () 
       onClick={onTalk}
       aria-label="Talk to my assistant"
       className={cn(
-        "flex items-center justify-center gap-2 rounded-xl bg-ink text-paper",
+        "flex items-center justify-center gap-2 rounded-xl bg-accent text-white",
         compact ? "w-full px-2 py-2 text-[11px]" : "mx-2 mb-2 px-3 py-2 text-sm",
       )}
     >

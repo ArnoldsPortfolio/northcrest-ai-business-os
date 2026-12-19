@@ -84,7 +84,7 @@ export function SendConfirm({
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" checked={confirm} onChange={(event) => setConfirm(event.target.checked)} />I confirm this send
       </label>
-      <button type="submit" disabled={pending} className="rounded-full bg-ink px-3 py-1.5 text-sm text-paper disabled:opacity-50">
+      <button type="submit" disabled={pending} className="rounded-full bg-accent px-3 py-1.5 text-sm text-white disabled:opacity-50">
         Confirm send
       </button>
       {result ? <p className="text-sm text-muted">{result}</p> : null}

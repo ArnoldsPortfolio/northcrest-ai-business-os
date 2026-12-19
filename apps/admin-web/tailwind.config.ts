@@ -6,9 +6,9 @@ const config: Config = {
   theme: {
     extend: {
       fontFamily: {
-        display: ["Outfit", "ui-sans-serif", "system-ui", "sans-serif"],
-        sans: ["Outfit", "ui-sans-serif", "system-ui", "sans-serif"],
-        serif: ["Fraunces", "ui-serif", "Georgia", "serif"],
+        display: ["var(--font-ui)"],
+        sans: ["var(--font-ui)"],
+        serif: ["ui-serif", "New York", "Georgia", "serif"],
       },
       colors: {
         paper: "rgb(var(--bg) / <alpha-value>)",
@@ -16,6 +16,7 @@ const config: Config = {
         muted: "rgb(var(--muted) / <alpha-value>)",
         copper: "rgb(var(--fg) / <alpha-value>)",
         pine: "rgb(var(--fg) / <alpha-value>)",
+        accent: "rgb(var(--accent) / <alpha-value>)",
         line: "var(--line)",
       },
       borderRadius: { "2xl": "1rem", "3xl": "1.5rem" },

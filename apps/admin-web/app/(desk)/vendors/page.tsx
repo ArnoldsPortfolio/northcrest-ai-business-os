@@ -68,7 +68,7 @@ export default function VendorsPage() {
           Contract ends (YYYY-MM-DD)
           <input className={input} value={form.contract_end} onChange={(e) => setForm({ ...form, contract_end: e.target.value })} />
         </label>
-        <button type="submit" className="rounded-full bg-ink px-4 py-2 text-paper">
+        <button type="submit" className="rounded-full bg-accent px-4 py-2 text-white">
           Add vendor
         </button>
         {note ? <p className="text-sm text-red-700">{note}</p> : null}

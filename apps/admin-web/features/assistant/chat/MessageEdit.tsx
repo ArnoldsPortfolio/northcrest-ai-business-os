@@ -57,7 +57,7 @@ export function MessageEdit({ body, busy, onSave }: { body: string; busy: boolea
         <button
           type="submit"
           disabled={!changed || busy}
-          className="inline-flex h-8 items-center rounded-full bg-ink px-3 text-xs text-paper disabled:opacity-40"
+          className="inline-flex h-8 items-center rounded-full bg-accent px-3 text-xs text-white disabled:opacity-40"
         >
           Save and resend
         </button>

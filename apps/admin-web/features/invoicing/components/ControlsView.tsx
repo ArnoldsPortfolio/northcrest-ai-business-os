@@ -78,7 +78,7 @@ export function ControlsView({
                 type="button"
                 aria-pressed={show === item}
                 onClick={() => setShow(item)}
-                className={`min-h-9 rounded-full border px-3 text-xs ${show === item ? "border-ink bg-ink text-paper" : "border-line text-muted hover:text-ink"}`}
+                className={`min-h-9 rounded-full border px-3 text-xs ${show === item ? "border-accent bg-accent text-white" : "border-line text-muted hover:text-ink"}`}
               >
                 {item === "all" ? "Everything" : item === "people" ? "By people" : "Automatic"}
               </button>

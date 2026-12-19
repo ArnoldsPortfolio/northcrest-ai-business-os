@@ -81,7 +81,7 @@ export function TonePanel({
             <button
               type="submit"
               disabled={pending || descriptor.trim() === ""}
-              className="rounded-full bg-ink px-3 py-2 text-sm text-paper"
+              className="rounded-full bg-accent px-3 py-2 text-sm text-white"
             >
               Save
             </button>

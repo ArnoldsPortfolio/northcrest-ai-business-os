@@ -61,7 +61,7 @@ export function SignInScreen({
             <button
               type="submit"
               disabled={pending}
-              className="min-h-12 w-full rounded-full bg-ink px-4 text-base font-medium text-paper disabled:opacity-60"
+              className="min-h-12 w-full rounded-full bg-accent px-4 text-base font-medium text-white disabled:opacity-60"
             >
               {pending ? "Signing in…" : "Sign in"}
             </button>
@@ -74,7 +74,7 @@ export function SignInScreen({
 }
 
 function BrandMark({ light = false }: { light?: boolean }) {
-  const mark = light ? "bg-paper text-ink" : "bg-ink text-paper";
+  const mark = light ? "bg-paper text-ink" : "bg-accent text-white";
   return (
     <div className="flex items-center gap-3">
       <span className={`grid h-11 w-11 place-items-center rounded-2xl ${mark}`}>

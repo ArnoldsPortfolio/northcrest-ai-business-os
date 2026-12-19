@@ -54,7 +54,7 @@ export function TaxView({
                 type="button"
                 aria-pressed={item.year === tax.year}
                 onClick={() => setYear(item.year)}
-                className={`min-h-9 rounded-full border px-3 text-xs ${item.year === tax.year ? "border-ink bg-ink text-paper" : "border-line text-muted hover:text-ink"}`}
+                className={`min-h-9 rounded-full border px-3 text-xs ${item.year === tax.year ? "border-accent bg-accent text-white" : "border-line text-muted hover:text-ink"}`}
               >
                 {item.year}
               </button>

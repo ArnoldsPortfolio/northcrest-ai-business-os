@@ -116,7 +116,7 @@ function HistoryRow({
   }
 
   return (
-    <div className={cn("rounded-xl border border-line px-2 py-2", active ? "bg-ink text-paper" : "bg-paper text-ink")}>
+    <div className={cn("rounded-xl border border-line px-2 py-2", active ? "bg-accent text-white" : "bg-paper text-ink")}>
       <button type="button" className="w-full text-left" onClick={() => onOpen(thread.id)}>
         <span className="block truncate text-sm font-medium">{historyTitle(thread.title)}</span>
         {stamp ? <span className="block text-[11px] opacity-80">{stamp}</span> : null}
