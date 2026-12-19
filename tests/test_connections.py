@@ -141,13 +141,13 @@ def test_connecting_needs_setup_and_an_owner(owner: TestClient, monkeypatch) -> 
 
 
 def test_setup_checklist_shows_what_is_missing_without_values(owner: TestClient, monkeypatch) -> None:
-    monkeypatch.delenv("TWILIO_ACCOUNT_SID", raising=False)
-    monkeypatch.setenv("TWILIO_AUTH_TOKEN", "super-secret-value")
+    monkeypatch.delenv("SIGNALWIRE_PROJECT_ID", raising=False)
+    monkeypatch.setenv("SIGNALWIRE_SIGNING_KEY", "super-secret-value")
     body = owner.get("/v1/setup/status")
     assert "super-secret-value" not in body.text
     items = {item["id"]: item for item in body.json()["items"]}
-    twilio = {entry["name"]: entry["set"] for entry in items["twilio"]["env"]}
-    assert twilio["TWILIO_AUTH_TOKEN"] is True and twilio["TWILIO_ACCOUNT_SID"] is False and items["twilio"]["ready"] is False
-    assert items["twilio"]["urls"][0]["value"] == "https://api.example.test/v1/webhooks/twilio/sms"
+    signalwire = {entry["name"]: entry["set"] for entry in items["signalwire"]["env"]}
+    assert signalwire["SIGNALWIRE_SIGNING_KEY"] is True and signalwire["SIGNALWIRE_PROJECT_ID"] is False and items["signalwire"]["ready"] is False
+    assert items["signalwire"]["urls"][0]["value"] == "https://api.example.test/v1/webhooks/signalwire/sms"
     assert items["hubspot"]["ready"] is True
     assert items["hubspot"]["urls"][0]["value"].endswith("/v1/connections/hubspot/callback")

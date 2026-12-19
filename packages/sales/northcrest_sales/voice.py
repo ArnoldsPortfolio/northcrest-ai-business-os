@@ -1,4 +1,4 @@
-"""The phone receptionist. Twilio does the listening and speaking; this decides what to say next and saves the lead.
+"""The phone receptionist. SignalWire does the listening and speaking; this decides what to say next and saves the lead.
 
 It never records audio. It says up front that it is automated. It asks two things (what is needed, and the caller's name), saves a lead
 for the number that called, and offers a live person when the office is open and a transfer number is set. A gas, smoke or flood word
@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 
 from northcrest_sales.errors import SalesForbidden, SalesRejected
 
-BASE = "/v1/webhooks/twilio/voice"
+BASE = "/v1/webhooks/signalwire/voice"
 VOICE = "Polly.Joanna"
 ASK_PERSON = re.compile(r"\b(person|human|representative|operator|somebody|someone|real person|agent|receptionist)\b", re.I)
 MAX_MISSES = 2
@@ -91,7 +91,7 @@ class VoiceService:
         if end <= start:
             raise SalesRejected("The office must close after it opens")
         if bool(raw.get("enabled")) and not self._store.texting_number():
-            raise SalesRejected("Add your Twilio number in Settings, Texting first. Calls come in on that same number.")
+            raise SalesRejected("Add your SignalWire number in Settings, Texting first. Calls come in on that same number.")
         self._store.save_settings(
             {
                 "enabled": bool(raw.get("enabled")), "transfer_number": transfer, "open_start": start, "open_end": end,

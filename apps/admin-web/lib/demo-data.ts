@@ -333,25 +333,26 @@ const textingStatus = {
       delay_minutes: 1440,
     },
   ],
-  webhooks: { incoming: "https://example.test/v1/webhooks/twilio/sms", status: "https://example.test/v1/webhooks/twilio/status" },
+  webhooks: { incoming: "https://example.test/v1/webhooks/signalwire/sms", status: "https://example.test/v1/webhooks/signalwire/status" },
   fields: ["first_name", "company"],
 };
 
 const setupStatus = {
   items: [
     {
-      id: "twilio",
-      name: "Texting (Twilio)",
+      id: "signalwire",
+      name: "Texting (SignalWire)",
       purpose: "Send and receive texts with leads.",
       ready: false,
       env: [
-        { name: "TWILIO_ACCOUNT_SID", set: false, optional: false },
-        { name: "TWILIO_AUTH_TOKEN", set: false, optional: false },
+        { name: "SIGNALWIRE_PROJECT_ID", set: false, optional: false },
+        { name: "SIGNALWIRE_API_TOKEN", set: false, optional: false },
+        { name: "SIGNALWIRE_SPACE", set: false, optional: false },
+        { name: "SIGNALWIRE_SIGNING_KEY", set: false, optional: false },
         { name: "PUBLIC_BASE_URL", set: true, optional: false },
-        { name: "TWILIO_MESSAGING_SERVICE_SID", set: false, optional: true },
       ],
-      urls: [{ label: "Incoming texts", value: "https://example.test/v1/webhooks/twilio/sms" }],
-      steps: ["Create a Twilio account and buy or port a number.", "Register your business for carrier approval (A2P 10DLC)."],
+      urls: [{ label: "Incoming texts", value: "https://example.test/v1/webhooks/signalwire/sms" }],
+      steps: ["Create a SignalWire account and buy or port a number.", "Register your business for carrier approval (A2P 10DLC)."],
     },
   ],
 };
