@@ -5,6 +5,8 @@ import json
 import re
 from datetime import datetime, timedelta, timezone
 
+from northcrest_assistant.plain_text import NO_PLEASE_RULE
+
 KINDS = ("add_contact", "create_meeting", "create_task", "send_email")
 MAX_PER_TURN = 6
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -24,6 +26,7 @@ _ASK = (
     "Only include an action the owner clearly asked for. Never invent an email address, phone number or time. "
     "If a required value is missing, leave that action out. "
     'Reply with only JSON: {"actions":[{"kind":"...","args":{...}}]}. If nothing was asked, reply {"actions":[]}.'
+    f" {NO_PLEASE_RULE}"
 )
 
 

@@ -47,3 +47,20 @@ def test_prompt_carries_style_rule():
     list(turn._deltas([], "hi"))
     assert STYLE_RULE in seen[0]
     assert "casually professional" in seen[0]
+
+
+def test_every_model_prompt_bans_the_word_please() -> None:
+    from northcrest_assistant import actions
+    from northcrest_assistant.plain_text import NO_PLEASE_RULE, TONE_RULE
+    from northcrest_assistant.suggestions import followups
+
+    assert "please" in NO_PLEASE_RULE.lower() and NO_PLEASE_RULE in TONE_RULE and NO_PLEASE_RULE in STYLE_RULE
+    assert NO_PLEASE_RULE in actions._ASK and NO_PLEASE_RULE in followups._ASK
+
+
+def test_the_phone_receptionist_never_says_please() -> None:
+    import inspect
+
+    from northcrest_sales import voice
+
+    assert "please" not in inspect.getsource(voice).lower()

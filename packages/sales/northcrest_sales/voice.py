@@ -107,7 +107,7 @@ class VoiceService:
     def answer(self, sid: str, caller: str, to: str) -> str:
         settings, tenant = self._store.settings(), self._store.tenant()
         if not settings["enabled"]:
-            return _response(_say(f"Thanks for calling {tenant['name']}. We cannot take calls on this line right now. Please try again later."), "<Hangup/>")
+            return _response(_say(f"Thanks for calling {tenant['name']}. We cannot take calls on this line right now. Try again later."), "<Hangup/>")
         open_now = is_open(self._now(), tenant["timezone"], settings)
         self._store.open_call(sid, clean_number(caller), clean_number(to), not open_now)
         if open_now:
@@ -129,7 +129,7 @@ class VoiceService:
     def turn(self, sid: str, speech: str) -> str:
         call, settings, tenant = self._store.call(sid), self._store.settings(), self._store.tenant()
         if call is None or not settings["enabled"]:
-            return _response(_say("Sorry, we lost the connection. Please call again."), "<Hangup/>")
+            return _response(_say("Sorry, we lost the connection. Call again."), "<Hangup/>")
         heard = _clean_speech(speech)
         if not heard:
             return self._miss(call, sid)
@@ -177,7 +177,7 @@ class VoiceService:
         name = next((a["text"] for a in answers if a["step"] == 1), "")
         if gave_up and not need and not name:
             self._store.update_call(sid, outcome="no_details")
-            return _response(_say("Sorry, I could not hear you. Please call back or text this number. Goodbye."), "<Hangup/>")
+            return _response(_say("Sorry, I could not hear you. Call back or text this number. Goodbye."), "<Hangup/>")
         problem = ("URGENT: " if call["urgent"] else "") + (need or "Called, left no details")
         result = self._intake.ingest(None, "phone", {"name": name, "phone": call["from_number"], "problem": problem}, "Phone call", external_id=f"call:{sid}")
         self._store.update_call(sid, outcome="lead_saved" if result["lead_id"] else "no_details", lead_id=result["lead_id"], answers=answers)
