@@ -8,6 +8,7 @@ import {
   filtersFromParams,
   followUpLabel,
   priorityTone,
+  sinceLabel,
   snoozeChoices,
   threadsPath,
   toParams,
@@ -79,5 +80,14 @@ describe("waiting and follow-up labels", () => {
   it("turns a date box value into the end of that working day and back", () => {
     expect(dayValue(null)).toBe("");
     expect(dayValue(endOfDay("2026-12-22"))).toMatch(/^2026-12-2[23]$/);
+  });
+});
+
+describe("summary baseline", () => {
+  it("names the time for today and the date for earlier days", () => {
+    const now = new Date("2026-12-19T15:00:00");
+    expect(sinceLabel("2026-12-19T09:30:00", now)).toMatch(/^since \d/);
+    expect(sinceLabel("2026-12-19T09:30:00", now)).not.toContain(",");
+    expect(sinceLabel("2026-12-17T09:30:00", now)).toContain(",");
   });
 });

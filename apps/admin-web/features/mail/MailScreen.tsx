@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { AlertTriangle, Paperclip, Search } from "lucide-react";
+import { AlertTriangle, Paperclip, RefreshCw, Search } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { ThreadPane } from "./ThreadPane";
@@ -25,6 +25,7 @@ import {
   filtersFromParams,
   followUpLabel,
   priorityTone,
+  sinceLabel,
   threadsPath,
   toParams,
   waited,
@@ -140,7 +141,7 @@ export function MailScreen() {
         <>
           <div className={cn("space-y-4", openId ? "hidden lg:block" : "")}>
             <Cards counts={counts} active={filters.list} onPick={(key) => go({ ...NO_FILTERS, list: key })} />
-            <Summary items={summary} onOpen={(id) => go(filters, id)} />
+            <Summary summary={summary} onOpen={(id) => go(filters, id)} onRefresh={loadOverview} />
             <FilterBar
               filters={filters}
               typed={typed}
@@ -206,34 +207,46 @@ function Cards({ counts, active, onPick }: { counts: Counts; active: ListKey; on
   );
 }
 
-function Summary({ items, onOpen }: { items: Overview["summary"]; onOpen: (id: string) => void }) {
+function Summary({ summary, onOpen, onRefresh }: { summary: Overview["summary"]; onOpen: (id: string) => void; onRefresh: () => void }) {
   return (
     <section aria-label="Daily summary" className="glass-tile rounded-2xl p-3">
-      <h2 className="text-sm font-medium">Daily summary</h2>
-      <p className="text-xs text-muted">
-        The last 24 hours. "Fact" lines come from your mail. "Suggested" lines are advice for you to decide.
-      </p>
-      {items.length === 0 ? (
-        <p className="mt-2 text-sm">Nothing urgent. You are caught up.</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-sm font-medium">Daily summary · {sinceLabel(summary.since)}</h2>
+        <Button size="sm" variant="ghost" onClick={onRefresh}>
+          <RefreshCw size={14} aria-hidden /> Refresh
+        </Button>
+      </div>
+      <p className="text-xs text-muted">"Fact" lines come from your mail. "Suggested" lines are advice for you to decide.</p>
+      {summary.sections.length === 0 ? (
+        <p className="mt-2 text-sm">Nothing needs you. You are caught up.</p>
       ) : (
-        <ul className="mt-2 space-y-1">
-          {items.map((item) => (
-            <li key={`${item.kind}-${item.text}`} className="flex items-center gap-2 text-sm">
-              <Badge tone={item.kind === "fact" ? "info" : "warn"}>{item.kind === "fact" ? "Fact" : "Suggested"}</Badge>
-              {item.thread_id ? (
-                <button
-                  type="button"
-                  className="text-left underline-offset-2 hover:underline"
-                  onClick={() => onOpen(item.thread_id as string)}
-                >
-                  {item.text}
-                </button>
-              ) : (
-                <span>{item.text}</span>
-              )}
-            </li>
+        <div className="mt-2 grid gap-3 md:grid-cols-2">
+          {summary.sections.map((section) => (
+            <div key={section.title}>
+              <h3 className="text-xs font-semibold uppercase tracking-wide">{section.title}</h3>
+              <ul className="mt-1 space-y-1">
+                {section.items.map((item) => (
+                  <li key={`${item.kind}-${item.text}`} className="flex items-start gap-2 text-sm">
+                    <Badge className="mt-0.5 shrink-0" tone={item.kind === "fact" ? "info" : "warn"}>
+                      {item.kind === "fact" ? "Fact" : "Suggested"}
+                    </Badge>
+                    {item.thread_id ? (
+                      <button
+                        type="button"
+                        className="text-left underline-offset-2 hover:underline"
+                        onClick={() => onOpen(item.thread_id as string)}
+                      >
+                        {item.text}
+                      </button>
+                    ) : (
+                      <span>{item.text}</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
           ))}
-        </ul>
+        </div>
       )}
     </section>
   );

@@ -69,10 +69,13 @@ beforeEach(() => {
   search = "";
   overview = {
     counts: { attention: 2, needs_reply: 3, waiting: 1, overdue: 1, unassigned: 4, workload: 5, snoozed: 0 },
-    summary: [
-      { kind: "fact", text: "Urgent in the last 24 hours: Leak", thread_id: "t1" },
-      { kind: "suggestion", text: "Assign an owner: Quote", thread_id: "t2" },
-    ],
+    summary: {
+      since: "2026-12-19T09:00:00Z",
+      sections: [
+        { title: "Important new conversations", items: [{ kind: "fact", text: "Urgent: Leak", thread_id: "t1" }] },
+        { title: "Suggested for today", items: [{ kind: "suggestion", text: "Assign an owner to: Quote", thread_id: "t2" }] },
+      ],
+    },
     accounts: [
       {
         id: "a1",
@@ -134,6 +137,24 @@ describe("email dashboard", () => {
     const text = host.textContent ?? "";
     expect(text).toContain("Fact");
     expect(text).toContain("Suggested");
+  });
+
+  it("groups the daily summary into sections, says since when, and can refresh", async () => {
+    const host = await show();
+    const text = host.textContent ?? "";
+    expect(text).toContain("Important new conversations");
+    expect(text).toContain("Suggested for today");
+    expect(text).toMatch(/Daily summary · since/);
+    const before = calls.filter((path) => path.startsWith("/v1/mail/overview")).length;
+    const refresh = [...host.querySelectorAll("button")].find((button) => button.textContent?.includes("Refresh"));
+    await act(async () => refresh?.click());
+    expect(calls.filter((path) => path.startsWith("/v1/mail/overview")).length).toBe(before + 1);
+  });
+
+  it("says nothing needs you when every section is empty", async () => {
+    overview.summary.sections = [];
+    const host = await show();
+    expect(host.textContent).toContain("Nothing needs you");
   });
 
   it("offers sample mail when no account is connected", async () => {

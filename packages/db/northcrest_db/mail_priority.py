@@ -51,3 +51,11 @@ def follow_up_draft(contact_name: str, subject: str, sender_name: str) -> str:
     first = (contact_name or "there").split()[0]
     ask = "Have you had a chance to look at it? Let me know if you need anything from us."
     return f'Hi {first},\n\nI wanted to follow up on "{subject}". {ask}\n\nThanks,\n{sender_name}'
+
+
+_APPROVAL = re.compile(r"\b(approv(e|al|ed)|sign[- ]off|authori[sz]e|go[- ]ahead|green light|okay to proceed|ok to proceed)\b", re.I)
+
+
+def asks_for_approval(subject: str, body: str) -> bool:
+    """The message asks someone to approve or sign off on something."""
+    return bool(_APPROVAL.search(f"{subject}\n{body}"))
