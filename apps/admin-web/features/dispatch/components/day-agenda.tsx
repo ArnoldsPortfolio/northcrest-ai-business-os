@@ -26,12 +26,10 @@ export function DayAgenda({
               onClick={entry.onOpen}
               className={`flex w-full flex-col gap-1 rounded-2xl border border-l-4 p-3 text-left sm:flex-row sm:items-start sm:gap-3 ${toneClass(entry.kind)}`}
             >
-              <span className="shrink-0 whitespace-nowrap text-xs opacity-70">
-                {sliceLabel(entry.startsAt, entry.endsAt, day, timeZone)}
-              </span>
+              <span className="shrink-0 whitespace-nowrap text-xs">{sliceLabel(entry.startsAt, entry.endsAt, day, timeZone)}</span>
               <span className="min-w-0">
                 <span className="block truncate text-sm font-medium">{entry.title}</span>
-                <span className="block truncate text-xs opacity-70">{entry.meta}</span>
+                <span className="block truncate text-xs">{entry.meta}</span>
               </span>
             </button>
           </li>

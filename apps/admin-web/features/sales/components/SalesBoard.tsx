@@ -83,7 +83,7 @@ export function SalesBoard() {
   }
 
   if (error) return <p className="text-sm">{error}</p>;
-  if (!board) return <p className="text-sm opacity-70">Loading sales…</p>;
+  if (!board) return <p className="text-sm">Loading sales…</p>;
   const sources = board.kpis.by_source.map((row) => `${sourceLabel(row.source)} ${row.count}`).join(" · ");
   return (
     <div className="space-y-4">
@@ -103,7 +103,7 @@ export function SalesBoard() {
         {board.leads.map((lead) => (
           <LeadCard key={lead.id} lead={lead} staff={board.staff} onMove={move} onAssign={assign} />
         ))}
-        {board.leads.length === 0 ? <li className="text-sm opacity-70">No leads yet.</li> : null}
+        {board.leads.length === 0 ? <li className="text-sm">No leads yet.</li> : null}
       </ul>
     </div>
   );
@@ -112,9 +112,9 @@ export function SalesBoard() {
 function Stat({ label, value, detail }: { label: string; value: string; detail: string }) {
   return (
     <section className="rounded-3xl border border-line glass-card p-4">
-      <p className="text-xs uppercase tracking-wide opacity-60">{label}</p>
+      <p className="text-xs uppercase tracking-wide">{label}</p>
       <p className="mt-1 text-2xl font-semibold">{value}</p>
-      <p className="text-sm opacity-70">{detail}</p>
+      <p className="text-sm">{detail}</p>
     </section>
   );
 }
@@ -137,7 +137,7 @@ function LeadCard({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="font-medium">{lead.name}</p>
-          <p className="text-sm opacity-70">
+          <p className="text-sm">
             {sourceLabel(lead.source)}
             {lead.campaign ? ` · ${lead.campaign}` : ""} · {lead.phone || lead.email || "No phone or email"}
           </p>
@@ -145,7 +145,7 @@ function LeadCard({
         <p className="text-sm">{stageLabel(lead.stage)}</p>
       </div>
       <p className="mt-2 text-sm">
-        Quote {money(lead.quote_total)} <span className="opacity-60">({quoteNote})</span>
+        Quote {money(lead.quote_total)} <span className="text-muted">({quoteNote})</span>
         {" · "}Invoice {money(lead.invoice_total)}
         {lead.balance_amount ? ` · Still open ${money(lead.balance_amount)}` : ""}
       </p>

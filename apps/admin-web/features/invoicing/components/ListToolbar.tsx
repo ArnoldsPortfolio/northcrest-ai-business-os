@@ -39,7 +39,7 @@ export function ListToolbar<F extends string>({
             onClick={() => onFilter(item.id)}
             className={`min-h-9 shrink-0 whitespace-nowrap rounded-full border px-3 text-xs ${filter === item.id ? "border-accent bg-accent text-white" : "border-line text-muted hover:text-ink"}`}
           >
-            {item.label} <span className="opacity-70">{counts[item.id] ?? 0}</span>
+            {item.label} <span className="text-muted">{counts[item.id] ?? 0}</span>
           </button>
         ))}
       </div>

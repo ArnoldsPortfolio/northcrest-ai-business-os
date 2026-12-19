@@ -67,9 +67,7 @@ export function ImportSheet() {
       <a href="/import" className="text-sm underline">
         Moving from another CRM? Use the import wizard.
       </a>
-      <p className="mt-1 text-sm opacity-70">
-        We show the rows before anything is saved. Imported people are not texted, emailed, or called.
-      </p>
+      <p className="mt-1 text-sm">We show the rows before anything is saved. Imported people are not texted, emailed, or called.</p>
       <div className="mt-3 flex flex-wrap gap-2">
         <select
           className="rounded-xl border border-line bg-transparent px-3 py-2 text-sm"
@@ -93,7 +91,7 @@ export function ImportSheet() {
       {notice ? <p className="mt-3 text-sm">{notice}</p> : null}
       {preview ? (
         <ul className="mt-3 space-y-1 text-sm">
-          <li className="opacity-70">
+          <li className="text-muted">
             {preview.row_count} rows{preview.error_count ? ` · ${preview.error_count} need a fix` : ""}
           </li>
           {preview.rows.map((row) => (

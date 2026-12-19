@@ -151,7 +151,7 @@ function WeekBlock({ day, entry, index, timeZone }: { day: string; entry: TimedE
       style={{ top: placed.top, height: placed.height, left: 4 + index * 4, right: 4 }}
     >
       <span className="block truncate font-medium">{entry.title}</span>
-      <span className="block truncate opacity-70">{entry.meta}</span>
+      <span className="block truncate">{entry.meta}</span>
     </button>
   );
 }
