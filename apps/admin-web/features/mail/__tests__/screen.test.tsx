@@ -45,6 +45,9 @@ const thread = (over: Partial<Thread>): Thread => ({
   account_address: "billing@example.test",
   overdue: false,
   next_action: "Reply to Marcus Webb.",
+  priority_manual: false,
+  contact_important: false,
+  account_provider: "sample",
   ...over,
 });
 

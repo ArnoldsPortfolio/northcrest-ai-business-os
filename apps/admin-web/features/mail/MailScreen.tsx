@@ -23,9 +23,11 @@ import {
   accountsWithProblems,
   age,
   filtersFromParams,
+  followUpLabel,
   priorityTone,
   threadsPath,
   toParams,
+  waited,
 } from "./mail";
 
 type Load<T> = { status: "loading" } | { status: "error"; message: string } | { status: "ready"; data: T };
@@ -370,6 +372,8 @@ function ThreadList({ state, openId, onOpen, onRetry, filtered }: ListProps) {
             <span className="mt-1 block text-xs">
               <span className="font-medium">{thread.priority_reason ? `${thread.priority_reason} ` : ""}</span>
               Next: {thread.next_action}
+              {thread.needs_reply ? ` Waiting ${waited(thread.last_message_at)}.` : ""}
+              {thread.follow_up_at ? ` ${followUpLabel(thread.follow_up_at, thread.overdue)}.` : ""}
             </span>
           </button>
         </li>

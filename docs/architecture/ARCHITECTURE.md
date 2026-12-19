@@ -1139,3 +1139,15 @@ The Email screen (`/mail`) combines the company's mail accounts into one inbox. 
 - **Filters live in the address bar** (`list`, `q`, `account`, `category`, `owner`, `sort`, `thread`), so opening a conversation and going back keeps them.
 - **Who:** owners and dispatchers. Technicians get a 403.
 - **Not built yet:** automatic priority and categories, follow-up dates and reminders, notes and history, snooze presets beyond three, analytics, suggested tasks (phases 2 to 5).
+
+### Email dashboard (phase 2 of 5): priority, needs reply, follow-ups
+
+Migration `0046_mail_priority_followups` adds `mail_threads.priority_manual` and the `mail_contacts` table (important contacts).
+
+- **Priority rules** live in `mail_priority.py`. They are plain pattern rules, not a model call: an emergency word, a deadline or same-day ask, money words, a request, and whether the contact is marked important. Each flag stores a written reason that starts with "Suggested:".
+- **Manual wins.** Setting a priority by hand stores `priority_manual = true` and the reason "Set by you." New mail never overwrites it. Choosing "Automatic" hands the decision back and re-runs the rules.
+- **Needs reply** is a flag the rules set when new mail asks something and a person can add or clear. Sending a reply clears it and moves the conversation to Waiting on others. The list shows how long a conversation has waited.
+- **Follow-ups.** A reply can set a reminder (3 days, 1 week, or none). The date can be changed or cleared on the conversation. A suggested follow-up message fills the reply box for editing and is never sent on its own.
+- **Reminders stop** when the contact answers, or the conversation is resolved. An answer moves Waiting to Open and clears the date.
+- **Incoming mail** goes through `MailStore.receive`, which mail sync will call. A request reopens resolved work and surfaces a snoozed conversation early. A plain thank-you leaves resolved work resolved. Until sync exists, "Simulate customer reply" calls it for sample accounts only (the route refuses real providers).
+- **Not built yet:** notes and history, daily summary upgrade, categories, templates, analytics, tasks (phases 3 to 5).

@@ -4,6 +4,8 @@ from datetime import datetime, timedelta, timezone
 
 from psycopg import Connection
 
+from northcrest_db.mail_priority import needs_reply, suggest_priority
+
 # A snoozed thread counts as open again once its time has passed, so nothing needs a clock job to come back.
 EFFECTIVE = "CASE WHEN t.status = 'snoozed' AND t.snoozed_until <= now() THEN 'open' ELSE t.status END"
 LIVE = f"({EFFECTIVE}) IN ('open', 'waiting')"
@@ -28,11 +30,12 @@ _PRIORITY_ORDER = "CASE t.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 
 _SELECT = f"""
 SELECT t.id, t.subject, t.summary, t.contact_name, t.contact_email, t.category, t.priority, t.priority_reason,
        ({EFFECTIVE}) AS status, t.needs_reply, t.owner_id, u.full_name AS owner_name, t.follow_up_at, t.snoozed_until,
-       t.last_message_at, t.account_id, a.label AS account_label, a.address AS account_address,
-       ({OVERDUE}) AS overdue
+       t.last_message_at, t.account_id, a.label AS account_label, a.address AS account_address, a.provider AS account_provider,
+       ({OVERDUE}) AS overdue, t.priority_manual, COALESCE(c.important, false) AS contact_important
 FROM mail_threads t
 JOIN mail_accounts a ON a.id = t.account_id
 LEFT JOIN users u ON u.id = t.owner_id
+LEFT JOIN mail_contacts c ON lower(c.email) = lower(t.contact_email)
 """
 
 
@@ -141,7 +144,7 @@ class MailStore:
         )
         return thread
 
-    def reply(self, thread_id: str, user_id: str, body: str) -> dict:
+    def reply(self, thread_id: str, user_id: str, body: str, follow_up_days: int | None = None) -> dict:
         text = body.strip()
         if not text:
             raise MailRejected("Write a reply first")
@@ -164,10 +167,11 @@ class MailStore:
         self._conn.execute(
             """
             UPDATE mail_threads SET status = 'waiting', needs_reply = false, snoozed_until = NULL, last_message_at = now(),
-                   owner_id = COALESCE(owner_id, %(user)s)
+                   owner_id = COALESCE(owner_id, %(user)s),
+                   follow_up_at = CASE WHEN %(days)s::int IS NULL THEN NULL ELSE now() + make_interval(days => %(days)s::int) END
             WHERE id = %(id)s
             """,
-            {"id": thread_id, "user": user_id},
+            {"id": thread_id, "user": user_id, "days": follow_up_days},
         )
         return self.thread(thread_id)
 
@@ -186,12 +190,109 @@ class MailStore:
         return self.thread(thread_id)
 
     def resolve(self, thread_id: str) -> dict:
-        self._update(thread_id, "status = 'resolved', needs_reply = false, snoozed_until = NULL", {})
+        # Resolving also stops any follow-up reminder.
+        self._update(thread_id, "status = 'resolved', needs_reply = false, snoozed_until = NULL, follow_up_at = NULL", {})
         return self.thread(thread_id)
 
     def reopen(self, thread_id: str) -> dict:
         self._update(thread_id, "status = 'open', snoozed_until = NULL", {})
         return self.thread(thread_id)
+
+    def set_priority(self, thread_id: str, level: str | None) -> dict:
+        """A level you pick always wins. Passing None hands the decision back to the rules."""
+        if level is None:
+            self._update(thread_id, "priority_manual = false", {})
+            self._rescore(thread_id)
+        elif level in ("urgent", "high", "normal", "low"):
+            self._update(thread_id, "priority = %(level)s, priority_reason = 'Set by you.', priority_manual = true", {"level": level})
+        else:
+            raise MailRejected("Priority must be urgent, high, normal or low")
+        return self.thread(thread_id)
+
+    def set_needs_reply(self, thread_id: str, wanted: bool) -> dict:
+        """Add a conversation to Needs reply, or mark that no reply is needed."""
+        self._update(
+            thread_id,
+            "needs_reply = %(wanted)s, status = CASE WHEN %(wanted)s AND status IN ('waiting', 'resolved') THEN 'open' ELSE status END",
+            {"wanted": wanted},
+        )
+        return self.thread(thread_id)
+
+    def set_follow_up(self, thread_id: str, at: datetime | None) -> dict:
+        if at is not None and self.thread(thread_id)["status"] == "resolved":
+            raise MailRejected("Reopen the conversation to set a follow-up")
+        self._update(thread_id, "follow_up_at = %(at)s", {"at": at})
+        return self.thread(thread_id)
+
+    def set_important(self, email: str, important: bool) -> int:
+        """Mark a contact important (or not) and re-check their conversations. Returns how many were re-checked."""
+        self._conn.execute(
+            """
+            INSERT INTO mail_contacts (tenant_id, email, important) VALUES (app_tenant(), %(email)s, %(flag)s)
+            ON CONFLICT (tenant_id, lower(email)) DO UPDATE SET important = EXCLUDED.important
+            """,
+            {"email": email.strip(), "flag": important},
+        )
+        ids = [
+            row["id"]
+            for row in self._rows("SELECT id FROM mail_threads WHERE lower(contact_email) = lower(%(email)s) AND NOT priority_manual", {"email": email.strip()})
+        ]
+        for thread_id in ids:
+            self._rescore(str(thread_id))
+        return len(ids)
+
+    def receive(self, thread_id: str, body: str, attachments: list[str] | None = None) -> dict:
+        """A new message from the contact. The sync step will call this for real mail."""
+        text = body.strip()
+        if not text:
+            raise MailRejected("The message is empty")
+        thread = self.thread(thread_id)
+        self._conn.execute(
+            """
+            INSERT INTO mail_messages (tenant_id, thread_id, direction, from_name, from_email, to_email, body, attachments, delivered)
+            VALUES (app_tenant(), %(thread)s, 'in', %(name)s, %(from)s, %(to)s, %(body)s, %(files)s, true)
+            """,
+            {
+                "thread": thread_id,
+                "name": thread["contact_name"],
+                "from": thread["contact_email"],
+                "to": thread["account_address"],
+                "body": text,
+                "files": attachments or [],
+            },
+        )
+        wants_reply = needs_reply(text)
+        # A request reopens a resolved conversation and surfaces a snoozed one early. A plain thank-you leaves resolved work resolved.
+        reopen = thread["status"] != "resolved" or wants_reply
+        self._conn.execute(
+            """
+            UPDATE mail_threads SET last_message_at = now(), summary = %(summary)s, needs_reply = CASE WHEN %(reopen)s THEN %(wants)s ELSE needs_reply END,
+                   status = CASE WHEN %(reopen)s THEN 'open' ELSE status END,
+                   snoozed_until = NULL, follow_up_at = CASE WHEN %(reopen)s THEN NULL ELSE follow_up_at END
+            WHERE id = %(id)s
+            """,
+            {"id": thread_id, "summary": " ".join(text.split())[:300], "reopen": reopen, "wants": wants_reply},
+        )
+        self._rescore(thread_id)
+        return self.thread(thread_id)
+
+    def _rescore(self, thread_id: str) -> None:
+        """Suggest a priority from the latest message in. Skipped when the person set one by hand."""
+        row = self._conn.execute(
+            """
+            SELECT t.subject, t.priority_manual, COALESCE(c.important, false) AS important,
+                   (SELECT body FROM mail_messages m WHERE m.thread_id = t.id AND m.direction = 'in' ORDER BY m.sent_at DESC LIMIT 1) AS body
+            FROM mail_threads t LEFT JOIN mail_contacts c ON lower(c.email) = lower(t.contact_email)
+            WHERE t.id = %(id)s
+            """,
+            {"id": thread_id},
+        ).fetchone()
+        if row is None or row["priority_manual"] or row["body"] is None:
+            return
+        level, reason = suggest_priority(row["subject"], row["body"], row["important"])
+        self._conn.execute(
+            "UPDATE mail_threads SET priority = %(level)s, priority_reason = %(reason)s WHERE id = %(id)s", {"id": thread_id, "level": level, "reason": reason}
+        )
 
     def summary_facts(self) -> dict:
         """What changed in the last 24 hours, straight from the data."""

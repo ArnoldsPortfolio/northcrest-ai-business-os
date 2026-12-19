@@ -3,9 +3,22 @@
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
-import { ArrowLeft, BellOff, Check, Paperclip, RotateCcw } from "lucide-react";
+import { ArrowLeft, BellOff, Check, Paperclip, RotateCcw, Star } from "lucide-react";
 import { useEffect, useState } from "react";
-import { type Member, PRIORITY_LABEL, STATUS_LABEL, type Thread, age, priorityTone, snoozeChoices } from "./mail";
+import {
+  type Member,
+  PRIORITY_LABEL,
+  type Priority,
+  STATUS_LABEL,
+  type Thread,
+  age,
+  dayValue,
+  endOfDay,
+  followUpLabel,
+  priorityTone,
+  snoozeChoices,
+  waited,
+} from "./mail";
 
 type Props = {
   threadId: string;
@@ -20,6 +33,7 @@ export function ThreadPane({ threadId, members, onBack, onChanged }: Props) {
   const [error, setError] = useState("");
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
+  const [remind, setRemind] = useState("3");
 
   useEffect(() => {
     setThread(null);
@@ -46,8 +60,23 @@ export function ThreadPane({ threadId, members, onBack, onChanged }: Props) {
     }
   }
 
+  async function markImportant(flag: boolean) {
+    if (!thread) return;
+    setBusy(true);
+    try {
+      await api("/v1/mail/contacts/important", { method: "POST", body: JSON.stringify({ email: thread.contact_email, important: flag }) });
+      setThread(await api<Thread>(`/v1/mail/threads/${threadId}`));
+      onChanged(flag ? "Marked important" : "No longer marked important");
+    } catch (reason) {
+      setError(readable(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function send() {
-    if (await act("reply", { body: draft }, "Reply saved on the conversation")) setDraft("");
+    const days = remind ? Number(remind) : null;
+    if (await act("reply", { body: draft, follow_up_days: days }, "Reply saved on the conversation")) setDraft("");
   }
 
   if (error && !thread) {
@@ -133,6 +162,78 @@ export function ThreadPane({ threadId, members, onBack, onChanged }: Props) {
         )}
       </div>
 
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Priority and follow-up">
+        <label className="flex items-center gap-1.5 text-sm">
+          Priority
+          <select
+            aria-label="Priority"
+            className="rounded-xl border border-line bg-transparent px-2 py-1 text-sm"
+            value={thread.priority_manual ? thread.priority : ""}
+            disabled={busy}
+            onChange={(event) =>
+              act(
+                "priority",
+                { priority: event.target.value || null },
+                event.target.value ? "Priority set by you" : "Priority is automatic again",
+              )
+            }
+          >
+            <option value="">Automatic ({PRIORITY_LABEL[thread.priority]})</option>
+            {(Object.keys(PRIORITY_LABEL) as Priority[]).map((level) => (
+              <option key={level} value={level}>
+                {PRIORITY_LABEL[level]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={busy}
+          aria-pressed={thread.contact_important}
+          onClick={() => markImportant(!thread.contact_important)}
+        >
+          <Star size={14} aria-hidden /> {thread.contact_important ? "Important contact" : "Mark contact important"}
+        </Button>
+        {!closed ? (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onClick={() =>
+              act(
+                "needs-reply",
+                { needs_reply: !thread.needs_reply },
+                thread.needs_reply ? "Marked: no reply needed" : "Added to Needs reply",
+              )
+            }
+          >
+            {thread.needs_reply ? "No reply needed" : "Needs a reply"}
+          </Button>
+        ) : null}
+        {!closed ? (
+          <label className="flex items-center gap-1.5 text-sm">
+            Follow up
+            <input
+              type="date"
+              aria-label="Follow-up date"
+              className="rounded-xl border border-line bg-transparent px-2 py-1 text-sm"
+              value={dayValue(thread.follow_up_at)}
+              disabled={busy}
+              onChange={(event) =>
+                act(
+                  "follow-up",
+                  { at: event.target.value ? endOfDay(event.target.value) : null },
+                  event.target.value ? "Follow-up date set" : "Follow-up cleared",
+                )
+              }
+            />
+          </label>
+        ) : null}
+      </div>
+      {thread.follow_up_at ? <p className="text-sm font-medium">{followUpLabel(thread.follow_up_at, thread.overdue)}</p> : null}
+      {thread.needs_reply ? <p className="text-sm">Waiting for you {waited(thread.last_message_at)}.</p> : null}
+
       <ol className="min-h-0 flex-1 space-y-2 overflow-y-auto" aria-label="Messages">
         {(thread.messages ?? []).map((message) => (
           <li key={message.id} className={`rounded-2xl p-3 text-sm ${message.direction === "out" ? "bg-accent/10" : "glass-tile"}`}>
@@ -177,9 +278,42 @@ export function ThreadPane({ threadId, members, onBack, onChanged }: Props) {
             placeholder={`Write to ${thread.contact_name || thread.contact_email}`}
           />
         </label>
-        <Button type="submit" disabled={busy || !draft.trim()}>
-          Save reply
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="submit" disabled={busy || !draft.trim()}>
+            Save reply
+          </Button>
+          <label className="flex items-center gap-1.5 text-sm">
+            Remind me
+            <select
+              aria-label="Remind me"
+              className="rounded-xl border border-line bg-transparent px-2 py-1 text-sm"
+              value={remind}
+              onChange={(event) => setRemind(event.target.value)}
+            >
+              <option value="3">in 3 days</option>
+              <option value="7">in 1 week</option>
+              <option value="">never</option>
+            </select>
+          </label>
+          {thread.status === "waiting" && thread.follow_up_draft ? (
+            <Button type="button" size="sm" variant="outline" onClick={() => setDraft(thread.follow_up_draft ?? "")}>
+              Use suggested follow-up
+            </Button>
+          ) : null}
+          {thread.account_provider === "sample" ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={busy}
+              onClick={() =>
+                act("simulate-reply", { body: "Thanks! Can you confirm the time? We need it by Friday." }, "Sample customer replied")
+              }
+            >
+              Simulate customer reply
+            </Button>
+          ) : null}
+        </div>
       </form>
     </div>
   );

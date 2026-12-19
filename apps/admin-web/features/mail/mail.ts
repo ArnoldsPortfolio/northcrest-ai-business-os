@@ -35,6 +35,10 @@ export type Thread = {
   account_address: string;
   overdue: boolean;
   next_action: string;
+  priority_manual: boolean;
+  contact_important: boolean;
+  account_provider: string;
+  follow_up_draft?: string;
   match?: string;
   messages?: Message[];
 };
@@ -156,4 +160,24 @@ export function snoozeChoices(now: Date = new Date()): SnoozeChoice[] {
 
 export function accountsWithProblems(accounts: Account[]): Account[] {
   return accounts.filter((account) => account.failed);
+}
+
+/** "6 hr" without the "ago", for "Waiting 6 hr". */
+export function waited(iso: string, now: Date = new Date()): string {
+  return age(iso, now).replace(" ago", "");
+}
+
+export function followUpLabel(iso: string | null, overdue: boolean): string {
+  if (!iso) return "";
+  const day = new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  return overdue ? `Follow-up was due ${day}` : `Follow up ${day}`;
+}
+
+/** The value a date box needs ("2026-12-22") from a stored time, and back to a time a day's end. */
+export function dayValue(iso: string | null): string {
+  return iso ? new Date(iso).toISOString().slice(0, 10) : "";
+}
+
+export function endOfDay(day: string): string {
+  return new Date(`${day}T17:00:00`).toISOString();
 }

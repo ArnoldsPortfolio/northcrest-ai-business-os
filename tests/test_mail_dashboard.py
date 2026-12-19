@@ -171,3 +171,109 @@ def test_sample_loads_once_and_others_are_kept_out(mail: TestClient) -> None:
 def test_a_bad_id_is_not_found(mail: TestClient) -> None:
     assert mail.get("/v1/mail/threads/not-an-id").status_code == 404
     assert mail.get(f"/v1/mail/threads/{uuid.uuid4()}").status_code == 404
+
+
+def _post(client: TestClient, thread: str, action: str, **body):
+    response = client.post(f"/v1/mail/threads/{thread}/{action}", json=body)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_a_priority_you_pick_beats_the_rules_until_you_hand_it_back(mail: TestClient) -> None:
+    thread = _id(mail, "Team schedule for next week")
+    assert _post(mail, thread, "priority", priority="urgent")["priority_reason"] == "Set by you."
+    reply = _post(mail, thread, "simulate-reply", body="Thanks, sounds good.")
+    assert reply["priority"] == "urgent" and reply["priority_manual"] is True
+    handed_back = _post(mail, thread, "priority", priority=None)
+    assert handed_back["priority_manual"] is False and handed_back["priority"] == "normal"
+    assert handed_back["priority_reason"].startswith("Suggested:")
+    assert mail.post(f"/v1/mail/threads/{thread}/priority", json={"priority": "loud"}).status_code == 400
+
+
+def test_automatic_priority_gives_a_reason_for_deadlines_and_requests(mail: TestClient) -> None:
+    rows = {r["subject"]: r for r in mail.get("/v1/mail/threads", params={"list": "all"}).json()["threads"]}
+    thread = rows["Team schedule for next week"]["id"]
+    reply = _post(mail, thread, "simulate-reply", body="Can you send the quote by Friday? It is urgent.")
+    assert reply["priority"] in ("high", "urgent")
+    assert "deadline" in reply["priority_reason"] and "asks for something" in reply["priority_reason"]
+
+
+def test_marking_a_contact_important_raises_their_open_conversations(mail: TestClient) -> None:
+    thread = _id(mail, "Delivery moved to Thursday")
+    before = mail.get(f"/v1/mail/threads/{thread}").json()
+    assert before["contact_important"] is False
+    assert mail.post("/v1/mail/contacts/important", json={"email": "orders@greenline-supply.example", "important": True}).json()["rechecked"] == 1
+    after = mail.get(f"/v1/mail/threads/{thread}").json()
+    assert after["contact_important"] is True
+    assert after["priority"] in ("high", "urgent") and "marked important" in after["priority_reason"]
+    mail.post("/v1/mail/contacts/important", json={"email": "orders@greenline-supply.example", "important": False})
+    assert mail.get(f"/v1/mail/threads/{thread}").json()["contact_important"] is False
+
+
+def test_you_can_add_and_remove_a_conversation_from_needs_reply(mail: TestClient) -> None:
+    thread = _id(mail, "Team schedule for next week")
+    assert "Team schedule for next week" in _subjects(mail, list="needs_reply")
+    assert _post(mail, thread, "needs-reply", needs_reply=False)["needs_reply"] is False
+    assert "Team schedule for next week" not in _subjects(mail, list="needs_reply")
+    done = _post(mail, _id(mail, "Delivery moved to Thursday"), "needs-reply", needs_reply=True)
+    assert done["needs_reply"] is True and "Delivery moved to Thursday" in _subjects(mail, list="needs_reply")
+
+
+def test_reply_can_set_a_follow_up_and_it_comes_due(mail: TestClient) -> None:
+    thread = _id(mail, "Quote for annual HVAC service")
+    sent = mail.post(f"/v1/mail/threads/{thread}/reply", json={"body": "Quote attached.", "follow_up_days": 3}).json()
+    assert sent["status"] == "waiting"
+    due = datetime.fromisoformat(sent["follow_up_at"])
+    assert timedelta(days=2, hours=23) < due - datetime.now(timezone.utc) < timedelta(days=3, hours=1)
+    assert mail.post(f"/v1/mail/threads/{thread}/reply", json={"body": "again", "follow_up_days": 400}).status_code == 400
+    assert "Quote for annual HVAC service" not in _subjects(mail, list="overdue")
+    past = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
+    assert _post(mail, thread, "follow-up", at=past)["overdue"] is True
+    assert "Quote for annual HVAC service" in _subjects(mail, list="overdue")
+    assert _post(mail, thread, "follow-up", at=None)["follow_up_at"] is None
+    assert "Quote for annual HVAC service" not in _subjects(mail, list="overdue")
+
+
+def test_a_suggested_follow_up_draft_is_ready_to_edit(mail: TestClient) -> None:
+    thread = mail.get(f"/v1/mail/threads/{_id(mail, 'Re: Spring maintenance visit')}").json()
+    assert thread["follow_up_draft"].startswith("Hi Priya,")
+    assert "Re: Spring maintenance visit" in thread["follow_up_draft"]
+    assert "Jordan Hale" in thread["follow_up_draft"]
+
+
+def test_an_answer_clears_waiting_and_stops_the_reminder(mail: TestClient) -> None:
+    thread = _id(mail, "Re: Spring maintenance visit")
+    assert "Re: Spring maintenance visit" in _subjects(mail, list="overdue")
+    answered = _post(mail, thread, "simulate-reply", body="April 11 works. Can you confirm a time?")
+    assert answered["status"] == "open" and answered["needs_reply"] is True and answered["follow_up_at"] is None
+    assert "Re: Spring maintenance visit" not in _subjects(mail, list="overdue")
+    assert "Re: Spring maintenance visit" not in _subjects(mail, list="waiting")
+
+
+def test_resolving_stops_the_reminder(mail: TestClient) -> None:
+    thread = _id(mail, "Re: Spring maintenance visit")
+    assert _post(mail, thread, "resolve")["follow_up_at"] is None
+    past = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
+    assert mail.post(f"/v1/mail/threads/{thread}/follow-up", json={"at": past}).status_code == 400
+
+
+def test_a_new_request_reopens_resolved_work_but_a_thank_you_does_not(mail: TestClient) -> None:
+    thread = _id(mail, "Thanks, all fixed!")
+    assert _post(mail, thread, "simulate-reply", body="Thanks again!")["status"] == "resolved"
+    reopened = _post(mail, thread, "simulate-reply", body="Actually the cooler stopped again. Can someone come today?")
+    assert reopened["status"] == "open" and reopened["needs_reply"] is True
+    assert reopened["priority"] in ("high", "urgent")
+
+
+def test_an_incoming_message_surfaces_a_snoozed_conversation_early(mail: TestClient) -> None:
+    thread = _id(mail, "Quote for annual HVAC service")
+    later = (datetime.now(timezone.utc) + timedelta(days=2)).isoformat()
+    assert _post(mail, thread, "snooze", until=later)["status"] == "snoozed"
+    assert _post(mail, thread, "simulate-reply", body="Any update on the quote?")["status"] == "open"
+
+
+def test_simulated_replies_are_refused_on_real_accounts(mail: TestClient) -> None:
+    thread = _id(mail, "Invoice 1042 disputed")
+    with psycopg.connect(MIGRATE, autocommit=True) as conn:
+        conn.execute("UPDATE mail_accounts SET provider = 'gmail' WHERE address = 'billing@sample-company.example'")
+    assert mail.post(f"/v1/mail/threads/{thread}/simulate-reply", json={"body": "hi"}).status_code == 400
