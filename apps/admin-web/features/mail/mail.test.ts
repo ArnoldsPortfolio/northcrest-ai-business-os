@@ -14,6 +14,7 @@ import {
   localInputValue,
   presetRange,
   priorityTone,
+  serverDetail,
   sinceLabel,
   snoozeChoices,
   threadsPath,
@@ -136,5 +137,13 @@ describe("analytics helpers", () => {
       "/v1/mail/analytics/conversations?metric=open&since=2026-12-01&until=2026-12-19&owner=unassigned",
     );
     expect(drillPath({ metric: "volume", day: "2026-12-05", label: "x" }, "a", "b")).toContain("day=2026-12-05");
+  });
+});
+
+describe("server messages", () => {
+  it("reads the detail the server sent, and nothing for anything else", () => {
+    expect(serverDetail(new Error('{"detail":"Email is for owners."}'))).toBe("Email is for owners.");
+    expect(serverDetail(new Error("plain failure"))).toBe("");
+    expect(serverDetail(new Error('{"detail":[1]}'))).toBe("");
   });
 });

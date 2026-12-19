@@ -38,10 +38,10 @@ def _owner_steps(facts: GuideFacts) -> list[dict]:
         _step(
             "inbox",
             "Look at a customer message",
-            "A new lead shows up in the inbox.",
+            "A new lead shows up in Sales.",
             facts.has_customer_message,
-            "/inbox",
-            "Open the inbox",
+            "/sales",
+            "Open Sales",
         ),
         _step(
             "customers",
