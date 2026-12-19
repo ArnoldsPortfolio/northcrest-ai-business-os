@@ -380,3 +380,114 @@ def test_team_section_shows_work_owned_by_someone_else_that_has_waited() -> None
         with psycopg.connect(MIGRATE, autocommit=True) as conn:
             for table in ("mail_visits", "mail_messages", "mail_threads", "mail_accounts"):
                 conn.execute(f"DELETE FROM {table}")
+
+
+def test_categories_are_suggested_shown_filterable_and_correctable(mail: TestClient) -> None:
+    thread = _id(mail, "Invoice 1042 disputed")
+    done = _post(mail, thread, "simulate-reply", body="Thanks, the refund request is on the invoice.")
+    assert done["category"] == "Billing" and done["category_manual"] is False
+    internal = _post(mail, _id(mail, "Team schedule for next week"), "simulate-reply", body="Can everyone confirm?")
+    assert internal["category"] == "Internal operations"
+    assert "Invoice 1042 disputed" in _subjects(mail, category="Billing", list="all")
+    picked = _post(mail, thread, "category", category="vendors")
+    assert picked["category"] == "Vendors" and picked["category_manual"] is True
+    held = _post(mail, thread, "simulate-reply", body="Here is the invoice and payment again.")
+    assert held["category"] == "Vendors"
+    back = _post(mail, thread, "category", category=None)
+    assert back["category"] == "Billing" and back["category_manual"] is False
+    assert mail.post(f"/v1/mail/threads/{thread}/category", json={"category": "Made up"}).status_code == 400
+
+
+def test_you_can_add_your_own_category_and_use_it(mail: TestClient) -> None:
+    names = mail.post("/v1/mail/categories", json={"name": "  Warranty   claims "}).json()["categories"]
+    assert "Warranty claims" in names and names[:6] == ["Customers", "Vendors", "Billing", "Sales", "Internal operations", "General correspondence"]
+    assert mail.post("/v1/mail/categories", json={"name": "warranty claims"}).json()["categories"] == names
+    assert "Warranty claims" in mail.get("/v1/mail/overview").json()["categories"]
+    thread = _id(mail, "Delivery moved to Thursday")
+    assert _post(mail, thread, "category", category="Warranty claims")["category"] == "Warranty claims"
+    assert _subjects(mail, category="Warranty claims", list="all") == ["Delivery moved to Thursday"]
+    assert mail.post("/v1/mail/categories", json={"name": "x" * 41}).status_code == 400
+
+
+def test_quick_replies_can_be_saved_replaced_and_deleted(mail: TestClient) -> None:
+    starters = mail.get("/v1/mail/templates").json()["templates"]
+    assert {t["name"] for t in starters} >= {"Got it, looking into it", "Can we schedule a visit?"}
+    saved = mail.post("/v1/mail/templates", json={"name": "Thanks for waiting", "body": "Hi {{first_name}}, thanks for waiting."}).json()["templates"]
+    mine = next(t for t in saved if t["name"] == "Thanks for waiting")
+    changed = mail.post("/v1/mail/templates", json={"name": "thanks for waiting", "body": "Updated."}).json()["templates"]
+    assert [t["body"] for t in changed if t["name"].lower() == "thanks for waiting"] == ["Updated."]
+    assert mail.post("/v1/mail/templates", json={"name": "", "body": "x"}).status_code == 400
+    assert mail.post("/v1/mail/templates", json={"name": "Long", "body": "x" * 4001}).status_code == 400
+    left = mail.delete(f"/v1/mail/templates/{mine['id']}").json()["templates"]
+    assert all(t["name"].lower() != "thanks for waiting" for t in left)
+    assert mail.delete(f"/v1/mail/templates/{mine['id']}").status_code == 404
+
+
+def test_a_suggested_reply_is_a_draft_that_is_never_sent(mail: TestClient) -> None:
+    thread = _id(mail, "Water heater is leaking, need someone today")
+    body = mail.get(f"/v1/mail/threads/{thread}").json()
+    assert body["reply_draft"].startswith("Hi Priya,") and "urgent" in body["reply_draft"]
+    assert [m["direction"] for m in body["messages"]] == ["in"]
+
+
+def test_tasks_are_suggested_with_their_source_and_need_confirming(mail: TestClient) -> None:
+    thread = mail.get(f"/v1/mail/threads/{_id(mail, 'Invoice 1042 disputed')}").json()
+    suggested = [task for task in thread["tasks"] if task["status"] == "suggested"]
+    assert suggested and "corrected invoice" in suggested[0]["title"].lower()
+    assert "Please send a corrected invoice" in suggested[0]["source_text"]
+    assert suggested[0]["due_at"] is not None
+    assert mail.get("/v1/mail/tasks").json()["tasks"] == []
+
+
+def test_confirming_lets_you_edit_the_wording_date_and_owner_and_links_it_to_the_conversation(mail: TestClient) -> None:
+    thread = _id(mail, "Invoice 1042 disputed")
+    task = next(t for t in mail.get(f"/v1/mail/threads/{thread}").json()["tasks"] if t["status"] == "suggested")
+    me = next(m for m in mail.get("/v1/mail/overview").json()["members"] if m["role"] == "owner")
+    due = (datetime.now(timezone.utc) + timedelta(days=2)).isoformat()
+    done = mail.post(f"/v1/mail/tasks/{task['id']}/confirm", json={"title": "Send Marcus the corrected invoice", "due_at": due, "owner_id": me["id"]})
+    assert done.status_code == 200, done.text
+    confirmed = next(t for t in done.json()["tasks"] if t["id"] == task["id"])
+    assert confirmed["status"] == "open" and confirmed["title"] == "Send Marcus the corrected invoice" and confirmed["owner_name"] == "Jordan Hale"
+    listed = mail.get("/v1/mail/tasks").json()["tasks"]
+    assert [(t["subject"], t["thread_id"]) for t in listed] == [("Invoice 1042 disputed", thread)]
+    finished = mail.post(f"/v1/mail/tasks/{task['id']}/complete").json()
+    assert next(t for t in finished["tasks"] if t["id"] == task["id"])["status"] == "done"
+    assert mail.get("/v1/mail/tasks").json()["tasks"] == []
+
+
+def test_dismissed_suggestions_go_away_and_cannot_be_completed_unconfirmed(mail: TestClient) -> None:
+    thread = _id(mail, "Quote for annual HVAC service")
+    task = next(t for t in mail.get(f"/v1/mail/threads/{thread}").json()["tasks"] if t["status"] == "suggested")
+    assert mail.post(f"/v1/mail/tasks/{task['id']}/complete").status_code == 400
+    after = mail.post(f"/v1/mail/tasks/{task['id']}/dismiss").json()
+    assert all(t["id"] != task["id"] for t in after["tasks"])
+    assert mail.post(f"/v1/mail/tasks/{uuid.uuid4()}/dismiss").status_code == 404
+    assert mail.post(f"/v1/mail/tasks/{task['id']}/confirm", json={"title": "x"}).status_code == 400
+
+
+def test_new_requests_in_mail_add_suggestions_without_repeating_them(mail: TestClient) -> None:
+    thread = _id(mail, "Delivery moved to Thursday")
+    text = "Could you confirm Thursday morning works? We need the invoice by tomorrow."
+    first = _post(mail, thread, "simulate-reply", body=text)
+    titles = sorted(t["title"] for t in first["tasks"])
+    assert titles == ["Could you confirm Thursday morning works", "We need the invoice by tomorrow"]
+    dated = next(t for t in first["tasks"] if t["title"].startswith("We need"))
+    assert dated["due_at"] is not None and next(t for t in first["tasks"] if t["title"].startswith("Could")).get("due_at") is None
+    again = _post(mail, thread, "simulate-reply", body=text)
+    assert len(again["tasks"]) == 2
+
+
+def test_you_can_add_a_task_by_hand(mail: TestClient) -> None:
+    thread = _id(mail, "Delivery moved to Thursday")
+    done = _post(mail, thread, "tasks", title="Move the install crew to Thursday", due_at=None, owner_id=None)
+    assert [t["status"] for t in done["tasks"]] == ["open"]
+    assert mail.post(f"/v1/mail/threads/{thread}/tasks", json={"title": " "}).status_code == 400
+
+
+def test_a_custom_snooze_time_works_and_can_be_cancelled(mail: TestClient) -> None:
+    thread = _id(mail, "Quote for annual HVAC service")
+    when = (datetime.now(timezone.utc) + timedelta(days=3, hours=2)).isoformat()
+    snoozed = _post(mail, thread, "snooze", until=when)
+    assert snoozed["status"] == "snoozed" and snoozed["snoozed_until"].startswith(when[:13])
+    assert thread not in [r["id"] for r in mail.get("/v1/mail/threads").json()["threads"]]
+    assert _post(mail, thread, "reopen")["status"] == "open"

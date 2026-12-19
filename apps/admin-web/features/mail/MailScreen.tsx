@@ -101,7 +101,7 @@ export function MailScreen() {
   if (overview.status === "error") {
     return overview.message ? <p className="text-sm text-muted">{overview.message}</p> : <ErrorState what="Email" onRetry={loadOverview} />;
   }
-  const { counts, summary, accounts, members, categories } = overview.data;
+  const { counts, summary, accounts, members, categories, me } = overview.data;
   const empty = accounts.length === 0;
   const problems = accountsWithProblems(accounts);
 
@@ -162,7 +162,15 @@ export function MailScreen() {
             </section>
             <section aria-label="Conversation" className={cn("glass-tile min-h-[20rem] rounded-3xl", openId ? "" : "hidden lg:block")}>
               {openId ? (
-                <ThreadPane key={openId} threadId={openId} members={members} onBack={() => go(filters, null)} onChanged={changed} />
+                <ThreadPane
+                  key={openId}
+                  threadId={openId}
+                  members={members}
+                  categories={categories}
+                  myName={me.full_name}
+                  onBack={() => go(filters, null)}
+                  onChanged={changed}
+                />
               ) : (
                 <p className="p-6 text-sm text-muted">Pick a conversation to read it and reply, assign, snooze, or resolve.</p>
               )}

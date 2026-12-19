@@ -46,6 +46,7 @@ const thread = (over: Partial<Thread>): Thread => ({
   overdue: false,
   next_action: "Reply to Marcus Webb.",
   priority_manual: false,
+  category_manual: false,
   contact_important: false,
   account_provider: "sample",
   ...over,
@@ -68,6 +69,7 @@ beforeEach(() => {
   replace.mockReset();
   search = "";
   overview = {
+    me: { id: "u1", full_name: "Jordan Hale" },
     counts: { attention: 2, needs_reply: 3, waiting: 1, overdue: 1, unassigned: 4, workload: 5, snoozed: 0 },
     summary: {
       since: "2026-12-19T09:00:00Z",

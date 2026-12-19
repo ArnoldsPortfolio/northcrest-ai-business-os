@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 from psycopg import Connection
 
+from northcrest_db.mail_category import suggest_category
 from northcrest_db.mail_priority import needs_reply, suggest_priority
 
 # A snoozed thread counts as open again once its time has passed, so nothing needs a clock job to come back.
@@ -28,7 +29,7 @@ LISTS = {
 _PRIORITY_ORDER = "CASE t.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END"
 
 _SELECT = f"""
-SELECT t.id, t.subject, t.summary, t.contact_name, t.contact_email, t.category, t.priority, t.priority_reason,
+SELECT t.id, t.subject, t.summary, t.contact_name, t.contact_email, t.category, t.category_manual, t.priority, t.priority_reason,
        ({EFFECTIVE}) AS status, t.needs_reply, t.owner_id, u.full_name AS owner_name, t.follow_up_at, t.snoozed_until,
        t.last_message_at, t.account_id, a.label AS account_label, a.address AS account_address, a.provider AS account_provider,
        ({OVERDUE}) AS overdue, t.priority_manual, COALESCE(c.important, false) AS contact_important
@@ -146,6 +147,14 @@ class MailStore:
             """
             SELECT n.id, n.body, n.created_at, u.full_name AS author FROM mail_notes n LEFT JOIN users u ON u.id = n.author_id
             WHERE n.thread_id = %(id)s ORDER BY n.created_at, n.id
+            """,
+            {"id": thread_id},
+        )
+        thread["tasks"] = self._rows(
+            """
+            SELECT k.id, k.title, k.due_at, k.status, k.source_text, k.owner_id, u.full_name AS owner_name, k.completed_at
+            FROM mail_tasks k LEFT JOIN users u ON u.id = k.owner_id
+            WHERE k.thread_id = %(id)s AND k.status <> 'dismissed' ORDER BY k.created_at, k.id
             """,
             {"id": thread_id},
         )
@@ -316,8 +325,30 @@ class MailStore:
             {"id": thread_id, "summary": " ".join(text.split())[:300], "reopen": reopen, "wants": wants_reply},
         )
         self._rescore(thread_id)
+        self.recategorize(thread_id)
+        self._scan_tasks(thread_id, text)
         self._event(thread_id, None, "message", "New message from the contact" + (" (reopened)" if reopen and thread["status"] != "open" else ""))
         return self.thread(thread_id)
+
+    def recategorize(self, thread_id: str) -> None:
+        """Suggest a category from the latest message in, unless the person picked one by hand."""
+        row = self._conn.execute(
+            """
+            SELECT t.subject, t.contact_email, t.category_manual, a.address,
+                   (SELECT body FROM mail_messages m WHERE m.thread_id = t.id AND m.direction = 'in' ORDER BY m.sent_at DESC LIMIT 1) AS body
+            FROM mail_threads t JOIN mail_accounts a ON a.id = t.account_id WHERE t.id = %(id)s
+            """,
+            {"id": thread_id},
+        ).fetchone()
+        if row is None or row["category_manual"] or row["body"] is None:
+            return
+        name = suggest_category(row["subject"], row["body"], row["contact_email"], row["address"])
+        self._conn.execute("UPDATE mail_threads SET category = %(name)s WHERE id = %(id)s", {"name": name, "id": thread_id})
+
+    def _scan_tasks(self, thread_id: str, body: str) -> None:
+        from northcrest_db.mail_extras import MailExtras
+
+        MailExtras(self).scan(thread_id, body)
 
     def _rescore(self, thread_id: str) -> None:
         """Suggest a priority from the latest message in. Skipped when the person set one by hand."""
