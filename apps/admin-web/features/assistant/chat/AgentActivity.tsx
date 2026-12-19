@@ -46,7 +46,7 @@ export function AgentActivity({ steps }: { steps: ActivityStep[] }) {
       {open ? (
         <ol className="mt-2 space-y-1 border-l border-ink/10 pl-3">
           {steps.map((step) => (
-            <li key={step.id} className={`flex items-center gap-2 ${step.state === "pending" ? "text-muted/60" : "text-muted"}`}>
+            <li key={step.id} className={`flex items-center gap-2 ${step.state === "pending" ? "text-muted" : "text-muted"}`}>
               {step.state === "done" ? (
                 <Check size={13} aria-hidden />
               ) : step.state === "failed" ? (
