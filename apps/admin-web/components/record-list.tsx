@@ -17,7 +17,7 @@ export function RecordList({ title, path, empty }: { title: string; path: string
   return (
     <section>
       <h1 className="display mb-4 text-4xl">{title}</h1>
-      {items.length === 0 ? <p className="text-sm opacity-70">{empty}</p> : null}
+      {items.length === 0 ? <p className="text-sm">{empty}</p> : null}
       <div className="grid gap-3 md:grid-cols-2">
         {items.map((item) => (
           <article key={String(item.id)} className="rounded-3xl border border-line glass-card p-4 text-sm">
@@ -25,7 +25,7 @@ export function RecordList({ title, path, empty }: { title: string; path: string
               .filter(([key]) => key !== "id")
               .map(([key, value]) => (
                 <p key={key}>
-                  <span className="opacity-50">{key.replaceAll("_", " ")}: </span>
+                  <span className="text-muted">{key.replaceAll("_", " ")}: </span>
                   {value === null ? "hidden" : String(value)}
                 </p>
               ))}

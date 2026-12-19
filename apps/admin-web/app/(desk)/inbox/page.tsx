@@ -34,7 +34,7 @@ export default function InboxPage() {
     <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-[20rem_minmax(0,1fr)]">
       <form onSubmit={simulate} className="space-y-3 rounded-3xl border border-line glass-card p-4">
         <h1 className="display text-3xl leading-tight">Inbox</h1>
-        <p className="text-sm opacity-70">Simulate an inbound text. The telephony adapter is a mock.</p>
+        <p className="text-sm">Simulate an inbound text. The telephony adapter is a mock.</p>
         <label className="block text-sm">
           Name
           <input
@@ -69,12 +69,12 @@ export default function InboxPage() {
           <li key={lead.id} className="rounded-3xl border border-line glass-card p-4">
             <p className="font-medium">{lead.full_name}</p>
             <p className="text-sm">{lead.problem}</p>
-            <p className="text-xs opacity-60">
+            <p className="text-xs">
               {lead.status} {lead.tier ? `· tier ${lead.tier}` : ""}
             </p>
           </li>
         ))}
-        {leads.length === 0 ? <li className="text-sm opacity-60">No leads yet.</li> : null}
+        {leads.length === 0 ? <li className="text-sm">No leads yet.</li> : null}
       </ul>
     </div>
   );

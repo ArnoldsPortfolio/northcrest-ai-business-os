@@ -65,7 +65,7 @@ function AgentTreeRow({
         <FolderMark folder={row.folder} open={open} depth={row.depth} agentKey={row.key} />
         <span className="min-w-0">
           <span className="block truncate font-medium">{row.name}</span>
-          <span className="block text-[11px] opacity-80">{row.enabled ? "Chat" : "Off in Settings"}</span>
+          <span className="block text-[11px]">{row.enabled ? "Chat" : "Off in Settings"}</span>
         </span>
       </button>
     </div>
@@ -89,5 +89,5 @@ function FolderMark({ folder, open, depth, agentKey }: { folder: boolean; open: 
   }
   if (orb) return <AgentOrb agent={orb} state="idle" size={24} decorative />;
   if (depth === 0) return <span className="w-3 shrink-0" />;
-  return <span className="w-3 shrink-0 text-center text-[10px] opacity-70">–</span>;
+  return <span className="w-3 shrink-0 text-center text-[10px]">–</span>;
 }

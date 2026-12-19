@@ -119,12 +119,12 @@ function HistoryRow({
     <div className={cn("rounded-xl border border-line px-2 py-2", active ? "bg-accent text-white" : "bg-paper text-ink")}>
       <button type="button" className="w-full text-left" onClick={() => onOpen(thread.id)}>
         <span className="block truncate text-sm font-medium">{historyTitle(thread.title)}</span>
-        {stamp ? <span className="block text-[11px] opacity-80">{stamp}</span> : null}
+        {stamp ? <span className="block text-[11px]">{stamp}</span> : null}
       </button>
       <span className="mt-1 flex gap-2">
         <button
           type="button"
-          className="text-[11px] underline opacity-80"
+          className="text-[11px] underline"
           disabled={busy}
           onClick={() => {
             setDraft(thread.title);
@@ -135,7 +135,7 @@ function HistoryRow({
         </button>
         <button
           type="button"
-          className="inline-flex items-center gap-1 text-[11px] underline opacity-80"
+          className="inline-flex items-center gap-1 text-[11px] underline"
           aria-label={`Delete ${historyTitle(thread.title)}`}
           disabled={busy}
           onClick={() => onAskDelete(thread.id)}
