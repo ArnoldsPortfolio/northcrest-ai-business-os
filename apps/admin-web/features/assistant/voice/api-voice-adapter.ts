@@ -46,9 +46,20 @@ export class ApiVoiceAdapter implements VoicePort {
       cache: "no-store",
     });
     if (response.status === 503) throw new VoiceUnavailableError();
-    if (!response.ok) throw new Error((await response.text()) || response.statusText);
+    if (!response.ok) throw new Error(sentenceFrom(await response.text(), response.statusText));
     const type = response.headers.get("content-type") || "";
     if (!type.includes("audio")) throw new VoiceUnavailableError();
     return response.arrayBuffer();
   }
+}
+
+/** The server answers {"detail": "..."}. Keep only the sentence. */
+export function sentenceFrom(raw: string, fallback: string): string {
+  try {
+    const parsed = JSON.parse(raw) as { detail?: unknown };
+    if (typeof parsed.detail === "string" && parsed.detail) return parsed.detail;
+  } catch {
+    // not JSON
+  }
+  return fallback || "Voice failed";
 }
