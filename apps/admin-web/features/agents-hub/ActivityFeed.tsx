@@ -22,7 +22,7 @@ export function ActivityFeed({ items, now = Date.now() }: { items: FeedItem[]; n
                 {relativeTime(item.at, now)}
               </time>
             </div>
-            <p className="mt-1 text-sm text-ink/90">{item.action}</p>
+            <p className="mt-1 text-sm text-ink">{item.action}</p>
           </li>
         ))}
       </ul>

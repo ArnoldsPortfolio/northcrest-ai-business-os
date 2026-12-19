@@ -78,7 +78,7 @@ export function NotificationsMenu() {
                   <Badge tone={item.tone}>{item.tone === "bad" ? "error" : "review"}</Badge>
                 </div>
                 <p className="mt-1 text-muted">{item.detail}</p>
-                <p className="mt-1 text-[10px] text-muted/70">{relativeTime(item.at, Date.now())}</p>
+                <p className="mt-1 text-[10px] text-muted">{relativeTime(item.at, Date.now())}</p>
               </li>
             ))}
           </ul>

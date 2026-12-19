@@ -17,7 +17,7 @@ export function KpiCard({ kpi }: { kpi: Kpi }) {
       <p className="whitespace-nowrap font-semibold leading-none tracking-tight tabular-nums" style={{ fontSize: kpiValueSize }}>
         {view.display}
       </p>
-      {view.hasSeries ? <Sparkline values={kpi.series} /> : <div className="h-9 text-[11px] text-muted/70">No history yet</div>}
+      {view.hasSeries ? <Sparkline values={kpi.series} /> : <div className="h-9 text-[11px] text-muted">No history yet</div>}
     </Card>
   );
 }

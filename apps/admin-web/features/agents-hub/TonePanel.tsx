@@ -35,7 +35,7 @@ export function TonePanel({
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold text-ink">{agent.title}</h2>
-          <p className="font-serif text-base italic text-ink/80">{profile.roleSummary}</p>
+          <p className="font-serif text-base italic text-ink">{profile.roleSummary}</p>
         </div>
         <button type="button" className="text-sm text-muted" onClick={onClose}>
           Close

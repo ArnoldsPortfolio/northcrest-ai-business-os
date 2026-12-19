@@ -134,7 +134,7 @@ function NavGroup({
     <div>
       <p
         className={cn(
-          "px-3 pb-1 pt-4 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted/70",
+          "px-3 pb-1 pt-4 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted",
           !phoneOpen && "max-md:hidden",
           collapsed && "md:hidden",
         )}
