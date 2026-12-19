@@ -301,3 +301,10 @@ export function serverDetail(error: Error): string {
     return "";
   }
 }
+
+/** A starting guess for the mail server names from an address. The person can change them. */
+export function guessServers(address: string): { imap: string; smtp: string } {
+  const domain = address.split("@")[1]?.trim().toLowerCase() ?? "";
+  if (!domain.includes(".")) return { imap: "", smtp: "" };
+  return { imap: `imap.${domain}`, smtp: `smtp.${domain}` };
+}

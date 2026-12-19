@@ -137,9 +137,9 @@ def send_reply(conn: Connection, thread: dict, body: str, cfg: GmailConfig) -> s
 
 
 def stale_accounts(store: MailStore) -> list[str]:
-    """Connected Gmail and Outlook accounts that have not synced in the last few minutes."""
+    """Connected Gmail, Outlook and IMAP accounts that have not synced in the last few minutes."""
     rows = store._rows(
-        "SELECT id FROM mail_accounts WHERE provider IN ('gmail', 'outlook') AND deleted_at IS NULL AND disconnected_at IS NULL "
+        "SELECT id FROM mail_accounts WHERE provider IN ('gmail', 'outlook', 'imap') AND deleted_at IS NULL AND disconnected_at IS NULL "
         "AND (last_synced_at IS NULL OR last_synced_at < now() - make_interval(mins => %(m)s))",
         {"m": STALE_MINUTES},
     )

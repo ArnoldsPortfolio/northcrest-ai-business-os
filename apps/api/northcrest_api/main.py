@@ -45,6 +45,7 @@ from northcrest_api.governance_routes import router as governance_router
 from northcrest_api.harness_routes import router as harness_router
 from northcrest_api.health import HealthStatusFactory
 from northcrest_api.home_routes import router as home_router
+from northcrest_api.imap_routes import router as imap_router
 from northcrest_api.import_routes import router as import_router
 from northcrest_api.insights_routes import router as insights_router
 from northcrest_api.intake_routes import router as intake_router
@@ -84,6 +85,7 @@ app.include_router(billing_router)
 app.include_router(dispatch_router)
 app.include_router(gmail_router)
 app.include_router(outlook_router)
+app.include_router(imap_router)
 app.include_router(mail_router)
 app.include_router(governance_router)
 app.include_router(workflow_router)
