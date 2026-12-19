@@ -28,6 +28,7 @@ from northcrest_tenancy.binding import bind_staff, reject_body_tenant
 from psycopg.rows import dict_row
 from pydantic import BaseModel
 
+from northcrest_api.application_routes import router as application_router
 from northcrest_api.assistant_routes import router as assistant_router
 from northcrest_api.assistant_wiring import build_governance
 from northcrest_api.auth import issue_token, load_settings, read_token
@@ -81,6 +82,7 @@ app.include_router(workflow_router)
 app.include_router(harness_router)
 app.include_router(onboarding_router)
 app.include_router(platform_router)
+app.include_router(application_router)
 app.include_router(sales_router)
 app.include_router(spend_router)
 app.include_router(insights_router)

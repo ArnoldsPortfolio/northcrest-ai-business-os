@@ -6,9 +6,9 @@ Read this file first. It is the short source of truth: where the project stands,
 
 - **Stage:** late implementation, early validation. The build is wide and tested. Almost no outside service has been proven live. The goal now is to prove the core slice, not to add breadth.
 - **Core slice:** sign in, import contacts, chat, form to lead, invoice with pay link, email.
-- **Built and merged:** assistant chat and voice (several jobs per request, `email_me`, revenue goal), Sales and Customers CRM, import wizard with undo, invoicing and Stripe pay link, phone receptionist, Home cards, lead forms, email campaigns, guided tour.
+- **Built and merged:** assistant chat and voice (several jobs per request, `email_me`, revenue goal), Sales and Customers CRM, import wizard with undo, invoicing and Stripe pay link, phone receptionist, Home cards, lead forms, email campaigns, guided tour, get-started intake form with platform-admin review.
 - **Tested with simulated outside calls only:** Stripe, SignalWire (replaced Twilio), QuickBooks, Salesforce, Jobber, Plaid, Meta, HubSpot, APNs, email (SMTP).
-- **Migration head:** `0041_model_usage`. `tests/test_agent_chat_history.py` asserts the head, so update it with any new migration.
+- **Migration head:** `0042_signup_applications`. `tests/test_agent_chat_history.py` asserts the head, so update it with any new migration.
 - **Next, in order:**
   1. Go-live smoke test on staging (Arnold sets the company and owner variables, takes a backup, runs one deploy with `PURGE_DEMO_ON_START=1`, then unsets it).
   2. Email live with Resend (verified domain, `EMAIL_*` and `PUBLIC_BASE_URL` in Railway).

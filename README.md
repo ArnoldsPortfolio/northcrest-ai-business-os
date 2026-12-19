@@ -37,6 +37,7 @@ A web desk (and an iPhone shell) for the owner and office staff of a service com
 - **Email campaigns** (`/marketing`): add people who agreed to hear from you (the owner ticks that they did), write a campaign, send yourself a test, then send in batches of 100. Every email carries the company name, the mailing address, and a one-click unsubscribe; sending stays off until a mailing address is saved and email is set up. Someone who unsubscribes stays off the list. Legal wording stays a marked placeholder for review.
 - **Model use** (Insights page, owner only): measured tokens in and out per chat turn, and model calls per turn, for the last 7 days.
 - **Download my data** (Settings, owner only): one ZIP of CSV files with contacts, leads, quotes, jobs, invoices, payments and more. Passwords, tokens and deleted records are left out, and each download is written to the action ledger.
+- **Get started** (public `/get-started`, linked from sign-in): a new company tells us its name, contact, industry, team size, what it wants help with and what it uses today. It is saved as an application, spam-limited, and reviewed by the platform admin at Applications. No account is created automatically.
 - **Guided tour**: a "Take a quick tour" button on Home walks through the places each role can open.
 
 ### Sales and leads

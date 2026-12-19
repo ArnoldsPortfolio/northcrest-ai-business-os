@@ -66,6 +66,9 @@ export function SignInScreen({
               {pending ? "Signing in…" : "Sign in"}
             </button>
           </form>
+          <a href="/get-started" className="mt-6 block text-center text-sm underline">
+            New company? Get started
+          </a>
           <p className="mt-10 text-sm text-muted">North Crest keeps each company's work separate.</p>
         </div>
       </main>

@@ -1,6 +1,7 @@
 import {
   Bot,
   CalendarRange,
+  ClipboardList,
   Contact,
   Handshake,
   Inbox,
@@ -34,6 +35,7 @@ export const WORK_NAV: NavItem[] = [
   { href: "/sales", label: "Sales", icon: Handshake },
   { href: "/customers", label: "Customers", icon: Contact },
   { href: "/marketing", label: "Marketing", icon: Megaphone },
+  { href: "/applications", label: "Applications", icon: ClipboardList },
   { href: "/dispatch", label: "Calendar", icon: CalendarRange },
   { href: "/invoices", label: "Invoices", icon: Receipt },
   { href: "/vendors", label: "Vendors", icon: Truck },
@@ -46,7 +48,11 @@ export const ALL_NAV: NavItem[] = [...DESK_NAV, ...WORK_NAV];
 
 export function navForRole(role: string): { desk: NavItem[]; work: NavItem[] } {
   const hideMoney = role === "admin" || role === "technician";
-  const hidden = new Set<string>([...(hideMoney ? ["/invoices"] : []), ...(role === "owner" ? [] : ["/marketing"])]);
+  const hidden = new Set<string>([
+    ...(hideMoney ? ["/invoices"] : []),
+    ...(role === "owner" ? [] : ["/marketing"]),
+    ...(role === "platform_admin" ? [] : ["/applications"]),
+  ]);
   const work = WORK_NAV.filter((item) => !hidden.has(item.href));
   return { desk: DESK_NAV, work };
 }
