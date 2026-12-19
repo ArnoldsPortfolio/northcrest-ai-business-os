@@ -1,5 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { CARDS, NO_FILTERS, age, filtersFromParams, priorityTone, snoozeChoices, threadsPath, toParams } from "./mail";
+import {
+  CARDS,
+  NO_FILTERS,
+  age,
+  dayValue,
+  endOfDay,
+  filtersFromParams,
+  followUpLabel,
+  priorityTone,
+  snoozeChoices,
+  threadsPath,
+  toParams,
+  waited,
+} from "./mail";
 
 describe("mail filters live in the address bar", () => {
   it("round-trips every filter, leaving defaults out", () => {
@@ -49,5 +62,22 @@ describe("mail helpers", () => {
     expect(priorityTone("urgent")).toBe("bad");
     expect(priorityTone("high")).toBe("warn");
     expect(priorityTone("low")).toBe("neutral");
+  });
+});
+
+describe("waiting and follow-up labels", () => {
+  it("says how long a conversation has waited, without the word ago", () => {
+    const now = new Date("2026-12-19T12:00:00Z");
+    expect(waited("2026-12-19T06:00:00Z", now)).toBe("6 hr");
+    expect(waited("2026-12-16T12:00:00Z", now)).toBe("3 days");
+  });
+  it("labels a follow-up as upcoming or overdue, and nothing when none is set", () => {
+    expect(followUpLabel(null, false)).toBe("");
+    expect(followUpLabel("2026-12-22T17:00:00", false)).toMatch(/^Follow up /);
+    expect(followUpLabel("2026-12-22T17:00:00", true)).toMatch(/^Follow-up was due /);
+  });
+  it("turns a date box value into the end of that working day and back", () => {
+    expect(dayValue(null)).toBe("");
+    expect(dayValue(endOfDay("2026-12-22"))).toMatch(/^2026-12-2[23]$/);
   });
 });
