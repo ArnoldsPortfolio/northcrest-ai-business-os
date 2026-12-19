@@ -5,7 +5,7 @@ const PUBLIC_ROOTS = new Set(["f", "pay", "unsubscribe", "webhooks"]);
 /**
  * Mail OAuth returns land on PUBLIC_BASE_URL. Only `/v1/mail/{provider}/callback`
  * is public. Start, status, sync, and the rest of the inbox stay on `/api/backend`.
- * Outlook uses the same callback shape when that route is present.
+ * Outlook uses the same `/v1/mail/outlook/callback` shape.
  */
 const MAIL_OAUTH_PROVIDERS = new Set(["gmail", "outlook"]);
 

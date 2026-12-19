@@ -108,6 +108,25 @@ describe("public desk proxy route", () => {
     vi.unstubAllGlobals();
   });
 
+  it("forwards the Outlook OAuth callback with the query string", async () => {
+    const fetchImpl = vi.fn(async (_url: string) => ({
+      status: 303,
+      headers: {
+        get: (name: string) =>
+          name === "location" ? "https://desk.example.test/mail?outlook=connected" : name === "content-type" ? "text/plain" : null,
+      },
+      arrayBuffer: async () => new ArrayBuffer(0),
+    }));
+    vi.stubGlobal("fetch", fetchImpl);
+    const response = await GET(request("?code=good&state=signed") as never, {
+      params: Promise.resolve({ path: ["mail", "outlook", "callback"] }),
+    });
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe("https://desk.example.test/mail?outlook=connected");
+    expect(String(fetchImpl.mock.calls[0]?.[0]).endsWith("/v1/mail/outlook/callback?code=good&state=signed")).toBe(true);
+    vi.unstubAllGlobals();
+  });
+
   it("forwards a public form path", async () => {
     const fetchImpl = vi.fn(async (_url: string) => ({
       status: 200,

@@ -103,7 +103,7 @@ export function ThreadPane({ threadId, members, categories, myName, onBack, onCh
     if (await act("notes", { body: note }, "Note added for the team")) setNote("");
   }
 
-  const gmail = thread?.account_provider === "gmail";
+  const gmail = thread?.account_provider === "gmail" || thread?.account_provider === "outlook";
 
   async function send() {
     const days = remind ? Number(remind) : null;
