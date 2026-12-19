@@ -7,6 +7,7 @@ from fastapi import APIRouter, HTTPException, Request
 from northcrest_db.mail_priority import follow_up_draft
 from northcrest_db.mail_sample import ACCOUNTS, THREADS
 from northcrest_db.mail_store import LISTS, MailNotFound, MailRejected, MailStore
+from northcrest_db.mail_summary import MailSummary
 from northcrest_db.session import tenant_connection
 from pydantic import BaseModel
 
@@ -39,6 +40,10 @@ class ImportantBody(BaseModel):
     important: bool
 
 
+class NoteBody(BaseModel):
+    body: str
+
+
 class IncomingBody(BaseModel):
     body: str
 
@@ -54,11 +59,11 @@ class SnoozeBody(BaseModel):
 @router.get("/overview")
 def overview(request: Request) -> dict:
     def build(store: MailStore, user) -> dict:
-        counts = store.counts()
-        facts = store.summary_facts()
+        summary = MailSummary(store._conn, store)
+        since = summary.visit(user.user_id)
         return {
-            "counts": counts,
-            "summary": _summary(facts, counts),
+            "counts": store.counts(),
+            "summary": summary.build(since, user.user_id),
             "accounts": [{**account, "failed": bool(account["sync_error"])} for account in store.accounts()],
             "members": store.members(),
             "categories": store.categories(),
@@ -114,32 +119,32 @@ def reply(thread_id: str, body: ReplyBody, request: Request) -> dict:
 def assign(thread_id: str, body: AssignBody, request: Request) -> dict:
     checked = _record_id(thread_id)
     owner = _record_id(body.user_id) if body.user_id else None
-    return _run(request, lambda store, user: _full(store.assign(checked, owner), user.full_name))
+    return _run(request, lambda store, user: _full(store.assign(checked, owner, user.user_id), user.full_name))
 
 
 @router.post("/threads/{thread_id}/snooze")
 def snooze(thread_id: str, body: SnoozeBody, request: Request) -> dict:
     checked = _record_id(thread_id)
     until = _instant(body.until)
-    return _run(request, lambda store, user: _full(store.snooze(checked, until), user.full_name))
+    return _run(request, lambda store, user: _full(store.snooze(checked, until, user.user_id), user.full_name))
 
 
 @router.post("/threads/{thread_id}/resolve")
 def resolve(thread_id: str, request: Request) -> dict:
     checked = _record_id(thread_id)
-    return _run(request, lambda store, user: _full(store.resolve(checked), user.full_name))
+    return _run(request, lambda store, user: _full(store.resolve(checked, user.user_id), user.full_name))
 
 
 @router.post("/threads/{thread_id}/reopen")
 def reopen(thread_id: str, request: Request) -> dict:
     checked = _record_id(thread_id)
-    return _run(request, lambda store, user: _full(store.reopen(checked), user.full_name))
+    return _run(request, lambda store, user: _full(store.reopen(checked, user.user_id), user.full_name))
 
 
 @router.post("/threads/{thread_id}/priority")
 def priority(thread_id: str, body: PriorityBody, request: Request) -> dict:
     checked = _record_id(thread_id)
-    return _run(request, lambda store, user: _full(store.set_priority(checked, body.priority), user.full_name))
+    return _run(request, lambda store, user: _full(store.set_priority(checked, body.priority, user.user_id), user.full_name))
 
 
 @router.post("/threads/{thread_id}/needs-reply")
@@ -153,6 +158,12 @@ def follow_up(thread_id: str, body: FollowUpBody, request: Request) -> dict:
     checked = _record_id(thread_id)
     at = _instant(body.at) if body.at else None
     return _run(request, lambda store, user: _full(store.set_follow_up(checked, at), user.full_name))
+
+
+@router.post("/threads/{thread_id}/notes")
+def add_note(thread_id: str, body: NoteBody, request: Request) -> dict:
+    checked = _record_id(thread_id)
+    return _run(request, lambda store, user: _full(store.add_note(checked, user.user_id, body.body), user.full_name))
 
 
 @router.post("/contacts/important")
@@ -180,7 +191,7 @@ def sample(request: Request) -> dict:
 
 def _full(row: dict, sender: str = "") -> dict:
     draft = follow_up_draft(row["contact_name"], row["subject"], sender or "The team")
-    return _card(row) | {"messages": row["messages"], "follow_up_draft": draft}
+    return _card(row) | {"messages": row["messages"], "notes": row["notes"], "events": row["events"], "follow_up_draft": draft}
 
 
 def _days(value: int | None) -> int | None:
@@ -210,20 +221,6 @@ def _next_action(row: dict) -> str:
     if row["needs_reply"]:
         return "Reply to " + (row["contact_name"] or row["contact_email"]) + "."
     return "Read, then resolve or snooze."
-
-
-def _summary(facts: dict, counts: dict) -> list[dict]:
-    """A short list. 'fact' lines come straight from the data. 'suggestion' lines are advice and need a person's decision."""
-    items: list[dict] = []
-    for row in facts["recent"]:
-        items.append({"kind": "fact", "text": f"{row['priority'].capitalize()} in the last 24 hours: {row['subject']}", "thread_id": row["id"]})
-    for row in facts["overdue"]:
-        items.append({"kind": "fact", "text": f"Follow-up overdue: {row['subject']}", "thread_id": row["id"]})
-    for row in facts["unassigned"]:
-        items.append({"kind": "suggestion", "text": f"Assign an owner: {row['subject']}", "thread_id": row["id"]})
-    if counts["needs_reply"] and not items:
-        items.append({"kind": "suggestion", "text": f"{counts['needs_reply']} conversations are waiting for a reply.", "thread_id": None})
-    return items[:8]
 
 
 def _run(request: Request, action) -> dict:

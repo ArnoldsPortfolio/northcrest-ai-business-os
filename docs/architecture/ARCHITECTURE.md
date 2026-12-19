@@ -1151,3 +1151,13 @@ Migration `0046_mail_priority_followups` adds `mail_threads.priority_manual` and
 - **Reminders stop** when the contact answers, or the conversation is resolved. An answer moves Waiting to Open and clears the date.
 - **Incoming mail** goes through `MailStore.receive`, which mail sync will call. A request reopens resolved work and surfaces a snoozed conversation early. A plain thank-you leaves resolved work resolved. Until sync exists, "Simulate customer reply" calls it for sample accounts only (the route refuses real providers).
 - **Not built yet:** notes and history, daily summary upgrade, categories, templates, analytics, tasks (phases 3 to 5).
+
+### Email dashboard (phase 3 of 5): team assignments, notes, history, daily summary
+
+Migration `0047_mail_team` adds `mail_notes`, `mail_events` and `mail_visits`, all tenant-isolated.
+
+- **Notes** are a separate table from `mail_messages`, so an internal note can never go out in a reply. Each note shows its author.
+- **History** (`mail_events`) records assignment changes, status changes (reply, snooze, resolve, reopen, new message), and manual priority changes, with who did it. A message from the contact has no actor.
+- **Shared views:** owner and status live on the thread row, so a change by one person shows for everyone on the next load. The owner filter and the Unassigned option were built in phase 1.
+- **Daily summary** (`mail_summary.py`) is rebuilt on each request from live data. "Since" is per person: a visit lasts until 30 quiet minutes pass, so refreshing does not wipe the summary, and the next visit starts from the last time they were active (at most 7 days back, 24 hours for a first visit). Sections: important new conversations, decisions waiting for approval (the message asks for approval or sign-off), overdue replies and follow-ups, team activity needing attention, and suggested actions. Lines are labelled Fact (from the data) or Suggested (advice). Every line links to its conversation.
+- **Not built yet:** categories, templates, analytics, tasks (phases 4 and 5).

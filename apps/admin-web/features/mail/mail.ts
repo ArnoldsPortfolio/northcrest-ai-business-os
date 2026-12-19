@@ -41,6 +41,8 @@ export type Thread = {
   follow_up_draft?: string;
   match?: string;
   messages?: Message[];
+  notes?: Note[];
+  events?: HistoryEvent[];
 };
 
 export type Account = {
@@ -54,6 +56,16 @@ export type Account = {
 };
 export type Member = { id: string; full_name: string; role: string };
 export type SummaryItem = { kind: "fact" | "suggestion"; text: string; thread_id: string | null };
+export type SummarySection = { title: string; items: SummaryItem[] };
+export type Summary = { since: string; sections: SummarySection[] };
+export type Note = { id: string; body: string; created_at: string; author: string | null };
+export type HistoryEvent = {
+  id: string;
+  kind: "assigned" | "status" | "priority" | "message";
+  detail: string;
+  created_at: string;
+  actor: string | null;
+};
 export type Counts = {
   attention: number;
   needs_reply: number;
@@ -63,7 +75,7 @@ export type Counts = {
   workload: number;
   snoozed: number;
 };
-export type Overview = { counts: Counts; summary: SummaryItem[]; accounts: Account[]; members: Member[]; categories: string[] };
+export type Overview = { counts: Counts; summary: Summary; accounts: Account[]; members: Member[]; categories: string[] };
 
 export type ListKey = "inbox" | "attention" | "needs_reply" | "waiting" | "overdue" | "workload" | "snoozed" | "resolved";
 
@@ -180,4 +192,12 @@ export function dayValue(iso: string | null): string {
 
 export function endOfDay(day: string): string {
   return new Date(`${day}T17:00:00`).toISOString();
+}
+
+/** "since 9:30 AM" today, or "since Dec 18, 9:30 AM" if earlier. */
+export function sinceLabel(iso: string, now: Date = new Date()): string {
+  const when = new Date(iso);
+  const time = when.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  const sameDay = when.toDateString() === now.toDateString();
+  return sameDay ? `since ${time}` : `since ${when.toLocaleDateString(undefined, { month: "short", day: "numeric" })}, ${time}`;
 }

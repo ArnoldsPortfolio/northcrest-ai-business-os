@@ -142,6 +142,20 @@ class MailStore:
             """,
             {"id": thread_id},
         )
+        thread["notes"] = self._rows(
+            """
+            SELECT n.id, n.body, n.created_at, u.full_name AS author FROM mail_notes n LEFT JOIN users u ON u.id = n.author_id
+            WHERE n.thread_id = %(id)s ORDER BY n.created_at, n.id
+            """,
+            {"id": thread_id},
+        )
+        thread["events"] = self._rows(
+            """
+            SELECT e.id, e.kind, e.detail, e.created_at, u.full_name AS actor FROM mail_events e LEFT JOIN users u ON u.id = e.actor_id
+            WHERE e.thread_id = %(id)s ORDER BY e.created_at, e.id
+            """,
+            {"id": thread_id},
+        )
         return thread
 
     def reply(self, thread_id: str, user_id: str, body: str, follow_up_days: int | None = None) -> dict:
@@ -173,38 +187,66 @@ class MailStore:
             """,
             {"id": thread_id, "user": user_id, "days": follow_up_days},
         )
+        self._event(thread_id, user_id, "message", "Replied. Waiting on the contact")
         return self.thread(thread_id)
 
-    def assign(self, thread_id: str, user_id: str | None) -> dict:
-        if user_id is not None and not self._rows("SELECT 1 FROM users WHERE id = %(id)s AND deleted_at IS NULL AND role <> 'platform_admin'", {"id": user_id}):
+    def assign(self, thread_id: str, user_id: str | None, actor: str | None = None) -> dict:
+        names = self._rows("SELECT full_name FROM users WHERE id = %(id)s AND deleted_at IS NULL AND role <> 'platform_admin'", {"id": user_id})
+        if user_id is not None and not names:
             raise MailRejected("Pick a person on your team")
         self._update(thread_id, "owner_id = %(owner)s", {"owner": user_id})
+        self._event(thread_id, actor, "assigned", f"Assigned to {names[0]['full_name']}" if names else "Unassigned")
         return self.thread(thread_id)
 
-    def snooze(self, thread_id: str, until: datetime) -> dict:
+    def add_note(self, thread_id: str, author: str, body: str) -> dict:
+        """An internal note. It lives apart from the messages, so it can never go out in a reply."""
+        text = body.strip()
+        if not text:
+            raise MailRejected("Write a note first")
+        if len(text) > 4000:
+            raise MailRejected("Notes can be up to 4000 characters")
+        self.thread(thread_id)
+        self._conn.execute(
+            "INSERT INTO mail_notes (tenant_id, thread_id, author_id, body) VALUES (app_tenant(), %(thread)s, %(author)s, %(body)s)",
+            {"thread": thread_id, "author": author, "body": text},
+        )
+        return self.thread(thread_id)
+
+    def _event(self, thread_id: str, actor: str | None, kind: str, detail: str) -> None:
+        self._conn.execute(
+            "INSERT INTO mail_events (tenant_id, thread_id, actor_id, kind, detail) VALUES (app_tenant(), %(thread)s, %(actor)s, %(kind)s, %(detail)s)",
+            {"thread": thread_id, "actor": actor, "kind": kind, "detail": detail},
+        )
+
+    def snooze(self, thread_id: str, until: datetime, actor: str | None = None) -> dict:
         if until.tzinfo is None:
             until = until.replace(tzinfo=timezone.utc)
         if until <= datetime.now(timezone.utc) + timedelta(seconds=30):
             raise MailRejected("Pick a time in the future")
         self._update(thread_id, "status = 'snoozed', snoozed_until = %(until)s", {"until": until})
+        self._event(thread_id, actor, "status", f"Snoozed until {until.strftime('%b %d, %H:%M')} UTC")
         return self.thread(thread_id)
 
-    def resolve(self, thread_id: str) -> dict:
+    def resolve(self, thread_id: str, actor: str | None = None) -> dict:
         # Resolving also stops any follow-up reminder.
         self._update(thread_id, "status = 'resolved', needs_reply = false, snoozed_until = NULL, follow_up_at = NULL", {})
+        self._event(thread_id, actor, "status", "Marked resolved")
         return self.thread(thread_id)
 
-    def reopen(self, thread_id: str) -> dict:
+    def reopen(self, thread_id: str, actor: str | None = None) -> dict:
         self._update(thread_id, "status = 'open', snoozed_until = NULL", {})
+        self._event(thread_id, actor, "status", "Reopened")
         return self.thread(thread_id)
 
-    def set_priority(self, thread_id: str, level: str | None) -> dict:
+    def set_priority(self, thread_id: str, level: str | None, actor: str | None = None) -> dict:
         """A level you pick always wins. Passing None hands the decision back to the rules."""
         if level is None:
             self._update(thread_id, "priority_manual = false", {})
             self._rescore(thread_id)
+            self._event(thread_id, actor, "priority", "Priority returned to automatic")
         elif level in ("urgent", "high", "normal", "low"):
             self._update(thread_id, "priority = %(level)s, priority_reason = 'Set by you.', priority_manual = true", {"level": level})
+            self._event(thread_id, actor, "priority", f"Priority set to {level}")
         else:
             raise MailRejected("Priority must be urgent, high, normal or low")
         return self.thread(thread_id)
@@ -274,6 +316,7 @@ class MailStore:
             {"id": thread_id, "summary": " ".join(text.split())[:300], "reopen": reopen, "wants": wants_reply},
         )
         self._rescore(thread_id)
+        self._event(thread_id, None, "message", "New message from the contact" + (" (reopened)" if reopen and thread["status"] != "open" else ""))
         return self.thread(thread_id)
 
     def _rescore(self, thread_id: str) -> None:

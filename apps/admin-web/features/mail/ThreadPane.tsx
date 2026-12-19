@@ -34,11 +34,13 @@ export function ThreadPane({ threadId, members, onBack, onChanged }: Props) {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [remind, setRemind] = useState("3");
+  const [note, setNote] = useState("");
 
   useEffect(() => {
     setThread(null);
     setError("");
     setDraft("");
+    setNote("");
     api<Thread>(`/v1/mail/threads/${threadId}`)
       .then(setThread)
       .catch(() => setError("This conversation could not load."));
@@ -72,6 +74,10 @@ export function ThreadPane({ threadId, members, onBack, onChanged }: Props) {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function addNote() {
+    if (await act("notes", { body: note }, "Note added for the team")) setNote("");
   }
 
   async function send() {
@@ -255,6 +261,55 @@ export function ThreadPane({ threadId, members, onBack, onChanged }: Props) {
           </li>
         ))}
       </ol>
+
+      <section aria-label="Team notes" className="space-y-2 rounded-2xl border border-dashed border-line p-3">
+        <h3 className="text-sm font-medium">Internal notes (the customer never sees these)</h3>
+        {(thread.notes ?? []).length ? (
+          <ul className="space-y-1.5">
+            {(thread.notes ?? []).map((item) => (
+              <li key={item.id} className="text-sm">
+                <span className="text-xs text-muted">
+                  {item.author ?? "Someone"} · {age(item.created_at)}
+                </span>
+                <p className="whitespace-pre-wrap">{item.body}</p>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-xs text-muted">No notes yet.</p>
+        )}
+        <form
+          className="flex flex-wrap items-end gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (note.trim()) addNote();
+          }}
+        >
+          <textarea
+            aria-label="Internal note"
+            className="min-w-[12rem] flex-1 rounded-2xl border border-line bg-transparent p-2 text-sm"
+            rows={2}
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+            placeholder="Add a note for your team"
+          />
+          <Button type="submit" size="sm" variant="outline" disabled={busy || !note.trim()}>
+            Add note
+          </Button>
+        </form>
+      </section>
+      <details className="text-sm">
+        <summary className="cursor-pointer font-medium">History ({(thread.events ?? []).length})</summary>
+        <ul className="mt-1 space-y-0.5">
+          {(thread.events ?? []).map((item) => (
+            <li key={item.id}>
+              <span className="text-xs text-muted">{age(item.created_at)} · </span>
+              {item.detail}
+              <span className="text-xs text-muted"> · {item.actor ?? "Contact"}</span>
+            </li>
+          ))}
+        </ul>
+      </details>
 
       {error ? (
         <p role="alert" className="text-sm">

@@ -40,6 +40,7 @@ def mail():
             pytest.skip("seed data is not loaded")
 
         def wipe() -> None:
+            conn.execute("DELETE FROM mail_visits WHERE tenant_id = %s", (tenant["id"],))
             conn.execute("DELETE FROM mail_messages WHERE tenant_id = %s", (tenant["id"],))
             conn.execute("DELETE FROM mail_threads WHERE tenant_id = %s", (tenant["id"],))
             conn.execute("DELETE FROM mail_accounts WHERE tenant_id = %s", (tenant["id"],))
@@ -155,10 +156,19 @@ def test_snoozed_conversation_returns_by_itself_when_due(mail: TestClient) -> No
     assert "Team schedule for next week" in _subjects(mail, list="needs_reply")
 
 
+def _sections(client: TestClient) -> dict:
+    summary = client.get("/v1/mail/overview").json()["summary"]
+    return {section["title"]: section["items"] for section in summary["sections"]}
+
+
 def test_summary_marks_facts_and_suggestions_and_links_each_to_a_thread(mail: TestClient) -> None:
-    summary = mail.get("/v1/mail/overview").json()["summary"]
-    assert {item["kind"] for item in summary} == {"fact", "suggestion"}
-    assert all(item["thread_id"] for item in summary)
+    sections = _sections(mail)
+    items = [item for items in sections.values() for item in items]
+    assert {item["kind"] for item in items} == {"fact", "suggestion"}
+    assert all(item["thread_id"] for item in items)
+    assert all(item["kind"] == "suggestion" for item in sections["Suggested for today"])
+    assert all(item["kind"] == "fact" for title, found in sections.items() if title != "Suggested for today" for item in found)
+    assert "Overdue replies and follow-ups" in sections and "Important new conversations" in sections
 
 
 def test_sample_loads_once_and_others_are_kept_out(mail: TestClient) -> None:
@@ -277,3 +287,96 @@ def test_simulated_replies_are_refused_on_real_accounts(mail: TestClient) -> Non
     with psycopg.connect(MIGRATE, autocommit=True) as conn:
         conn.execute("UPDATE mail_accounts SET provider = 'gmail' WHERE address = 'billing@sample-company.example'")
     assert mail.post(f"/v1/mail/threads/{thread}/simulate-reply", json={"body": "hi"}).status_code == 400
+
+
+CASEY = "casey.nguyen@summitpeak.example"
+
+
+def test_internal_notes_stay_apart_from_messages_and_show_who_wrote_them(mail: TestClient) -> None:
+    thread = _id(mail, "Invoice 1042 disputed")
+    done = _post(mail, thread, "notes", body="Marcus is right, waive the trip charge.")
+    assert done["notes"][-1]["body"].startswith("Marcus is right") and done["notes"][-1]["author"] == "Jordan Hale"
+    assert all("waive the trip charge" not in message["body"] for message in done["messages"])
+    assert mail.post(f"/v1/mail/threads/{thread}/notes", json={"body": "  "}).status_code == 400
+    assert mail.post(f"/v1/mail/threads/{thread}/notes", json={"body": "x" * 4001}).status_code == 400
+
+
+def test_the_team_sees_the_same_owner_notes_and_history(mail: TestClient) -> None:
+    thread = _id(mail, "Quote for annual HVAC service")
+    me = next(m for m in mail.get("/v1/mail/overview").json()["members"] if m["role"] == "owner")
+    _post(mail, thread, "assign", user_id=me["id"])
+    _post(mail, thread, "notes", body="I will quote this one.")
+    colleague = _login(CASEY)
+    seen = colleague.get(f"/v1/mail/threads/{thread}").json()
+    assert seen["owner_name"] == "Jordan Hale"
+    assert [note["body"] for note in seen["notes"]] == ["I will quote this one."]
+    mine = colleague.get("/v1/mail/threads", params={"owner": me["id"], "list": "all"}).json()["threads"]
+    assert "Quote for annual HVAC service" in [row["subject"] for row in mine]
+
+
+def test_history_records_who_changed_what(mail: TestClient) -> None:
+    thread = _id(mail, "Team schedule for next week")
+    me = next(m for m in mail.get("/v1/mail/overview").json()["members"] if m["role"] == "owner")
+    _post(mail, thread, "assign", user_id=me["id"])
+    _post(mail, thread, "assign", user_id=None)
+    _post(mail, thread, "priority", priority="urgent")
+    _post(mail, thread, "resolve")
+    _post(mail, thread, "reopen")
+    _post(mail, thread, "reply", body="Confirmed.")
+    after = _post(mail, thread, "simulate-reply", body="Great, can you confirm the time?")
+    events = [(e["kind"], e["detail"], e["actor"]) for e in after["events"]]
+    assert events[0] == ("assigned", "Assigned to Jordan Hale", "Jordan Hale")
+    assert ("assigned", "Unassigned", "Jordan Hale") in events
+    assert ("priority", "Priority set to urgent", "Jordan Hale") in events
+    assert ("status", "Marked resolved", "Jordan Hale") in events
+    assert ("status", "Reopened", "Jordan Hale") in events
+    assert ("message", "Replied. Waiting on the contact", "Jordan Hale") in events
+    assert events[-1][0] == "message" and events[-1][1].startswith("New message from the contact") and events[-1][2] is None
+
+
+def _set_visit(since_hours_ago: float, active_minutes_ago: float) -> None:
+    with psycopg.connect(MIGRATE, autocommit=True) as conn:
+        conn.execute(
+            "UPDATE mail_visits SET since_at = now() - make_interval(secs => %s), last_active_at = now() - make_interval(secs => %s)",
+            (since_hours_ago * 3600, active_minutes_ago * 60),
+        )
+
+
+def test_summary_covers_the_time_since_the_last_visit_and_a_refresh_keeps_it(mail: TestClient) -> None:
+    first = mail.get("/v1/mail/overview").json()["summary"]["since"]
+    assert mail.get("/v1/mail/overview").json()["summary"]["since"] == first
+    _set_visit(since_hours_ago=2, active_minutes_ago=90)
+    returned = datetime.fromisoformat(mail.get("/v1/mail/overview").json()["summary"]["since"])
+    assert timedelta(minutes=85) < datetime.now(timezone.utc) - returned < timedelta(minutes=95)
+
+
+def test_new_important_conversations_only_include_mail_since_the_last_visit(mail: TestClient) -> None:
+    mail.get("/v1/mail/overview")
+    _set_visit(since_hours_ago=-1, active_minutes_ago=1)
+    assert "Important new conversations" not in _sections(mail)
+    _set_visit(since_hours_ago=72, active_minutes_ago=1)
+    found = [item["text"] for item in _sections(mail)["Important new conversations"]]
+    assert any("Water heater is leaking" in text for text in found)
+
+
+def test_approval_requests_get_their_own_section(mail: TestClient) -> None:
+    thread = _id(mail, "Quote for annual HVAC service")
+    _post(mail, thread, "simulate-reply", body="Please approve the revised quote so we can start.")
+    items = _sections(mail)["Decisions waiting for approval"]
+    assert [item["thread_id"] for item in items] == [thread]
+    assert "asking for approval" in items[0]["text"]
+
+
+def test_team_section_shows_work_owned_by_someone_else_that_has_waited() -> None:
+    owner = _login(OWNER)
+    with psycopg.connect(MIGRATE, autocommit=True) as conn:
+        conn.execute("DELETE FROM mail_visits")
+    owner.post("/v1/mail/sample")
+    colleague = _login(CASEY)
+    try:
+        team = _sections(colleague)["Team activity needing attention"]
+        assert any("Jordan Hale owns this" in item["text"] and "Invoice 1042" in item["text"] for item in team)
+    finally:
+        with psycopg.connect(MIGRATE, autocommit=True) as conn:
+            for table in ("mail_visits", "mail_messages", "mail_threads", "mail_accounts"):
+                conn.execute(f"DELETE FROM {table}")
