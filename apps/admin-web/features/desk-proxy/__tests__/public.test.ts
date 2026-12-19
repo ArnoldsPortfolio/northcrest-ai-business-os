@@ -26,6 +26,15 @@ describe("public desk proxy allowlist", () => {
     );
   });
 
+  it("forwards mail OAuth callbacks with the query string", () => {
+    expect(allow.target("http://127.0.0.1:8000", ["v1", "mail", "gmail", "callback"], "?code=abc&state=xyz")).toBe(
+      "http://127.0.0.1:8000/v1/mail/gmail/callback?code=abc&state=xyz",
+    );
+    expect(allow.target("http://127.0.0.1:8000", ["v1", "mail", "outlook", "callback"], "?code=abc&state=xyz")).toBe(
+      "http://127.0.0.1:8000/v1/mail/outlook/callback?code=abc&state=xyz",
+    );
+  });
+
   it("refuses staff API paths and anything outside the public roots", () => {
     const blocked = [
       ["v1", "leads"],
@@ -34,6 +43,18 @@ describe("public desk proxy allowlist", () => {
       ["v1", "f"],
       ["health"],
       ["v1", "..", "docs"],
+      ["v1", "mail"],
+      ["v1", "mail", "overview"],
+      ["v1", "mail", "threads"],
+      ["v1", "mail", "gmail"],
+      ["v1", "mail", "gmail", "start"],
+      ["v1", "mail", "gmail", "status"],
+      ["v1", "mail", "gmail", "callback", "extra"],
+      ["v1", "mail", "outlook", "start"],
+      ["v1", "mail", "outlook", "status"],
+      ["v1", "mail", "accounts", "acc_1", "sync"],
+      ["v1", "mail", "imap", "callback"],
+      ["v1", "connections", "hubspot", "callback"],
       [],
     ];
     for (const path of blocked) {
@@ -49,6 +70,41 @@ describe("public desk proxy route", () => {
     const response = await GET(request() as never, { params: Promise.resolve({ path: ["leads"] }) });
     expect(response.status).toBe(404);
     expect(fetchImpl).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it("returns 404 for staff mail paths and does not call upstream", async () => {
+    const fetchImpl = vi.fn();
+    vi.stubGlobal("fetch", fetchImpl);
+    for (const path of [
+      ["mail", "overview"],
+      ["mail", "gmail", "start"],
+      ["mail", "gmail", "status"],
+      ["mail", "outlook", "start"],
+    ]) {
+      const response = await GET(request() as never, { params: Promise.resolve({ path }) });
+      expect(response.status).toBe(404);
+    }
+    expect(fetchImpl).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it("forwards the Gmail OAuth callback with the query string", async () => {
+    const fetchImpl = vi.fn(async (_url: string) => ({
+      status: 303,
+      headers: {
+        get: (name: string) =>
+          name === "location" ? "https://desk.example.test/mail?gmail=connected" : name === "content-type" ? "text/plain" : null,
+      },
+      arrayBuffer: async () => new ArrayBuffer(0),
+    }));
+    vi.stubGlobal("fetch", fetchImpl);
+    const response = await GET(request("?code=good&state=signed") as never, {
+      params: Promise.resolve({ path: ["mail", "gmail", "callback"] }),
+    });
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe("https://desk.example.test/mail?gmail=connected");
+    expect(String(fetchImpl.mock.calls[0]?.[0]).endsWith("/v1/mail/gmail/callback?code=good&state=signed")).toBe(true);
     vi.unstubAllGlobals();
   });
 
