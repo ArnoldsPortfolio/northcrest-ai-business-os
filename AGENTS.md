@@ -52,5 +52,5 @@ Read this file first. It is the short source of truth: where the project stands,
 - Outside services sit behind ports with mock adapters (ADR 0003). Real adapters are added one at a time.
 - Money figures are hidden from roles that should not see them. Only the owner sees revenue, campaigns and forms.
 - Chat saves only what the owner asks for, writes each save to the action ledger, and never changes prices, refunds or contracts. Email to anyone but the owner waits for a confirm card.
-- The look is Apple-style: gray and white or black pages, one blue accent, system font. Only chat bubbles are glass; panels are solid. Change the CSS variables in `globals.css`, not individual components. Filled controls are `bg-accent text-white`.
+- The look is Apple-style: gray and white or black pages, one blue accent, system font. Panels, cards and bubbles are glass over a soft color glow (see ARCHITECTURE, Look and feel). Change the CSS variables in `globals.css`, not individual components. Filled controls are `bg-accent text-white`.
 - Replies are casually professional and never use divider lines between paragraphs.
