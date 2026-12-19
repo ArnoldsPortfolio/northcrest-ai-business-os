@@ -20,13 +20,27 @@ MIGRATE = os.environ["DATABASE_URL_MIGRATE"]
 GOOD = {"company_name": "Test Roofing Co", "contact_name": "Sam Test", "email": "Sam.Test@Example.test", "wants": "Answer calls"}
 
 
+def _wipe() -> None:
+    """Remove test companies: every table that points at the company goes first."""
+    with psycopg.connect(MIGRATE, autocommit=True) as conn:
+        conn.execute("DELETE FROM signup_applications WHERE email LIKE '%@example.test'")
+        tables = [r[0] for r in conn.execute("SELECT table_name FROM information_schema.columns WHERE column_name = 'tenant_id' AND table_schema = 'public'")]
+        for (tenant,) in conn.execute("SELECT id FROM tenants WHERE slug LIKE 'test-roofing-co%'").fetchall():
+            conn.execute("SELECT set_config('app.tenant_id', %s, false)", (str(tenant),))
+            for _ in range(3):  # tables point at each other, so retry the ones that were blocked
+                for table in tables:
+                    try:
+                        conn.execute(f'DELETE FROM "{table}" WHERE tenant_id = %s', (tenant,))
+                    except psycopg.errors.ForeignKeyViolation:
+                        pass
+            conn.execute("DELETE FROM tenants WHERE id = %s", (tenant,))
+
+
 @pytest.fixture(autouse=True)
 def _clean():
-    with psycopg.connect(MIGRATE, autocommit=True) as conn:
-        conn.execute("DELETE FROM signup_applications WHERE email LIKE '%@example.test'")
+    _wipe()
     yield
-    with psycopg.connect(MIGRATE, autocommit=True) as conn:
-        conn.execute("DELETE FROM signup_applications WHERE email LIKE '%@example.test'")
+    _wipe()
 
 
 def _login(client: TestClient, email: str) -> None:
@@ -98,3 +112,46 @@ def test_the_app_role_cannot_read_applications_directly():
     with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
             conn.execute("SELECT * FROM signup_applications")
+
+
+def _first_application(admin: TestClient) -> str:
+    rows = admin.get("/v1/platform/applications").json()["applications"]
+    return next(row["id"] for row in rows if row["email"] == "sam.test@example.test")
+
+
+def test_approving_creates_a_company_whose_owner_can_sign_in():
+    TestClient(app).post("/v1/apply", json=GOOD)
+    admin = TestClient(app)
+    _login(admin, PlatformAdminAccount.EMAIL)
+    application = _first_application(admin)
+    made = admin.post(f"/v1/platform/applications/{application}/create-company")
+    assert made.status_code == 201
+    body = made.json()
+    assert body["owner_email"] == "sam.test@example.test" and len(body["temporary_password"]) >= 12
+    owner = TestClient(app)
+    login = owner.post("/v1/session/login", json={"email": body["owner_email"], "password": body["temporary_password"]})
+    assert login.status_code == 200
+    assert owner.get("/v1/me").json()["role"] == "owner"
+    rows = admin.get("/v1/platform/applications?status=approved").json()["applications"]
+    assert any(row["id"] == application and row["tenant_id"] == body["tenant_id"] for row in rows)
+
+
+def test_a_company_is_made_only_once_and_only_by_the_platform_admin():
+    TestClient(app).post("/v1/apply", json=GOOD)
+    admin = TestClient(app)
+    _login(admin, PlatformAdminAccount.EMAIL)
+    application = _first_application(admin)
+    owner = TestClient(app)
+    _login(owner, "jordan.hale@summitpeak.example")
+    assert owner.post(f"/v1/platform/applications/{application}/create-company").status_code == 403
+    assert TestClient(app).post(f"/v1/platform/applications/{application}/create-company").status_code == 401
+    assert admin.post(f"/v1/platform/applications/{application}/create-company").status_code == 201
+    again = admin.post(f"/v1/platform/applications/{application}/create-company")
+    assert again.status_code == 409 and "already" in again.json()["detail"]
+    assert admin.post("/v1/platform/applications/not-an-id/create-company").status_code == 404
+
+
+def test_the_app_role_cannot_call_the_create_function():
+    with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            conn.execute("SELECT platform_create_company(gen_random_uuid(), '{}'::jsonb, 'x', ARRAY[]::text[], 'x')")
