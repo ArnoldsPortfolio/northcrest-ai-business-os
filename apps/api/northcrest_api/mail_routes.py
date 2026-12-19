@@ -3,7 +3,8 @@
 from datetime import datetime
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
+from northcrest_adapters.gmail import GmailError
 from northcrest_db.mail_analytics import MailAnalytics
 from northcrest_db.mail_category import suggested_reply
 from northcrest_db.mail_extras import MailExtras
@@ -14,6 +15,8 @@ from northcrest_db.mail_summary import MailSummary
 from northcrest_db.session import tenant_connection
 from pydantic import BaseModel
 
+from northcrest_api import gmail_service
+from northcrest_api.intake_routes import _base_url
 from northcrest_api.serialize import jsonable
 
 router = APIRouter(prefix="/v1/mail", tags=["mail"])
@@ -79,8 +82,12 @@ class SnoozeBody(BaseModel):
 
 
 @router.get("/overview")
-def overview(request: Request) -> dict:
+def overview(request: Request, background: BackgroundTasks) -> dict:
     def build(store: MailStore, user) -> dict:
+        from northcrest_api.gmail_routes import sync_in_background
+
+        for account_id in gmail_service.stale_accounts(store):
+            background.add_task(sync_in_background, user.tenant_id, account_id)
         summary = MailSummary(store._conn, store)
         since = summary.visit(user.user_id)
         return {
@@ -148,7 +155,20 @@ def thread(thread_id: str, request: Request) -> dict:
 @router.post("/threads/{thread_id}/reply")
 def reply(thread_id: str, body: ReplyBody, request: Request) -> dict:
     checked = _record_id(thread_id)
-    return _run(request, lambda store, user: _full(store.reply(checked, user.user_id, body.body, _days(body.follow_up_days)), user.full_name))
+
+    def send(store: MailStore, user) -> dict:
+        external_id = None
+        thread = store.thread(checked)
+        if thread.get("account_provider") == "gmail":
+            if not body.body.strip():
+                raise MailRejected("Write a reply first.")
+            cfg = gmail_service.config(_base_url(request))
+            if cfg is None:
+                raise HTTPException(status_code=503, detail="Gmail is not set up for this app yet.")
+            external_id = gmail_service.send_reply(store._conn, thread, body.body.strip(), cfg)
+        return _full(store.reply(checked, user.user_id, body.body, _days(body.follow_up_days), external_id=external_id), user.full_name)
+
+    return _run(request, send)
 
 
 @router.post("/threads/{thread_id}/assign")
@@ -351,6 +371,8 @@ def _run(request: Request, action) -> dict:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except MailRejected as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except GmailError as exc:
+        raise HTTPException(status_code=409 if exc.reconnect else 502, detail=str(exc)) from exc
     payload = jsonable(result)
     if not isinstance(payload, dict):
         raise HTTPException(status_code=500, detail="Email returned an unexpected response")

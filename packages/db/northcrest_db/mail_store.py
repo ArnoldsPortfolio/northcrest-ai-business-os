@@ -93,7 +93,10 @@ class MailStore:
         self._conn = conn
 
     def accounts(self) -> list[dict]:
-        return self._rows("SELECT id, label, address, provider, last_synced_at, sync_error FROM mail_accounts WHERE deleted_at IS NULL ORDER BY label")
+        return self._rows(
+            "SELECT id, label, address, provider, last_synced_at, sync_error, (disconnected_at IS NOT NULL) AS disconnected "
+            "FROM mail_accounts WHERE deleted_at IS NULL ORDER BY label"
+        )
 
     def members(self) -> list[dict]:
         return self._rows("SELECT id, full_name, role FROM users WHERE deleted_at IS NULL AND role <> 'platform_admin' ORDER BY full_name")
@@ -167,7 +170,7 @@ class MailStore:
         )
         return thread
 
-    def reply(self, thread_id: str, user_id: str, body: str, follow_up_days: int | None = None) -> dict:
+    def reply(self, thread_id: str, user_id: str, body: str, follow_up_days: int | None = None, external_id: str | None = None) -> dict:
         text = body.strip()
         if not text:
             raise MailRejected("Write a reply first")
@@ -175,8 +178,8 @@ class MailStore:
         # The reply goes out under the account that received the conversation.
         self._conn.execute(
             """
-            INSERT INTO mail_messages (tenant_id, thread_id, direction, from_name, from_email, to_email, body, delivered, created_by)
-            VALUES (app_tenant(), %(thread)s, 'out', %(name)s, %(from)s, %(to)s, %(body)s, false, %(user)s)
+            INSERT INTO mail_messages (tenant_id, thread_id, direction, from_name, from_email, to_email, body, delivered, created_by, external_id)
+            VALUES (app_tenant(), %(thread)s, 'out', %(name)s, %(from)s, %(to)s, %(body)s, %(sent)s, %(user)s, %(ext)s)
             """,
             {
                 "thread": thread_id,
@@ -185,6 +188,8 @@ class MailStore:
                 "to": thread["contact_email"],
                 "body": text,
                 "user": user_id,
+                "sent": external_id is not None,
+                "ext": external_id,
             },
         )
         self._conn.execute(

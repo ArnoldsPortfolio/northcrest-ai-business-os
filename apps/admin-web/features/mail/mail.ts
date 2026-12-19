@@ -57,6 +57,7 @@ export type Account = {
   last_synced_at: string | null;
   sync_error: string;
   failed: boolean;
+  disconnected?: boolean;
 };
 export type Member = { id: string; full_name: string; role: string };
 export type SummaryItem = { kind: "fact" | "suggestion"; text: string; thread_id: string | null };

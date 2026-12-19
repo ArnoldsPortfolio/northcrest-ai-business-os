@@ -103,9 +103,18 @@ export function ThreadPane({ threadId, members, categories, myName, onBack, onCh
     if (await act("notes", { body: note }, "Note added for the team")) setNote("");
   }
 
+  const gmail = thread?.account_provider === "gmail";
+
   async function send() {
     const days = remind ? Number(remind) : null;
-    if (await act("reply", { body: draft, follow_up_days: days }, "Reply saved on the conversation")) setDraft("");
+    if (
+      await act(
+        "reply",
+        { body: draft, follow_up_days: days },
+        gmail ? `Reply sent from ${thread.account_address}` : "Reply saved on the conversation",
+      )
+    )
+      setDraft("");
   }
 
   if (error && !thread) {
@@ -425,7 +434,7 @@ export function ThreadPane({ threadId, members, categories, myName, onBack, onCh
         </label>
         <div className="flex flex-wrap items-center gap-2">
           <Button type="submit" disabled={busy || !draft.trim()}>
-            Save reply
+            {gmail ? "Send reply" : "Save reply"}
           </Button>
           <label className="flex items-center gap-1.5 text-sm">
             Remind me
