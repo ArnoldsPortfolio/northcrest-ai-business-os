@@ -1099,3 +1099,7 @@ The assistant asks for independent lookups in the same model step, and the strea
 ### From application to company
 
 On an application card the platform admin presses "Create company and owner login". `POST /v1/platform/applications/{id}/create-company` calls the database function `platform_create_company` (migration 0043, platform role only), which makes the company, its owner (the applicant's email), its module switches and links the application, marking it approved. The API then adds the standard workflows for that company. The owner's temporary password is made once, shown once to the admin and stored only as a hash, so the admin sends it to the owner by hand until email is live. A second press is refused. A new company starts with first-run setup on its first sign-in.
+
+### Assistant chat bubble
+
+On pages other than Home, the round chat button opens the assistant as a rounded glass bubble just above the button, not a full-height side panel. The same button turns into a close (X) button while the bubble is open. On a phone the bubble sits above the bottom bar.

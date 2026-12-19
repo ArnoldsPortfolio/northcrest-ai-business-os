@@ -22,7 +22,7 @@ export function AssistantPanel({ open, onOpenChange }: { open: boolean; onOpenCh
         overlay={false}
         // The dashboard stays visible and clickable. Close with the X or Escape.
         onInteractOutside={(event) => event.preventDefault()}
-        className="flex w-full max-w-md flex-col !overflow-hidden !glass-card backdrop-blur-none"
+        className="!fixed flex flex-col !overflow-hidden !glass-card backdrop-blur-none inset-y-auto bottom-24 right-4 left-auto top-auto h-[min(36rem,calc(100dvh_-_8rem))] w-[min(26rem,calc(100vw_-_2rem))] max-w-none rounded-3xl rounded-br-lg border p-5 max-md:bottom-44 max-md:h-[min(36rem,calc(100dvh_-_13rem))]"
       >
         <Link href="/" className="mb-3 inline-block text-xs text-muted underline" onClick={() => onOpenChange(false)}>
           Open full page
