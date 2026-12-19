@@ -26,6 +26,7 @@ import {
   filtersFromParams,
   followUpLabel,
   priorityTone,
+  serverDetail,
   sinceLabel,
   threadsPath,
   toParams,
@@ -73,7 +74,7 @@ export function MailScreen() {
     api<Overview>("/v1/mail/overview")
       .then((data) => setOverview({ status: "ready", data }))
       .catch((reason: Error) =>
-        setOverview({ status: "error", message: reason.message.includes("owner") ? "Email is for the owner and the dispatcher." : "" }),
+        setOverview({ status: "error", message: serverDetail(reason).startsWith("Email is for") ? serverDetail(reason) : "" }),
       );
   }, []);
 

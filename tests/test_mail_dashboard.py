@@ -611,3 +611,15 @@ def test_analytics_rejects_bad_ranges_and_other_roles(counted) -> None:
     assert client.get("/v1/mail/analytics", params={"since": "soon"}).status_code == 400
     assert client.get("/v1/mail/analytics/conversations", params={"metric": "nope"}).status_code == 400
     assert _login(TECH).get("/v1/mail/analytics").status_code == 403
+
+
+def test_the_platform_admin_can_open_email_and_a_technician_is_told_why_not() -> None:
+    from northcrest_db.platform_admin import PlatformAdminAccount
+
+    admin = TestClient(app)
+    response = admin.post("/v1/session/login", json={"email": PlatformAdminAccount.EMAIL, "password": StaffLogin().password_for(PlatformAdminAccount.EMAIL)})
+    assert response.status_code == 200, response.text
+    assert admin.get("/v1/mail/overview").status_code == 200
+    refused = _login(TECH).get("/v1/mail/overview")
+    assert refused.status_code == 403
+    assert "technician" in refused.json()["detail"]

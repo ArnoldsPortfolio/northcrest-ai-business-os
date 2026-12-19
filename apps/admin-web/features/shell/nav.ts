@@ -4,7 +4,6 @@ import {
   ClipboardList,
   Contact,
   Handshake,
-  Inbox,
   LayoutDashboard,
   Lightbulb,
   type LucideIcon,
@@ -31,7 +30,6 @@ export const DESK_NAV: NavItem[] = [
 ];
 
 export const WORK_NAV: NavItem[] = [
-  { href: "/inbox", label: "Inbox", icon: Inbox },
   { href: "/mail", label: "Email", icon: Mail },
   { href: "/approvals", label: "Approvals", icon: ShieldCheck },
   { href: "/sales", label: "Sales", icon: Handshake },
@@ -71,7 +69,7 @@ export function isFullBleed(pathname: string): boolean {
 }
 
 /** The few places a thumb reaches most. Everything else sits behind More, which opens the full menu. */
-const MOBILE_HREFS = [HOME_HREF, "/inbox", "/sales", "/dispatch"];
+const MOBILE_HREFS = [HOME_HREF, "/mail", "/sales", "/dispatch"];
 
 export function mobileNavItems(role: string): NavItem[] {
   const allowed = [...DESK_NAV, ...navForRole(role).work];
