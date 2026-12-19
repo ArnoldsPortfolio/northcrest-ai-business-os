@@ -76,11 +76,17 @@ class LiveTurn:
         desk = self._suggestions_for(thread_id)
         if self._tokens is None or reply in (MISSING_MODEL, FAILED_MODEL):
             return desk
+        previous = getattr(self._tokens, "kind", None)
+        if previous is not None:
+            self._tokens.kind = "followups"  # type: ignore[union-attr]
         try:
             raw = "".join(self._tokens.stream(followups.build_messages(history, text, reply)))
         except Exception:
             logger.exception("follow-up suggestions failed")
             return desk
+        finally:
+            if previous is not None:
+                self._tokens.kind = previous  # type: ignore[union-attr]
         asked = [item["content"] for item in history if item.get("role") == "user"] + [text]
         own = followups.present(followups.parse(raw, asked), thread_id)
         return own or desk
@@ -102,4 +108,3 @@ class LiveTurn:
         except Exception:
             logger.exception("assistant model stream failed")
             yield FAILED_MODEL
-

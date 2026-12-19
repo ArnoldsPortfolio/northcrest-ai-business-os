@@ -1,6 +1,10 @@
 """Streams one chat completion. The key stays on this object and is never logged."""
 
-from collections.abc import Iterator
+import logging
+from collections.abc import Callable, Iterator
+from uuid import uuid4
+
+logger = logging.getLogger("northcrest.assistant")
 
 
 class OpenAITokenStream:
@@ -9,6 +13,28 @@ class OpenAITokenStream:
     def __init__(self, api_key: str, model: str) -> None:
         self._api_key = api_key
         self._model = model
+        self._usage: Callable[[str, str | None, str, str, int, int], None] | None = None
+        self._turn = ""
+        self.kind = "reply"  # the next-step suggestions set this to "followups" while they run
+        self._thread: str | None = None
+
+    def attach_usage(self, record: Callable[[str, str | None, str, str, int, int], None]) -> None:
+        """Where token counts go: turn id, thread id, kind, model, prompt tokens, completion tokens."""
+        self._usage = record
+
+    def begin_turn(self, thread_id: str | None) -> None:
+        """Every model call until the next begin_turn belongs to one chat turn."""
+        self._turn = str(uuid4())
+        self._thread = thread_id
+
+    def _count(self, kind: str, usage) -> None:
+        """A missing or failing counter never touches the reply."""
+        if self._usage is None or usage is None:
+            return
+        try:
+            self._usage(self._turn or str(uuid4()), self._thread, kind, self._model, int(usage.prompt_tokens or 0), int(usage.completion_tokens or 0))
+        except Exception:
+            logger.exception("model usage was not recorded")
 
     def stream(self, messages: list[dict[str, str]]) -> Iterator[str]:
         from openai import OpenAI
@@ -17,8 +43,10 @@ class OpenAITokenStream:
             model=self._model,
             messages=messages,  # type: ignore[arg-type]
             stream=True,
+            stream_options={"include_usage": True},
         )
         for chunk in response:
+            self._count(self.kind, getattr(chunk, "usage", None))
             choices = getattr(chunk, "choices", None) or []
             if not choices:
                 continue
@@ -35,10 +63,12 @@ class OpenAITokenStream:
             model=self._model,
             messages=messages,  # type: ignore[arg-type]
             stream=True,
+            stream_options={"include_usage": True},
             **extra,  # type: ignore[arg-type]
         )
         pending: dict[int, dict] = {}
         for chunk in response:
+            self._count("reply", getattr(chunk, "usage", None))
             choices = getattr(chunk, "choices", None) or []
             if not choices:
                 continue

@@ -29,3 +29,25 @@ export function renewalLabel(daysLeft: number): string {
   if (daysLeft <= 0) return "Renews today";
   return daysLeft === 1 ? "Renews tomorrow" : `Renews in ${daysLeft} days`;
 }
+
+export type ModelUsage = {
+  days: number;
+  turns: number;
+  model_calls: number;
+  prompt_tokens: number;
+  completion_tokens: number;
+  per_turn: { model_calls: number | null; prompt_tokens: number | null; completion_tokens: number | null };
+  by_kind: Array<{ kind: string; calls: number; prompt_tokens: number; completion_tokens: number }>;
+};
+
+export function tokenText(value: number | null): string {
+  if (value === null) return "no data yet";
+  return new Intl.NumberFormat("en-US").format(value);
+}
+
+/** One plain line about what a chat turn costs, from measured numbers only. */
+export function usageLine(usage: ModelUsage): string {
+  if (usage.turns === 0) return `No chat turns in the last ${usage.days} days.`;
+  const { per_turn: each } = usage;
+  return `${usage.turns} chat turns. Each used about ${tokenText(each.prompt_tokens)} tokens in and ${tokenText(each.completion_tokens)} out, across ${each.model_calls} model calls.`;
+}
