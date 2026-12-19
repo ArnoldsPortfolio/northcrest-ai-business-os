@@ -1099,3 +1099,7 @@ The assistant asks for independent lookups in the same model step, and the strea
 ### From application to company
 
 On an application card the platform admin presses "Create company and owner login". `POST /v1/platform/applications/{id}/create-company` calls the database function `platform_create_company` (migration 0043, platform role only), which makes the company, its owner (the applicant's email), its module switches and links the application, marking it approved. The API then adds the standard workflows for that company. The owner's temporary password is made once, shown once to the admin and stored only as a hash, so the admin sends it to the owner by hand until email is live. A second press is refused. A new company starts with first-run setup on its first sign-in.
+
+### Agent call (voice)
+
+The mic button on Home is now a call. Speech is held in `UtteranceBuffer` and sent as one message after 2.2 seconds of quiet, so a breath no longer sends a half sentence. The microphone pauses while the assistant thinks and speaks, then opens again by itself, until you press End call. The strip shows Listening, Thinking or Speaking. If the server has no ElevenLabs key the browser voice reads the reply, and the strip says so.

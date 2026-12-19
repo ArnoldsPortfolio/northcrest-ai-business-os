@@ -14,6 +14,8 @@ export function useReplySpeaker(voice: VoicePort) {
   // Replies are read aloud only after the owner turns voice on with a button.
   const [enabled, setEnabled] = useState(false);
   const [speaking, setSpeaking] = useState(false);
+  // Which voice read the last reply, so the screen can say when it is not Hailey.
+  const [engine, setEngine] = useState<"browser" | "elevenlabs" | null>(null);
   const activity = useRef<ActivitySink>({
     speaking(level: number) {
       playbackLevel.current = level;
@@ -49,7 +51,12 @@ export function useReplySpeaker(voice: VoicePort) {
       onReply(text: string) {
         const cleaned = text.trim();
         if (!cleaned) return;
-        void playerRef.current?.play(cleaned).catch(() => undefined);
+        void playerRef.current
+          ?.play(cleaned)
+          .then((used) => {
+            if (used !== "muted") setEngine(used);
+          })
+          .catch(() => undefined);
       },
     }),
     [],
@@ -71,5 +78,5 @@ export function useReplySpeaker(voice: VoicePort) {
     setEnabled(next);
   }
 
-  return { enabled, toggle, setActive, prime, playback, stop, speaking, playbackLevel };
+  return { enabled, toggle, setActive, prime, playback, stop, speaking, playbackLevel, engine };
 }
