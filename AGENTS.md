@@ -1,10 +1,48 @@
 # Agent instructions for this repository
 
-Arnold approved the design. Implementation is on this branch. Do not merge and do not deploy.
+Read this file first. It is the short source of truth: where the project stands, what is next, and how to work. Go to [ARCHITECTURE.md](docs/architecture/ARCHITECTURE.md) only for the section you are changing.
 
-- Read [docs/architecture/ARCHITECTURE.md](docs/architecture/ARCHITECTURE.md) and [docs/agents/README.md](docs/agents/README.md) before changing the product.
-- Do not deploy to Vercel, Railway, Neon, or a VPS unless Arnold explicitly says to.
+## Where we are (update when a milestone merges)
+
+- **Stage:** late implementation, early validation. The build is wide and tested. Almost no outside service has been proven live. The goal now is to prove the core slice, not to add breadth.
+- **Core slice:** sign in, import contacts, chat, form to lead, invoice with pay link, email.
+- **Built and merged:** assistant chat and voice (several jobs per request, `email_me`, revenue goal), Sales and Customers CRM, import wizard with undo, invoicing and Stripe pay link, phone receptionist, Home cards, lead forms, email campaigns, guided tour.
+- **Tested with simulated outside calls only:** Stripe, Twilio, QuickBooks, Salesforce, Jobber, Plaid, Meta, HubSpot, APNs, email (SMTP).
+- **Migration head:** `0040_forms_marketing`. `tests/test_agent_chat_history.py` asserts the head, so update it with any new migration.
+- **Next, in order:**
+  1. Go-live smoke test on staging (Arnold sets the company and owner variables, takes a backup, runs one deploy with `PURGE_DEMO_ON_START=1`, then unsets it).
+  2. Email live with Resend (verified domain, `EMAIL_*` and `PUBLIC_BASE_URL` in Railway).
+  3. Measure model cost per chat turn, then trim prompts with evidence.
+  4. Stripe in test mode, then Twilio.
+- **Not built:** Face ID, in-app account deletion, App Store assets, funnels, courses, refunds from the desk, OCR, sales tax, payroll, Android.
+
+## Rules of work
+
+- One feature per request. Write acceptance criteria first, build the smallest vertical slice, then test it.
+- One outside integration at a time, in test mode first.
+- Do not merge and do not deploy unless Arnold says so in that conversation. Railway deploys `main` to staging by itself after a merge.
+- Never ask for secrets in chat. Keys go in Railway variables only.
 - Seed data and examples use fictional people and companies.
-- Legal and compliance sentences for consent, recording, quiet hours, fees, and data deletion stay as marked placeholders for Arnold or his counsel.
-- When application code does land, keep the architecture current in the same change: update `docs/architecture/ARCHITECTURE.md`, the C4 diagrams inside it, any ADR the change overturns, and `MERMAID.md`. Generate `MERMAID.md` from the code with [MERMAID_ARCHITECTURE_PROMPT.md](MERMAID_ARCHITECTURE_PROMPT.md). Do not invent execution paths.
-- Agents in the product (Intake, Qualification, and the rest) follow `docs/agents/`. Those files govern runtime behavior. This file governs work in the repository.
+- Legal and compliance sentences (consent, recording, quiet hours, fees, deletion, email footer) stay marked placeholders for Arnold or his counsel.
+- Keep the architecture current in the same change: `docs/architecture/ARCHITECTURE.md`, its C4 diagrams, any ADR the change overturns, and `MERMAID.md` (generate it with [MERMAID_ARCHITECTURE_PROMPT.md](MERMAID_ARCHITECTURE_PROMPT.md); do not invent execution paths). Update `README.md` when a feature changes.
+- Agents in the product follow `docs/agents/`. Those files govern runtime behavior. This file governs work in the repository.
+
+## Checks before a pull request
+
+- Python: `ruff check packages apps tests`, `ruff format --check .`, `pytest` (needs Postgres with pgvector; fresh database for a full run).
+- Desk (`apps/admin-web`): `npm run lint` (Biome), `npm run typecheck`, `npm test`.
+- CI runs the same checks plus an API image build. Wait for all of them to pass.
+
+## Pull request and merge
+
+1. Branch from the latest `main`. Commit with the `Co-Authored-By` trailer your session gives you.
+2. Open the pull request, wait for CI to pass, tell Arnold what changed and what was not verified.
+3. Merge (merge commit) only after Arnold says so.
+
+## Decisions to remember
+
+- Modular monolith, one shared Postgres with row-level security per company (ADR 0001, 0002). The company comes from the signed-in session, never from the request body (ADR 0005).
+- Outside services sit behind ports with mock adapters (ADR 0003). Real adapters are added one at a time.
+- Money figures are hidden from roles that should not see them. Only the owner sees revenue, campaigns and forms.
+- Chat saves only what the owner asks for, writes each save to the action ledger, and never changes prices, refunds or contracts. Email to anyone but the owner waits for a confirm card.
+- Replies are casually professional and never use divider lines between paragraphs.
