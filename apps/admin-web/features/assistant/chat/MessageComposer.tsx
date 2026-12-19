@@ -29,6 +29,8 @@ export function MessageComposer({
   onResume,
   readBars,
   reducedMotion = false,
+  callStatus = "listening",
+  voiceNote,
 }: {
   draft: string;
   sending: boolean;
@@ -48,6 +50,8 @@ export function MessageComposer({
   onResume?: () => void;
   readBars?: () => number[];
   reducedMotion?: boolean;
+  callStatus?: "listening" | "thinking" | "speaking";
+  voiceNote?: string;
 }) {
   const field = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -95,7 +99,9 @@ export function MessageComposer({
           ) : null}
         </ul>
       ) : null}
-      {phase === "listening" && readBars ? <MicStrip readBars={readBars} reducedMotion={reducedMotion} /> : null}
+      {phase === "listening" && readBars ? (
+        <MicStrip readBars={readBars} reducedMotion={reducedMotion} status={callStatus} onEnd={onListen} voiceNote={voiceNote} />
+      ) : null}
       <form
         className="glass-tile flex bottom-0 z-20 mt-3 flex items-end gap-2 rounded-3xl py-2 pl-5 pr-2 transition-shadow duration-200 focus-within:ring-1 focus-within:ring-ink/30 motion-reduce:transition-none"
         onSubmit={(event) => {
