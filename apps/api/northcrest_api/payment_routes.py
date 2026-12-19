@@ -12,6 +12,7 @@ from northcrest_adapters.stripe_pay import StripeConfig, StripeError, create_che
 from northcrest_db.invoicing_store import InvoicingStore
 from northcrest_db.session import tenant_connection
 from northcrest_invoicing.errors import InvoicingRejected
+from northcrest_invoicing.pay_page import invoice_pay_html
 from northcrest_invoicing.receivable_actions import ReceivableActions
 from northcrest_invoicing.rules import money
 from psycopg.rows import dict_row
@@ -38,6 +39,11 @@ def _page(title: str, text: str, status: int = 200) -> HTMLResponse:
     return HTMLResponse(html, status_code=status)
 
 
+def _invoice_page(company: str, invoice: dict, note: str, status: int = 200) -> HTMLResponse:
+    html, code = invoice_pay_html(company, invoice, note, status)
+    return HTMLResponse(html, status_code=code)
+
+
 def _resolve(token: str) -> dict | None:
     with psycopg.connect(_dsn(), row_factory=dict_row) as conn:
         return conn.execute("SELECT * FROM app_resolve_pay_token(%s)", (token,)).fetchone()
@@ -55,13 +61,15 @@ def pay(token: str, request: Request, paid: str = ""):
         return _page("Thank you", "Your payment was received. A receipt comes from Stripe by email.")
     config = StripeConfig.from_env()
     with tenant_connection(_dsn(), str(found["tenant_id"])) as conn:
-        inv = InvoicingStore(conn).receivable(str(found["invoice_id"]))
+        store = InvoicingStore(conn)
+        inv = store.receivable(str(found["invoice_id"]))
+        company = store.company_name()
     if inv is None or inv.get("status") in ("draft", "paid"):
         return _page("Nothing to pay", "This invoice is already paid or is not open.")
     if inv.get("status") == "disputed":
         return _page("On hold", "This invoice is being reviewed. The company will be in touch.")
     if config is None:
-        return _page("Online payment is not turned on", "Please contact the company to pay this invoice another way.", 503)
+        return _invoice_page(company, inv, "Online payment is not turned on. Please contact the company to pay this invoice another way.")
     here = f"{_base_url(request)}/v1/pay/{token}"
     try:
         url = create_checkout(

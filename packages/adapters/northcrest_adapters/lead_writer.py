@@ -27,7 +27,7 @@ class PostgresLeadWriter:
         return {"lead_id": str(row["id"]), "contact_id": contact_id, "name": fields["name"]}
 
     def _contact(self, fields: dict) -> str:
-        """A person already on file with the same email or phone is reused, not copied."""
+        """A person already on file with the same email, phone, or a unique name is reused, not copied."""
         for column in ("email", "phone"):
             if not fields[column]:
                 continue
@@ -37,6 +37,9 @@ class PostgresLeadWriter:
             ).fetchone()
             if found:
                 return str(found["id"])
+        named = self._unique_name(fields["name"])
+        if named:
+            return named
         row = self._conn.execute(
             """
             INSERT INTO contacts (tenant_id, full_name, email, phone)
@@ -46,3 +49,16 @@ class PostgresLeadWriter:
             {"name": fields["name"], "email": fields["email"] or None, "phone": fields["phone"] or None},
         ).fetchone()
         return str(row["id"])
+
+    def _unique_name(self, name: str) -> str:
+        rows = self._conn.execute(
+            """
+            SELECT id FROM contacts
+            WHERE deleted_at IS NULL AND lower(btrim(full_name)) = lower(%(name)s)
+            LIMIT 2
+            """,
+            {"name": name},
+        ).fetchall()
+        if len(rows) != 1:
+            return ""
+        return str(rows[0]["id"])

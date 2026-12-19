@@ -166,6 +166,14 @@ def test_test_send_goes_to_the_owner_and_mail_off_is_explained(monkeypatch) -> N
     campaign = owner.post("/v1/marketing/campaigns", json={"name": "T", "subject": "Sub", "body": "Body"}).json()
     sent = owner.post(f"/v1/marketing/campaigns/{campaign['id']}/test").json()
     assert sent["sent_to"] == "jordan.hale@summitpeak.example" and FakeMailer.sent[0][1] == "[Test] Sub"
+    match = re.search(r"/v1/unsubscribe/(\S+)", FakeMailer.sent[0][2])
+    assert match and match.group(1) != "example"
+    token = match.group(1)
+    anon = TestClient(app)
+    assert "Unsubscribe" in anon.get(f"/v1/unsubscribe/{token}").text
+    assert "unsubscribed" in anon.post(f"/v1/unsubscribe/{token}").text
+    listed = owner.get("/v1/marketing").json()
+    assert listed["unsubscribed"] >= 1
     monkeypatch.setattr(marketing_routes.SmtpMailer, "from_env", classmethod(lambda cls: None))
     off = owner.post(f"/v1/marketing/campaigns/{campaign['id']}/test")
     assert off.status_code == 503 and "not set up" in off.json()["detail"]

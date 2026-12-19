@@ -40,6 +40,8 @@ def test_invite_is_queued_once_and_joins_the_same_company(client: TestClient) ->
     assert letter["email"] == email
     assert "token" in letter["accept_path"]
     assert created.get("token") is None
+    assert "/join?token=" in created["accept_url"]
+    assert created["emailed"] is False
     joined = _accept(letter["accept_path"].split("token=", 1)[1], "Avery Admin")
     me = joined.get("/v1/me")
     assert me.status_code == 200

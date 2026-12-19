@@ -11,11 +11,10 @@ _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _PHONE = re.compile(r"^[0-9+()\-.\s]{7,25}$")
 
 RULES = (
-    "Creating a lead: when the owner asks you to create or add a lead, do not call create_lead straight away. "
-    "Ask for the details first: name, phone, email, company, what they need, budget, ZIP code and where the lead came from. "
-    "Ask in short, friendly questions, two or three at a time, never a long form. "
-    "After each answer, ask once more for what is still missing. "
-    "Only the name is required. If the owner says that is all they have, or gives nothing more, call create_lead at once with what you have. "
+    "Creating a lead: when the owner asks you to create or add a lead and gives a name, call create_lead at once with the details they gave. "
+    "Only the name is required. Phone, email, company, budget, ZIP code and source stay optional. "
+    "Do not ask for those optional details unless the owner already started giving them. "
+    "If a person with that name is already on file, still call create_lead: it reuses that contact instead of making a second one. "
     "Do not ask the owner to confirm before creating it: asking for the lead is the permission. "
     "Never make up a detail. Leave out anything the owner did not give. "
     "After create_lead succeeds, say the lead was added to the CRM and name the key details. "
@@ -24,7 +23,7 @@ RULES = (
 
 SPEC = ToolSpec(
     TOOL,
-    "Add one new lead to the CRM. Call it only after you have asked for details and the owner has given them or said that is all.",
+    "Add one new lead to the CRM. Call it as soon as you have a name. Other details are optional.",
     {
         "type": "object",
         "properties": {

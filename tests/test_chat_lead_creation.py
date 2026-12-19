@@ -38,6 +38,8 @@ def test_name_is_the_only_required_detail() -> None:
     fields, reason = lead_intake.clean_lead({"name": "  Dana   Fox "})
     assert reason == "" and fields["name"] == "Dana Fox" and fields["source"] == "assistant"
     assert lead_intake.clean_lead({"name": ""})[1]
+    assert "call create_lead at once" in lead_intake.RULES
+    assert "optional" in lead_intake.RULES
 
 
 def test_bad_details_come_back_as_a_reason_to_ask_again() -> None:

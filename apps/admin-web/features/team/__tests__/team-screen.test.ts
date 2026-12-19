@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { canManageTeam, roleChoices } from "../access";
 import { AcceptInviteForm } from "../components/AcceptInviteForm";
 import { TeamScreen } from "../components/TeamScreen";
+import { inviteNotice } from "../invite-notice";
 import { toDirectory } from "../types";
 
 const noop = () => undefined;
@@ -71,6 +72,13 @@ describe("team screen", () => {
     expect(navForRole("owner").work.some((item) => item.href === "/applications")).toBe(false);
     expect(navForRole("platform_admin").work.some((item) => item.href === "/applications")).toBe(true);
     expect(navForRole("owner").work.some((item) => item.href === "/invoices")).toBe(true);
+  });
+
+  it("shows the join link after an invitation is created", () => {
+    expect(inviteNotice({ accept_url: "https://desk.example.test/join?token=abc", emailed: false })).toContain(
+      "https://desk.example.test/join?token=abc",
+    );
+    expect(inviteNotice({ accept_url: "/join?token=abc", emailed: true })).toContain("Invitation sent.");
   });
 
   it("maps the team list without exposing a token", () => {

@@ -48,7 +48,7 @@ class TeamDesk:
             raise TeamConflict("An invitation is already waiting for that email.")
         letter = self._letter(created, token, store.company_name())
         mail.send_invite(letter)
-        return self._invite(created)
+        return {**self._invite(created), "accept_path": letter.accept_path}
 
     def revoke(self, role: str, invite_id: str, store: TeamRecords) -> dict:
         self._policy.require(role, Action.REVOKE_INVITE)

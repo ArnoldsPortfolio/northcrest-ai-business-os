@@ -236,6 +236,17 @@ def _mailer() -> SmtpMailer:
     return mailer
 
 
+def _test_unsubscribe_token(store: MarketingStore, email: str) -> str:
+    """The test email uses a real subscriber token so the owner can open unsubscribe end to end."""
+    found = store.subscriber_by_email(email)
+    if found:
+        return str(found["token"])
+    token = marketing.new_token()
+    store.add_subscribers([(email.lower(), "")], [token], "campaign test")
+    saved = store.subscriber_by_email(email)
+    return str(saved["token"]) if saved else token
+
+
 @router.post("/v1/marketing/campaigns/{campaign_id}/test")
 def send_test(campaign_id: str, request: Request) -> dict:
     """One copy to the owner's own address, so they see exactly what people get."""
@@ -246,10 +257,11 @@ def send_test(campaign_id: str, request: Request) -> dict:
         campaign = store.campaign(_uuid(campaign_id))
         cfg = store.settings()
         row = conn.execute("SELECT email FROM users WHERE id = %(id)s", {"id": user.user_id}).fetchone()
+        token = _test_unsubscribe_token(store, str(row["email"])) if row is not None else ""
     if campaign is None or row is None:
         raise HTTPException(status_code=404, detail="Not found")
     text = marketing.render_email(
-        campaign["body"], "", cfg["company"], cfg["mailing_address"] or "(add your mailing address)", f"{_base_url(request)}/v1/unsubscribe/example"
+        campaign["body"], "", cfg["company"], cfg["mailing_address"] or "(add your mailing address)", f"{_base_url(request)}/v1/unsubscribe/{token}"
     )
     try:
         mailer.send(str(row["email"]), f"[Test] {campaign['subject']}", text)

@@ -3,6 +3,7 @@
 import { useSession } from "@/features/shell/session-context";
 import { canManageTeam } from "@/features/team/access";
 import { TeamScreen } from "@/features/team/components/TeamScreen";
+import { inviteNotice } from "@/features/team/invite-notice";
 import { type DirectoryDto, toDirectory } from "@/features/team/types";
 import { api } from "@/lib/api";
 import { useCallback, useEffect, useState } from "react";
@@ -31,11 +32,11 @@ export function TeamSettings() {
     setError("");
     setNotice("");
     try {
-      await api("/v1/team/invites", {
+      const created = await api<{ accept_url?: string; emailed?: boolean }>("/v1/team/invites", {
         method: "POST",
         body: JSON.stringify({ email: input.email, role: input.role, full_name: input.fullName }),
       });
-      setNotice("Invitation queued. It is not emailed for real in this environment.");
+      setNotice(inviteNotice(created));
       load();
     } catch {
       setError("Could not send that invitation.");
