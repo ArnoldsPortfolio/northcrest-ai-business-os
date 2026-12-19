@@ -1,18 +1,66 @@
 import { describe, expect, it } from "vitest";
 import { MockBillingAdapter, readTerms } from "../adapters/mock-billing-adapter";
-import { decide, parseStatement, type Pool } from "../bank";
+import { type Pool, decide, parseStatement } from "../bank";
 import { costRecords, discountOffers } from "../finance";
 import { setAside, taxCsv, taxYear } from "../tax";
 import type { Expense, Payable, Receivable } from "../types";
 
 const TODAY = "2031-03-12";
 const bill = (over: Partial<Payable> = {}): Payable =>
-  ({ id: "b1", supplier: "Cascade", number: "B-1", amount: 1000, dueOn: "2031-03-30", receivedOn: "2031-03-08", scheduledFor: null, paidOn: null, state: "awaiting_approval", flags: [], category: "Materials", discountPct: 2, discountDays: 10, daysOverdue: 0, ...over }) as unknown as Payable;
+  ({
+    id: "b1",
+    supplier: "Cascade",
+    number: "B-1",
+    amount: 1000,
+    dueOn: "2031-03-30",
+    receivedOn: "2031-03-08",
+    scheduledFor: null,
+    paidOn: null,
+    state: "awaiting_approval",
+    flags: [],
+    category: "Materials",
+    discountPct: 2,
+    discountDays: 10,
+    daysOverdue: 0,
+    ...over,
+  }) as unknown as Payable;
 const invoice = (over: Partial<Receivable> = {}): Receivable =>
-  ({ id: "i1", number: "INV-1", title: "Job", customer: "Dana", contactId: "c1", state: "paid", total: 1000, balance: 0, paid: 1000, dueOn: "2031-02-20", daysOverdue: 0, issuedOn: "2031-02-01", paidOn: "2031-02-18", flags: [], ...over }) as unknown as Receivable;
+  ({
+    id: "i1",
+    number: "INV-1",
+    title: "Job",
+    customer: "Dana",
+    contactId: "c1",
+    state: "paid",
+    total: 1000,
+    balance: 0,
+    paid: 1000,
+    dueOn: "2031-02-20",
+    daysOverdue: 0,
+    issuedOn: "2031-02-01",
+    paidOn: "2031-02-18",
+    flags: [],
+    ...over,
+  }) as unknown as Receivable;
 const expense = (over: Partial<Expense> = {}): Expense => ({
-  id: "e1", spentOn: "2031-02-05", vendor: "Ridgeline", description: "", amount: 700, category: "Materials", status: "approved", source: "manual", contactId: null, contactName: "",
-  invoiceId: null, invoiceNumber: "", submittedBy: "A", decidedBy: "B", decidedAt: null, rejectReason: "", ownerOnly: false, ...over,
+  id: "e1",
+  spentOn: "2031-02-05",
+  vendor: "Ridgeline",
+  description: "",
+  amount: 700,
+  category: "Materials",
+  status: "approved",
+  source: "manual",
+  contactId: null,
+  contactName: "",
+  invoiceId: null,
+  invoiceNumber: "",
+  submittedBy: "A",
+  decidedBy: "B",
+  decidedAt: null,
+  rejectReason: "",
+  ownerOnly: false,
+  ...over,
 });
 
 describe("early-pay discounts", () => {
@@ -23,7 +71,10 @@ describe("early-pay discounts", () => {
   });
 
   it("shows the saving, the deadline and the yearly return, and holds a flagged bill", () => {
-    const { offers, potential } = discountOffers([bill(), bill({ id: "b2", flags: [{ key: "duplicate", label: "Possible duplicate", detail: "x" }] })], TODAY);
+    const { offers, potential } = discountOffers(
+      [bill(), bill({ id: "b2", flags: [{ key: "duplicate", label: "Possible duplicate", detail: "x" }] })],
+      TODAY,
+    );
     expect(offers[0]).toMatchObject({ id: "b1", deadline: "2031-03-18", daysLeft: 6, saving: 20 });
     expect(offers[0].annualized).toBe(62);
     expect(offers[1].hold).toBe("Review the possible duplicate first.");
@@ -31,7 +82,10 @@ describe("early-pay discounts", () => {
   });
 
   it("counts a passed deadline as missed and ignores paid or term-less bills", () => {
-    const result = discountOffers([bill({ receivedOn: "2031-02-01" }), bill({ id: "p", state: "paid" }), bill({ id: "n", discountPct: 0 })], TODAY);
+    const result = discountOffers(
+      [bill({ receivedOn: "2031-02-01" }), bill({ id: "p", state: "paid" }), bill({ id: "n", discountPct: 0 })],
+      TODAY,
+    );
     expect(result.offers).toHaveLength(0);
     expect(result.missed).toBe(1);
   });
@@ -39,7 +93,9 @@ describe("early-pay discounts", () => {
 
 describe("bank statement", () => {
   it("reads commas, brackets, US dates and skips what it cannot read", () => {
-    const { lines, skipped } = parseStatement('Date,Description,Amount\n2031-03-01,ACH Cascade,-640.00\n3/2/2031,"Deposit, Dana","1,250.50"\n2031-03-03,Fee,(12.00)\nnonsense');
+    const { lines, skipped } = parseStatement(
+      'Date,Description,Amount\n2031-03-01,ACH Cascade,-640.00\n3/2/2031,"Deposit, Dana","1,250.50"\n2031-03-03,Fee,(12.00)\nnonsense',
+    );
     expect(lines.map((line) => [line.postedOn, line.description, line.amount])).toEqual([
       ["2031-03-01", "ACH Cascade", -640],
       ["2031-03-02", "Deposit, Dana", 1250.5],
@@ -48,7 +104,17 @@ describe("bank statement", () => {
     expect(skipped).toEqual([{ line: "nonsense", reason: "No date found" }]);
   });
 
-  const pool = (over: Partial<Pool> = {}): Pool => ({ kind: "invoice", id: "a", sign: 1, cents: 10000, on: "2031-03-01", name: "Elena Marsh", label: "A", open: true, ...over });
+  const pool = (over: Partial<Pool> = {}): Pool => ({
+    kind: "invoice",
+    id: "a",
+    sign: 1,
+    cents: 10000,
+    on: "2031-03-01",
+    name: "Elena Marsh",
+    label: "A",
+    open: true,
+    ...over,
+  });
   const line = { postedOn: "2031-03-03", description: "Deposit", amount: 100 };
 
   it("matches only when one record fits, or the description names one", () => {
@@ -108,8 +174,19 @@ describe("bank flow in demo mode", () => {
 });
 
 describe("tax preparation", () => {
-  const costs = costRecords([expense(), expense({ id: "e2", vendor: "Small Shop", amount: 120, category: "Office" })], [bill({ receivedOn: "2031-02-10", discountPct: 0, amount: 300 })]).costs;
-  const tax = taxYear("2031", [invoice(), invoice({ id: "i2", state: "partially_paid", paidOn: null, paid: 400, total: 900 }), invoice({ id: "i3", paidOn: "2030-12-30" })], costs);
+  const costs = costRecords(
+    [expense(), expense({ id: "e2", vendor: "Small Shop", amount: 120, category: "Office" })],
+    [bill({ receivedOn: "2031-02-10", discountPct: 0, amount: 300 })],
+  ).costs;
+  const tax = taxYear(
+    "2031",
+    [
+      invoice(),
+      invoice({ id: "i2", state: "partially_paid", paidOn: null, paid: 400, total: 900 }),
+      invoice({ id: "i3", paidOn: "2030-12-30" }),
+    ],
+    costs,
+  );
 
   it("counts fully paid invoices in the year and notes partial payments", () => {
     expect(tax.revenue).toBe(1000);

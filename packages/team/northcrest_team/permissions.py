@@ -43,9 +43,7 @@ _GRANTS: dict[str, frozenset[Action]] = {
     "owner": frozenset(Action),
     "admin": _OFFICE,
     "dispatcher": _OFFICE | frozenset({Action.EDIT_WORKFLOWS, Action.READ_FINANCIALS}),
-    "technician": frozenset(
-        {Action.READ_SCHEDULE, Action.VIEW_ASSIGNED_JOBS, Action.UPDATE_JOB_STATUS, Action.USE_ASSISTANT}
-    ),
+    "technician": frozenset({Action.READ_SCHEDULE, Action.VIEW_ASSIGNED_JOBS, Action.UPDATE_JOB_STATUS, Action.USE_ASSISTANT}),
     "platform_admin": frozenset(
         {
             Action.READ_LEADS,

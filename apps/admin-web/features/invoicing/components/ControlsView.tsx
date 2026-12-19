@@ -6,7 +6,17 @@ import type { AuditItem, Automations } from "../types";
 
 type Show = "all" | "people" | "automatic";
 
-export function ControlsView({ automations, audit, onOpen, onOpenExpense }: { automations: Automations; audit: AuditItem[]; onOpen: (kind: "customer" | "supplier", id: string) => void; onOpenExpense: (id: string) => void }) {
+export function ControlsView({
+  automations,
+  audit,
+  onOpen,
+  onOpenExpense,
+}: {
+  automations: Automations;
+  audit: AuditItem[];
+  onOpen: (kind: "customer" | "supplier", id: string) => void;
+  onOpenExpense: (id: string) => void;
+}) {
   const [show, setShow] = useState<Show>("all");
   const { settings, people } = automations;
   const name = (id: string | null) => people.find((person) => person.id === id)?.fullName ?? "Not chosen";
@@ -18,13 +28,29 @@ export function ControlsView({ automations, audit, onOpen, onOpenExpense }: { au
       <div>
         <h2 className="mb-2 text-sm font-medium">Who can approve and pay</h2>
         <dl className="divide-y divide-line rounded-2xl border border-line text-sm">
-          <Row label="Supplier bills go to" value={settings.routing.on ? name(settings.routing.approverUserId) : "Routing is off. Someone must send each bill for approval by hand."} />
-          <Row label={`Bills of ${usd(settings.routing.largeAmount)} or more go to`} value={settings.routing.on ? name(settings.routing.largeApproverUserId) : "Routing is off"} />
+          <Row
+            label="Supplier bills go to"
+            value={
+              settings.routing.on
+                ? name(settings.routing.approverUserId)
+                : "Routing is off. Someone must send each bill for approval by hand."
+            }
+          />
+          <Row
+            label={`Bills of ${usd(settings.routing.largeAmount)} or more go to`}
+            value={settings.routing.on ? name(settings.routing.largeApproverUserId) : "Routing is off"}
+          />
           <Row label="Who can approve a bill" value="The person it is routed to, or an owner. Nobody else." />
           <Row label="Marking a bill paid" value="A person, every time. No automation pays a bill." />
-          <Row label="Expenses" value="An owner can approve any expense. Anyone else can approve one under $500 that they did not submit. A rejection needs a written reason." />
+          <Row
+            label="Expenses"
+            value="An owner can approve any expense. Anyone else can approve one under $500 that they did not submit. A rejection needs a written reason."
+          />
           <Row label="Budgets" value="Only an owner can set or change a budget. Each change is recorded below." />
-          <Row label="Bank lines" value="A line is matched on its own only when exactly one open record has the same amount. A match is evidence and never marks an invoice paid. Every match, unmatch and ignore is recorded below." />
+          <Row
+            label="Bank lines"
+            value="A line is matched on its own only when exactly one open record has the same amount. A match is evidence and never marks an invoice paid. Every match, unmatch and ignore is recorded below."
+          />
           <Row label="Flagged bills" value="Cannot be approved, scheduled or paid until a person writes down the decision." />
         </dl>
       </div>
@@ -32,7 +58,10 @@ export function ControlsView({ automations, audit, onOpen, onOpenExpense }: { au
       <div>
         <h2 className="mb-2 text-sm font-medium">Automations that touch money records</h2>
         <dl className="divide-y divide-line rounded-2xl border border-line text-sm">
-          <Row label="Payment reconciliation" value={`${on(settings.reconcile.on)}. ${settings.reconcile.on ? "Applies a payment only when exactly one open invoice has that balance." : "Every incoming payment waits for a person."}`} />
+          <Row
+            label="Payment reconciliation"
+            value={`${on(settings.reconcile.on)}. ${settings.reconcile.on ? "Applies a payment only when exactly one open invoice has that balance." : "Every incoming payment waits for a person."}`}
+          />
           <Row label="Customer reminders" value={`${on(settings.reminders.on)}. Stop as soon as a payment is recorded.`} />
           <Row label="Recurring invoices" value={`${on(settings.recurring.on)}. New ones start as drafts.`} />
         </dl>
@@ -74,8 +103,17 @@ export function ControlsView({ automations, audit, onOpen, onOpenExpense }: { au
                     {item.kind === "budget" ? "Budget" : item.kind === "bank" ? "Bank line" : "Compliance date"} · {item.who}
                   </p>
                 ) : (
-                  <button type="button" className="min-h-8 text-left text-xs text-muted underline-offset-2 hover:underline" onClick={() => (item.kind === "customer" || item.kind === "supplier" ? onOpen(item.kind, item.subjectId) : onOpenExpense(item.subjectId))}>
-                    {item.kind === "customer" ? "Customer invoice" : item.kind === "supplier" ? "Supplier bill" : "Expense"} {item.number} {item.who ? `· ${item.who}` : ""}
+                  <button
+                    type="button"
+                    className="min-h-8 text-left text-xs text-muted underline-offset-2 hover:underline"
+                    onClick={() =>
+                      item.kind === "customer" || item.kind === "supplier"
+                        ? onOpen(item.kind, item.subjectId)
+                        : onOpenExpense(item.subjectId)
+                    }
+                  >
+                    {item.kind === "customer" ? "Customer invoice" : item.kind === "supplier" ? "Supplier bill" : "Expense"} {item.number}{" "}
+                    {item.who ? `· ${item.who}` : ""}
                   </button>
                 )}
                 {item.detail ? <p className="text-xs text-muted">{item.detail}</p> : null}

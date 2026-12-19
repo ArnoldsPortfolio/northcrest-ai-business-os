@@ -214,13 +214,13 @@ class IntakeStore:
         return self._rows(
             f"""
             WITH ranked AS (
-              SELECT m.*, {LAST10.format(col='m.phone')} AS key,
-                row_number() OVER (PARTITION BY {LAST10.format(col='m.phone')} ORDER BY m.created_at DESC) AS rn
+              SELECT m.*, {LAST10.format(col="m.phone")} AS key,
+                row_number() OVER (PARTITION BY {LAST10.format(col="m.phone")} ORDER BY m.created_at DESC) AS rn
               FROM sms_messages m
             )
             SELECT r.key, r.phone, r.body, r.direction, r.status, r.created_at, r.contact_id,
               (SELECT c.full_name FROM contacts c WHERE c.id = r.contact_id) AS contact_name,
-              (SELECT count(*) FROM sms_messages u WHERE {LAST10.format(col='u.phone')} = r.key AND u.direction = 'in' AND u.read_at IS NULL) AS unread
+              (SELECT count(*) FROM sms_messages u WHERE {LAST10.format(col="u.phone")} = r.key AND u.direction = 'in' AND u.read_at IS NULL) AS unread
             FROM ranked r WHERE r.rn = 1 ORDER BY r.created_at DESC LIMIT 100
             """  # noqa: S608
         )
@@ -248,9 +248,7 @@ class IntakeStore:
         return self._one("SELECT id, full_name, phone FROM contacts WHERE id = %(id)s AND deleted_at IS NULL", {"id": contact_id})
 
     def lead_for_contact(self, contact_id: str) -> dict | None:
-        return self._one(
-            "SELECT id FROM leads WHERE contact_id = %(c)s AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 1", {"c": contact_id}
-        )
+        return self._one("SELECT id FROM leads WHERE contact_id = %(c)s AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 1", {"c": contact_id})
 
     def first_message_candidates(self, delay_minutes: int, now: datetime) -> list[dict]:
         """Leads that came in long enough ago and have not had the first text. Consent is checked by the caller."""
@@ -279,7 +277,7 @@ class IntakeStore:
               AND NOT EXISTS (SELECT 1 FROM sms_messages m WHERE m.lead_id = l.id AND m.automation_key = 'follow_up')
               AND NOT EXISTS (
                 SELECT 1 FROM sms_messages i WHERE i.direction = 'in' AND i.created_at >= first.sent_at
-                  AND {LAST10.format(col='i.phone')} = {LAST10.format(col='c.phone')})
+                  AND {LAST10.format(col="i.phone")} = {LAST10.format(col="c.phone")})
             ORDER BY first.sent_at LIMIT 50
             """,  # noqa: S608
             {"now": now, "d": delay_minutes},

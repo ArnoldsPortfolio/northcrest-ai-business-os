@@ -64,7 +64,12 @@ export function ListToolbar<F extends string>({
             <option value="status">Status</option>
           </select>
         </label>
-        <button type="button" onClick={() => onSort(sort, dir === "asc" ? "desc" : "asc")} className="min-h-9 rounded-xl border border-line px-3 text-xs" aria-label={`Sort ${dir === "asc" ? "ascending" : "descending"}. Switch.`}>
+        <button
+          type="button"
+          onClick={() => onSort(sort, dir === "asc" ? "desc" : "asc")}
+          className="min-h-9 rounded-xl border border-line px-3 text-xs"
+          aria-label={`Sort ${dir === "asc" ? "ascending" : "descending"}. Switch.`}
+        >
           {dir === "asc" ? "Low to high" : "High to low"}
         </button>
       </div>

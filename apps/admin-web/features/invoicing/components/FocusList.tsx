@@ -1,7 +1,7 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/states";
+import { Button } from "@/components/ui/button";
 import { useState } from "react";
 import { buttonLabel, quickRun } from "../actions";
 import { shortDate, usd } from "../format";
@@ -37,7 +37,8 @@ export function FocusList({
     }
   }
 
-  if (items.length === 0) return <EmptyState title="Nothing needs you right now" hint="Overdue, blocked and flagged invoices show up here with the next step." />;
+  if (items.length === 0)
+    return <EmptyState title="Nothing needs you right now" hint="Overdue, blocked and flagged invoices show up here with the next step." />;
   return (
     <section aria-label="Do next">
       <ErrorLine text={error} />

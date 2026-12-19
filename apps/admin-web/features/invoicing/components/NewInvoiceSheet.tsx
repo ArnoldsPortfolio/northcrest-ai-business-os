@@ -8,7 +8,13 @@ import type { BillingPort } from "../ports";
 import type { Sources } from "../types";
 import { ErrorLine, useAction } from "./bits";
 
-export function NewInvoiceSheet({ open, port, sources, onClose, onCreated }: { open: boolean; port: BillingPort; sources: Sources | null; onClose: () => void; onCreated: (message: string, id: string) => void }) {
+export function NewInvoiceSheet({
+  open,
+  port,
+  sources,
+  onClose,
+  onCreated,
+}: { open: boolean; port: BillingPort; sources: Sources | null; onClose: () => void; onCreated: (message: string, id: string) => void }) {
   return (
     <Sheet open={open} onOpenChange={(next) => (next ? null : onClose())}>
       {open ? (
@@ -34,14 +40,24 @@ function Form({ port, sources, onCreated }: { port: BillingPort; sources: Source
   const quote = sources.quotes.find((item) => item.id === quoteId);
 
   async function submit(sendNow: boolean) {
-    const input = mode === "estimate" ? { quoteId, netDays: Number(netDays), sendNow, onlinePayment: online } : { contactId, title, amount: Number(amount), netDays: Number(netDays), sendNow, onlinePayment: online };
+    const input =
+      mode === "estimate"
+        ? { quoteId, netDays: Number(netDays), sendNow, onlinePayment: online }
+        : { contactId, title, amount: Number(amount), netDays: Number(netDays), sendNow, onlinePayment: online };
     const result = await run(async () => {
       const made = await port.createInvoice(input);
       if (repeat && mode === "customer") {
         const start = new Date();
         start.setUTCMonth(start.getUTCMonth() + (repeat === "quarterly" ? 3 : repeat === "monthly" ? 1 : 0));
         if (repeat === "weekly") start.setUTCDate(start.getUTCDate() + 7);
-        await port.createRecurring({ contactId, title, amount: Number(amount), cadence: repeat, startOn: start.toISOString().slice(0, 10), netDays: Number(netDays) });
+        await port.createRecurring({
+          contactId,
+          title,
+          amount: Number(amount),
+          cadence: repeat,
+          startOn: start.toISOString().slice(0, 10),
+          netDays: Number(netDays),
+        });
         return { ...made, message: `${made.message}. Repeats ${repeat}.` };
       }
       return made;
@@ -97,7 +113,15 @@ function Form({ port, sources, onCreated }: { port: BillingPort; sources: Source
           </label>
           <label className="block text-sm">
             Amount
-            <input className={FIELD} type="number" min="0.01" step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} required />
+            <input
+              className={FIELD}
+              type="number"
+              min="0.01"
+              step="0.01"
+              value={amount}
+              onChange={(event) => setAmount(event.target.value)}
+              required
+            />
           </label>
         </>
       )}

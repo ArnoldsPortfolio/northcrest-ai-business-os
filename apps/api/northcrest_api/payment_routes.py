@@ -108,8 +108,13 @@ def apply_paid(paid: dict) -> str:
         added = store.add_payment(
             paid["invoice_id"],
             {
-                "amount": paid["amount"], "status": "succeeded", "kind": "payment", "method": "card", "note": "Paid online",
-                "received_on": now.date(), "external_id": paid["external_id"] or None,
+                "amount": paid["amount"],
+                "status": "succeeded",
+                "kind": "payment",
+                "method": "card",
+                "note": "Paid online",
+                "received_on": now.date(),
+                "external_id": paid["external_id"] or None,
             },
         )
         if not added:

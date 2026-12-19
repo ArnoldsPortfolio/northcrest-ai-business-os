@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
 import type { AgentCatalogResponse } from "@/features/assistant/types";
 import { oneReply } from "@/features/assistant/view-models";
+import { describe, expect, it } from "vitest";
 import { agentChips, chatHref, departmentFor } from "../chips";
 import { draftFromReply } from "../drafts";
 import { readDepartmentGate } from "../open-chat";
@@ -25,7 +25,15 @@ describe("agent chats", () => {
 
   it("reads a department gate without turning it on", () => {
     const catalog = {
-      personal: { key: "personal-assistant", name: "Personal Assistant", kind: "personal", department: null, enabled: true, voice: "Hailey", tools: [] },
+      personal: {
+        key: "personal-assistant",
+        name: "Personal Assistant",
+        kind: "personal",
+        department: null,
+        enabled: true,
+        voice: "Hailey",
+        tools: [],
+      },
       departments: [{ key: "sales", name: "Sales", kind: "department", department: "sales", enabled: false, voice: "Hailey", tools: [] }],
     } as AgentCatalogResponse;
     expect(readDepartmentGate(catalog, "sales-lead-follow-up")).toEqual({ key: "sales", name: "Sales", enabled: false });

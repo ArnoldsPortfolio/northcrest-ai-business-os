@@ -2,10 +2,10 @@
 
 import { useMemo, useState } from "react";
 import { FIELD, shortDate, usd } from "../format";
-import { buildForecast, DEFAULT_FORECAST, type ForecastOptions } from "../insights";
+import { DEFAULT_FORECAST, type ForecastOptions, buildForecast } from "../insights";
 import type { Payable, Receivable } from "../types";
-import { Hatch } from "./bits";
 import { ScenarioPanel } from "./ScenarioPanel";
+import { Hatch } from "./bits";
 
 type Open = (kind: "customer" | "supplier", id: string) => void;
 const PRESETS: { label: string; apply: Partial<ForecastOptions> }[] = [
@@ -14,13 +14,35 @@ const PRESETS: { label: string; apply: Partial<ForecastOptions> }[] = [
   { label: "I pay bills 15 days later", apply: { lateDays: 0, delayBillDays: 15 } },
 ];
 
-export function ForecastView({ receivables, payables, today, cash, onCash, averageRevenue, onOpen }: { receivables: Receivable[]; payables: Payable[]; today: string; cash: string; onCash: (value: string) => void; averageRevenue: number; onOpen: Open }) {
+export function ForecastView({
+  receivables,
+  payables,
+  today,
+  cash,
+  onCash,
+  averageRevenue,
+  onOpen,
+}: {
+  receivables: Receivable[];
+  payables: Payable[];
+  today: string;
+  cash: string;
+  onCash: (value: string) => void;
+  averageRevenue: number;
+  onOpen: Open;
+}) {
   const [options, setOptions] = useState<ForecastOptions>(DEFAULT_FORECAST);
   const [picked, setPicked] = useState<number | null>(null);
   const opening = cash.trim() === "" || Number.isNaN(Number(cash)) ? null : Number(cash);
   const live = { ...options, opening };
-  const forecast = useMemo(() => buildForecast(receivables, payables, today, live), [receivables, payables, today, live.lateDays, live.delayBillDays, live.includeDisputed, live.opening]); // eslint-disable-line react-hooks/exhaustive-deps
-  const base = useMemo(() => buildForecast(receivables, payables, today, { ...DEFAULT_FORECAST, opening }), [receivables, payables, today, opening]);
+  const forecast = useMemo(
+    () => buildForecast(receivables, payables, today, live),
+    [receivables, payables, today, live.lateDays, live.delayBillDays, live.includeDisputed, live.opening],
+  ); // eslint-disable-line react-hooks/exhaustive-deps
+  const base = useMemo(
+    () => buildForecast(receivables, payables, today, { ...DEFAULT_FORECAST, opening }),
+    [receivables, payables, today, opening],
+  );
   const scale = Math.max(1, ...forecast.weeks.flatMap((week) => [week.inflow, week.outflow]));
   const week = picked === null ? null : forecast.weeks[picked];
   const changed = options.lateDays !== 0 || options.delayBillDays !== 0 || options.includeDisputed;
@@ -29,17 +51,29 @@ export function ForecastView({ receivables, payables, today, cash, onCash, avera
     <section aria-label="Cash forecast" className="space-y-4">
       <div>
         <h2 className="text-sm font-medium">Next 13 weeks</h2>
-        <p className="text-xs text-muted">Built from the invoices and bills you have today. Open any week to see exactly which ones are in it, and why.</p>
+        <p className="text-xs text-muted">
+          Built from the invoices and bills you have today. Open any week to see exactly which ones are in it, and why.
+        </p>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-3">
         <label className="text-xs text-muted">
           Cash on hand today (you type it)
-          <input className={FIELD} inputMode="decimal" placeholder="Optional" value={cash} onChange={(event) => onCash(event.target.value)} />
+          <input
+            className={FIELD}
+            inputMode="decimal"
+            placeholder="Optional"
+            value={cash}
+            onChange={(event) => onCash(event.target.value)}
+          />
         </label>
         <label className="text-xs text-muted">
           What if customers pay later?
-          <select className={FIELD} value={options.lateDays} onChange={(event) => setOptions({ ...options, lateDays: Number(event.target.value) })}>
+          <select
+            className={FIELD}
+            value={options.lateDays}
+            onChange={(event) => setOptions({ ...options, lateDays: Number(event.target.value) })}
+          >
             <option value={0}>As they usually do</option>
             <option value={15}>15 days later still</option>
             <option value={30}>30 days later still</option>
@@ -47,7 +81,11 @@ export function ForecastView({ receivables, payables, today, cash, onCash, avera
         </label>
         <label className="text-xs text-muted">
           What if you pay bills later?
-          <select className={FIELD} value={options.delayBillDays} onChange={(event) => setOptions({ ...options, delayBillDays: Number(event.target.value) })}>
+          <select
+            className={FIELD}
+            value={options.delayBillDays}
+            onChange={(event) => setOptions({ ...options, delayBillDays: Number(event.target.value) })}
+          >
             <option value={0}>On the due date</option>
             <option value={15}>15 days later</option>
             <option value={30}>30 days later</option>
@@ -56,20 +94,41 @@ export function ForecastView({ receivables, payables, today, cash, onCash, avera
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {PRESETS.map((preset) => (
-          <button key={preset.label} type="button" className="min-h-9 rounded-full border border-line px-3 text-xs text-muted hover:text-ink" onClick={() => setOptions({ ...options, ...preset.apply })}>
+          <button
+            key={preset.label}
+            type="button"
+            className="min-h-9 rounded-full border border-line px-3 text-xs text-muted hover:text-ink"
+            onClick={() => setOptions({ ...options, ...preset.apply })}
+          >
             {preset.label}
           </button>
         ))}
         <label className="flex min-h-9 items-center gap-2 text-xs text-muted">
-          <input type="checkbox" checked={options.includeDisputed} onChange={(event) => setOptions({ ...options, includeDisputed: event.target.checked })} />
+          <input
+            type="checkbox"
+            checked={options.includeDisputed}
+            onChange={(event) => setOptions({ ...options, includeDisputed: event.target.checked })}
+          />
           Count disputed invoices
         </label>
       </div>
 
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Stat label="Expected in" value={usd(forecast.inflow)} hint={changed ? `${diff(forecast.inflow - base.inflow)} vs as things stand` : "13 weeks"} />
-        <Stat label="Expected out" value={usd(forecast.outflow)} hint={changed ? `${diff(forecast.outflow - base.outflow)} vs as things stand` : "13 weeks"} />
-        <Stat label="Net" value={usd(forecast.net)} hint={changed ? `${diff(forecast.net - base.net)} vs as things stand` : "In minus out"} />
+        <Stat
+          label="Expected in"
+          value={usd(forecast.inflow)}
+          hint={changed ? `${diff(forecast.inflow - base.inflow)} vs as things stand` : "13 weeks"}
+        />
+        <Stat
+          label="Expected out"
+          value={usd(forecast.outflow)}
+          hint={changed ? `${diff(forecast.outflow - base.outflow)} vs as things stand` : "13 weeks"}
+        />
+        <Stat
+          label="Net"
+          value={usd(forecast.net)}
+          hint={changed ? `${diff(forecast.net - base.net)} vs as things stand` : "In minus out"}
+        />
         <Stat
           label="Lowest cash"
           value={forecast.lowest ? usd(forecast.lowest.amount) : "Type cash on hand"}
@@ -98,7 +157,10 @@ export function ForecastView({ receivables, payables, today, cash, onCash, avera
                   className={`flex w-14 flex-col items-center rounded-lg px-1 py-1 ${active ? "bg-ink/10" : "hover:bg-ink/5"} ${empty ? "opacity-40" : ""}`}
                 >
                   <span className="flex h-16 w-8 items-end">
-                    <span className="relative w-full overflow-hidden rounded-t-md border border-ink" style={{ height: `${(item.inflow / scale) * 100}%` }}>
+                    <span
+                      className="relative w-full overflow-hidden rounded-t-md border border-ink"
+                      style={{ height: `${(item.inflow / scale) * 100}%` }}
+                    >
                       <Hatch />
                     </span>
                   </span>
@@ -107,14 +169,20 @@ export function ForecastView({ receivables, payables, today, cash, onCash, avera
                     <span className="w-full rounded-b-md bg-ink" style={{ height: `${(item.outflow / scale) * 100}%` }} />
                   </span>
                   <span className="mt-1 text-[10px] text-muted">{shortDate(item.start)}</span>
-                  {item.running !== null ? <span className={`text-[10px] tabular-nums ${item.running < 0 ? "font-semibold" : "text-muted"}`}>{usd(Math.round(item.running))}</span> : null}
+                  {item.running !== null ? (
+                    <span className={`text-[10px] tabular-nums ${item.running < 0 ? "font-semibold" : "text-muted"}`}>
+                      {usd(Math.round(item.running))}
+                    </span>
+                  ) : null}
                 </button>
               </li>
             );
           })}
         </ol>
       </div>
-      <p className="text-xs text-muted">Hatched, above the line: money expected in. Solid, below: bills going out. Both are expectations, not money in the bank.</p>
+      <p className="text-xs text-muted">
+        Hatched, above the line: money expected in. Solid, below: bills going out. Both are expectations, not money in the bank.
+      </p>
 
       {week ? (
         <div className="rounded-2xl border border-line p-4" role="region" aria-label={`Week ${week.index + 1} detail`}>
@@ -125,7 +193,11 @@ export function ForecastView({ receivables, payables, today, cash, onCash, avera
             {week.items.map((item) => (
               <li key={`${item.kind}-${item.id}`} className="flex flex-wrap items-start justify-between gap-2 py-2">
                 <div className="min-w-0 flex-1">
-                  <button type="button" className="min-h-8 text-left text-sm font-medium underline-offset-2 hover:underline" onClick={() => onOpen(item.kind, item.id)}>
+                  <button
+                    type="button"
+                    className="min-h-8 text-left text-sm font-medium underline-offset-2 hover:underline"
+                    onClick={() => onOpen(item.kind, item.id)}
+                  >
                     {item.kind === "customer" ? "In" : "Out"} · {item.label}
                   </button>
                   <p className="text-xs text-muted">{item.why}</p>
@@ -144,7 +216,11 @@ export function ForecastView({ receivables, payables, today, cash, onCash, avera
             {forecast.left.map((item) => (
               <li key={`${item.kind}-${item.id}`} className="flex flex-wrap items-start justify-between gap-2 py-2">
                 <div className="min-w-0 flex-1">
-                  <button type="button" className="min-h-8 text-left text-sm underline-offset-2 hover:underline" onClick={() => onOpen(item.kind, item.id)}>
+                  <button
+                    type="button"
+                    className="min-h-8 text-left text-sm underline-offset-2 hover:underline"
+                    onClick={() => onOpen(item.kind, item.id)}
+                  >
                     {item.label}
                   </button>
                   <p className="text-xs text-muted">{item.reason}</p>

@@ -46,7 +46,10 @@ export function SendConfirm({
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-sm font-medium">Review & send</p>
-          <p className="text-xs text-muted">Nothing goes out until you confirm. A contact with no grant for that channel is not contacted. This records the message. It does not place a live text, email, or call.</p>
+          <p className="text-xs text-muted">
+            Nothing goes out until you confirm. A contact with no grant for that channel is not contacted. This records the message. It does
+            not place a live text, email, or call.
+          </p>
         </div>
         <button type="button" className="text-sm text-muted" onClick={onClose}>
           Close
@@ -79,8 +82,7 @@ export function SendConfirm({
         className="min-h-16 w-full rounded-2xl border border-ink/15 bg-transparent px-3 py-2 text-sm"
       />
       <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={confirm} onChange={(event) => setConfirm(event.target.checked)} />
-        I confirm this send
+        <input type="checkbox" checked={confirm} onChange={(event) => setConfirm(event.target.checked)} />I confirm this send
       </label>
       <button type="submit" disabled={pending} className="rounded-full bg-ink px-3 py-1.5 text-sm text-paper disabled:opacity-50">
         Confirm send

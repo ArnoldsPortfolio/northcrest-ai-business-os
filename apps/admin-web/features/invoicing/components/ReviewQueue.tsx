@@ -1,7 +1,7 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/states";
+import { Button } from "@/components/ui/button";
 import { useState } from "react";
 import { FIELD, shortDate, usd } from "../format";
 import type { BillingPort } from "../ports";
@@ -26,7 +26,9 @@ export function ReviewQueue({
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-sm font-medium">Waiting for a person</h2>
-          <p className="text-xs text-muted">Disputes, duplicates, mismatches, missing details and uncertain payment matches. Nothing here is resolved automatically.</p>
+          <p className="text-xs text-muted">
+            Disputes, duplicates, mismatches, missing details and uncertain payment matches. Nothing here is resolved automatically.
+          </p>
         </div>
         <div className="flex gap-2">
           <Button type="button" size="sm" variant="outline" onClick={() => onList("customers")}>
@@ -50,7 +52,17 @@ export function ReviewQueue({
   );
 }
 
-function Row({ item, port, onOpen, onDone }: { item: ReviewItem; port: BillingPort; onOpen: (kind: "customer" | "supplier", id: string) => void; onDone: (message: string) => void }) {
+function Row({
+  item,
+  port,
+  onOpen,
+  onDone,
+}: {
+  item: ReviewItem;
+  port: BillingPort;
+  onOpen: (kind: "customer" | "supplier", id: string) => void;
+  onDone: (message: string) => void;
+}) {
   return (
     <li className="space-y-2 px-4 py-3">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -85,7 +97,12 @@ function PaymentMatch({ item, port, onDone }: { item: ReviewItem; port: BillingP
   return (
     <div className="rounded-2xl border border-dashed border-ink/40 p-3">
       <p className="text-xs text-muted">
-        Received {shortDate(suggestion.receivedOn)} · {suggestion.verdict === "confident" ? "Suggested match" : suggestion.verdict === "ambiguous" ? "More than one possible match" : "No exact match"}
+        Received {shortDate(suggestion.receivedOn)} ·{" "}
+        {suggestion.verdict === "confident"
+          ? "Suggested match"
+          : suggestion.verdict === "ambiguous"
+            ? "More than one possible match"
+            : "No exact match"}
       </p>
       <div className="mt-1 flex flex-wrap items-end gap-2">
         <label className="min-w-0 flex-1 text-xs text-muted">
@@ -99,13 +116,19 @@ function PaymentMatch({ item, port, onDone }: { item: ReviewItem; port: BillingP
             ))}
           </select>
         </label>
-        <Button type="button" size="sm" disabled={pending || !picked} onClick={() => run(() => port.reconcile(item.id, picked)).then((r) => r && onDone(r.message))}>
+        <Button
+          type="button"
+          size="sm"
+          disabled={pending || !picked}
+          onClick={() => run(() => port.reconcile(item.id, picked)).then((r) => r && onDone(r.message))}
+        >
           {pending ? "Applying" : "Confirm match"}
         </Button>
       </div>
       {chosen ? (
         <p className="mt-1 text-xs text-muted">
-          Why: payment {usd(item.amount)} {chosen.balance === item.amount ? "equals" : "does not equal"} the {usd(chosen.balance)} still owed on {chosen.number}.
+          Why: payment {usd(item.amount)} {chosen.balance === item.amount ? "equals" : "does not equal"} the {usd(chosen.balance)} still
+          owed on {chosen.number}.
         </p>
       ) : null}
       <ErrorLine text={error} />

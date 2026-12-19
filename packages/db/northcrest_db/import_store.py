@@ -16,9 +16,7 @@ class ImportStore:
         from northcrest_core.consent import address_key
 
         rows = []
-        for row in self._conn.execute(
-            "SELECT id, phone, email FROM contacts WHERE deleted_at IS NULL"
-        ).fetchall():
+        for row in self._conn.execute("SELECT id, phone, email FROM contacts WHERE deleted_at IS NULL").fetchall():
             item = dict(row)
             item["phone_key"] = address_key("sms", item.get("phone") or "")
             item["email_key"] = address_key("email", item.get("email") or "")

@@ -1,11 +1,11 @@
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { useState } from "react";
-import { DeleteRow, MoveRow } from "./entry-actions";
 import { isoToLocalInput, zonedInputToIso } from "../clock";
 import { quarterLabel, statusWord } from "../place";
 import type { DispatchPort } from "../ports";
 import type { GoalInput, GoalItem, GoalStatus, JobItem, MeetingCalendar, MeetingInput, MeetingItem } from "../types";
+import { DeleteRow, MoveRow } from "./entry-actions";
 
 const FIELD = "mt-1 w-full rounded-xl border border-line bg-[var(--card)] px-3 py-2 text-sm";
 

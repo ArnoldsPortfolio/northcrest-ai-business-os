@@ -194,9 +194,7 @@ class AssistantService:
             "trace": list(final.get("verifier_trace") or []),
         }
 
-    def iter_live(
-        self, role: str, user_id: str, thread_id: str, text: str, modality: str, edit_message_id: str | None = None
-    ) -> Iterator[str | dict]:
+    def iter_live(self, role: str, user_id: str, thread_id: str, text: str, modality: str, edit_message_id: str | None = None) -> Iterator[str | dict]:
         self._require(role)
         row = self._require_thread(user_id, thread_id)
         spec = self._known(row.agent_key)

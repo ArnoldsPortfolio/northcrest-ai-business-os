@@ -8,15 +8,38 @@ import type { Close, Go } from "../insights";
 import type { ComplianceInput, ComplianceItem, ComplianceKind } from "../types";
 import { Collapse, ErrorLine, useAction } from "./bits";
 
-export function CloseView({ close, onGo, compliance, today, onAdd, onToggle }: { close: Close; onGo: (go: Go) => void; compliance: ComplianceItem[]; today: string; onAdd: (input: ComplianceInput) => Promise<unknown>; onToggle: (id: string, done: boolean) => Promise<unknown> }) {
+export function CloseView({
+  close,
+  onGo,
+  compliance,
+  today,
+  onAdd,
+  onToggle,
+}: {
+  close: Close;
+  onGo: (go: Go) => void;
+  compliance: ComplianceItem[];
+  today: string;
+  onAdd: (input: ComplianceInput) => Promise<unknown>;
+  onToggle: (id: string, done: boolean) => Promise<unknown>;
+}) {
   const total = close.tasks.length;
   return (
     <section aria-label="Month-end close" className="space-y-4">
       <div>
         <h2 className="text-sm font-medium">Month-end checklist</h2>
-        <p className="text-xs text-muted">Each task is checked off by the records themselves: it is done when nothing is left to fix. Last full month: {close.month}.</p>
+        <p className="text-xs text-muted">
+          Each task is checked off by the records themselves: it is done when nothing is left to fix. Last full month: {close.month}.
+        </p>
       </div>
-      <div role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={close.done} aria-label="Tasks done" className="h-2 overflow-hidden rounded-full border border-line">
+      <div
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={total}
+        aria-valuenow={close.done}
+        aria-label="Tasks done"
+        className="h-2 overflow-hidden rounded-full border border-line"
+      >
         <div className="h-full bg-ink" style={{ width: `${(close.done / Math.max(total, 1)) * 100}%` }} />
       </div>
       <p className="text-xs text-muted">
@@ -25,7 +48,10 @@ export function CloseView({ close, onGo, compliance, today, onAdd, onToggle }: {
       <ul className="divide-y divide-line rounded-2xl border border-line">
         {close.tasks.map((task) => (
           <li key={task.key} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-            <span aria-hidden className={`flex size-5 shrink-0 items-center justify-center rounded-full border text-[11px] ${task.done ? "border-ink bg-ink text-paper" : "border-line"}`}>
+            <span
+              aria-hidden
+              className={`flex size-5 shrink-0 items-center justify-center rounded-full border text-[11px] ${task.done ? "border-ink bg-ink text-paper" : "border-line"}`}
+            >
               {task.done ? "✓" : ""}
             </span>
             <div className="min-w-0 flex-1">
@@ -34,7 +60,9 @@ export function CloseView({ close, onGo, compliance, today, onAdd, onToggle }: {
                 <span className="sr-only">{task.done ? " (done)" : " (open)"}</span>
               </p>
               <p className="text-xs text-muted">
-                {task.done ? "Nothing left." : `${task.count} item${task.count === 1 ? "" : "s"} · ${usd(task.amount)} · Owner: ${task.owner}. ${task.why}`}
+                {task.done
+                  ? "Nothing left."
+                  : `${task.count} item${task.count === 1 ? "" : "s"} · ${usd(task.amount)} · Owner: ${task.owner}. ${task.why}`}
               </p>
             </div>
             {task.done ? null : (
@@ -73,7 +101,17 @@ const KINDS: { id: ComplianceKind; label: string }[] = [
   { id: "other", label: "Other" },
 ];
 
-function Compliance({ items, today, onAdd, onToggle }: { items: ComplianceItem[]; today: string; onAdd: (input: ComplianceInput) => Promise<unknown>; onToggle: (id: string, done: boolean) => Promise<unknown> }) {
+function Compliance({
+  items,
+  today,
+  onAdd,
+  onToggle,
+}: {
+  items: ComplianceItem[];
+  today: string;
+  onAdd: (input: ComplianceInput) => Promise<unknown>;
+  onToggle: (id: string, done: boolean) => Promise<unknown>;
+}) {
   const { pending, error, run } = useAction();
   const [title, setTitle] = useState("");
   const [kind, setKind] = useState<ComplianceKind>("tax");
@@ -91,7 +129,9 @@ function Compliance({ items, today, onAdd, onToggle }: { items: ComplianceItem[]
   return (
     <section aria-label="Tax and compliance dates" className="space-y-2">
       <h3 className="text-sm font-medium">Tax and compliance dates</h3>
-      <p className="text-xs text-muted">You enter the date. These reminders do not know your tax rules, so confirm every date and amount with your accountant.</p>
+      <p className="text-xs text-muted">
+        You enter the date. These reminders do not know your tax rules, so confirm every date and amount with your accountant.
+      </p>
       {items.length === 0 ? (
         <p className="rounded-2xl border border-line px-4 py-3 text-sm text-muted">No dates yet.</p>
       ) : (
@@ -104,7 +144,9 @@ function Compliance({ items, today, onAdd, onToggle }: { items: ComplianceItem[]
                 <div className="min-w-0 flex-1">
                   <p className={`text-sm font-medium ${item.done ? "text-muted line-through" : ""}`}>
                     {item.title}
-                    <span className="ml-2 rounded-full border border-line px-2 py-0.5 text-[10px] font-normal text-muted">{KINDS.find((entry) => entry.id === item.kind)?.label}</span>
+                    <span className="ml-2 rounded-full border border-line px-2 py-0.5 text-[10px] font-normal text-muted">
+                      {KINDS.find((entry) => entry.id === item.kind)?.label}
+                    </span>
                   </p>
                   <p className="text-xs text-muted">
                     <span className={state === "overdue" ? "font-semibold text-ink" : ""}>
@@ -114,7 +156,14 @@ function Compliance({ items, today, onAdd, onToggle }: { items: ComplianceItem[]
                     {item.note ? ` · ${item.note}` : ""}
                   </p>
                 </div>
-                <Button type="button" size="sm" variant="outline" className="min-h-11 lg:min-h-0" disabled={pending} onClick={() => run(() => onToggle(item.id, !item.done))}>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="min-h-11 lg:min-h-0"
+                  disabled={pending}
+                  onClick={() => run(() => onToggle(item.id, !item.done))}
+                >
                   {item.done ? "Reopen" : "Mark done"}
                 </Button>
               </li>

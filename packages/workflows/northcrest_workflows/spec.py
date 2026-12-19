@@ -136,11 +136,7 @@ def project(spec: WorkflowSpec) -> tuple[list[dict], list[dict]]:
     chosen = [node for node in spec.nodes if node.kind == "flow" and _FLOW.match(node.node_key)]
     ids = {node.id for node in chosen}
     nodes = [_projected(node) for node in chosen]
-    edges = [
-        {"source_key": edge.source, "target_key": edge.target}
-        for edge in spec.edges
-        if edge.source in ids and edge.target in ids
-    ]
+    edges = [{"source_key": edge.source, "target_key": edge.target} for edge in spec.edges if edge.source in ids and edge.target in ids]
     return nodes, edges
 
 

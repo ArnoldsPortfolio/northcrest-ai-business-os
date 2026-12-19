@@ -31,10 +31,7 @@ def _agent_docs_source() -> Path:
     marker = source / _CONSTITUTION
     if marker.is_file():
         return source
-    raise FileNotFoundError(
-        "Cannot package governing documents. "
-        f"Expected {marker}. Copy docs/agents before pip install."
-    )
+    raise FileNotFoundError(f"Cannot package governing documents. Expected {marker}. Copy docs/agents before pip install.")
 
 
 setup(cmdclass={"build_py": BuildPyWithAgentDocs})

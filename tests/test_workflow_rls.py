@@ -60,9 +60,7 @@ def test_workflows_and_runs_stay_inside_the_tenant() -> None:
         store.sync(registry)
         own = {row["id"] for row in store.list_definitions()}
     with tenant_connection(APP, summit) as conn:
-        theirs = conn.execute(
-            "SELECT tenant_id FROM workflow_node_definitions WHERE node_key = 'F1' AND deleted_at IS NULL"
-        ).fetchone()
+        theirs = conn.execute("SELECT tenant_id FROM workflow_node_definitions WHERE node_key = 'F1' AND deleted_at IS NULL").fetchone()
     assert "F1" in own
     assert str(theirs["tenant_id"]) == summit
 

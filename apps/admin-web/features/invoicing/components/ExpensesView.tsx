@@ -1,13 +1,13 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { money, type BudgetView } from "../finance";
+import { Button } from "@/components/ui/button";
+import { type BudgetView, money } from "../finance";
 import { shortDate } from "../format";
 import type { BillingPort } from "../ports";
 import type { Budget, Expense, ExpenseBoard } from "../types";
-import { ErrorLine, useAction } from "./bits";
 import { BudgetPanel } from "./BudgetPanel";
+import { ErrorLine, useAction } from "./bits";
 
 export type ExpenseFilter = "submitted" | "approved" | "rejected" | "all";
 const FILTERS: { id: ExpenseFilter; label: string }[] = [
@@ -60,8 +60,15 @@ export function ExpensesView({
             Add expense
           </Button>
         </div>
-        <p className="mb-2 text-xs text-muted">An expense counts toward costs and budgets only once it is approved. An owner approves any expense; anyone else can approve one under {money(board.ownerOnlyOver)} that they did not submit.</p>
-        <div role="group" aria-label="Status" className="-mx-1 mb-3 flex gap-1.5 overflow-x-auto px-1 pb-1 md:flex-wrap md:overflow-visible">
+        <p className="mb-2 text-xs text-muted">
+          An expense counts toward costs and budgets only once it is approved. An owner approves any expense; anyone else can approve one
+          under {money(board.ownerOnlyOver)} that they did not submit.
+        </p>
+        <div
+          role="group"
+          aria-label="Status"
+          className="-mx-1 mb-3 flex gap-1.5 overflow-x-auto px-1 pb-1 md:flex-wrap md:overflow-visible"
+        >
           {FILTERS.map((item) => (
             <button
               key={item.id}
@@ -76,7 +83,9 @@ export function ExpensesView({
         </div>
         <ErrorLine text={error} />
         {rows.length === 0 ? (
-          <p className="rounded-2xl border border-line px-4 py-6 text-center text-sm text-muted">{filter === "submitted" ? "Nothing is waiting for approval." : "No expenses here."}</p>
+          <p className="rounded-2xl border border-line px-4 py-6 text-center text-sm text-muted">
+            {filter === "submitted" ? "Nothing is waiting for approval." : "No expenses here."}
+          </p>
         ) : (
           <ul className="divide-y divide-line rounded-2xl border border-line">
             {rows.map((row) => (
@@ -89,7 +98,9 @@ export function ExpensesView({
                 </button>
                 <span className="text-right text-sm tabular-nums">{money(row.amount)}</span>
                 <span className="col-span-2 flex flex-wrap items-center gap-2 text-xs text-muted">
-                  <Badge tone={row.status === "approved" ? "good" : row.status === "rejected" ? "bad" : "warn"}>{row.status === "submitted" ? "Needs approval" : row.status === "approved" ? "Approved" : "Rejected"}</Badge>
+                  <Badge tone={row.status === "approved" ? "good" : row.status === "rejected" ? "bad" : "warn"}>
+                    {row.status === "submitted" ? "Needs approval" : row.status === "approved" ? "Approved" : "Rejected"}
+                  </Badge>
                   <span>{row.category}</span>
                   {row.invoiceNumber || row.contactName ? <span>Job: {row.invoiceNumber || row.contactName}</span> : <span>No job</span>}
                   {row.ownerOnly && row.status === "submitted" ? <span>Owner only</span> : null}
@@ -97,10 +108,22 @@ export function ExpensesView({
                 </span>
                 {row.status === "submitted" ? (
                   <span className="col-span-2 flex gap-2">
-                    <Button type="button" size="sm" className="min-h-11 flex-1 sm:flex-none lg:min-h-0" disabled={pending} onClick={() => approve(row)}>
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="min-h-11 flex-1 sm:flex-none lg:min-h-0"
+                      disabled={pending}
+                      onClick={() => approve(row)}
+                    >
                       Approve
                     </Button>
-                    <Button type="button" size="sm" variant="outline" className="min-h-11 flex-1 sm:flex-none lg:min-h-0" onClick={() => onOpen(row.id)}>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="min-h-11 flex-1 sm:flex-none lg:min-h-0"
+                      onClick={() => onOpen(row.id)}
+                    >
                       Review
                     </Button>
                   </span>

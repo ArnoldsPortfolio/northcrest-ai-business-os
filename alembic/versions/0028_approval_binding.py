@@ -32,7 +32,5 @@ def downgrade() -> None:
     op.execute("ALTER TABLE action_log DROP COLUMN IF EXISTS idempotency_key")
     op.execute("UPDATE assistant_actions SET status = 'cancelled' WHERE status = 'expired'")
     op.execute("ALTER TABLE assistant_actions DROP CONSTRAINT IF EXISTS assistant_actions_status_check")
-    op.execute(
-        "ALTER TABLE assistant_actions ADD CONSTRAINT assistant_actions_status_check CHECK (status IN ('proposed', 'done', 'failed', 'cancelled'))"
-    )
+    op.execute("ALTER TABLE assistant_actions ADD CONSTRAINT assistant_actions_status_check CHECK (status IN ('proposed', 'done', 'failed', 'cancelled'))")
     op.execute("ALTER TABLE assistant_actions DROP COLUMN IF EXISTS deferred_until, DROP COLUMN IF EXISTS expires_at, DROP COLUMN IF EXISTS payload_hash")

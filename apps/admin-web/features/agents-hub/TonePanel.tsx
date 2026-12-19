@@ -78,7 +78,11 @@ export function TonePanel({
               className="min-w-0 flex-1 rounded-full border border-ink/15 bg-transparent px-3 py-2 text-sm text-ink"
               placeholder="Short descriptor"
             />
-            <button type="submit" disabled={pending || descriptor.trim() === ""} className="rounded-full bg-ink px-3 py-2 text-sm text-paper">
+            <button
+              type="submit"
+              disabled={pending || descriptor.trim() === ""}
+              className="rounded-full bg-ink px-3 py-2 text-sm text-paper"
+            >
               Save
             </button>
           </form>

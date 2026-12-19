@@ -19,11 +19,22 @@ describe("message queue", () => {
   });
 
   it("removes one message by id", () => {
-    expect(dequeue([{ id: "a", text: "x" }, { id: "b", text: "y" }], "a")).toEqual([{ id: "b", text: "y" }]);
+    expect(
+      dequeue(
+        [
+          { id: "a", text: "x" },
+          { id: "b", text: "y" },
+        ],
+        "a",
+      ),
+    ).toEqual([{ id: "b", text: "y" }]);
   });
 
   it("sends the next one only when idle and not paused", () => {
-    const queue = [{ id: "a", text: "x" }, { id: "b", text: "y" }];
+    const queue = [
+      { id: "a", text: "x" },
+      { id: "b", text: "y" },
+    ];
     expect(takeNext(queue, true, false)).toBeNull();
     expect(takeNext(queue, false, true)).toBeNull();
     expect(takeNext([], false, false)).toBeNull();

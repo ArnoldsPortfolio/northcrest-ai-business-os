@@ -7,8 +7,8 @@ import { CATEGORIES } from "../finance";
 import { FIELD, dueText, shortDate, usd } from "../format";
 import type { BillingPort } from "../ports";
 import type { PayableDetail, PayableResult } from "../types";
-import { Collapse, ErrorLine, FlagBadges, PayableBadge, useAction } from "./bits";
 import { Timeline } from "./Timeline";
+import { Collapse, ErrorLine, FlagBadges, PayableBadge, useAction } from "./bits";
 
 const SOURCE: Record<string, string> = { upload: "Read from an uploaded invoice", email: "Received by email", manual: "Entered by hand" };
 
@@ -52,21 +52,34 @@ export function SupplierSheet({
   return (
     <Sheet open={!!id} onOpenChange={(open) => (open ? null : onClose())}>
       {id ? (
-        <SheetContent title={detail ? `${detail.supplier || "Supplier"} · ${detail.number || "no number"}` : "Supplier invoice"} overlay={false} className="max-w-lg">
+        <SheetContent
+          title={detail ? `${detail.supplier || "Supplier"} · ${detail.number || "no number"}` : "Supplier invoice"}
+          overlay={false}
+          className="max-w-lg"
+        >
           {failed ? <p className="text-sm">This invoice could not load.</p> : null}
           {flash ? (
             <p role="status" className="mb-3 rounded-2xl border border-line bg-ink/5 px-3 py-2 text-sm">
               {flash}
             </p>
           ) : null}
-          {detail ? <Body detail={detail} port={port} today={today} apply={apply} /> : failed ? null : <p className="text-sm text-muted">Loading</p>}
+          {detail ? (
+            <Body detail={detail} port={port} today={today} apply={apply} />
+          ) : failed ? null : (
+            <p className="text-sm text-muted">Loading</p>
+          )}
         </SheetContent>
       ) : null}
     </Sheet>
   );
 }
 
-function Body({ detail, port, today, apply }: { detail: PayableDetail; port: BillingPort; today: string; apply: (r: PayableResult) => void }) {
+function Body({
+  detail,
+  port,
+  today,
+  apply,
+}: { detail: PayableDetail; port: BillingPort; today: string; apply: (r: PayableResult) => void }) {
   const open = detail.state !== "paid";
   return (
     <div className="space-y-4">
@@ -77,12 +90,28 @@ function Body({ detail, port, today, apply }: { detail: PayableDetail; port: Bil
       <dl className="grid grid-cols-2 gap-3 text-sm">
         <Fact label="Amount" value={usd(detail.amount)} big />
         <Fact label="Due" value={detail.dueOn ? `${detail.dueOn} · ${dueText(detail.dueOn, today, detail.daysOverdue)}` : "No due date"} />
-        <Fact label="Approval" value={detail.approval === "approved" ? "Approved" : detail.approval === "waiting" ? `Waiting on ${detail.approver}` : "Not requested"} />
-        <Fact label="Payment" value={detail.paidOn ? `Paid ${shortDate(detail.paidOn)}` : detail.scheduledFor ? `Scheduled ${shortDate(detail.scheduledFor)}` : "Not scheduled"} />
+        <Fact
+          label="Approval"
+          value={
+            detail.approval === "approved" ? "Approved" : detail.approval === "waiting" ? `Waiting on ${detail.approver}` : "Not requested"
+          }
+        />
+        <Fact
+          label="Payment"
+          value={
+            detail.paidOn
+              ? `Paid ${shortDate(detail.paidOn)}`
+              : detail.scheduledFor
+                ? `Scheduled ${shortDate(detail.scheduledFor)}`
+                : "Not scheduled"
+          }
+        />
         <Fact label="Matched to" value={detail.matchedTo || (detail.poNumber ? `${detail.poNumber} (not found)` : "Nothing yet")} />
         <Fact label="Source" value={SOURCE[detail.source] ?? detail.source} />
       </dl>
-      {detail.blockReason ? <p className="rounded-2xl border border-dashed border-ink/50 px-3 py-2 text-sm">Blocked: {detail.blockReason}</p> : null}
+      {detail.blockReason ? (
+        <p className="rounded-2xl border border-dashed border-ink/50 px-3 py-2 text-sm">Blocked: {detail.blockReason}</p>
+      ) : null}
       <Review detail={detail} port={port} apply={apply} />
       <Primary detail={detail} port={port} apply={apply} />
       {open ? <MatchBox detail={detail} port={port} apply={apply} /> : null}
@@ -125,9 +154,24 @@ function Review({ detail, port, apply }: { detail: PayableDetail; port: BillingP
               <>
                 <label className="block text-xs text-muted">
                   Your decision (kept in the history)
-                  <input className={FIELD} value={notes[flag.key] ?? ""} onChange={(event) => setNotes({ ...notes, [flag.key]: event.target.value })} placeholder={flag.key === "duplicate" ? "For example: a different shipment" : "For example: freight was added"} />
+                  <input
+                    className={FIELD}
+                    value={notes[flag.key] ?? ""}
+                    onChange={(event) => setNotes({ ...notes, [flag.key]: event.target.value })}
+                    placeholder={flag.key === "duplicate" ? "For example: a different shipment" : "For example: freight was added"}
+                  />
                 </label>
-                <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => run(() => port.reviewFlag(detail.id, flag.key as "duplicate" | "mismatch", notes[flag.key] ?? "")).then((r) => r && apply(r))}>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={pending}
+                  onClick={() =>
+                    run(() => port.reviewFlag(detail.id, flag.key as "duplicate" | "mismatch", notes[flag.key] ?? "")).then(
+                      (r) => r && apply(r),
+                    )
+                  }
+                >
                   {flag.key === "duplicate" ? "Not a duplicate: continue" : "Accept this total: continue"}
                 </Button>
               </>
@@ -153,7 +197,12 @@ function Primary({ detail, port, apply }: { detail: PayableDetail; port: Billing
           How was the block resolved?
           <input className={FIELD} value={reason} onChange={(event) => setReason(event.target.value)} />
         </label>
-        <Button type="button" size="sm" disabled={pending} onClick={() => run(() => port.unblock(detail.id, reason)).then((r) => r && apply(r))}>
+        <Button
+          type="button"
+          size="sm"
+          disabled={pending}
+          onClick={() => run(() => port.unblock(detail.id, reason)).then((r) => r && apply(r))}
+        >
           Remove block
         </Button>
         <ErrorLine text={error} />
@@ -174,7 +223,12 @@ function Primary({ detail, port, apply }: { detail: PayableDetail; port: Billing
           </Button>
         ) : null}
         {detail.approved ? (
-          <Button type="button" variant="outline" disabled={pending || !canPay} onClick={() => run(() => port.markPaid(detail.id)).then((r) => r && apply(r))}>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={pending || !canPay}
+            onClick={() => run(() => port.markPaid(detail.id)).then((r) => r && apply(r))}
+          >
             Mark paid
           </Button>
         ) : null}
@@ -185,7 +239,13 @@ function Primary({ detail, port, apply }: { detail: PayableDetail; port: Billing
             Pay on
             <input className={FIELD} type="date" value={date} onChange={(event) => setDate(event.target.value)} />
           </label>
-          <Button type="button" size="sm" variant="outline" disabled={pending || !canPay} onClick={() => run(() => port.schedule(detail.id, date)).then((r) => r && apply(r))}>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={pending || !canPay}
+            onClick={() => run(() => port.schedule(detail.id, date)).then((r) => r && apply(r))}
+          >
             Reschedule
           </Button>
         </div>
@@ -202,7 +262,12 @@ function CategoryBox({ detail, port, apply }: { detail: PayableDetail; port: Bil
     <div className="rounded-2xl border border-line p-3">
       <label className="block text-xs text-muted">
         Counted as (for budgets and margin)
-        <select className={FIELD} value={detail.category} disabled={pending} onChange={(event) => run(() => port.updatePayable(detail.id, { category: event.target.value })).then((r) => r && apply(r))}>
+        <select
+          className={FIELD}
+          value={detail.category}
+          disabled={pending}
+          onChange={(event) => run(() => port.updatePayable(detail.id, { category: event.target.value })).then((r) => r && apply(r))}
+        >
           {CATEGORIES.map((item) => (
             <option key={item}>{item}</option>
           ))}
@@ -230,7 +295,18 @@ function TermsBox({ detail, port, apply }: { detail: PayableDetail; port: Billin
           <input className={FIELD} inputMode="numeric" value={days} onChange={(event) => setDays(event.target.value)} />
         </label>
       </div>
-      <Button type="button" size="sm" variant="outline" className="mt-2" disabled={pending} onClick={() => run(() => port.updatePayable(detail.id, { discountPct: Number(pct || 0), discountDays: Number(days || 0) })).then((r) => r && apply(r))}>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        className="mt-2"
+        disabled={pending}
+        onClick={() =>
+          run(() => port.updatePayable(detail.id, { discountPct: Number(pct || 0), discountDays: Number(days || 0) })).then(
+            (r) => r && apply(r),
+          )
+        }
+      >
         Save terms
       </Button>
       <ErrorLine text={error} />
@@ -242,21 +318,35 @@ function MatchBox({ detail, port, apply }: { detail: PayableDetail; port: Billin
   const { pending, error, run } = useAction();
   return (
     <Collapse label="Match to a purchase order or expense">
-      {detail.matchOptions.length === 0 ? <p className="text-xs text-muted">No purchase orders or expenses on file for this supplier.</p> : null}
+      {detail.matchOptions.length === 0 ? (
+        <p className="text-xs text-muted">No purchase orders or expenses on file for this supplier.</p>
+      ) : null}
       <ul className="space-y-1">
         {detail.matchOptions.map((option) => (
           <li key={option.id} className="flex items-center justify-between gap-2 text-sm">
             <span>
               {option.kind === "purchase_order" ? "PO" : "Expense"} {option.number} · {usd(option.amount)}
             </span>
-            <Button type="button" size="sm" variant="outline" disabled={pending || detail.matchedTo.endsWith(option.number)} onClick={() => run(() => port.match(detail.id, option.id)).then((r) => r && apply(r))}>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={pending || detail.matchedTo.endsWith(option.number)}
+              onClick={() => run(() => port.match(detail.id, option.id)).then((r) => r && apply(r))}
+            >
               {detail.matchedTo.endsWith(option.number) ? "Matched" : "Match"}
             </Button>
           </li>
         ))}
       </ul>
       {detail.matchedTo ? (
-        <Button type="button" size="sm" variant="ghost" disabled={pending} onClick={() => run(() => port.match(detail.id, null)).then((r) => r && apply(r))}>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          disabled={pending}
+          onClick={() => run(() => port.match(detail.id, null)).then((r) => r && apply(r))}
+        >
           Remove match
         </Button>
       ) : null}
@@ -303,7 +393,17 @@ function EditBox({ detail, port, apply }: { detail: PayableDetail; port: Billing
         size="sm"
         variant="outline"
         disabled={pending}
-        onClick={() => run(() => port.updatePayable(detail.id, { supplierName: supplier, number, amount: amount ? Number(amount) : undefined, dueOn: due || undefined, poNumber: po })).then((r) => r && apply(r))}
+        onClick={() =>
+          run(() =>
+            port.updatePayable(detail.id, {
+              supplierName: supplier,
+              number,
+              amount: amount ? Number(amount) : undefined,
+              dueOn: due || undefined,
+              poNumber: po,
+            }),
+          ).then((r) => r && apply(r))
+        }
       >
         Save details
       </Button>
@@ -321,7 +421,13 @@ function BlockBox({ detail, port, apply }: { detail: PayableDetail; port: Billin
         Why?
         <input className={FIELD} value={reason} onChange={(event) => setReason(event.target.value)} />
       </label>
-      <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => run(() => port.block(detail.id, reason)).then((r) => r && apply(r))}>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        disabled={pending}
+        onClick={() => run(() => port.block(detail.id, reason)).then((r) => r && apply(r))}
+      >
         Block payment
       </Button>
       <ErrorLine text={error} />

@@ -5,13 +5,13 @@ import { ErrorState } from "@/components/states";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AgentsDesk } from "@/features/agents-desk/AgentsDesk";
+import { chatHref } from "@/features/agents-hub/chips";
 import { canUseAssistant } from "@/features/assistant/access";
 import { AgentDrawer } from "@/features/metrics/components/AgentDrawer";
 import { AgentTable } from "@/features/metrics/components/AgentTable";
 import { useSession } from "@/features/shell/session-context";
 import { usePorts } from "@/lib/ports";
 import { useResource } from "@/lib/use-resource";
-import { chatHref } from "@/features/agents-hub/chips";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect } from "react";
 

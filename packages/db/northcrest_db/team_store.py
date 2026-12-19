@@ -87,9 +87,7 @@ class TeamStore:
         return dict(row) if row else None
 
     def owner_count(self) -> int:
-        row = self._conn.execute(
-            "SELECT count(*) AS owners FROM users WHERE role = 'owner' AND deleted_at IS NULL"
-        ).fetchone()
+        row = self._conn.execute("SELECT count(*) AS owners FROM users WHERE role = 'owner' AND deleted_at IS NULL").fetchone()
         return int(row["owners"]) if row else 0
 
     def set_role(self, user_id: str, role: str) -> None:

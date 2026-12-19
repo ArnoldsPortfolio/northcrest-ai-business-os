@@ -31,7 +31,8 @@ export function PaymentList({ payments }: { payments: Payment[] }) {
         {payments.map((payment) => (
           <li key={payment.id} className="flex justify-between gap-2">
             <span>
-              {payment.kind[0].toUpperCase() + payment.kind.slice(1)} · {payment.method || "other"} · {payment.receivedOn ?? payment.createdAt.slice(0, 10)}
+              {payment.kind[0].toUpperCase() + payment.kind.slice(1)} · {payment.method || "other"} ·{" "}
+              {payment.receivedOn ?? payment.createdAt.slice(0, 10)}
               {payment.status === "failed" ? " · failed" : ""}
             </span>
             <span className={`tabular-nums ${payment.status === "failed" ? "line-through" : ""}`}>{usd(payment.amount)}</span>

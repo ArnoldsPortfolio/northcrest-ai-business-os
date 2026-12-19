@@ -13,10 +13,7 @@ def upgrade() -> None:
     op.execute("ALTER TABLE marketing_spend ENABLE ROW LEVEL SECURITY")
     op.execute("ALTER TABLE marketing_spend FORCE ROW LEVEL SECURITY")
     op.execute("DROP POLICY IF EXISTS tenant_isolation ON marketing_spend")
-    op.execute(
-        "CREATE POLICY tenant_isolation ON marketing_spend "
-        "USING (tenant_id = app_tenant()) WITH CHECK (tenant_id = app_tenant())"
-    )
+    op.execute("CREATE POLICY tenant_isolation ON marketing_spend USING (tenant_id = app_tenant()) WITH CHECK (tenant_id = app_tenant())")
     op.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON marketing_spend TO northcrest_app")
     op.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON marketing_spend TO northcrest_worker")
 

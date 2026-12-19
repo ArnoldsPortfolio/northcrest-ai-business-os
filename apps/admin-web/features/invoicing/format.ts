@@ -1,6 +1,7 @@
 import type { Flag, PayableState, ReceivableState } from "./types";
 
-export const usd = (value: number) => value.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: value % 1 === 0 ? 0 : 2 });
+export const usd = (value: number) =>
+  value.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: value % 1 === 0 ? 0 : 2 });
 
 export function shortDate(iso: string | null | undefined): string {
   if (!iso) return "No date";

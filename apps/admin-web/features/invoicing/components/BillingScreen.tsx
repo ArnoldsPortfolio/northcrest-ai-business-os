@@ -10,22 +10,31 @@ import { useResource } from "@/lib/use-resource";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 import { averageMonthlyRevenue, budgetStatus, burn, costRecords, discountOffers, marginByMonth, profitability } from "../finance";
+import {
+  DEFAULT_FORECAST,
+  agingPayables,
+  agingReceivables,
+  buildClose,
+  buildForecast,
+  buildKpis,
+  buildSummary,
+  findAnomalies,
+  slowPayers,
+} from "../insights";
 import { taxYear } from "../tax";
-import { agingPayables, agingReceivables, buildClose, buildForecast, buildKpis, buildSummary, DEFAULT_FORECAST, findAnomalies, slowPayers } from "../insights";
 import type { BankKind, PayableFilter, ReceivableFilter, Section } from "../types";
 import { AddExpenseSheet } from "./AddExpenseSheet";
 import { AddSupplierSheet } from "./AddSupplierSheet";
-import { type BankFilter, BankView } from "./BankView";
 import { AutomationsPanel } from "./AutomationsPanel";
-import { Notice } from "./bits";
+import { type BankFilter, BankView } from "./BankView";
 import { CashTimeline } from "./CashTimeline";
 import { CloseView } from "./CloseView";
 import { ControlsView } from "./ControlsView";
 import { ExpenseSheet } from "./ExpenseSheet";
 import { type ExpenseFilter, ExpensesView } from "./ExpensesView";
+import { FocusList } from "./FocusList";
 import { ForecastView } from "./ForecastView";
 import { InsightsView } from "./InsightsView";
-import { FocusList } from "./FocusList";
 import { InvoiceSheet } from "./InvoiceSheet";
 import { NewInvoiceSheet } from "./NewInvoiceSheet";
 import { PayablesTable } from "./PayablesTable";
@@ -35,6 +44,7 @@ import { ReviewQueue } from "./ReviewQueue";
 import { SummaryCards } from "./SummaryCards";
 import { SupplierSheet } from "./SupplierSheet";
 import { TaxView } from "./TaxView";
+import { Notice } from "./bits";
 
 const SECTIONS: { id: Section; label: string }[] = [
   { id: "overview", label: "Overview" },
@@ -79,16 +89,33 @@ export function BillingScreen() {
 
   const dashboard = useResource(() => billing.dashboard(), `dash-${version}`);
   const sources = useResource(() => billing.sources(), `src-${version}`);
-  const receivables = useResource(() => (section === "customers" ? billing.receivables() : Promise.resolve(null)), `rec-${section}-${version}`);
+  const receivables = useResource(
+    () => (section === "customers" ? billing.receivables() : Promise.resolve(null)),
+    `rec-${section}-${version}`,
+  );
   const payables = useResource(() => (section === "suppliers" ? billing.payables() : Promise.resolve(null)), `pay-${section}-${version}`);
-  const cash = useResource(() => (section === "cash" ? billing.cash(cashDays) : Promise.resolve(null)), `cash-${section}-${cashDays}-${version}`);
+  const cash = useResource(
+    () => (section === "cash" ? billing.cash(cashDays) : Promise.resolve(null)),
+    `cash-${section}-${cashDays}-${version}`,
+  );
   const review = useResource(() => (section === "review" ? billing.review() : Promise.resolve(null)), `rev-${section}-${version}`);
-  const automations = useResource(() => (section === "automations" || section === "controls" ? billing.automations() : Promise.resolve(null)), `auto-${section}-${version}`);
+  const automations = useResource(
+    () => (section === "automations" || section === "controls" ? billing.automations() : Promise.resolve(null)),
+    `auto-${section}-${version}`,
+  );
   const audit = useResource(() => (section === "controls" ? billing.audit() : Promise.resolve(null)), `audit-${section}-${version}`);
   const finance = useResource(
     () =>
       FINANCE_SECTIONS.includes(section)
-        ? Promise.all([billing.receivables(), billing.payables(), billing.review(), billing.expenses(), billing.budgets(), billing.compliance(), billing.bank()])
+        ? Promise.all([
+            billing.receivables(),
+            billing.payables(),
+            billing.review(),
+            billing.expenses(),
+            billing.budgets(),
+            billing.compliance(),
+            billing.bank(),
+          ])
         : Promise.resolve(null),
     `fin-${section}-${version}`,
   );
@@ -115,7 +142,15 @@ export function BillingScreen() {
       profit: profitability(rec, costs),
       taxYears: [String(Number(now.slice(0, 4))), String(Number(now.slice(0, 4)) - 1)].map((year) => taxYear(year, rec, costs)),
       close: buildClose(rec, pay, rev, now, { expenses: expenseBoard.items, compliance: complianceList, bank: bankBoard.items }),
-      data: { summary: buildSummary(rec, pay, rev, forecast, now), ...buildKpis(rec, pay, now), receivableAging: agingReceivables(rec), payableAging: agingPayables(pay), slow: slowPayers(rec), anomalies: findAnomalies(rec, pay), discounts: discountOffers(pay, now) },
+      data: {
+        summary: buildSummary(rec, pay, rev, forecast, now),
+        ...buildKpis(rec, pay, now),
+        receivableAging: agingReceivables(rec),
+        payableAging: agingPayables(pay),
+        slow: slowPayers(rec),
+        anomalies: findAnomalies(rec, pay),
+        discounts: discountOffers(pay, now),
+      },
     };
   }, [finance.data, dashboard.data?.today, cashOnHand]);
 
@@ -135,7 +170,8 @@ export function BillingScreen() {
   }, []);
 
   const open = (kind: "customer" | "supplier", id: string) => (kind === "customer" ? setCustomerId(id) : setSupplierId(id));
-  const openRecord = (kind: BankKind, id: string) => (kind === "invoice" ? setCustomerId(id) : kind === "bill" ? setSupplierId(id) : setExpenseId(id));
+  const openRecord = (kind: BankKind, id: string) =>
+    kind === "invoice" ? setCustomerId(id) : kind === "bill" ? setSupplierId(id) : setExpenseId(id);
   const today = dashboard.data?.today ?? new Date().toISOString().slice(0, 10);
   const reviewCount = dashboard.data?.reviewCount ?? 0;
 
@@ -158,14 +194,16 @@ export function BillingScreen() {
       <Notice text={notice} onClose={() => setNotice("")} />
       <Tabs value={section} onValueChange={(value) => go(value as Section)} className="mb-4">
         <div className="-mx-1 overflow-x-auto px-1 pb-1">
-        <TabsList className="w-max flex-nowrap">
-          {SECTIONS.map((item) => (
-            <TabsTrigger key={item.id} value={item.id} className="shrink-0 whitespace-nowrap">
-              {item.label}
-              {item.id === "review" && reviewCount > 0 ? <span className="ml-1.5 rounded-full bg-paper/20 px-1.5 text-[10px]">{reviewCount}</span> : null}
-            </TabsTrigger>
-          ))}
-        </TabsList>
+          <TabsList className="w-max flex-nowrap">
+            {SECTIONS.map((item) => (
+              <TabsTrigger key={item.id} value={item.id} className="shrink-0 whitespace-nowrap">
+                {item.label}
+                {item.id === "review" && reviewCount > 0 ? (
+                  <span className="ml-1.5 rounded-full bg-paper/20 px-1.5 text-[10px]">{reviewCount}</span>
+                ) : null}
+              </TabsTrigger>
+            ))}
+          </TabsList>
         </div>
       </Tabs>
 
@@ -238,23 +276,46 @@ export function BillingScreen() {
             <h2 className="text-sm font-medium">Cash flow from invoices</h2>
             <label className="text-xs text-muted">
               Look ahead{" "}
-              <select className="rounded-xl border border-line bg-[var(--card)] px-2 py-1 text-sm" value={cashDays} onChange={(event) => setCashDays(Number(event.target.value))}>
+              <select
+                className="rounded-xl border border-line bg-[var(--card)] px-2 py-1 text-sm"
+                value={cashDays}
+                onChange={(event) => setCashDays(Number(event.target.value))}
+              >
                 <option value={14}>14 days</option>
                 <option value={30}>30 days</option>
                 <option value={60}>60 days</option>
               </select>
             </label>
           </div>
-          {cash.data ? <CashTimeline cash={cash.data} onOpen={open} /> : cash.status === "error" ? <ErrorState what="Cash flow" onRetry={cash.reload} /> : <Skeleton className="h-64 rounded-3xl" />}
+          {cash.data ? (
+            <CashTimeline cash={cash.data} onOpen={open} />
+          ) : cash.status === "error" ? (
+            <ErrorState what="Cash flow" onRetry={cash.reload} />
+          ) : (
+            <Skeleton className="h-64 rounded-3xl" />
+          )}
         </div>
       ) : null}
 
       {FINANCE_SECTIONS.includes(section) ? (
         insights ? (
           section === "insights" ? (
-            <InsightsView data={insights.data} onOpen={open} onGo={(target) => go(target.section, target.filter)} onOpenBill={setSupplierId} />
+            <InsightsView
+              data={insights.data}
+              onOpen={open}
+              onGo={(target) => go(target.section, target.filter)}
+              onOpenBill={setSupplierId}
+            />
           ) : section === "forecast" ? (
-            <ForecastView receivables={insights.rec} payables={insights.pay} today={insights.now} cash={cashOnHand} onCash={setCashOnHand} averageRevenue={insights.averageRevenue} onOpen={open} />
+            <ForecastView
+              receivables={insights.rec}
+              payables={insights.pay}
+              today={insights.now}
+              cash={cashOnHand}
+              onCash={setCashOnHand}
+              averageRevenue={insights.averageRevenue}
+              onOpen={open}
+            />
           ) : section === "expenses" ? (
             <ExpensesView
               board={insights.expenseBoard}
@@ -278,9 +339,25 @@ export function BillingScreen() {
               onDone={changed}
             />
           ) : section === "tax" ? (
-            <TaxView years={insights.taxYears} dates={insights.complianceList.filter((item) => item.kind === "tax")} onOpen={open} onExpense={setExpenseId} onBill={setSupplierId} onGoClose={() => go("close")} />
+            <TaxView
+              years={insights.taxYears}
+              dates={insights.complianceList.filter((item) => item.kind === "tax")}
+              onOpen={open}
+              onExpense={setExpenseId}
+              onBill={setSupplierId}
+              onGoClose={() => go("close")}
+            />
           ) : section === "profit" ? (
-            <ProfitView margins={insights.margins} burn={insights.burn} profit={insights.profit} cash={cashOnHand} onCash={setCashOnHand} onOpen={open} onExpense={setExpenseId} onBill={setSupplierId} />
+            <ProfitView
+              margins={insights.margins}
+              burn={insights.burn}
+              profit={insights.profit}
+              cash={cashOnHand}
+              onCash={setCashOnHand}
+              onOpen={open}
+              onExpense={setExpenseId}
+              onBill={setSupplierId}
+            />
           ) : (
             <CloseView
               close={insights.close}
@@ -320,7 +397,13 @@ export function BillingScreen() {
 
       {section === "automations" ? (
         automations.data && sources.data ? (
-          <AutomationsPanel data={automations.data} sources={sources.data} port={billing} onData={() => setVersion((n) => n + 1)} onDone={setNotice} />
+          <AutomationsPanel
+            data={automations.data}
+            sources={sources.data}
+            port={billing}
+            onData={() => setVersion((n) => n + 1)}
+            onDone={setNotice}
+          />
         ) : automations.status === "error" ? (
           <ErrorState what="Automations" onRetry={automations.reload} />
         ) : (
@@ -328,7 +411,14 @@ export function BillingScreen() {
         )
       ) : null}
 
-      <InvoiceSheet id={customerId} port={billing} today={today} contacts={sources.data?.contacts ?? []} onClose={() => setCustomerId(null)} onChanged={changed} />
+      <InvoiceSheet
+        id={customerId}
+        port={billing}
+        today={today}
+        contacts={sources.data?.contacts ?? []}
+        onClose={() => setCustomerId(null)}
+        onChanged={changed}
+      />
       <ExpenseSheet id={expenseId} port={billing} jobs={finance.data?.[0] ?? []} onClose={() => setExpenseId(null)} onChanged={changed} />
       <AddExpenseSheet
         open={addingExpense}

@@ -1,6 +1,13 @@
 {
   "$schema": "https://biomejs.dev/schemas/1.9.4/schema.json",
   "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 140 },
-  "linter": { "enabled": true, "rules": { "recommended": true } },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "recommended": true,
+      "a11y": { "useSemanticElements": "warn", "useFocusableInteractive": "warn" },
+      "correctness": { "useExhaustiveDependencies": "warn" }
+    }
+  },
   "files": { "ignore": [".next", "node_modules"] }
 }

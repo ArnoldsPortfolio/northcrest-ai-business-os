@@ -1,23 +1,84 @@
 import { describe, expect, it } from "vitest";
 import { MockBillingAdapter } from "../adapters/mock-billing-adapter";
-import { applyScenario, averageMonthlyRevenue, budgetStatus, burn, complianceState, costRecords, marginByMonth, monthlyPayment, profitability, readReceipt } from "../finance";
-import { buildClose, buildForecast, DEFAULT_FORECAST } from "../insights";
+import {
+  applyScenario,
+  averageMonthlyRevenue,
+  budgetStatus,
+  burn,
+  complianceState,
+  costRecords,
+  marginByMonth,
+  monthlyPayment,
+  profitability,
+  readReceipt,
+} from "../finance";
+import { DEFAULT_FORECAST, buildClose, buildForecast } from "../insights";
 import type { Expense, Payable, Receivable } from "../types";
 
 const TODAY = "2031-03-12";
 
 const expense = (over: Partial<Expense> = {}): Expense => ({
-  id: "e1", spentOn: "2031-03-05", vendor: "Ridgeline", description: "", amount: 100, category: "Materials", status: "approved", source: "manual", contactId: null, contactName: "",
-  invoiceId: null, invoiceNumber: "", submittedBy: "A", decidedBy: "B", decidedAt: null, rejectReason: "", ownerOnly: false, ...over,
+  id: "e1",
+  spentOn: "2031-03-05",
+  vendor: "Ridgeline",
+  description: "",
+  amount: 100,
+  category: "Materials",
+  status: "approved",
+  source: "manual",
+  contactId: null,
+  contactName: "",
+  invoiceId: null,
+  invoiceNumber: "",
+  submittedBy: "A",
+  decidedBy: "B",
+  decidedAt: null,
+  rejectReason: "",
+  ownerOnly: false,
+  ...over,
 });
 const bill = (over: Partial<Payable> = {}): Payable =>
-  ({ id: "b1", supplier: "Cascade", number: "B-1", amount: 200, dueOn: "2031-03-20", receivedOn: "2031-03-04", scheduledFor: null, paidOn: null, state: "awaiting_approval", flags: [], category: "Materials", daysOverdue: 0, ...over }) as unknown as Payable;
+  ({
+    id: "b1",
+    supplier: "Cascade",
+    number: "B-1",
+    amount: 200,
+    dueOn: "2031-03-20",
+    receivedOn: "2031-03-04",
+    scheduledFor: null,
+    paidOn: null,
+    state: "awaiting_approval",
+    flags: [],
+    category: "Materials",
+    daysOverdue: 0,
+    ...over,
+  }) as unknown as Payable;
 const invoice = (over: Partial<Receivable> = {}): Receivable =>
-  ({ id: "i1", number: "INV-1", title: "Job", customer: "Dana", contactId: "c1", state: "sent", total: 1000, balance: 1000, paid: 0, dueOn: "2031-03-30", daysOverdue: 0, issuedOn: "2031-03-01", paidOn: null, flags: [], ...over }) as unknown as Receivable;
+  ({
+    id: "i1",
+    number: "INV-1",
+    title: "Job",
+    customer: "Dana",
+    contactId: "c1",
+    state: "sent",
+    total: 1000,
+    balance: 1000,
+    paid: 0,
+    dueOn: "2031-03-30",
+    daysOverdue: 0,
+    issuedOn: "2031-03-01",
+    paidOn: null,
+    flags: [],
+    ...over,
+  }) as unknown as Receivable;
 
 describe("receipts", () => {
   it("reads the vendor, total and date and leaves a missing total empty", () => {
-    expect(readReceipt("Ridgeline Hardware\n2031-03-03\nTotal: $48.20")).toEqual({ vendor: "Ridgeline Hardware", amount: 48.2, spentOn: "2031-03-03" });
+    expect(readReceipt("Ridgeline Hardware\n2031-03-03\nTotal: $48.20")).toEqual({
+      vendor: "Ridgeline Hardware",
+      amount: 48.2,
+      spentOn: "2031-03-03",
+    });
     expect(readReceipt("Thanks for shopping").amount).toBe(0);
   });
 });
@@ -29,7 +90,10 @@ describe("costs", () => {
       [bill(), bill({ id: "b2", flags: [{ key: "duplicate", label: "Possible duplicate", detail: "x" }] })],
     );
     expect(costs.map((cost) => cost.id)).toEqual(["e1", "b1"]);
-    expect(left.map((item) => item.reason)).toEqual(["Waiting for approval, so not counted yet.", "Possible duplicate, so not counted twice."]);
+    expect(left.map((item) => item.reason)).toEqual([
+      "Waiting for approval, so not counted yet.",
+      "Possible duplicate, so not counted twice.",
+    ]);
   });
 });
 
@@ -53,7 +117,11 @@ describe("budget vs actual", () => {
   });
 
   it("lists categories that have spending but no budget, and ignores other months", () => {
-    const result = budgetStatus(budgets, costRecords([expense({ category: "Office", amount: 40 }), expense({ id: "old", spentOn: "2031-02-10", amount: 900 })], []).costs, TODAY);
+    const result = budgetStatus(
+      budgets,
+      costRecords([expense({ category: "Office", amount: 40 }), expense({ id: "old", spentOn: "2031-02-10", amount: 900 })], []).costs,
+      TODAY,
+    );
     expect(result.unbudgeted).toEqual([{ category: "Office", spent: 40 }]);
     expect(result.lines[0].spent).toBe(0);
   });
@@ -67,14 +135,19 @@ describe("margin, burn and runway", () => {
   });
 
   it("shows runway only when cash is typed and money is running out", () => {
-    const { costs } = costRecords([expense({ spentOn: "2031-02-10", amount: 1500 }), expense({ id: "x", spentOn: "2031-01-10", amount: 1500 })], []);
+    const { costs } = costRecords(
+      [expense({ spentOn: "2031-02-10", amount: 1500 }), expense({ id: "x", spentOn: "2031-01-10", amount: 1500 })],
+      [],
+    );
     const paid = invoice({ state: "paid", paidOn: "2031-02-15", total: 500, balance: 0 });
     expect(burn([paid], costs, TODAY, null).runwayMonths).toBeNull();
     const withCash = burn([paid], costs, TODAY, 5000);
     expect(withCash.spend).toBe(1500);
     expect(withCash.netBurn).toBeCloseTo(1500 - 500 / 3, 1);
     expect(withCash.runwayMonths).toBeGreaterThan(3);
-    expect(burn([invoice({ state: "paid", paidOn: "2031-02-15", total: 9000, balance: 0 })], costs, TODAY, 5000).note).toContain("not running down");
+    expect(burn([invoice({ state: "paid", paidOn: "2031-02-15", total: 9000, balance: 0 })], costs, TODAY, 5000).note).toContain(
+      "not running down",
+    );
     expect(burn([], [], TODAY, 5000).note).toContain("No approved costs");
   });
 });
@@ -131,7 +204,12 @@ describe("what-if scenarios", () => {
   });
 
   it("averages the last three full months of revenue", () => {
-    const rows = [invoice({ issuedOn: "2031-02-03", total: 900 }), invoice({ id: "b", issuedOn: "2031-01-03", total: 600 }), invoice({ id: "c", issuedOn: "2030-12-03", total: 300 }), invoice({ id: "d", issuedOn: "2031-03-02", total: 9999 })];
+    const rows = [
+      invoice({ issuedOn: "2031-02-03", total: 900 }),
+      invoice({ id: "b", issuedOn: "2031-01-03", total: 600 }),
+      invoice({ id: "c", issuedOn: "2030-12-03", total: 300 }),
+      invoice({ id: "d", issuedOn: "2031-03-02", total: 9999 }),
+    ];
     expect(averageMonthlyRevenue(rows, TODAY)).toBe(600);
   });
 });
@@ -146,7 +224,10 @@ describe("compliance dates", () => {
   });
 
   it("adds expenses and near compliance dates to the month-end checklist", () => {
-    const close = buildClose([], [], [], TODAY, { expenses: [expense({ status: "submitted" })], compliance: [item("2031-03-01"), item("2031-09-01")] });
+    const close = buildClose([], [], [], TODAY, {
+      expenses: [expense({ status: "submitted" })],
+      compliance: [item("2031-03-01"), item("2031-09-01")],
+    });
     expect(close.tasks.find((task) => task.key === "expenses")?.count).toBe(1);
     expect(close.tasks.find((task) => task.key === "compliance")?.count).toBe(1);
     const clean = buildClose([], [], [], TODAY, { expenses: [], compliance: [item("2031-03-01", true)] });

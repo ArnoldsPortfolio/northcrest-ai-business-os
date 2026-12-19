@@ -68,7 +68,10 @@ def _event(tenant: str, invoice: str, amount: float, pi: str) -> dict:
         "type": "checkout.session.completed",
         "data": {
             "object": {
-                "id": "cs_1", "payment_intent": pi, "payment_status": "paid", "amount_total": int(amount * 100),
+                "id": "cs_1",
+                "payment_intent": pi,
+                "payment_status": "paid",
+                "amount_total": int(amount * 100),
                 "metadata": {"tenant_id": tenant, "invoice_id": invoice},
             }
         },

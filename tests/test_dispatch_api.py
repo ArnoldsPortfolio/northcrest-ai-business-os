@@ -61,9 +61,7 @@ def test_owner_saves_tab_order_without_wiping_other_settings(client: TestClient)
     assert saved.json()["tabs"] == ["goals", "meetings"]
     assert saved.json()["default_tab"] == "goals"
     with psycopg.connect(MIGRATE, row_factory=dict_row) as conn:
-        row = conn.execute(
-            "SELECT config FROM tenants WHERE slug = 'summit-peak'"
-        ).fetchone()
+        row = conn.execute("SELECT config FROM tenants WHERE slug = 'summit-peak'").fetchone()
     assert row["config"]["quiet_hours"]["start"] == "21:00"
     assert row["config"]["dispatch_calendar"]["tabs"] == ["goals", "meetings"]
     restored = client.put("/v1/dispatch/tabs", json={"tabs": ["jobs", "meetings", "goals", "personal", "all"], "default_tab": "jobs"})

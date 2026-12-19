@@ -81,10 +81,7 @@ class PostgresGovernanceStore:
             """,
             {"version": version},
         ).fetchall()
-        return tuple(
-            PolicyDocument(str(row["kind"]), str(row["title"]), str(row["body"]), int(row["priority"]), str(row["agent_key"] or ""))
-            for row in rows
-        )
+        return tuple(PolicyDocument(str(row["kind"]), str(row["title"]), str(row["body"]), int(row["priority"]), str(row["agent_key"] or "")) for row in rows)
 
     def start_run(self, agent_key: str, policy_version: int, status: str, block_reason: str) -> str:
         row = self._conn.execute(
@@ -139,9 +136,7 @@ class PostgresGovernanceStore:
         )
 
     def active_terms(self) -> tuple[str, ...]:
-        rows = self._conn.execute(
-            "SELECT term FROM banned_terms WHERE status = 'active' AND deleted_at IS NULL ORDER BY term"
-        ).fetchall()
+        rows = self._conn.execute("SELECT term FROM banned_terms WHERE status = 'active' AND deleted_at IS NULL ORDER BY term").fetchall()
         return tuple(str(row["term"]) for row in rows)
 
     def list_terms(self) -> tuple[BannedTerm, ...]:
@@ -248,9 +243,7 @@ class PostgresGovernanceStore:
         )
 
     def list_agent_controls(self) -> tuple[AgentControl, ...]:
-        rows = self._conn.execute(
-            "SELECT agent_key, killed, kill_reason FROM agent_controls WHERE deleted_at IS NULL ORDER BY agent_key"
-        ).fetchall()
+        rows = self._conn.execute("SELECT agent_key, killed, kill_reason FROM agent_controls WHERE deleted_at IS NULL ORDER BY agent_key").fetchall()
         return tuple(AgentControl(str(row["agent_key"]), bool(row["killed"]), str(row["kill_reason"] or "")) for row in rows)
 
     def set_cost_cap(self, amount: Decimal) -> None:

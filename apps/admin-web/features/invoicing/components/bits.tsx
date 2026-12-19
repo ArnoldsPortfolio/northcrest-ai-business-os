@@ -8,12 +8,14 @@ import { PAYABLE_LABEL, RECEIVABLE_LABEL } from "../format";
 import type { Flag, PayableState, ReceivableState } from "../types";
 
 export function ReceivableBadge({ state }: { state: ReceivableState }) {
-  const tone = state === "overdue" || state === "disputed" ? "bad" : state === "paid" ? "good" : state === "partially_paid" ? "warn" : "neutral";
+  const tone =
+    state === "overdue" || state === "disputed" ? "bad" : state === "paid" ? "good" : state === "partially_paid" ? "warn" : "neutral";
   return <Badge tone={tone}>{RECEIVABLE_LABEL[state]}</Badge>;
 }
 
 export function PayableBadge({ state }: { state: PayableState }) {
-  const tone = state === "overdue" || state === "blocked" ? "bad" : state === "paid" ? "good" : state === "awaiting_approval" ? "warn" : "neutral";
+  const tone =
+    state === "overdue" || state === "blocked" ? "bad" : state === "paid" ? "good" : state === "awaiting_approval" ? "warn" : "neutral";
   return <Badge tone={tone}>{PAYABLE_LABEL[state]}</Badge>;
 }
 
@@ -84,7 +86,14 @@ export function Collapse({ label, children, open }: { label: string; children: R
   const [shown, setShown] = useState(!!open);
   return (
     <div className="rounded-2xl border border-line p-3">
-      <Button type="button" variant="ghost" size="sm" aria-expanded={shown} onClick={() => setShown(!shown)} className="w-full justify-between">
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        aria-expanded={shown}
+        onClick={() => setShown(!shown)}
+        className="w-full justify-between"
+      >
         {label}
         <span aria-hidden>{shown ? "–" : "+"}</span>
       </Button>
@@ -94,5 +103,11 @@ export function Collapse({ label, children, open }: { label: string; children: R
 }
 
 export function Hatch({ className = "" }: { className?: string }) {
-  return <span aria-hidden className={`inline-block h-3 w-3 border border-ink/60 ${className}`} style={{ backgroundImage: "repeating-linear-gradient(45deg, currentColor 0 2px, transparent 2px 5px)" }} />;
+  return (
+    <span
+      aria-hidden
+      className={`inline-block h-3 w-3 border border-ink/60 ${className}`}
+      style={{ backgroundImage: "repeating-linear-gradient(45deg, currentColor 0 2px, transparent 2px 5px)" }}
+    />
+  );
 }

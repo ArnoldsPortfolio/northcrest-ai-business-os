@@ -7,7 +7,12 @@ import { FIELD } from "../format";
 import type { BillingPort } from "../ports";
 import { Collapse, ErrorLine, useAction } from "./bits";
 
-export function AddSupplierSheet({ open, port, onClose, onAdded }: { open: boolean; port: BillingPort; onClose: () => void; onAdded: (message: string, id: string) => void }) {
+export function AddSupplierSheet({
+  open,
+  port,
+  onClose,
+  onAdded,
+}: { open: boolean; port: BillingPort; onClose: () => void; onAdded: (message: string, id: string) => void }) {
   return (
     <Sheet open={open} onOpenChange={(next) => (next ? null : onClose())}>
       {open ? (
@@ -35,21 +40,42 @@ function Form({ port, onAdded }: { port: BillingPort; onAdded: (message: string,
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     const result = await run(() =>
-      port.capture({ text: text || undefined, supplierName: supplier || undefined, number: number || undefined, amount: amount ? Number(amount) : undefined, dueOn: due || undefined, poNumber: po || undefined }),
+      port.capture({
+        text: text || undefined,
+        supplierName: supplier || undefined,
+        number: number || undefined,
+        amount: amount ? Number(amount) : undefined,
+        dueOn: due || undefined,
+        poNumber: po || undefined,
+      }),
     );
     if (result) onAdded(result.message, result.invoice.id);
   }
 
   return (
     <form onSubmit={submit} className="space-y-3">
-      <p className="text-xs text-muted">Paste the invoice text or choose a text or email file. The supplier, number, total, due date and PO are read for you. Anything it cannot find goes to review.</p>
+      <p className="text-xs text-muted">
+        Paste the invoice text or choose a text or email file. The supplier, number, total, due date and PO are read for you. Anything it
+        cannot find goes to review.
+      </p>
       <label className="block text-sm">
         Invoice text
-        <textarea className={FIELD} rows={6} value={text} onChange={(event) => setText(event.target.value)} placeholder={"From: Cascade Supply Co.\nInvoice No: INV-9001\nDue date: 2027-01-15\nTotal due: $412.00"} />
+        <textarea
+          className={FIELD}
+          rows={6}
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          placeholder={"From: Cascade Supply Co.\nInvoice No: INV-9001\nDue date: 2027-01-15\nTotal due: $412.00"}
+        />
       </label>
       <label className="block text-sm">
         Or choose a file
-        <input className="mt-1 block text-sm" type="file" accept=".txt,.csv,.eml,text/plain" onChange={(event) => readFile(event.target.files?.[0])} />
+        <input
+          className="mt-1 block text-sm"
+          type="file"
+          accept=".txt,.csv,.eml,text/plain"
+          onChange={(event) => readFile(event.target.files?.[0])}
+        />
       </label>
       <Collapse label="Enter it by hand instead">
         <div className="grid grid-cols-2 gap-2">

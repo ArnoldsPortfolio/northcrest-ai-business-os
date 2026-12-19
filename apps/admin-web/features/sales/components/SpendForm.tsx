@@ -56,10 +56,33 @@ export function SpendForm() {
       <h2 className="text-lg font-semibold">Ad spend</h2>
       <p className="mt-1 text-sm opacity-70">Type what you spent. The cost per lead uses the same source name as the lead.</p>
       <form onSubmit={save} className="mt-3 grid gap-2 sm:grid-cols-4">
-        <input className="rounded-xl border border-line px-3 py-2 text-sm" value={channel} onChange={(event) => setChannel(event.target.value)} aria-label="Source" />
-        <input className="rounded-xl border border-line px-3 py-2 text-sm" value={campaign} onChange={(event) => setCampaign(event.target.value)} placeholder="Campaign" aria-label="Campaign" />
-        <input className="rounded-xl border border-line px-3 py-2 text-sm" type="date" value={spentOn} onChange={(event) => setSpentOn(event.target.value)} aria-label="Date" />
-        <input className="rounded-xl border border-line px-3 py-2 text-sm" value={amount} onChange={(event) => setAmount(event.target.value)} placeholder="Amount" aria-label="Amount" />
+        <input
+          className="rounded-xl border border-line px-3 py-2 text-sm"
+          value={channel}
+          onChange={(event) => setChannel(event.target.value)}
+          aria-label="Source"
+        />
+        <input
+          className="rounded-xl border border-line px-3 py-2 text-sm"
+          value={campaign}
+          onChange={(event) => setCampaign(event.target.value)}
+          placeholder="Campaign"
+          aria-label="Campaign"
+        />
+        <input
+          className="rounded-xl border border-line px-3 py-2 text-sm"
+          type="date"
+          value={spentOn}
+          onChange={(event) => setSpentOn(event.target.value)}
+          aria-label="Date"
+        />
+        <input
+          className="rounded-xl border border-line px-3 py-2 text-sm"
+          value={amount}
+          onChange={(event) => setAmount(event.target.value)}
+          placeholder="Amount"
+          aria-label="Amount"
+        />
         <button type="submit" className="rounded-full border border-line px-3 py-1 text-sm sm:col-span-4 sm:w-fit">
           Save spend
         </button>
