@@ -18,7 +18,7 @@ from northcrest_api.serialize import jsonable
 
 router = APIRouter(prefix="/v1/mail", tags=["mail"])
 
-ROLES = {"owner", "admin", "dispatcher"}
+ROLES = {"owner", "admin", "dispatcher", "platform_admin"}
 
 
 class ReplyBody(BaseModel):
@@ -341,7 +341,9 @@ def _run(request: Request, action) -> dict:
 
     user = current_user(request)
     if user.role not in ROLES:
-        raise HTTPException(status_code=403, detail="Email is for the owner and the dispatcher.")
+        raise HTTPException(
+            status_code=403, detail=f"Email is for owners, dispatchers and the platform admin. You are signed in as {user.role.replace('_', ' ')}."
+        )
     try:
         with tenant_connection(settings().database_url, user.tenant_id) as conn:
             result = action(MailStore(conn), user)

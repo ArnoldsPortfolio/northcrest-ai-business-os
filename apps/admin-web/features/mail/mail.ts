@@ -290,3 +290,13 @@ export function drillPath(drill: Drill, since: string, until: string): string {
   if (drill.day) params.set("day", drill.day);
   return `/v1/mail/analytics/conversations?${params.toString()}`;
 }
+
+/** The reason the server gave, when it sent one in its usual {"detail": "..."} form. */
+export function serverDetail(error: Error): string {
+  try {
+    const parsed = JSON.parse(error.message) as { detail?: unknown };
+    return typeof parsed.detail === "string" ? parsed.detail : "";
+  } catch {
+    return "";
+  }
+}
