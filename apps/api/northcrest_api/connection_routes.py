@@ -169,6 +169,7 @@ def setup_status(request: Request) -> dict:
     meta = _env(["META_APP_SECRET", "META_VERIFY_TOKEN", "META_PAGE_ACCESS_TOKEN", "PUBLIC_BASE_URL"])
     hubspot = _env(["HUBSPOT_CLIENT_ID", "HUBSPOT_CLIENT_SECRET", "CONNECTOR_SECRET", "PUBLIC_BASE_URL"])
     gmail = _env(["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "CONNECTOR_SECRET", "PUBLIC_BASE_URL"])
+    outlook = _env(["MICROSOFT_CLIENT_ID", "MICROSOFT_CLIENT_SECRET", "CONNECTOR_SECRET", "PUBLIC_BASE_URL"])
     push = _env(["APNS_KEY_ID", "APNS_TEAM_ID", "APNS_KEY_P8", "APNS_BUNDLE_ID", "APNS_ENV"], ("APNS_ENV",))
     items = [
         {
@@ -250,6 +251,23 @@ def setup_status(request: Request) -> dict:
                 "Create an OAuth client (type Web application) and add the redirect address below.",
                 "Add the client ID and secret to Railway as GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, plus CONNECTOR_SECRET.",
                 "Going past Testing mode needs Google's app verification and a paid yearly security assessment. Not started here.",
+            ],
+        },
+        {
+            "id": "outlook",
+            "name": "Outlook (email dashboard)",
+            "purpose": "Read recent Outlook conversations in the Email screen and send replies from your own address.",
+            "env": outlook,
+            "ready": _ready(outlook),
+            "urls": [{"label": "Redirect address for the Microsoft app", "value": f"{base}/v1/mail/outlook/callback"}],
+            "steps": [
+                "In the Microsoft Entra admin center, open App registrations and create a new registration.",
+                "Choose accounts in any organizational directory and personal Microsoft accounts.",
+                "Add the redirect address below as a Web redirect.",
+                "Under API permissions, add the delegated Microsoft Graph permissions Mail.Read, Mail.Send, User.Read and offline_access.",
+                "Under Certificates and secrets, create a client secret and note its expiry date.",
+                "Add the application (client) ID and the secret value to Railway as MICROSOFT_CLIENT_ID and MICROSOFT_CLIENT_SECRET, plus CONNECTOR_SECRET.",
+                "Some work accounts need a Microsoft admin to approve the app before staff can connect.",
             ],
         },
     ]

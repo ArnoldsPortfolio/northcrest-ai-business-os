@@ -149,6 +149,13 @@ def _parts(payload: dict):
         yield from _parts(child)
 
 
+def html_to_text(markup: str) -> str:
+    """HTML as plain text: scripts and styles dropped, block ends become line breaks, tags removed."""
+    stripped = re.sub(r"<(script|style).*?</\1>", " ", markup, flags=re.S | re.I)
+    stripped = re.sub(r"<br\s*/?>|</p>|</div>", "\n", stripped, flags=re.I)
+    return html.unescape(re.sub(r"<[^>]+>", " ", stripped)).strip()
+
+
 def _text(payload: dict) -> str:
     """Plain text if the message has it, otherwise the HTML with its tags removed."""
     plain, markup = "", ""
@@ -162,9 +169,7 @@ def _text(payload: dict) -> str:
             markup = _decode(data)
     if plain.strip():
         return plain.strip()
-    stripped = re.sub(r"<(script|style).*?</\1>", " ", markup, flags=re.S | re.I)
-    stripped = re.sub(r"<br\s*/?>|</p>|</div>", "\n", stripped, flags=re.I)
-    return html.unescape(re.sub(r"<[^>]+>", " ", stripped)).strip()
+    return html_to_text(markup)
 
 
 def parse_message(message: dict, account_address: str) -> dict:

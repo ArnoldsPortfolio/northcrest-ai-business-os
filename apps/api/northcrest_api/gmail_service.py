@@ -54,14 +54,15 @@ def _fresh_token(conn: Connection, account: dict, cfg: GmailConfig) -> str:
         raise GmailError(str(exc), reconnect=True) from exc
 
 
-def connect(conn: Connection, user_id: str, address: str, tokens: dict) -> str:
-    """Save a newly signed-in Gmail account. Connecting the same address again replaces the old sign-in."""
+def connect(conn: Connection, user_id: str, address: str, tokens: dict, provider: str = "gmail") -> str:
+    """Save a newly signed-in Gmail or Outlook account. Connecting the same address again replaces the old sign-in."""
     row = conn.execute(
         """
         INSERT INTO mail_accounts (tenant_id, label, address, provider, access_token, refresh_token, token_expires_at, connected_by)
-        VALUES (app_tenant(), %(label)s, %(address)s, 'gmail', %(a)s, %(r)s, now() + make_interval(secs => %(s)s), %(user)s)
+        VALUES (app_tenant(), %(label)s, %(address)s, %(provider)s, %(a)s, %(r)s, now() + make_interval(secs => %(s)s), %(user)s)
         ON CONFLICT (tenant_id, lower(address)) WHERE deleted_at IS NULL DO UPDATE SET
-          provider = 'gmail', access_token = EXCLUDED.access_token, token_expires_at = EXCLUDED.token_expires_at, connected_by = EXCLUDED.connected_by,
+          provider = EXCLUDED.provider, access_token = EXCLUDED.access_token, token_expires_at = EXCLUDED.token_expires_at,
+          connected_by = EXCLUDED.connected_by,
           refresh_token = CASE WHEN EXCLUDED.refresh_token = '' THEN mail_accounts.refresh_token ELSE EXCLUDED.refresh_token END,
           sync_error = '', disconnected_at = NULL
         RETURNING id
@@ -73,6 +74,7 @@ def connect(conn: Connection, user_id: str, address: str, tokens: dict) -> str:
             "r": seal(tokens["refresh_token"]) if tokens["refresh_token"] else "",
             "s": tokens["expires_in"],
             "user": user_id,
+            "provider": provider,
         },
     ).fetchone()
     return str(row["id"])
@@ -135,9 +137,9 @@ def send_reply(conn: Connection, thread: dict, body: str, cfg: GmailConfig) -> s
 
 
 def stale_accounts(store: MailStore) -> list[str]:
-    """Connected Gmail accounts that have not synced in the last few minutes."""
+    """Connected Gmail and Outlook accounts that have not synced in the last few minutes."""
     rows = store._rows(
-        "SELECT id FROM mail_accounts WHERE provider = 'gmail' AND deleted_at IS NULL AND disconnected_at IS NULL "
+        "SELECT id FROM mail_accounts WHERE provider IN ('gmail', 'outlook') AND deleted_at IS NULL AND disconnected_at IS NULL "
         "AND (last_synced_at IS NULL OR last_synced_at < now() - make_interval(mins => %(m)s))",
         {"m": STALE_MINUTES},
     )

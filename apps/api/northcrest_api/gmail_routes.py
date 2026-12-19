@@ -1,4 +1,6 @@
-"""Connect Gmail to the email dashboard. Owners connect and disconnect. Owners and dispatchers can sync."""
+"""Connect Gmail to the email dashboard. Owners connect and disconnect. Owners and dispatchers can sync.
+
+Sync and disconnect here serve every connected mailbox (Gmail or Outlook) through `mailbox`."""
 
 import os
 
@@ -10,7 +12,7 @@ from northcrest_core.sealed import sealing_ready
 from northcrest_db.mail_store import MailNotFound, MailRejected
 from northcrest_db.session import tenant_connection
 
-from northcrest_api import gmail_service
+from northcrest_api import gmail_service, mailbox
 from northcrest_api.connection_routes import read_state, sign_state
 from northcrest_api.intake_routes import _base_url
 
@@ -27,7 +29,7 @@ def _user(request: Request, owner_only: bool = False):
     if user.role not in OFFICE or (owner_only and user.role not in CONNECTORS):
         raise HTTPException(
             status_code=403,
-            detail="Only an owner can connect or disconnect Gmail." if owner_only else "Email is for owners, dispatchers and the platform admin.",
+            detail="Only an owner can connect or disconnect a mailbox." if owner_only else "Email is for owners, dispatchers and the platform admin.",
         )
     return user
 
@@ -48,14 +50,11 @@ def _config(request: Request):
 
 
 def sync_in_background(tenant_id: str, account_id: str) -> None:
-    """Runs after a response is sent, so a slow Gmail never holds up the screen. Failures are written on the account."""
-    cfg = gmail_service.config("")
-    if cfg is None:
-        return
+    """Runs after a response is sent, so a slow mailbox never holds up the screen. Failures are written on the account."""
     try:
         with tenant_connection(_dsn(), tenant_id) as conn:
-            gmail_service.sync(conn, account_id, cfg)
-    except (GmailError, MailRejected):
+            mailbox.sync(conn, account_id, "")
+    except (GmailError, MailRejected, HTTPException):
         return
 
 
@@ -97,10 +96,9 @@ def callback(request: Request, background: BackgroundTasks, code: str = "", stat
 @router.post("/accounts/{account_id}/sync")
 def sync_now(account_id: str, request: Request) -> dict:
     user = _user(request)
-    cfg = _config(request)
     try:
         with tenant_connection(_dsn(), user.tenant_id) as conn:
-            added = gmail_service.sync(conn, account_id, cfg)
+            added = mailbox.sync(conn, account_id, _base_url(request))
     except GmailError as exc:
         # The reason is saved on the account, so the inbox banner shows it too.
         raise HTTPException(status_code=409 if exc.reconnect else 502, detail=str(exc)) from exc
@@ -114,7 +112,7 @@ def disconnect(account_id: str, request: Request) -> dict:
     user = _user(request, owner_only=True)
     try:
         with tenant_connection(_dsn(), user.tenant_id) as conn:
-            gmail_service.disconnect(conn, account_id)
+            mailbox.disconnect(conn, account_id)
     except (MailRejected, MailNotFound) as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    return {"message": "Gmail disconnected. Mail already in the inbox stays."}
+    return {"message": "Mailbox disconnected. Mail already in the inbox stays."}
