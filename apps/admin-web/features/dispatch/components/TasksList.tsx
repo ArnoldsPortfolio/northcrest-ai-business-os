@@ -6,7 +6,7 @@ import { useState } from "react";
 import { isoToLocalInput, zonedInputToIso } from "../clock";
 import type { TaskInput, TaskItem } from "../types";
 
-const FIELD = "min-h-9 rounded-lg border border-line bg-[var(--card)] px-2 py-1 text-sm";
+const FIELD = "min-h-9 rounded-lg border border-line glass-card px-2 py-1 text-sm";
 
 function due(iso: string | null, timeZone: string): string {
   if (!iso) return "No due date";

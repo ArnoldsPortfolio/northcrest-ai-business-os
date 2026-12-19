@@ -277,7 +277,7 @@ export function BillingScreen() {
             <label className="text-xs text-muted">
               Look ahead{" "}
               <select
-                className="rounded-xl border border-line bg-[var(--card)] px-2 py-1 text-sm"
+                className="rounded-xl border border-line glass-card px-2 py-1 text-sm"
                 value={cashDays}
                 onChange={(event) => setCashDays(Number(event.target.value))}
               >

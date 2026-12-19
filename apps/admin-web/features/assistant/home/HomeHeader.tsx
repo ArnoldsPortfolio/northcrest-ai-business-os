@@ -43,7 +43,7 @@ export function HomeHeader({ state, status, extra }: { state: OrbState; status: 
             {initials}
           </Menu.Trigger>
           <Menu.Portal>
-            <Menu.Content align="end" sideOffset={8} className="glass z-50 min-w-[180px] rounded-2xl bg-[var(--card)] p-1.5">
+            <Menu.Content align="end" sideOffset={8} className="glass z-50 min-w-[180px] rounded-2xl glass-card p-1.5">
               <div className="px-2.5 py-2">
                 <p className="text-sm font-medium">{session.userName}</p>
                 <p className="text-xs capitalize text-muted">{session.role}</p>

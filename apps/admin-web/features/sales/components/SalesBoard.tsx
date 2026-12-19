@@ -111,7 +111,7 @@ export function SalesBoard() {
 
 function Stat({ label, value, detail }: { label: string; value: string; detail: string }) {
   return (
-    <section className="rounded-3xl border border-line bg-[var(--card)] p-4">
+    <section className="rounded-3xl border border-line glass-card p-4">
       <p className="text-xs uppercase tracking-wide opacity-60">{label}</p>
       <p className="mt-1 text-2xl font-semibold">{value}</p>
       <p className="text-sm opacity-70">{detail}</p>
@@ -133,7 +133,7 @@ function LeadCard({
   const [reason, setReason] = useState(lead.lost_reason);
   const quoteNote = lead.quote_from === "contact" ? "From this customer, not this lead yet" : "On this lead";
   return (
-    <li className="rounded-3xl border border-line bg-[var(--card)] p-4">
+    <li className="rounded-3xl border border-line glass-card p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="font-medium">{lead.name}</p>

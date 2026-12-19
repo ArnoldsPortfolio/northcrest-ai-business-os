@@ -5,7 +5,7 @@ import { useState } from "react";
 import { isoToLocalInput } from "../clock";
 import { movedTimes } from "../move";
 
-const FIELD = "mt-1 w-full rounded-xl border border-line bg-[var(--card)] px-3 py-2 text-sm";
+const FIELD = "mt-1 w-full rounded-xl border border-line glass-card px-3 py-2 text-sm";
 
 /** Two taps to remove something: the first asks, the second does it. Nothing is lost by a stray tap. */
 export function DeleteRow({ label, asking, onRemove }: { label: string; asking: string; onRemove: () => Promise<void> }) {

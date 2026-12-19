@@ -48,7 +48,7 @@ export function BusinessScreen({
         <input
           value={profile.businessName}
           onChange={(event) => onChange({ ...profile, businessName: event.target.value })}
-          className="mt-2 min-h-12 w-full rounded-2xl border border-line bg-[var(--card)] px-4 text-base font-normal"
+          className="mt-2 min-h-12 w-full rounded-2xl border border-line glass-card px-4 text-base font-normal"
           autoComplete="organization"
         />
       </label>
@@ -57,7 +57,7 @@ export function BusinessScreen({
         <input
           value={profile.city}
           onChange={(event) => onChange({ ...profile, city: event.target.value })}
-          className="mt-2 min-h-12 w-full rounded-2xl border border-line bg-[var(--card)] px-4 text-base font-normal"
+          className="mt-2 min-h-12 w-full rounded-2xl border border-line glass-card px-4 text-base font-normal"
           autoComplete="address-level2"
           placeholder="City you work in"
         />
@@ -127,7 +127,7 @@ export function ChoiceScreen({
             return (
               <label
                 key={offer.id}
-                className={`block cursor-pointer rounded-3xl border p-4 text-left ${selected ? "border-accent bg-accent text-white" : "border-line bg-[var(--card)]"}`}
+                className={`block cursor-pointer rounded-3xl border p-4 text-left ${selected ? "border-accent bg-accent text-white" : "border-line glass-card"}`}
               >
                 <input type="radio" name="first-job" className="sr-only" checked={selected} onChange={() => onSelect(offer.id)} />
                 <span className="block text-base font-medium">{offer.title}</span>

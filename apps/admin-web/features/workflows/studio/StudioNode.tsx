@@ -36,7 +36,7 @@ export function StudioNode({ data, selected, isConnectable }: NodeProps<StudioNo
     >
       <NodeHandles connectable={isConnectable} />
       <span
-        className="flex min-w-44 items-center gap-2 rounded-2xl border bg-[var(--card)] px-3 py-2 text-left text-ink shadow-sm"
+        className="flex min-w-44 items-center gap-2 rounded-2xl border glass-card px-3 py-2 text-left text-ink shadow-sm"
         style={{ borderColor: data.accent }}
       >
         <span className="grid h-8 w-8 place-items-center rounded-xl" style={{ background: data.accent, color: "#0a0a0a" }}>

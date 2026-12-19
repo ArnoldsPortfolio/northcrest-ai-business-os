@@ -46,7 +46,7 @@ export function GuidedTour() {
         ref={dialog}
         aria-labelledby="tour-title"
         onClose={() => setOpen(false)}
-        className="w-[min(92vw,26rem)] rounded-3xl border border-ink/25 bg-[var(--card)] p-5 text-ink backdrop:bg-black/60"
+        className="w-[min(92vw,26rem)] rounded-3xl border border-ink/25 glass-card p-5 text-ink backdrop:bg-black/60"
       >
         {step ? (
           <div className="space-y-3">

@@ -47,7 +47,7 @@ export function TextingPanel() {
         </p>
       </div>
       {info ? (
-        <p className={`rounded-2xl border p-4 text-sm ${info.live ? "border-line" : "border-ink/30 bg-[var(--card)]"}`}>{info.note}</p>
+        <p className={`rounded-2xl border p-4 text-sm ${info.live ? "border-line" : "border-ink/30 glass-card"}`}>{info.note}</p>
       ) : null}
       {note ? <output className="block text-sm text-ink">{note}</output> : null}
 

@@ -62,7 +62,7 @@ export function ImportSheet() {
   }
 
   return (
-    <section className="rounded-3xl border border-line bg-[var(--card)] p-4">
+    <section className="rounded-3xl border border-line glass-card p-4">
       <h2 className="text-lg font-semibold">Bring in a spreadsheet</h2>
       <a href="/import" className="text-sm underline">
         Moving from another CRM? Use the import wizard.

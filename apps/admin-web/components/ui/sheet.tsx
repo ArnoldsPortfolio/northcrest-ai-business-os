@@ -22,7 +22,7 @@ export function SheetContent({
         aria-describedby={undefined}
         className={cn(
           "glass fixed inset-y-0 right-0 z-50 w-full max-w-md overflow-y-auto border-l p-6 shadow-2xl",
-          "bg-[var(--card)] transition-transform duration-200",
+          "glass-card transition-transform duration-200",
           className,
         )}
         {...props}

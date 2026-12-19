@@ -55,4 +55,4 @@ export function flagSummary(flags: Flag[]): string {
   return flags.map((flag) => flag.label).join(", ");
 }
 
-export const FIELD = "mt-1 w-full min-h-9 rounded-xl border border-line bg-[var(--card)] px-3 py-2 text-sm";
+export const FIELD = "mt-1 w-full min-h-9 rounded-xl border border-line glass-card px-3 py-2 text-sm";

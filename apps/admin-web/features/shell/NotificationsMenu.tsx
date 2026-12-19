@@ -50,11 +50,7 @@ export function NotificationsMenu() {
         ) : null}
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Content
-          align="end"
-          sideOffset={8}
-          className="glass z-50 w-[360px] max-w-[92vw] rounded-2xl bg-[var(--card)] p-3 shadow-2xl"
-        >
+        <Popover.Content align="end" sideOffset={8} className="glass z-50 w-[360px] max-w-[92vw] rounded-2xl glass-card p-3 shadow-2xl">
           <div className="mb-2 flex items-center justify-between">
             <h2 className="text-sm font-semibold">Notifications</h2>
             <button

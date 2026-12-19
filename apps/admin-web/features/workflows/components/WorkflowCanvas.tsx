@@ -27,7 +27,7 @@ type LegacyNode = Node<FlowNodeData, "flow">;
 
 export function FlowCard({ data, isConnectable }: NodeProps<LegacyNode>) {
   return (
-    <div className="relative min-w-40 rounded-2xl border border-line bg-[var(--card)] px-3 py-2 text-ink shadow-sm">
+    <div className="relative min-w-40 rounded-2xl border border-line glass-card px-3 py-2 text-ink shadow-sm">
       <NodeHandles connectable={isConnectable} />
       <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">{data.nodeKey}</p>
       <p className="text-sm">{data.label}</p>

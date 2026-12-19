@@ -61,9 +61,9 @@ function EditBar({
   update,
 }: { slot: WidgetSlot; index: number; layout: WidgetSlot[]; update: (next: WidgetSlot[]) => void }) {
   const name = WIDGET_TITLES[slot.id];
-  const btn = "grid h-8 w-8 place-items-center rounded-md hover:bg-[var(--card)] disabled:opacity-30";
+  const btn = "grid h-8 w-8 place-items-center rounded-md hover:glass-card disabled:opacity-30";
   return (
-    <div className="mb-1.5 flex items-center gap-1 rounded-lg bg-[var(--card)] px-2 py-1 text-sm">
+    <div className="mb-1.5 flex items-center gap-1 rounded-lg glass-card px-2 py-1 text-sm">
       <GripVertical className="h-4 w-4 cursor-grab text-muted" aria-hidden />
       <span className="mr-auto font-medium">{name}</span>
       <button

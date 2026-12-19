@@ -134,7 +134,7 @@ function WeekBlock({ day, entry, index, timeZone }: { day: string; entry: TimedE
         type="button"
         onClick={entry.onOpen}
         {...dragProps(entry)}
-        className="absolute left-1 right-1 rounded-md border border-dashed border-ink/40 bg-[var(--card)] px-1 py-0.5 text-left text-[10px] leading-tight"
+        className="absolute left-1 right-1 rounded-md border border-dashed border-ink/40 glass-card px-1 py-0.5 text-left text-[10px] leading-tight"
         style={{ top: placed.side === "before" ? 0 : undefined, bottom: placed.side === "after" ? 0 : undefined }}
       >
         <span className="block truncate">{sliceLabel(entry.startsAt, entry.endsAt, day, timeZone)}</span>

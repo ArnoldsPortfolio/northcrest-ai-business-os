@@ -73,7 +73,7 @@ function Progress({ current }: { current: JourneyStep }) {
 export function SetupError({ message }: { message: string }) {
   if (!message) return null;
   return (
-    <p role="alert" className="mt-4 rounded-2xl border border-line bg-[var(--card)] px-4 py-3 text-sm">
+    <p role="alert" className="mt-4 rounded-2xl border border-line glass-card px-4 py-3 text-sm">
       {message}
     </p>
   );

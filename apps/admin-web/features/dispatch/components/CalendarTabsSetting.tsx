@@ -58,7 +58,7 @@ export function CalendarTabsSetting({ onSaved }: { onSaved?: () => void }) {
   }
 
   return (
-    <section className="rounded-3xl border border-line bg-[var(--card)] p-4">
+    <section className="rounded-3xl border border-line glass-card p-4">
       <h2 className="text-sm font-medium">Dispatch calendar</h2>
       <p className="mt-1 text-xs text-muted">
         These tabs are shared by the company. Everyone on this tenant sees the same order, and the default tab opens first.
@@ -138,7 +138,7 @@ function LayoutEditor({
       <label className="block text-sm">
         Default tab
         <select
-          className="mt-1 w-full rounded-xl border border-line bg-[var(--card)] px-3 py-2 text-sm"
+          className="mt-1 w-full rounded-xl border border-line glass-card px-3 py-2 text-sm"
           value={defaultTab}
           onChange={(event) => onDefault(event.target.value as CalendarTab)}
         >

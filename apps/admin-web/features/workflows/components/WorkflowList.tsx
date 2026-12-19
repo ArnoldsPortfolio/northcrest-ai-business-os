@@ -57,7 +57,7 @@ export function WorkflowList() {
       <ul className="grid gap-3 md:grid-cols-2">
         {arrangeWorkflows(items).rest.map((item) => (
           <li key={item.id}>
-            <a href={`/workflows/${item.id}`} className="block rounded-3xl border border-line bg-[var(--card)] p-4">
+            <a href={`/workflows/${item.id}`} className="block rounded-3xl border border-line glass-card p-4">
               <p className="text-lg">{item.name}</p>
               <p className="mt-1 text-xs text-muted">{savedLine(item.status, item.revision)}</p>
             </a>
@@ -87,17 +87,17 @@ function PinnedAgents({ items }: { items: WorkflowSummary[] }) {
         {pinned.map((agent) => (
           <li key={agent.key}>
             {agent.available && "href" in agent ? (
-              <a href={agent.href} className="block rounded-3xl border border-ink bg-[var(--card)] p-4">
+              <a href={agent.href} className="block rounded-3xl border border-ink glass-card p-4">
                 <PinnedTitle agentKey={agent.key} title={agent.title} />
                 <p className="mt-1 text-xs uppercase tracking-wide text-muted">Open</p>
               </a>
             ) : agent.available ? (
-              <a href={`/workflows/${agent.workflow.id}`} className="block rounded-3xl border border-ink bg-[var(--card)] p-4">
+              <a href={`/workflows/${agent.workflow.id}`} className="block rounded-3xl border border-ink glass-card p-4">
                 <PinnedTitle agentKey={agent.key} title={agent.title} />
                 <p className="mt-1 text-xs text-muted">{savedLine(agent.workflow.status, agent.workflow.revision)}</p>
               </a>
             ) : (
-              <div className="rounded-3xl border border-ink bg-[var(--card)] p-4">
+              <div className="rounded-3xl border border-ink glass-card p-4">
                 <PinnedTitle agentKey={agent.key} title={agent.title} />
                 <p className="mt-1 text-xs uppercase tracking-wide text-muted">Coming soon</p>
               </div>

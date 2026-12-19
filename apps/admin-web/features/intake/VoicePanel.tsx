@@ -44,7 +44,7 @@ export function VoicePanel() {
         </p>
       </div>
       {info && !info.provider_ready ? (
-        <p className="rounded-2xl border border-ink/30 bg-[var(--card)] p-4 text-sm">
+        <p className="rounded-2xl border border-ink/30 glass-card p-4 text-sm">
           SignalWire is not connected yet, so no real calls reach this. Follow the Phone receptionist steps in Connect your accounts.
         </p>
       ) : null}

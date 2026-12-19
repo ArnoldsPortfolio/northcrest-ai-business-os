@@ -14,7 +14,7 @@ export function SetupGuide({ guide }: { guide: Guide | null }) {
       <p className="mt-2 text-sm text-muted">Each step opens the screen that finishes it.</p>
       <ol className="mt-4 space-y-2">
         {steps.map((step) => (
-          <li key={step.id} className="rounded-2xl border border-line bg-[var(--card)] px-4 py-3">
+          <li key={step.id} className="rounded-2xl border border-line glass-card px-4 py-3">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-sm font-medium">{step.label}</p>

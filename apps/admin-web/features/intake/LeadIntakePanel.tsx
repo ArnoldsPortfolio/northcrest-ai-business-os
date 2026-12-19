@@ -46,7 +46,7 @@ export function LeadIntakePanel() {
       </div>
 
       {shown ? (
-        <section aria-label="New key" className="rounded-3xl border border-ink/30 bg-[var(--card)] p-5 text-sm">
+        <section aria-label="New key" className="rounded-3xl border border-ink/30 glass-card p-5 text-sm">
           <p className="font-medium text-ink">Key for {shown.label}</p>
           <code className="mt-2 block break-all rounded-2xl bg-ink/5 p-3 text-xs">{shown.key}</code>
           <p className="mt-2 text-muted">Copy it now. It is shown only once; if it is lost, make a new one.</p>
