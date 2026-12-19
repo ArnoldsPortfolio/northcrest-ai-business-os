@@ -1103,6 +1103,7 @@ On an application card the platform admin presses "Create company and owner logi
 ### Calendar: click to add, category, one grid for day and week
 
 Clicking empty space in the week or day grid opens a new entry at that time (snapped to 15 minutes). Clicking empty space in a month cell opens one on that day at 9:00. Each entry has a title, start, end, location, notes, calendar (team or personal) and a category (migration 0044, `team_meetings.category`, up to 40 characters). Day view is the week grid with one column, so drag-and-drop works the same in day, week and month. A drag sends no category, so the entry keeps the one it had.
+
 ### Agent call (voice)
 
 The mic button on Home is now a call. Speech is held in `UtteranceBuffer` and sent as one message after 2.2 seconds of quiet, so a breath no longer sends a half sentence. The microphone pauses while the assistant thinks and speaks, then opens again by itself, until you press End call. The strip shows Listening, Thinking or Speaking. If the server has no ElevenLabs key the browser voice reads the reply, and the strip says so.
