@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { AlertTriangle, Paperclip, RefreshCw, Search } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { AnalyticsScreen } from "./AnalyticsScreen";
 import { ThreadPane } from "./ThreadPane";
 import {
   CARDS,
@@ -40,6 +41,7 @@ export function MailScreen() {
   const params = useSearchParams();
   const filters = filtersFromParams((key) => params.get(key));
   const openId = params.get("thread");
+  const analytics = params.get("view") === "analytics";
 
   const [overview, setOverview] = useState<Load<Overview>>({ status: "loading" });
   const [list, setList] = useState<Load<Thread[]>>({ status: "loading" });
@@ -52,6 +54,19 @@ export function MailScreen() {
       router.replace(query ? `${pathname}?${query}` : pathname);
     },
     [pathname, router],
+  );
+
+  const showView = useCallback(
+    (view: "inbox" | "analytics", thread?: string) => {
+      const next = new URLSearchParams(params.toString());
+      if (view === "analytics") next.set("view", "analytics");
+      else next.delete("view");
+      if (thread) next.set("thread", thread);
+      else if (view === "analytics") next.delete("thread");
+      const query = next.toString();
+      router.replace(query ? `${pathname}?${query}` : pathname);
+    },
+    [params, pathname, router],
   );
 
   const loadOverview = useCallback(() => {
@@ -127,7 +142,26 @@ export function MailScreen() {
         </p>
       ))}
 
-      {empty ? (
+      {!empty ? (
+        <div role="tablist" aria-label="Email views" className="flex gap-2">
+          {(["inbox", "analytics"] as const).map((view) => (
+            <Button
+              key={view}
+              role="tab"
+              aria-selected={analytics === (view === "analytics")}
+              size="sm"
+              variant={analytics === (view === "analytics") ? "default" : "outline"}
+              onClick={() => showView(view)}
+            >
+              {view === "inbox" ? "Inbox" : "Analytics"}
+            </Button>
+          ))}
+        </div>
+      ) : null}
+
+      {!empty && analytics ? (
+        <AnalyticsScreen onOpen={(id) => showView("inbox", id)} />
+      ) : empty ? (
         <div className="space-y-3">
           <EmptyState
             title="No mail accounts yet"
