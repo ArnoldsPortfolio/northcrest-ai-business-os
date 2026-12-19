@@ -130,9 +130,7 @@ GRANT EXECUTE ON FUNCTION app_resolve_lead_key(text), app_resolve_meta_page(text
 
 
 def downgrade() -> None:
-    op.execute(
-        "DROP FUNCTION IF EXISTS app_resolve_lead_key(text), app_resolve_meta_page(text), app_resolve_sms_number(text), app_resolve_sms_message(text)"
-    )
+    op.execute("DROP FUNCTION IF EXISTS app_resolve_lead_key(text), app_resolve_meta_page(text), app_resolve_sms_number(text), app_resolve_sms_message(text)")
     for table in reversed(_TABLES):
         op.execute(f"DROP TABLE IF EXISTS {table} CASCADE")
     op.execute("ALTER TABLE consent_records DROP COLUMN IF EXISTS evidence, DROP COLUMN IF EXISTS source")

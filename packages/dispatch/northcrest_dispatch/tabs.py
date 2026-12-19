@@ -9,6 +9,7 @@ PERSONAL = "personal"
 ALL = "all"
 KNOWN = (JOBS, MEETINGS, GOALS, PERSONAL, ALL)
 
+
 def _default_payload() -> dict:
     return {"tabs": [JOBS, MEETINGS, GOALS, PERSONAL, ALL], "default_tab": JOBS}
 

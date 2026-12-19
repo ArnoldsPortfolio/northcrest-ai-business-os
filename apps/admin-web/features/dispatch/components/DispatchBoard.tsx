@@ -10,12 +10,12 @@ import { type DragRef, movedTimes } from "../move";
 import { coversDay, dayInQuarter, statusWord } from "../place";
 import { daysFor, shiftAnchor } from "../range";
 import type { DispatchBoard as Board, CalendarTab, CalendarView, GoalItem, JobItem, MeetingItem } from "../types";
+import { TasksList } from "./TasksList";
 import { CalendarChrome } from "./calendar-chrome";
 import { DayAgenda } from "./day-agenda";
 import { type Editor, EditorSheet } from "./editor-sheet";
 import { MonthGrid } from "./month-grid";
 import { QuarterStrip } from "./quarter-strip";
-import { TasksList } from "./TasksList";
 import { type TimedEntry, WeekGrid, WeekMarks } from "./week-grid";
 
 import { type EntryKind, KIND_LABEL, dotClass } from "../tone";
@@ -123,7 +123,9 @@ export function DispatchBoard() {
           onDropEntry={board.canManage ? dropEntry : undefined}
         />
       ) : null}
-      {view === "week" && (tabNow === "goals" || tabNow === "all") ? <WeekMarks days={days} marksFor={(day) => goalMarks(day, days, activeGoals)} /> : null}
+      {view === "week" && (tabNow === "goals" || tabNow === "all") ? (
+        <WeekMarks days={days} marksFor={(day) => goalMarks(day, days, activeGoals)} />
+      ) : null}
       {view === "week" && tabNow !== "goals" ? (
         <WeekGrid
           days={days}
@@ -198,15 +200,13 @@ function jobChips(
   open: (editor: Editor) => void,
   canDrag: boolean,
 ): { id: string; label: string; onOpen: () => void; drag?: DragRef }[] {
-  {
-    return jobsOn(day, board.jobs, zone).map((job) => ({
-      id: job.id,
-      label: job.title,
-      kind: "job",
-      onOpen: () => open({ kind: "job", job }),
-      drag: canDrag && isOpenVisit(job) ? { kind: "job", id: job.id } : undefined,
-    }));
-  }
+  return jobsOn(day, board.jobs, zone).map((job) => ({
+    id: job.id,
+    label: job.title,
+    kind: "job",
+    onOpen: () => open({ kind: "job", job }),
+    drag: canDrag && isOpenVisit(job) ? { kind: "job", id: job.id } : undefined,
+  }));
 }
 
 function meetingChips(
@@ -240,21 +240,26 @@ function entriesFor(
 }
 
 function jobEntries(day: string, board: Board, zone: string, open: (editor: Editor) => void, canDrag: boolean): TimedEntry[] {
-  {
-    return jobsOn(day, board.jobs, zone).map((job) => ({
-      id: job.id,
-      title: job.title,
-      meta: `${job.technicianName} · ${statusWord(job.status)}`,
-      kind: "job",
-      startsAt: job.startsAt,
-      endsAt: job.endsAt,
-      onOpen: () => open({ kind: "job", job }),
-      drag: canDrag && isOpenVisit(job) ? { kind: "job", id: job.id } : undefined,
-    }));
-  }
+  return jobsOn(day, board.jobs, zone).map((job) => ({
+    id: job.id,
+    title: job.title,
+    meta: `${job.technicianName} · ${statusWord(job.status)}`,
+    kind: "job",
+    startsAt: job.startsAt,
+    endsAt: job.endsAt,
+    onOpen: () => open({ kind: "job", job }),
+    drag: canDrag && isOpenVisit(job) ? { kind: "job", id: job.id } : undefined,
+  }));
 }
 
-function meetingEntries(day: string, tab: CalendarTab, board: Board, zone: string, open: (editor: Editor) => void, canDrag: boolean): TimedEntry[] {
+function meetingEntries(
+  day: string,
+  tab: CalendarTab,
+  board: Board,
+  zone: string,
+  open: (editor: Editor) => void,
+  canDrag: boolean,
+): TimedEntry[] {
   return meetingsOn(day, tabMeetings(board.meetings, tab), zone).map((meeting) => ({
     id: meeting.id,
     title: meeting.title,

@@ -4,10 +4,16 @@ import { Button } from "@/components/ui/button";
 import { useEffect, useState } from "react";
 import { FIELD, shortDate, usd } from "../format";
 import type { BillingPort } from "../ports";
-import type { Automations, Recurring, Sources } from "../types";
+import type { Automations, Recurring as RecurringItem, Sources } from "../types";
 import { Collapse, ErrorLine, useAction } from "./bits";
 
-export function AutomationsPanel({ data, sources, port, onData, onDone }: { data: Automations; sources: Sources; port: BillingPort; onData: (data: Automations) => void; onDone: (message: string) => void }) {
+export function AutomationsPanel({
+  data,
+  sources,
+  port,
+  onData,
+  onDone,
+}: { data: Automations; sources: Sources; port: BillingPort; onData: (data: Automations) => void; onDone: (message: string) => void }) {
   const { pending, error, run } = useAction();
   const s = data.settings;
 
@@ -18,7 +24,9 @@ export function AutomationsPanel({ data, sources, port, onData, onDone }: { data
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-sm font-medium">Automations</h2>
-          <p className="text-xs text-muted">Each one is optional. Anything uncertain goes to the review queue instead of being decided for you.</p>
+          <p className="text-xs text-muted">
+            Each one is optional. Anything uncertain goes to the review queue instead of being decided for you.
+          </p>
         </div>
         <Button
           type="button"
@@ -36,7 +44,12 @@ export function AutomationsPanel({ data, sources, port, onData, onDone }: { data
         </Button>
       </div>
       <ErrorLine text={error} />
-      {data.lastRun ? <p className="text-xs text-muted">Last run {data.lastRun.ranAt.slice(0, 16).replace("T", " ")}: {data.lastRun.reminders} reminders, {data.lastRun.recurringCreated} recurring, {data.lastRun.routed} routed, {data.lastRun.matched} matched, {data.lastRun.reconciled} reconciled.</p> : null}
+      {data.lastRun ? (
+        <p className="text-xs text-muted">
+          Last run {data.lastRun.ranAt.slice(0, 16).replace("T", " ")}: {data.lastRun.reminders} reminders, {data.lastRun.recurringCreated}{" "}
+          recurring, {data.lastRun.routed} routed, {data.lastRun.matched} matched, {data.lastRun.reconciled} reconciled.
+        </p>
+      ) : null}
       <ul className="grid gap-3 md:grid-cols-2">
         {data.items.map((item) => (
           <li key={item.key} className="rounded-2xl border border-line p-3">
@@ -46,7 +59,15 @@ export function AutomationsPanel({ data, sources, port, onData, onDone }: { data
                 <p className="text-xs text-muted">{item.description}</p>
               </div>
               <label className="flex shrink-0 items-center gap-1.5 text-xs">
-                <input type="checkbox" role="switch" aria-label={`${item.label} on`} checked={item.on} disabled={pending} onChange={(event) => toggle(item.key, event.target.checked)} />
+                <input
+                  type="checkbox"
+                  role="switch"
+                  aria-checked={item.on}
+                  aria-label={`${item.label} on`}
+                  checked={item.on}
+                  disabled={pending}
+                  onChange={(event) => toggle(item.key, event.target.checked)}
+                />
                 {item.on ? "On" : "Off"}
               </label>
             </div>
@@ -54,7 +75,9 @@ export function AutomationsPanel({ data, sources, port, onData, onDone }: { data
               <span className="text-muted">Status: </span>
               {item.status}
             </p>
-            {item.key === "reminders" && item.on ? <ReminderDays before={s.reminders.beforeDays} after={s.reminders.afterDays} port={port} onData={onData} /> : null}
+            {item.key === "reminders" && item.on ? (
+              <ReminderDays before={s.reminders.beforeDays} after={s.reminders.afterDays} port={port} onData={onData} />
+            ) : null}
             {item.key === "routing" && item.on ? <Routing data={data} port={port} onData={onData} /> : null}
           </li>
         ))}
@@ -71,7 +94,12 @@ const parse = (text: string) =>
     .filter(Boolean)
     .map(Number);
 
-function ReminderDays({ before, after, port, onData }: { before: number[]; after: number[]; port: BillingPort; onData: (data: Automations) => void }) {
+function ReminderDays({
+  before,
+  after,
+  port,
+  onData,
+}: { before: number[]; after: number[]; port: BillingPort; onData: (data: Automations) => void }) {
   const { pending, error, run } = useAction();
   const [b, setB] = useState(before.join(", "));
   const [a, setA] = useState(after.join(", "));
@@ -91,7 +119,15 @@ function ReminderDays({ before, after, port, onData }: { before: number[]; after
           <input className={FIELD} value={a} onChange={(event) => setA(event.target.value)} />
         </label>
       </div>
-      <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => run(() => port.saveAutomations({ reminders: { beforeDays: parse(b), afterDays: parse(a) } })).then((r) => r && onData(r))}>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        disabled={pending}
+        onClick={() =>
+          run(() => port.saveAutomations({ reminders: { beforeDays: parse(b), afterDays: parse(a) } })).then((r) => r && onData(r))
+        }
+      >
         Save reminder days
       </Button>
       <p className="text-xs text-muted">Reminders stop on their own as soon as a payment is recorded or the invoice is disputed.</p>
@@ -136,7 +172,19 @@ function Routing({ data, port, onData }: { data: Automations; port: BillingPort;
           </select>
         </label>
       </div>
-      <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => run(() => port.saveAutomations({ routing: { approverUserId: approver || null, largeAmount: Number(large), largeApproverUserId: second || null } })).then((res) => res && onData(res))}>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        disabled={pending}
+        onClick={() =>
+          run(() =>
+            port.saveAutomations({
+              routing: { approverUserId: approver || null, largeAmount: Number(large), largeApproverUserId: second || null },
+            }),
+          ).then((res) => res && onData(res))
+        }
+      >
         Save routing
       </Button>
       <p className="text-xs text-muted">Invoices from {usd(Number(large) || 0)} up go to the second approver.</p>
@@ -145,7 +193,12 @@ function Routing({ data, port, onData }: { data: Automations; port: BillingPort;
   );
 }
 
-function Recurring({ items, sources, port, onDone }: { items: Recurring[]; sources: Sources; port: BillingPort; onDone: (message: string) => void }) {
+function Recurring({
+  items,
+  sources,
+  port,
+  onDone,
+}: { items: RecurringItem[]; sources: Sources; port: BillingPort; onDone: (message: string) => void }) {
   const [list, setList] = useState(items);
   const { pending, error, run } = useAction();
   const [contactId, setContactId] = useState(sources.contacts[0]?.id ?? "");
@@ -177,7 +230,19 @@ function Recurring({ items, sources, port, onDone }: { items: Recurring[]; sourc
               {item.contactName} · {item.title} · {usd(item.amount)} {item.cadence}
               <span className="block text-xs text-muted">{item.active ? `Next on ${shortDate(item.nextOn)}` : "Paused"}</span>
             </span>
-            <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => run(() => port.setRecurring(item.id, !item.active)).then((r) => r && (setList(r.recurring), onDone(r.message)))}>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={pending}
+              onClick={() =>
+                run(() => port.setRecurring(item.id, !item.active)).then((r) => {
+                  if (!r) return;
+                  setList(r.recurring);
+                  onDone(r.message);
+                })
+              }
+            >
               {item.active ? "Pause" : "Resume"}
             </Button>
           </li>
@@ -201,7 +266,15 @@ function Recurring({ items, sources, port, onDone }: { items: Recurring[]; sourc
           </label>
           <label className="text-xs text-muted">
             Amount
-            <input className={FIELD} type="number" min="0.01" step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} required />
+            <input
+              className={FIELD}
+              type="number"
+              min="0.01"
+              step="0.01"
+              value={amount}
+              onChange={(event) => setAmount(event.target.value)}
+              required
+            />
           </label>
           <label className="text-xs text-muted">
             Repeats

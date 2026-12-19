@@ -48,7 +48,12 @@ export function taxYear(year: string, receivables: Receivable[], costs: Cost[]):
   return {
     year,
     revenue,
-    revenueRefs: paid.map((row) => ({ kind: "customer" as const, id: row.id, label: `${row.number} ${row.customer}`.trim(), amount: row.total })),
+    revenueRefs: paid.map((row) => ({
+      kind: "customer" as const,
+      id: row.id,
+      label: `${row.number} ${row.customer}`.trim(),
+      amount: row.total,
+    })),
     partial: sum(receivables.filter((row) => row.state === "partially_paid").map((row) => row.paid)),
     categories,
     costs: total,

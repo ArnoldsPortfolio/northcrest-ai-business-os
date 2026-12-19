@@ -1,4 +1,4 @@
-import { orbForAgentKey, type OrbAgent } from "@/components/agent-orb/orb";
+import { type OrbAgent, orbForAgentKey } from "@/components/agent-orb/orb";
 import type { FleetUpdate } from "@/features/fleet/types";
 import type { AgentMetric } from "@/features/metrics/types";
 import type { RunNote } from "./types";

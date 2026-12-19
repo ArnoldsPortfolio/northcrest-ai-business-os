@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { MockBillingAdapter } from "../adapters/mock-billing-adapter";
 import { camel, snake } from "../adapters/api-billing-adapter";
-import { addDays, nextRun, receivableRow, type RawInvoice } from "../engine";
+import { MockBillingAdapter } from "../adapters/mock-billing-adapter";
+import { type RawInvoice, addDays, nextRun, receivableRow } from "../engine";
 import { dueText, usd } from "../format";
 import { matchesPayable, matchesReceivable, sortReceivables } from "../lists";
 
@@ -9,8 +9,24 @@ const TODAY = "2031-03-12";
 
 function raw(over: Partial<RawInvoice> = {}): RawInvoice {
   return {
-    id: "a", number: "INV-1", title: "Job", contactId: "c", customer: "Dana", email: "d@example.com", status: "sent", total: 100, balance: 100,
-    dueOn: "2031-03-30", viewed: false, owner: "Jordan", disputeReason: null, remindersOn: true, lastReminderAt: null, payLink: null, sentAt: null, failedPayments: 0,
+    id: "a",
+    number: "INV-1",
+    title: "Job",
+    contactId: "c",
+    customer: "Dana",
+    email: "d@example.com",
+    status: "sent",
+    total: 100,
+    balance: 100,
+    dueOn: "2031-03-30",
+    viewed: false,
+    owner: "Jordan",
+    disputeReason: null,
+    remindersOn: true,
+    lastReminderAt: null,
+    payLink: null,
+    sentAt: null,
+    failedPayments: 0,
     ...over,
   };
 }
@@ -59,7 +75,18 @@ describe("list filters and sorting", () => {
     expect(sortReceivables(rows, "due", "asc")[0].id).toBe("1");
   });
   it("has a payable filter for attention", () => {
-    expect(matchesPayable({ flags: [{ key: "duplicate", label: "", detail: "" }], state: "received", status: "received", dueSoon: false, daysOverdue: 0 } as never, "attention")).toBe(true);
+    expect(
+      matchesPayable(
+        {
+          flags: [{ key: "duplicate", label: "", detail: "" }],
+          state: "received",
+          status: "received",
+          dueSoon: false,
+          daysOverdue: 0,
+        } as never,
+        "attention",
+      ),
+    ).toBe(true);
   });
 });
 
@@ -88,7 +115,14 @@ describe("the demo desk", () => {
   it("creates, sends, takes a deposit and a final payment, and stops reminders", async () => {
     const desk = new MockBillingAdapter();
     const [contact] = (await desk.sources()).contacts;
-    const made = await desk.createInvoice({ contactId: contact.id, title: "Job", amount: 300, netDays: 3, sendNow: true, onlinePayment: true });
+    const made = await desk.createInvoice({
+      contactId: contact.id,
+      title: "Job",
+      amount: 300,
+      netDays: 3,
+      sendNow: true,
+      onlinePayment: true,
+    });
     expect(made.invoice.state).toBe("sent");
     expect(made.invoice.payLink).toContain("/i/");
     const deposit = await desk.recordPayment(made.invoice.id, { amount: 100, kind: "deposit", method: "card" });
@@ -143,7 +177,9 @@ describe("the demo desk", () => {
 
   it("captures a supplier invoice from text and routes it to an approver", async () => {
     const desk = new MockBillingAdapter();
-    const made = await desk.capture({ text: "From: Cascade Supply Co.\nInvoice No: INV-9001\nPO: PO-2041\nDue date: 2031-05-01\nTotal due: $1,284.50" });
+    const made = await desk.capture({
+      text: "From: Cascade Supply Co.\nInvoice No: INV-9001\nPO: PO-2041\nDue date: 2031-05-01\nTotal due: $1,284.50",
+    });
     expect(made.invoice).toMatchObject({ supplier: "Cascade Supply Co.", number: "INV-9001", amount: 1284.5, status: "awaiting_approval" });
     expect(made.invoice.matchedTo).toBe("PO PO-2041");
   });
@@ -151,7 +187,10 @@ describe("the demo desk", () => {
   it("keeps invoiced, paid and expected apart on the cash timeline", async () => {
     const desk = new MockBillingAdapter();
     const cash = await desk.cash(30);
-    const expectedFromItems = cash.days.flatMap((d) => d.incoming.items).concat(cash.overdue.incoming.items).reduce((t, i) => t + i.amount, 0);
+    const expectedFromItems = cash.days
+      .flatMap((d) => d.incoming.items)
+      .concat(cash.overdue.incoming.items)
+      .reduce((t, i) => t + i.amount, 0);
     expect(Math.round(expectedFromItems * 100) / 100).toBe(cash.totals.incomingExpected);
     expect(cash.totals.incomingPaid).toBeGreaterThan(0);
     const partial = cash.days.flatMap((d) => d.incoming.items).find((item) => item.number === "INV-1102");

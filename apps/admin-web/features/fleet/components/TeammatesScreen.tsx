@@ -6,8 +6,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { relativeTime } from "@/features/shared/time";
 import { usePorts } from "@/lib/ports";
 import { useResource } from "@/lib/use-resource";
-import { EngineerFeed } from "./EngineerFeed";
 import { summarizeEngineers } from "../view-models";
+import { EngineerFeed } from "./EngineerFeed";
 
 export function TeammatesScreen() {
   const { fleet } = usePorts();

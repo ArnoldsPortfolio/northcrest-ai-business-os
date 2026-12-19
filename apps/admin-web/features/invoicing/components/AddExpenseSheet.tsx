@@ -9,7 +9,13 @@ import type { BillingPort } from "../ports";
 import type { Receivable } from "../types";
 import { Collapse, ErrorLine, useAction } from "./bits";
 
-export function AddExpenseSheet({ open, port, jobs, onClose, onAdded }: { open: boolean; port: BillingPort; jobs: Receivable[]; onClose: () => void; onAdded: (message: string, id: string) => void }) {
+export function AddExpenseSheet({
+  open,
+  port,
+  jobs,
+  onClose,
+  onAdded,
+}: { open: boolean; port: BillingPort; jobs: Receivable[]; onClose: () => void; onAdded: (message: string, id: string) => void }) {
   return (
     <Sheet open={open} onOpenChange={(next) => (next ? null : onClose())}>
       {open ? (
@@ -34,21 +40,43 @@ function Form({ port, jobs, onAdded }: { port: BillingPort; jobs: Receivable[]; 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     const result = await run(() =>
-      port.createExpense({ text: text || undefined, vendor: vendor || undefined, amount: amount ? Number(amount) : undefined, spentOn: date || undefined, category, description: description || undefined, invoiceId: job || undefined }),
+      port.createExpense({
+        text: text || undefined,
+        vendor: vendor || undefined,
+        amount: amount ? Number(amount) : undefined,
+        spentOn: date || undefined,
+        category,
+        description: description || undefined,
+        invoiceId: job || undefined,
+      }),
     );
     if (result) onAdded(result.message, result.expense.id);
   }
 
   return (
     <form onSubmit={submit} className="space-y-3">
-      <p className="text-xs text-muted">Paste the receipt text or choose a text file. The vendor, total and date are read for you. If a total cannot be found it asks you to type it, and it never guesses.</p>
+      <p className="text-xs text-muted">
+        Paste the receipt text or choose a text file. The vendor, total and date are read for you. If a total cannot be found it asks you to
+        type it, and it never guesses.
+      </p>
       <label className="block text-sm">
         Receipt text
-        <textarea className={FIELD} rows={5} value={text} onChange={(event) => setText(event.target.value)} placeholder={"Ridgeline Hardware\n2026-12-03\nTotal: $48.20"} />
+        <textarea
+          className={FIELD}
+          rows={5}
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          placeholder={"Ridgeline Hardware\n2026-12-03\nTotal: $48.20"}
+        />
       </label>
       <label className="block text-sm">
         Or choose a file
-        <input className="mt-1 block text-sm" type="file" accept=".txt,.csv,text/plain" onChange={async (event) => setText((await event.target.files?.[0]?.text()) ?? text)} />
+        <input
+          className="mt-1 block text-sm"
+          type="file"
+          accept=".txt,.csv,text/plain"
+          onChange={async (event) => setText((await event.target.files?.[0]?.text()) ?? text)}
+        />
       </label>
       <Collapse label="Enter it by hand instead">
         <div className="grid grid-cols-2 gap-2">
@@ -82,11 +110,13 @@ function Form({ port, jobs, onAdded }: { port: BillingPort; jobs: Receivable[]; 
         Job (optional)
         <select className={FIELD} value={job} onChange={(event) => setJob(event.target.value)}>
           <option value="">Not tied to a job</option>
-          {jobs.filter((row) => row.state !== "draft").map((row) => (
-            <option key={row.id} value={row.id}>
-              {row.number} · {row.customer} · {row.title}
-            </option>
-          ))}
+          {jobs
+            .filter((row) => row.state !== "draft")
+            .map((row) => (
+              <option key={row.id} value={row.id}>
+                {row.number} · {row.customer} · {row.title}
+              </option>
+            ))}
         </select>
       </label>
       <ErrorLine text={error} />

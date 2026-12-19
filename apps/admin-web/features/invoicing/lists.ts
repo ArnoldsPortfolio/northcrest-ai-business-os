@@ -57,13 +57,21 @@ const compare = (a: string | number | null, b: string | number | null) => {
 };
 
 export function sortReceivables(rows: Receivable[], key: SortKey, dir: SortDir): Receivable[] {
-  const pick = (row: Receivable) => (key === "due" ? row.dueOn : key === "amount" ? row.balance : key === "name" ? row.customer.toLowerCase() : row.state);
+  const pick = (row: Receivable) =>
+    key === "due" ? row.dueOn : key === "amount" ? row.balance : key === "name" ? row.customer.toLowerCase() : row.state;
   const sorted = [...rows].sort((a, b) => compare(pick(a), pick(b)));
   return dir === "desc" ? sorted.reverse() : sorted;
 }
 
 export function sortPayables(rows: Payable[], key: SortKey, dir: SortDir): Payable[] {
-  const pick = (row: Payable) => (key === "due" ? (row.scheduledFor ?? row.dueOn) : key === "amount" ? row.amount : key === "name" ? row.supplier.toLowerCase() : row.state);
+  const pick = (row: Payable) =>
+    key === "due"
+      ? (row.scheduledFor ?? row.dueOn)
+      : key === "amount"
+        ? row.amount
+        : key === "name"
+          ? row.supplier.toLowerCase()
+          : row.state;
   const sorted = [...rows].sort((a, b) => compare(pick(a), pick(b)));
   return dir === "desc" ? sorted.reverse() : sorted;
 }

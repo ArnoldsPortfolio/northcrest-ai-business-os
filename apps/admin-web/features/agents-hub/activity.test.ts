@@ -31,19 +31,14 @@ const update: FleetUpdate = {
 
 describe("agent hub activity", () => {
   it("keeps team changes and workflow runs in one feed", () => {
-    const items = activityFeed(
-      [update],
-      [{ id: "r1", name: "Lead capture", status: "succeeded", at: "2026-12-15T16:00:00.000Z" }],
-    );
+    const items = activityFeed([update], [{ id: "r1", name: "Lead capture", status: "succeeded", at: "2026-12-15T16:00:00.000Z" }]);
     expect(items.map((item) => item.kind)).toEqual(["workflow", "engineer"]);
     expect(items[1]?.who).toBe("Casey Nguyen");
     expect(items[0]?.action).toBe("Run finished");
   });
 
   it("names the agent that is not idle", () => {
-    const line = activeLine([metric], [
-      { ...update, actorKind: "agent", actorName: "Voice Receptionist", summary: "Taking a message" },
-    ]);
+    const line = activeLine([metric], [{ ...update, actorKind: "agent", actorName: "Voice Receptionist", summary: "Taking a message" }]);
     expect(line.orb).toBe("receptionist");
     expect(line.text).toContain("Taking a message");
     expect(activeLine([], []).text).toBe("Nothing is running");

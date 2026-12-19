@@ -190,9 +190,7 @@ class MemoryNotify:
 
     def task(self, reason: str, priority: int, summary: str) -> str:
         task_id = f"task-{len(self._world.tasks) + 1}"
-        self._world.tasks.append(
-            {"id": task_id, "reason": reason, "priority": priority, "summary": summary, "tenant_id": self._world.tenant_id}
-        )
+        self._world.tasks.append({"id": task_id, "reason": reason, "priority": priority, "summary": summary, "tenant_id": self._world.tenant_id})
         return task_id
 
 

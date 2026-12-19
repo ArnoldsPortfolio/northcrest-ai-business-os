@@ -102,4 +102,3 @@ class LiveTurn:
         except Exception:
             logger.exception("assistant model stream failed")
             yield FAILED_MODEL
-

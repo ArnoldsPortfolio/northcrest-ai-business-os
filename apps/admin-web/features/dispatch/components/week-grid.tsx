@@ -1,8 +1,8 @@
-import { type EntryKind, toneClass } from "../tone";
 import { useState } from "react";
 import { DRAG_TYPE, type DragRef, decodeDrag, encodeDrag, minutesAtOffset } from "../move";
 import { HOURS, HOUR_PX, placeTimed, sliceLabel, sliceOnDay } from "../place";
 import { civilLabel } from "../range";
+import { type EntryKind, toneClass } from "../tone";
 
 export function WeekMarks({ days, marksFor }: { days: string[]; marksFor: (day: string) => { id: string; label: string }[] }) {
   return (

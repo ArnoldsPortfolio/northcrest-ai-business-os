@@ -101,9 +101,7 @@ def test_same_phone_is_one_person_and_a_leading_one_is_not(client: TestClient) -
     committed = client.post("/v1/imports/commit", json={"batch_id": dry.json()["batch_id"]})
     assert committed.json()["imported"] == 3
     with psycopg.connect(os.environ["DATABASE_URL_MIGRATE"], row_factory=dict_row) as conn:
-        people = conn.execute(
-            "SELECT phone FROM contacts WHERE phone IN ('7025550188', '17025550188') AND deleted_at IS NULL"
-        ).fetchall()
+        people = conn.execute("SELECT phone FROM contacts WHERE phone IN ('7025550188', '17025550188') AND deleted_at IS NULL").fetchall()
     assert {row["phone"] for row in people} == {"7025550188", "17025550188"}
 
 
@@ -123,9 +121,7 @@ def test_overlapping_visits_are_reported_not_overwritten(client: TestClient) -> 
     committed = client.post("/v1/imports/commit", json={"batch_id": dry.json()["batch_id"]})
     assert committed.json()["imported"] == 1
     with psycopg.connect(os.environ["DATABASE_URL_MIGRATE"], row_factory=dict_row) as conn:
-        visits = conn.execute(
-            "SELECT title, starts_at FROM appointments WHERE title IN ('First', 'Second') AND deleted_at IS NULL"
-        ).fetchall()
+        visits = conn.execute("SELECT title, starts_at FROM appointments WHERE title IN ('First', 'Second') AND deleted_at IS NULL").fetchall()
     assert [row["title"] for row in visits] == ["First"]
 
 

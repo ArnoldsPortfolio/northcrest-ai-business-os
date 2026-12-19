@@ -1,7 +1,7 @@
 "use client";
 
-import { SalesDesk } from "@/features/sales/components/SalesDesk";
 import { Skeleton } from "@/components/ui/skeleton";
+import { SalesDesk } from "@/features/sales/components/SalesDesk";
 import { Suspense } from "react";
 
 export default function SalesPage() {

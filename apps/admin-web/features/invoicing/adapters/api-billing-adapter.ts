@@ -2,20 +2,20 @@ import { api } from "@/lib/api";
 import type { BillingPort } from "../ports";
 import type {
   AuditItem,
+  Automations,
   BankBoard,
   BankKind,
   BankResult,
   Budget,
+  Cash,
   ComplianceInput,
   ComplianceItem,
+  Dashboard,
   ExpenseBoard,
   ExpenseDetail,
   ExpenseEdit,
   ExpenseInput,
   ExpenseResult,
-  Automations,
-  Cash,
-  Dashboard,
   Payable,
   PayableDetail,
   PayableResult,
@@ -91,7 +91,8 @@ export class ApiBillingAdapter implements BillingPort {
   rejectExpense = (id: string, note: string) => this.send<ExpenseResult>(`expenses/${id}/reject`, { note });
   saveBudgets = (items: Budget[]) => this.send<{ message: string; items: Budget[] }>("budgets", { items }, "PUT");
   addCompliance = (input: ComplianceInput) => this.send<{ message: string; items: ComplianceItem[] }>("compliance", input);
-  completeCompliance = (id: string, done: boolean) => this.send<{ message: string; items: ComplianceItem[] }>(`compliance/${id}/done`, { done });
+  completeCompliance = (id: string, done: boolean) =>
+    this.send<{ message: string; items: ComplianceItem[] }>(`compliance/${id}/done`, { done });
   receivable = (id: string) => this.get<ReceivableDetail>(`receivables/${id}`);
   async payables() {
     return (await this.get<{ items: Payable[] }>("payables")).items;
@@ -112,7 +113,8 @@ export class ApiBillingAdapter implements BillingPort {
   dispute: BillingPort["dispute"] = (id, reason) => this.send<ReceivableResult>(`receivables/${id}/dispute`, { reason });
   resolveDispute: BillingPort["resolveDispute"] = (id, input) => this.send<ReceivableResult>(`receivables/${id}/resolve`, input);
   setReminders: BillingPort["setReminders"] = (id, on) => this.send<ReceivableResult>(`receivables/${id}/reminders`, { on });
-  reconcile: BillingPort["reconcile"] = (paymentId, invoiceId) => this.send<ReceivableResult>(`payments/${paymentId}/reconcile`, { invoiceId });
+  reconcile: BillingPort["reconcile"] = (paymentId, invoiceId) =>
+    this.send<ReceivableResult>(`payments/${paymentId}/reconcile`, { invoiceId });
 
   capture: BillingPort["capture"] = (input) => this.send<PayableResult>("payables", input);
   updatePayable: BillingPort["updatePayable"] = (id, edit) => this.send<PayableResult>(`payables/${id}`, edit, "PATCH");
@@ -126,7 +128,8 @@ export class ApiBillingAdapter implements BillingPort {
   reviewFlag: BillingPort["reviewFlag"] = (id, flag, note) => this.send<PayableResult>(`payables/${id}/review`, { flag, note });
 
   createRecurring: BillingPort["createRecurring"] = (input) => this.send<{ message: string; recurring: Recurring[] }>("recurring", input);
-  setRecurring: BillingPort["setRecurring"] = (id, active) => this.send<{ message: string; recurring: Recurring[] }>(`recurring/${id}/active`, { active });
+  setRecurring: BillingPort["setRecurring"] = (id, active) =>
+    this.send<{ message: string; recurring: Recurring[] }>(`recurring/${id}/active`, { active });
   saveAutomations: BillingPort["saveAutomations"] = (patch) => this.send<Automations>("automations", patch, "PUT");
   runAutomations: BillingPort["runAutomations"] = () => this.send("automations/run");
 }

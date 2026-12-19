@@ -33,7 +33,12 @@ export function BankView({
   onOpen: (kind: BankKind, id: string) => void;
   onDone: (message: string) => void;
 }) {
-  const counts = { unmatched: board.summary.unmatched, matched: board.summary.matched, ignored: board.summary.ignored, all: board.items.length };
+  const counts = {
+    unmatched: board.summary.unmatched,
+    matched: board.summary.matched,
+    ignored: board.summary.ignored,
+    all: board.items.length,
+  };
   const rows = filter === "all" ? board.items : board.items.filter((row) => row.status === filter);
   return (
     <div className="space-y-6">
@@ -41,14 +46,24 @@ export function BankView({
       <section aria-label="Bank lines">
         <h2 className="mb-1 text-sm font-medium">Bank lines</h2>
         <p className="mb-3 text-xs text-muted">
-          A line is matched on its own only when exactly one open record has the same amount. Anything less certain waits here for you. A match links the line to the record as evidence; it does not mark an invoice paid.
+          A line is matched on its own only when exactly one open record has the same amount. Anything less certain waits here for you. A
+          match links the line to the record as evidence; it does not mark an invoice paid.
         </p>
         <dl className="mb-3 grid grid-cols-3 gap-3">
-          <Stat label="Needs review" value={String(board.summary.unmatched)} hint={`${money(board.summary.unmatchedIn)} in, ${money(board.summary.unmatchedOut)} out`} dashed />
+          <Stat
+            label="Needs review"
+            value={String(board.summary.unmatched)}
+            hint={`${money(board.summary.unmatchedIn)} in, ${money(board.summary.unmatchedOut)} out`}
+            dashed
+          />
           <Stat label="Matched" value={String(board.summary.matched)} hint="Linked to a record" />
           <Stat label="Ignored" value={String(board.summary.ignored)} hint="With a reason" />
         </dl>
-        <div role="group" aria-label="Status" className="-mx-1 mb-3 flex gap-1.5 overflow-x-auto px-1 pb-1 md:flex-wrap md:overflow-visible">
+        <div
+          role="group"
+          aria-label="Status"
+          className="-mx-1 mb-3 flex gap-1.5 overflow-x-auto px-1 pb-1 md:flex-wrap md:overflow-visible"
+        >
           {FILTERS.map((item) => (
             <button
               key={item.id}
@@ -62,7 +77,9 @@ export function BankView({
           ))}
         </div>
         {rows.length === 0 ? (
-          <p className="rounded-2xl border border-line px-4 py-6 text-center text-sm text-muted">{filter === "unmatched" ? "Every line is matched or ignored." : "No bank lines here. Import a statement above."}</p>
+          <p className="rounded-2xl border border-line px-4 py-6 text-center text-sm text-muted">
+            {filter === "unmatched" ? "Every line is matched or ignored." : "No bank lines here. Import a statement above."}
+          </p>
         ) : (
           <ul className="divide-y divide-line rounded-2xl border border-line">
             {rows.map((row) => (
@@ -93,12 +110,26 @@ function Importer({ port, onDone }: { port: BillingPort; onDone: (message: strin
     <section aria-label="Import a statement">
       <h2 className="mb-1 text-sm font-medium">Import a bank statement</h2>
       <p className="mb-2 text-xs text-muted">
-        No bank is connected, so you bring the statement. Paste lines or choose a CSV file with a date, a description and an amount. Money out is negative. Lines already imported are skipped.
+        No bank is connected, so you bring the statement. Paste lines or choose a CSV file with a date, a description and an amount. Money
+        out is negative. Lines already imported are skipped.
       </p>
       <form onSubmit={submit} className="space-y-2">
-        <textarea className={FIELD} rows={4} value={text} onChange={(event) => setText(event.target.value)} placeholder={"2026-12-10, ACH Cascade Supply, -640.00\n2026-12-11, Deposit Elena Marsh, 1250.00"} aria-label="Statement lines" />
+        <textarea
+          className={FIELD}
+          rows={4}
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          placeholder={"2026-12-10, ACH Cascade Supply, -640.00\n2026-12-11, Deposit Elena Marsh, 1250.00"}
+          aria-label="Statement lines"
+        />
         <div className="flex flex-wrap items-center gap-3">
-          <input className="block max-w-full text-sm" type="file" accept=".csv,.txt,text/csv,text/plain" aria-label="Statement file" onChange={async (event) => setText((await event.target.files?.[0]?.text()) ?? text)} />
+          <input
+            className="block max-w-full text-sm"
+            type="file"
+            accept=".csv,.txt,text/csv,text/plain"
+            aria-label="Statement file"
+            onChange={async (event) => setText((await event.target.files?.[0]?.text()) ?? text)}
+          />
           <Button type="submit" size="sm" disabled={pending || !text.trim()}>
             Import and match
           </Button>
@@ -126,7 +157,12 @@ function Importer({ port, onDone }: { port: BillingPort; onDone: (message: strin
   );
 }
 
-function Line({ row, port, onOpen, onDone }: { row: BankLine; port: BillingPort; onOpen: (kind: BankKind, id: string) => void; onDone: (message: string) => void }) {
+function Line({
+  row,
+  port,
+  onOpen,
+  onDone,
+}: { row: BankLine; port: BillingPort; onOpen: (kind: BankKind, id: string) => void; onDone: (message: string) => void }) {
   const { pending, error, run } = useAction();
   const [pick, setPick] = useState("");
   const [why, setWhy] = useState("");
@@ -147,12 +183,18 @@ function Line({ row, port, onOpen, onDone }: { row: BankLine; port: BillingPort;
         <span className="text-sm font-semibold tabular-nums">{row.amount < 0 ? `−${money(-row.amount)}` : `+${money(row.amount)}`}</span>
       </div>
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-        <Badge tone={row.status === "matched" ? "good" : row.status === "ignored" ? "neutral" : "warn"}>{row.status === "matched" ? "Matched" : row.status === "ignored" ? "Ignored" : "Needs review"}</Badge>
+        <Badge tone={row.status === "matched" ? "good" : row.status === "ignored" ? "neutral" : "warn"}>
+          {row.status === "matched" ? "Matched" : row.status === "ignored" ? "Ignored" : "Needs review"}
+        </Badge>
         <span>{row.reason}</span>
       </div>
       {row.status === "matched" && row.matchKind && row.matchId ? (
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" className="min-h-9 text-left text-sm underline-offset-2 hover:underline" onClick={() => onOpen(row.matchKind as BankKind, row.matchId as string)}>
+          <button
+            type="button"
+            className="min-h-9 text-left text-sm underline-offset-2 hover:underline"
+            onClick={() => onOpen(row.matchKind as BankKind, row.matchId as string)}
+          >
             {KIND[row.matchKind]} · {row.matchLabel}
           </button>
           <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => act(() => port.unmatchBank(row.id))}>
@@ -192,14 +234,27 @@ function Line({ row, port, onOpen, onDone }: { row: BankLine; port: BillingPort;
               >
                 Match
               </Button>
-              <Button type="button" size="sm" variant="outline" className="min-h-11 flex-1 sm:flex-none lg:min-h-0" aria-expanded={ignoring} onClick={() => setIgnoring(!ignoring)}>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="min-h-11 flex-1 sm:flex-none lg:min-h-0"
+                aria-expanded={ignoring}
+                onClick={() => setIgnoring(!ignoring)}
+              >
                 Ignore
               </Button>
             </div>
           </div>
           {ignoring ? (
             <div className="flex flex-col gap-2 sm:flex-row">
-              <input className={FIELD} value={why} onChange={(event) => setWhy(event.target.value)} placeholder="Why? For example: bank fee" aria-label="Why this line is ignored" />
+              <input
+                className={FIELD}
+                value={why}
+                onChange={(event) => setWhy(event.target.value)}
+                placeholder="Why? For example: bank fee"
+                aria-label="Why this line is ignored"
+              />
               <Button type="button" size="sm" disabled={pending} onClick={() => act(() => port.ignoreBank(row.id, why))}>
                 Ignore line
               </Button>

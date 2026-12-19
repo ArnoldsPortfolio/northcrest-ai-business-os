@@ -171,9 +171,7 @@ def route_f23_retries_3(state: GraphState) -> str:
     return "no"
 
 
-ROUTES: dict[str, Callable[[GraphState], str]] = {
-    name: _yes_no(key, default) for name, (key, default) in YES_NO.items()
-}
+ROUTES: dict[str, Callable[[GraphState], str]] = {name: _yes_no(key, default) for name, (key, default) in YES_NO.items()}
 ROUTES["route_f2_touches_3"] = route_f2_touches_3
 ROUTES["route_f4_lead_score_70"] = route_f4_lead_score_70
 ROUTES["route_f4_lead_score_40"] = route_f4_lead_score_40

@@ -4,8 +4,8 @@ import { Button } from "@/components/ui/button";
 import { useState } from "react";
 import { money } from "../finance";
 import { FIELD, shortDate } from "../format";
+import { type TaxYear, VENDOR_WATCH_OVER, setAside, taxCsv } from "../tax";
 import type { ComplianceItem } from "../types";
-import { setAside, type TaxYear, taxCsv, VENDOR_WATCH_OVER } from "../tax";
 import { CostRefs } from "./CostRefs";
 
 type Open = (kind: "customer" | "supplier", id: string) => void;
@@ -49,27 +49,50 @@ export function TaxView({
           <h2 className="text-sm font-medium">Tax preparation</h2>
           <div role="group" aria-label="Year" className="flex gap-1.5">
             {years.map((item) => (
-              <button key={item.year} type="button" aria-pressed={item.year === tax.year} onClick={() => setYear(item.year)} className={`min-h-9 rounded-full border px-3 text-xs ${item.year === tax.year ? "border-ink bg-ink text-paper" : "border-line text-muted hover:text-ink"}`}>
+              <button
+                key={item.year}
+                type="button"
+                aria-pressed={item.year === tax.year}
+                onClick={() => setYear(item.year)}
+                className={`min-h-9 rounded-full border px-3 text-xs ${item.year === tax.year ? "border-ink bg-ink text-paper" : "border-line text-muted hover:text-ink"}`}
+              >
                 {item.year}
               </button>
             ))}
           </div>
         </div>
         <p className="mb-3 text-xs text-muted">
-          This organizes the figures for your accountant. It does not file anything and it is not tax advice. Revenue counts when an invoice is fully paid. Costs are approved expenses and supplier bills.
+          This organizes the figures for your accountant. It does not file anything and it is not tax advice. Revenue counts when an invoice
+          is fully paid. Costs are approved expenses and supplier bills.
         </p>
         <dl className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-          <Stat label="Collected" value={money(tax.revenue)} hint={`${tax.revenueRefs.length} paid invoice${tax.revenueRefs.length === 1 ? "" : "s"}`} />
-          <Stat label="Costs" value={money(tax.costs)} hint={`${tax.categories.length} categor${tax.categories.length === 1 ? "y" : "ies"}`} />
+          <Stat
+            label="Collected"
+            value={money(tax.revenue)}
+            hint={`${tax.revenueRefs.length} paid invoice${tax.revenueRefs.length === 1 ? "" : "s"}`}
+          />
+          <Stat
+            label="Costs"
+            value={money(tax.costs)}
+            hint={`${tax.categories.length} categor${tax.categories.length === 1 ? "y" : "ies"}`}
+          />
           <Stat label="Revenue minus costs" value={money(tax.profit)} hint="Before any tax adjustments" dashed wide />
         </dl>
-        {tax.partial > 0 ? <p className="mt-2 text-xs text-muted">{money(tax.partial)} has been paid on invoices that are not fully paid yet. It is not counted until the invoice is paid.</p> : null}
+        {tax.partial > 0 ? (
+          <p className="mt-2 text-xs text-muted">
+            {money(tax.partial)} has been paid on invoices that are not fully paid yet. It is not counted until the invoice is paid.
+          </p>
+        ) : null}
         <details className="mt-2 text-xs text-muted">
           <summary className="min-h-8 cursor-pointer py-1">Paid invoices behind the revenue</summary>
           <ul className="space-y-0.5">
             {tax.revenueRefs.slice(0, 20).map((ref) => (
               <li key={ref.id}>
-                <button type="button" className="min-h-8 text-left underline-offset-2 hover:underline" onClick={() => onOpen(ref.kind, ref.id)}>
+                <button
+                  type="button"
+                  className="min-h-8 text-left underline-offset-2 hover:underline"
+                  onClick={() => onOpen(ref.kind, ref.id)}
+                >
                   Invoice · {ref.label} · {money(ref.amount)}
                 </button>
               </li>
@@ -80,7 +103,13 @@ export function TaxView({
         <div className="mt-3 flex flex-wrap items-end gap-3">
           <label className="block max-w-xs text-xs text-muted">
             Percent to set aside (you type it)
-            <input className={FIELD} inputMode="decimal" placeholder="Ask your accountant" value={rate} onChange={(event) => setRate(event.target.value)} />
+            <input
+              className={FIELD}
+              inputMode="decimal"
+              placeholder="Ask your accountant"
+              value={rate}
+              onChange={(event) => setRate(event.target.value)}
+            />
           </label>
           <Button type="button" size="sm" variant="outline" onClick={download}>
             Download year-end CSV
@@ -118,7 +147,8 @@ export function TaxView({
       <section aria-label="Vendor watch list">
         <h2 className="mb-1 text-sm font-medium">Vendors to ask your accountant about</h2>
         <p className="mb-2 text-xs text-muted">
-          Vendors paid or billed {money(VENDOR_WATCH_OVER)} or more in {tax.year}. Some may need a year-end information form from you. The level here is a placeholder. Confirm it, and who counts, with your accountant.
+          Vendors paid or billed {money(VENDOR_WATCH_OVER)} or more in {tax.year}. Some may need a year-end information form from you. The
+          level here is a placeholder. Confirm it, and who counts, with your accountant.
         </p>
         {watch.length === 0 ? (
           <p className="rounded-2xl border border-line px-4 py-3 text-sm text-muted">No vendor is over the level yet.</p>
@@ -128,7 +158,10 @@ export function TaxView({
               <li key={row.vendor} className="px-4 py-3">
                 <div className="flex items-baseline justify-between gap-2">
                   <span className="text-sm font-medium">
-                    {row.vendor} <span className="text-xs font-normal text-muted">{row.count} record{row.count === 1 ? "" : "s"}</span>
+                    {row.vendor}{" "}
+                    <span className="text-xs font-normal text-muted">
+                      {row.count} record{row.count === 1 ? "" : "s"}
+                    </span>
                   </span>
                   <span className="text-sm tabular-nums">{money(row.total)}</span>
                 </div>
@@ -167,7 +200,10 @@ export function TaxView({
 
       <section aria-label="Not covered">
         <h2 className="mb-1 text-sm font-medium">Not covered here</h2>
-        <p className="text-xs text-muted">Payroll and payroll tax need your employees, pay rates and a payroll provider, none of which are connected. Sales tax is not worked out. Give your accountant the CSV above and ask what else they need.</p>
+        <p className="text-xs text-muted">
+          Payroll and payroll tax need your employees, pay rates and a payroll provider, none of which are connected. Sales tax is not
+          worked out. Give your accountant the CSV above and ask what else they need.
+        </p>
       </section>
     </div>
   );

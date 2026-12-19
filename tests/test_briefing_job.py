@@ -57,9 +57,7 @@ def _optin(on: bool) -> None:
     with psycopg.connect(MIGRATE, autocommit=True) as conn:
         conn.execute("DELETE FROM briefing_email_optin")
         if on:
-            conn.execute(
-                "INSERT INTO briefing_email_optin (tenant_id, user_id) SELECT tenant_id, id FROM users WHERE email = 'jordan.hale@summitpeak.example'"
-            )
+            conn.execute("INSERT INTO briefing_email_optin (tenant_id, user_id) SELECT tenant_id, id FROM users WHERE email = 'jordan.hale@summitpeak.example'")
 
 
 def _clear() -> None:

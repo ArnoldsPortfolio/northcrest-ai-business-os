@@ -326,9 +326,7 @@ class DeskRepository:
         )
 
     def settings(self) -> dict:
-        row = self._conn.execute(
-            "SELECT name, timezone, config, go_live FROM tenants WHERE id = app_tenant() AND deleted_at IS NULL"
-        ).fetchone()
+        row = self._conn.execute("SELECT name, timezone, config, go_live FROM tenants WHERE id = app_tenant() AND deleted_at IS NULL").fetchone()
         return dict(row) if row else {}
 
     def search(self, query: str) -> dict[str, list[dict]]:

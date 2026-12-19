@@ -11,6 +11,7 @@ from northcrest_harness.registry import MockWording, ToolRegistry
 class _Sends(Protocol):
     def send(self, message: dict) -> dict: ...
 
+
 _WORDING = MockWording()
 
 

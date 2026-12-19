@@ -241,9 +241,7 @@ def _pipeline(conn, tenant_id: str, riley_user_id: str) -> None:
 def _pipeline_collision(conn, tenant_id: str) -> None:
     set_tenant(conn, tenant_id)
     contact = ContactRepository(conn).insert("Alex Morgan", "7025550142", "alex.morgan@example.com", "ext-alex")
-    LeadRepository(conn).insert(
-        contact["id"], "web", "drain", "Slow drain", "89101", "lead-alex", Decimal("180.00")
-    )
+    LeadRepository(conn).insert(contact["id"], "web", "drain", "Slow drain", "89101", "lead-alex", Decimal("180.00"))
 
 
 def _technician(conn, name: str, skills: list[str], user_id: str | None) -> str:

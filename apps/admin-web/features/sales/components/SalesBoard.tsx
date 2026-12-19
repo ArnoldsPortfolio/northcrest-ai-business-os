@@ -54,7 +54,9 @@ export function SalesBoard() {
         setBoard(data);
         setError("");
       })
-      .catch((reason: Error) => setError(reason.message.includes("owner") ? "Sales is for the owner and the dispatcher." : "Could not load sales."));
+      .catch((reason: Error) =>
+        setError(reason.message.includes("owner") ? "Sales is for the owner and the dispatcher." : "Could not load sales."),
+      );
   }
 
   useEffect(() => {

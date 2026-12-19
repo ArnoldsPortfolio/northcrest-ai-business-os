@@ -68,9 +68,7 @@ def test_partitioned_insert_and_soft_delete() -> None:
     assert found == []
     with psycopg.connect(MIGRATE, row_factory=dict_row) as conn:
         row = conn.execute("SELECT deleted_at FROM contacts WHERE id = %s", (created["id"],)).fetchone()
-        part = conn.execute(
-            "SELECT relkind FROM pg_class WHERE relname = 'events'"
-        ).fetchone()
+        part = conn.execute("SELECT relkind FROM pg_class WHERE relname = 'events'").fetchone()
     assert row["deleted_at"] is not None
     assert part["relkind"] == "p"
 

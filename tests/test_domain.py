@@ -13,9 +13,7 @@ from northcrest_core.webhook import sign_body, verify_signature
 
 def test_score_tiers() -> None:
     scorer = LeadScorer()
-    hot = scorer.score(
-        ScoreLead("this_week", 20000, True, True, True, False, "standard", 70, 40)
-    )
+    hot = scorer.score(ScoreLead("this_week", 20000, True, True, True, False, "standard", 70, 40))
     cold = scorer.score(ScoreLead("someday", 0, False, True, False, False, "routine", 70, 40))
     assert hot.tier == "A"
     assert hot.score >= 70
