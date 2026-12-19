@@ -34,5 +34,7 @@ class VoiceUnavailable(Exception):
 class VoiceUpstreamError(Exception):
     """The speech vendor failed. The message stays generic so a key or body is not echoed."""
 
-    def __init__(self) -> None:
+    def __init__(self, reason: str = "") -> None:
+        # The reason names the status only, so no key or vendor body is echoed.
+        self.reason = reason
         super().__init__("Voice synthesis failed")

@@ -65,6 +65,11 @@ export class ListenSession {
       this.onTranscript(event.text);
       return;
     }
+    if (event.error === "unavailable") {
+      // The recognizer gave up. Mark it off so the call's safety net opens it again.
+      this.recognitionOn = false;
+      return;
+    }
     if (event.error !== "not-allowed") return;
     this.stop();
     this.onPhase("needs-gesture");

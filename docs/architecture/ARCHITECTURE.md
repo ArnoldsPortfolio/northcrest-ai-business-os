@@ -1115,3 +1115,7 @@ The mic button on Home is now a call. Speech is held in `UtteranceBuffer` and se
 ### Sign-up emails
 
 When email is set up (`EMAIL_SMTP_HOST`, `EMAIL_FROM`) and `APPLICATION_ALERT_EMAIL` holds your address, each get-started submission sends you an alert with the details and a link to Applications. The applicant is deliberately not emailed, so the public form cannot be used to send mail to other people. When the platform admin creates a company, the owner is emailed the sign-in address, their email and the temporary password, and the Applications card says whether that email went out. Sending runs after the response and never blocks or fails the form or the company. There is no change-password screen yet, so the temporary password stays the password until one is built.
+
+### Agent call: second messages and voice reasons
+
+A message spoken while the assistant is still answering the first now waits in the queue and is sent next. It used to be dropped, which is why the call seemed to hear only the first thing you said. The microphone now pauses only while the assistant is speaking, not while it thinks, and a three-second safety net reopens the recognizer if the browser dropped it. When ElevenLabs refuses a request, the desk shows why (key rejected, voice needs a paid plan, voice not found, out of credits) under the call strip, and the API logs the vendor status.

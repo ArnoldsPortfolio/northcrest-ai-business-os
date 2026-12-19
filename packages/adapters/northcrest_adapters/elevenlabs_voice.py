@@ -1,5 +1,6 @@
 """ElevenLabs streaming text-to-speech. The API key stays on this object and is never returned."""
 
+import logging
 from urllib.parse import quote
 
 import httpx
@@ -7,6 +8,7 @@ from northcrest_assistant.errors import VoiceUnavailable, VoiceUpstreamError
 from northcrest_assistant.schemas import AudioClip, SynthesisRequest
 from northcrest_assistant.voices import DEFAULT_MODEL_ID
 
+log = logging.getLogger(__name__)
 _STREAM_URL = "https://api.elevenlabs.io/v1/text-to-speech/{voice_id}/stream"
 _OUTPUT_FORMAT = "mp3_44100_128"
 _TIMEOUT_SECONDS = 30.0
@@ -41,7 +43,7 @@ class ElevenLabsSynthesizer:
         except VoiceUpstreamError:
             raise
         except Exception:
-            raise VoiceUpstreamError() from None
+            raise VoiceUpstreamError("Could not reach ElevenLabs.") from None
 
     def _collect(self, request: SynthesisRequest) -> AudioClip:
         if self._client is not None:
@@ -79,8 +81,9 @@ def _params() -> dict:
 
 def _clip(response) -> AudioClip:
     if response.status_code != 200:
-        response.read()
-        raise VoiceUpstreamError()
+        body = response.read()[:300]
+        log.warning("ElevenLabs answered %s: %s", response.status_code, body.decode("utf-8", "replace"))
+        raise VoiceUpstreamError(_reason(response.status_code))
     content = bytearray()
     for chunk in response.iter_bytes():
         if chunk:
@@ -88,3 +91,16 @@ def _clip(response) -> AudioClip:
     if not content:
         raise VoiceUpstreamError()
     return AudioClip(media_type="audio/mpeg", content=bytes(content))
+
+
+def _reason(status: int) -> str:
+    """A plain sentence for the owner. It says what to check and never repeats what the vendor sent."""
+    if status == 401:
+        return "ElevenLabs rejected the API key. Check ELEVENLABS_API_KEY on the API service."
+    if status in (402, 403):
+        return "ElevenLabs will not let this account use this voice. Hailey is a library voice, which needs a paid ElevenLabs plan."
+    if status == 404:
+        return "ElevenLabs does not know this voice. Check ELEVENLABS_VOICE_ID."
+    if status == 429:
+        return "ElevenLabs says the account is out of credits or too busy."
+    return f"ElevenLabs answered with an error ({status})."

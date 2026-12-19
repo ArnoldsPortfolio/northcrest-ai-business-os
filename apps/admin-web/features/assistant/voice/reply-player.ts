@@ -9,6 +9,8 @@ export class ReplyPlayer {
   private handle: { stop: () => void } | null = null;
   private generation = 0;
   enabled = true;
+  /** Why the last reply was read by the browser voice instead of Hailey. Empty when Hailey spoke. */
+  lastProblem = "";
 
   constructor(
     private readonly voice: VoicePort,
@@ -43,6 +45,7 @@ export class ReplyPlayer {
     const status = await this.readStatus();
     if (generation !== this.generation) return "muted";
     if (!status?.available) {
+      this.lastProblem = "Hailey's voice is not connected: ELEVENLABS_API_KEY is not set on the API service.";
       this.speakInBrowser(cleaned);
       return "browser";
     }
@@ -50,9 +53,11 @@ export class ReplyPlayer {
       const bytes = await this.voice.speak(cleaned);
       if (generation !== this.generation) return "muted";
       this.handle = await this.engine.play(bytes);
+      this.lastProblem = "";
       return "elevenlabs";
-    } catch {
+    } catch (caught) {
       if (generation !== this.generation) return "muted";
+      this.lastProblem = caught instanceof Error && caught.message ? caught.message : "Hailey's voice could not be played.";
       this.speakInBrowser(cleaned);
       return "browser";
     }

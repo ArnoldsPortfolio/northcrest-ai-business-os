@@ -411,4 +411,5 @@ def _speech_http(exc: Exception) -> HTTPException:
         return HTTPException(status_code=400, detail=str(exc))
     if isinstance(exc, VoiceUnavailable):
         return HTTPException(status_code=503, detail=str(exc))
-    return HTTPException(status_code=502, detail="Voice synthesis failed")
+    reason = getattr(exc, "reason", "")
+    return HTTPException(status_code=502, detail=f"Voice synthesis failed. {reason}".strip())

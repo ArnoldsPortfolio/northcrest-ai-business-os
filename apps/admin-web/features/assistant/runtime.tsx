@@ -134,10 +134,17 @@ export function AssistantRuntime({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const active = listenRef.current;
     if (!active || phase !== "listening") return;
-    // On a call the microphone waits while the assistant thinks and talks, then opens again by itself.
-    if (speaker.speaking || thread.sending) active.pauseRecognition();
+    // On a call the microphone waits only while the assistant is talking, so it does not hear itself. While it thinks, you can keep talking.
+    if (speaker.speaking) active.pauseRecognition();
     else active.resumeRecognition();
-  }, [phase, speaker.speaking, thread.sending]);
+  }, [phase, speaker.speaking]);
+
+  useEffect(() => {
+    // Safety net: if the browser dropped the recognizer, open it again every few seconds while a call is on and the assistant is quiet.
+    if (phase !== "listening" || speaker.speaking) return;
+    const timer = window.setInterval(() => listenRef.current?.resumeRecognition(), 3000);
+    return () => window.clearInterval(timer);
+  }, [phase, speaker.speaking]);
 
   useEffect(() => {
     return () => {

@@ -275,6 +275,12 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
   }, [queue, sending, paused]);
 
   async function sendVoice(text: string) {
+    // A second thing said while the first is still being answered waits in line. It used to be dropped.
+    if (sendingRef.current) {
+      queueSeq.current += 1;
+      setQueue((current) => enqueue(current, text, `queued-${queueSeq.current}`));
+      return;
+    }
     await deliver(text, "voice");
   }
 

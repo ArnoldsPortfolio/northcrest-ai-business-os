@@ -176,3 +176,13 @@ def test_live_binding_uses_the_configured_model_and_hides_the_key(monkeypatch: p
     assert "xi-secret-value" not in repr(speech)
     assert "xi-secret-value" not in repr(speech.synthesizer)
     assert "xi-secret-value" not in str(speech.describe())
+
+
+def test_a_refused_voice_says_why_without_echoing_the_vendor() -> None:
+    for status, words in ((401, "API key"), (402, "paid"), (404, "ELEVENLABS_VOICE_ID"), (429, "credits")):
+        client = _Client(status=status, chunks=(b"xi-secret body",))
+        synth = ElevenLabsSynthesizer(api_key="xi-secret", model_id=DEFAULT_MODEL_ID, client=client)
+        with pytest.raises(VoiceUpstreamError) as caught:
+            synth.synthesize(SynthesisRequest(text="Hi", voice_id=HAILEY))
+        assert words in caught.value.reason
+        assert "xi-secret" not in caught.value.reason
