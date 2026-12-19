@@ -57,7 +57,8 @@ def _clean(monkeypatch):
 
 def _setup(owner: TestClient, **extra) -> None:
     owner.put("/v1/texting/settings", json={"from_number": NUMBER, "quiet_start": "00:00", "quiet_end": "23:59"})
-    body = {"enabled": True, "transfer_number": "", "open_start": "00:00", "open_end": "23:59", "open_days": EVERY_DAY, **extra}
+    # Close is exclusive, so 23:59 would count as closed during that last minute.
+    body = {"enabled": True, "transfer_number": "", "open_start": "00:00", "open_end": "23:59:59", "open_days": EVERY_DAY, **extra}
     response = owner.put("/v1/voice/settings", json=body)
     assert response.status_code == 200, response.text
 

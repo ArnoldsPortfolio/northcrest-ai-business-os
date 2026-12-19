@@ -3,8 +3,9 @@ import hashlib
 import hmac
 import json
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
+from zoneinfo import ZoneInfo
 
 import psycopg
 import pytest
@@ -245,8 +246,17 @@ def test_signalwire_webhooks_need_a_valid_signature(anon: TestClient) -> None:
     assert anon.post(STATUS_PATH, content="MessageSid=x", headers={"X-SignalWire-Signature": "nope"}).status_code == 403
 
 
+def _quiet_window_now() -> tuple[str, str]:
+    """A two-hour quiet window around now in the company zone. 00:00-23:59 ends at 23:59, so that minute is not quiet."""
+    local = datetime.now(ZoneInfo("America/Los_Angeles"))
+    start = (local - timedelta(hours=1)).strftime("%H:%M")
+    end = (local + timedelta(hours=1)).strftime("%H:%M")
+    return start, end
+
+
 def test_quiet_hours_hold_a_text_until_they_end(owner: TestClient, anon: TestClient) -> None:
-    owner.put("/v1/texting/settings", json={"from_number": NUMBER, "quiet_start": "00:00", "quiet_end": "23:59"})
+    quiet_start, quiet_end = _quiet_window_now()
+    owner.put("/v1/texting/settings", json={"from_number": NUMBER, "quiet_start": quiet_start, "quiet_end": quiet_end})
     key = _source(owner)["key"]
     _post(anon, key, _lead(sms_consent=True, consent_text="I agree"))
     held = owner.post(f"/v1/texting/threads/{_contact_id()}/send", json={"body": "Hello"}).json()
