@@ -1,8 +1,11 @@
 """Sign-up intake. The form is public and only saves a row. Reviewing applications is for the platform admin."""
 
+import os
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
+from northcrest_adapters.application_mail import application_alert, owner_login, send_best_effort
+from northcrest_adapters.email_smtp import SmtpMailer
 from northcrest_db import applications_store
 from northcrest_sales.applications import STATUSES, ApplicationRejected, clean_application
 from pydantic import BaseModel
@@ -32,7 +35,7 @@ class ReviewBody(BaseModel):
 
 
 @router.post("/v1/apply")
-async def apply(request: Request) -> dict:
+async def apply(request: Request, background: BackgroundTasks) -> dict:
     from northcrest_api.main import settings
 
     raw = await request.body()
@@ -52,7 +55,17 @@ async def apply(request: Request) -> dict:
         applications_store.submit(settings().database_url, fields)
     except applications_store.TooManyApplications:
         raise HTTPException(status_code=429, detail="Lots of people are applying right now. Please try again later.") from None
+    # Only the platform admin is emailed. The applicant is not, so the form cannot be used to send mail to other people.
+    alert_to = os.environ.get("APPLICATION_ALERT_EMAIL", "").strip()
+    if alert_to:
+        subject, text = application_alert(fields, _url("/applications"))
+        background.add_task(send_best_effort, SmtpMailer.from_env(), alert_to, subject, text)
     return {"received": True}
+
+
+def _url(path: str) -> str:
+    base = os.environ.get("PUBLIC_BASE_URL", "").strip().rstrip("/")
+    return f"{base}{path}" if base else ""
 
 
 def _admin(request: Request):
@@ -88,7 +101,7 @@ def review_application(application_id: str, body: ReviewBody, request: Request) 
 
 
 @router.post("/v1/platform/applications/{application_id}/create-company", status_code=201)
-def create_company(application_id: str, request: Request) -> dict:
+def create_company(application_id: str, request: Request, background: BackgroundTasks) -> dict:
     from northcrest_api.main import settings
 
     url = _admin(request)
@@ -97,6 +110,10 @@ def create_company(application_id: str, request: Request) -> dict:
     except ValueError:
         raise HTTPException(status_code=404, detail="Not found") from None
     try:
-        return applications_store.create_company(url, settings().database_url, application_id)
+        made = applications_store.create_company(url, settings().database_url, application_id)
     except applications_store.CompanyNotCreated as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    mailer = SmtpMailer.from_env()
+    subject, text = owner_login(made["company_name"], made["owner_name"], made["owner_email"], made["temporary_password"], _url("/login"))
+    background.add_task(send_best_effort, mailer, made["owner_email"], subject, text)
+    return {**made, "emailed": mailer is not None}

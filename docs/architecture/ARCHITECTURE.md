@@ -1111,3 +1111,7 @@ Clicking empty space in the week or day grid opens a new entry at that time (sna
 ### Agent call (voice)
 
 The mic button on Home is now a call. Speech is held in `UtteranceBuffer` and sent as one message after 2.2 seconds of quiet, so a breath no longer sends a half sentence. The microphone pauses while the assistant thinks and speaks, then opens again by itself, until you press End call. The strip shows Listening, Thinking or Speaking. If the server has no ElevenLabs key the browser voice reads the reply, and the strip says so.
+
+### Sign-up emails
+
+When email is set up (`EMAIL_SMTP_HOST`, `EMAIL_FROM`) and `APPLICATION_ALERT_EMAIL` holds your address, each get-started submission sends you an alert with the details and a link to Applications. The applicant is deliberately not emailed, so the public form cannot be used to send mail to other people. When the platform admin creates a company, the owner is emailed the sign-in address, their email and the temporary password, and the Applications card says whether that email went out. Sending runs after the response and never blocks or fails the form or the company. There is no change-password screen yet, so the temporary password stays the password until one is built.

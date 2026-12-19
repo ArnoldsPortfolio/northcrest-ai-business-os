@@ -55,7 +55,7 @@ function ApplicationCard({ row, onSaved }: { row: ApplicationRow; onSaved: () =>
   const [notes, setNotes] = useState(row.notes);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState("");
-  const [made, setMade] = useState<{ owner_email: string; temporary_password: string } | null>(null);
+  const [made, setMade] = useState<{ owner_email: string; temporary_password: string; emailed?: boolean } | null>(null);
 
   async function createCompany() {
     setSaving(true);
@@ -138,7 +138,12 @@ function ApplicationCard({ row, onSaved }: { row: ApplicationRow; onSaved: () =>
       ) : null}
       {made ? (
         <output className="block rounded-2xl border border-line p-3 text-sm">
-          <p className="font-medium">Company created. Send these to the owner now. The password is shown only once.</p>
+          <p className="font-medium">
+            {made.emailed
+              ? `Company created. These details were emailed to ${made.owner_email}.`
+              : "Company created. Email is not set up, so send these to the owner yourself."}{" "}
+            The password is shown only once.
+          </p>
           <p>Email: {made.owner_email}</p>
           <p>
             Temporary password: <code className="font-mono">{made.temporary_password}</code>
