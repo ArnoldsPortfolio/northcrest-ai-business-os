@@ -1,6 +1,6 @@
 """Two-way texting from the CRM. Consent comes first: a number with no opt-in, or one that said STOP, is never texted.
 
-The provider (a mock, or Twilio once its keys are set) is passed in, so the rules here run the same either way.
+The provider (a mock, or SignalWire once its keys are set) is passed in, so the rules here run the same either way.
 """
 
 import re
@@ -108,7 +108,7 @@ class TextingService:
                 "timezone": tenant["timezone"],
             },
             "automations": self._store.automations(),
-            "webhooks": {"incoming": f"{self._base}/v1/webhooks/twilio/sms", "status": f"{self._base}/v1/webhooks/twilio/status"},
+            "webhooks": {"incoming": f"{self._base}/v1/webhooks/signalwire/sms", "status": f"{self._base}/v1/webhooks/signalwire/status"},
             "fields": list(FIELDS),
         }
 

@@ -29,7 +29,7 @@ from northcrest_core.push import PushError  # noqa: E402
 MIGRATE = os.environ["DATABASE_URL_MIGRATE"]
 OWNER, DISPATCHER, TECH = "jordan.hale@summitpeak.example", "casey.nguyen@summitpeak.example", "riley.brooks@summitpeak.example"
 TOKENS = {"owner": "a" * 64, "dispatcher": "b" * 64, "tech": "c" * 64}
-BASE, AUTH = "https://desk.example.test", "test-twilio-token"
+BASE, AUTH = "https://desk.example.test", "test-signalwire-key"
 
 
 def _login(email: str) -> TestClient:
@@ -51,8 +51,8 @@ def _config(pem: str, sandbox: bool = False) -> ApnsConfig:
 @pytest.fixture(autouse=True)
 def _clean(monkeypatch):
     monkeypatch.setenv("PUBLIC_BASE_URL", BASE)
-    monkeypatch.setenv("TWILIO_AUTH_TOKEN", AUTH)
-    monkeypatch.delenv("TWILIO_ACCOUNT_SID", raising=False)
+    monkeypatch.setenv("SIGNALWIRE_SIGNING_KEY", AUTH)
+    monkeypatch.delenv("SIGNALWIRE_PROJECT_ID", raising=False)
     yield
     with psycopg.connect(MIGRATE, autocommit=True) as conn:
         conn.execute("DELETE FROM device_tokens")
@@ -219,24 +219,24 @@ def test_a_dead_phone_is_forgotten(monkeypatch) -> None:
     assert owner.post("/v1/devices/test").json()["devices"] == 0
 
 
-def _twilio(path: str, params: dict) -> dict:
+def _signed(path: str, params: dict) -> dict:
     data = BASE + path + "".join(f"{k}{params[k]}" for k in sorted(params))
     sig = base64.b64encode(hmac.new(AUTH.encode(), data.encode(), hashlib.sha1).digest()).decode()
-    return {"content": urlencode(params), "headers": {"X-Twilio-Signature": sig, "Content-Type": "application/x-www-form-urlencoded"}}
+    return {"content": urlencode(params), "headers": {"X-SignalWire-Signature": sig, "Content-Type": "application/x-www-form-urlencoded"}}
 
 
 def test_an_incoming_text_pings_but_stop_does_not(phone: MockPush) -> None:
     owner = _login(OWNER)
     owner.put("/v1/texting/settings", json={"from_number": "3035550100"})
     owner.post("/v1/devices", json={"token": TOKENS["owner"]})
-    path = "/v1/webhooks/twilio/sms"
+    path = "/v1/webhooks/signalwire/sms"
     hello = {"From": "+13035550184", "To": "+13035550100", "Body": "Is anyone coming today?", "MessageSid": "SMpush1"}
-    assert TestClient(app).post(path, **_twilio(path, hello)).status_code == 200
+    assert TestClient(app).post(path, **_signed(path, hello)).status_code == 200
     assert [(i["title"], i["body"]) for i in phone.sent] == [("New text", "Open the app to read it.")]
     assert "anyone coming" not in json.dumps(phone.sent)
     phone.sent.clear()
     stop = {**hello, "Body": "STOP", "MessageSid": "SMpush2"}
-    TestClient(app).post(path, **_twilio(path, stop))
+    TestClient(app).post(path, **_signed(path, stop))
     assert phone.sent == []
 
 

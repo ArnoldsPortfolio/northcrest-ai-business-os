@@ -24,10 +24,10 @@ MIGRATE = os.environ["DATABASE_URL_MIGRATE"]
 OWNER = "jordan.hale@summitpeak.example"
 DISPATCHER = "casey.nguyen@summitpeak.example"
 BASE = "https://desk.example.test"
-TOKEN = "test-twilio-token"
+TOKEN = "test-signalwire-key"
 NUMBER = "3035550177"
 CALLER = "+13035550123"
-ROOT = "/v1/webhooks/twilio/voice"
+ROOT = "/v1/webhooks/signalwire/voice"
 EVERY_DAY = "1,2,3,4,5,6,7"
 
 
@@ -46,7 +46,7 @@ def owner() -> TestClient:
 @pytest.fixture(autouse=True)
 def _clean(monkeypatch):
     monkeypatch.setenv("PUBLIC_BASE_URL", BASE)
-    monkeypatch.setenv("TWILIO_AUTH_TOKEN", TOKEN)
+    monkeypatch.setenv("SIGNALWIRE_SIGNING_KEY", TOKEN)
     yield
     with psycopg.connect(MIGRATE, autocommit=True) as conn:
         conn.execute("DELETE FROM leads WHERE external_id LIKE 'call:CAtest%' OR problem LIKE '%voice test%'")
@@ -66,7 +66,7 @@ def _post(path: str, params: dict):
     full = {"To": f"+1{NUMBER}", "From": CALLER, **params}
     data = BASE + path + "".join(f"{key}{full[key]}" for key in sorted(full))
     signature = base64.b64encode(hmac.new(TOKEN.encode(), data.encode(), hashlib.sha1).digest()).decode()
-    headers = {"X-Twilio-Signature": signature, "Content-Type": "application/x-www-form-urlencoded"}
+    headers = {"X-SignalWire-Signature": signature, "Content-Type": "application/x-www-form-urlencoded"}
     return TestClient(app).post(path, content=urlencode(full), headers=headers)
 
 
@@ -136,11 +136,11 @@ def test_a_turned_off_receptionist_does_not_answer(owner: TestClient) -> None:
     assert "cannot take calls" in reply.text and "<Gather" not in reply.text
 
 
-def test_twilio_calls_need_a_valid_signature(owner: TestClient) -> None:
+def test_signalwire_calls_need_a_valid_signature(owner: TestClient) -> None:
     _setup(owner)
     anon = TestClient(app)
     assert anon.post(ROOT, content="CallSid=CAtest1", headers={"Content-Type": "application/x-www-form-urlencoded"}).status_code == 403
-    bad = anon.post(ROOT, content="CallSid=CAtest1", headers={"X-Twilio-Signature": "nope", "Content-Type": "application/x-www-form-urlencoded"})
+    bad = anon.post(ROOT, content="CallSid=CAtest1", headers={"X-SignalWire-Signature": "nope", "Content-Type": "application/x-www-form-urlencoded"})
     assert bad.status_code == 403
 
 

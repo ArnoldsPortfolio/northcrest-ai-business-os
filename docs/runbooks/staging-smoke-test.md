@@ -51,7 +51,7 @@ Tick each box in order. If a step fails, stop and note the step number. Keys and
 
 - [ ] 24. Settings, Download my data. A ZIP downloads. `contacts.csv` holds your contacts only, and no token or password columns.
 - [ ] 25. Sign in as a dispatcher or technician (Settings, Team, invite one). They cannot see money, Marketing or Download my data.
-- [ ] 26. Phone, SMS and card steps are skipped on purpose. They need Twilio and Stripe accounts.
+- [ ] 26. Phone, SMS and card steps are skipped on purpose. They need SignalWire and Stripe accounts.
 
 ## Result
 

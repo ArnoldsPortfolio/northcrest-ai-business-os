@@ -43,13 +43,13 @@ A web desk (and an iPhone shell) for the owner and office staff of a service com
 - **Sales CRM** (`/sales`): leads and companies on one screen, plus a pipeline tab with five stages; lead scoring (0–100, tiers A/B).
 - **Customers CRM** (`/customers`): a separate list of people you have done business with (a won lead, a sent invoice, or a job), with jobs, invoiced, balance owed, and last activity. Search by name, email, or phone.
 - **Lead intake**: signed webhook `POST /v1/webhooks/leads` (per-source key shown once, stored hashed, rotate or switch off); **Meta lead ads** (`GET/POST /v1/webhooks/meta`, verify token, signature check, Graph fetch); dedupe by external id or fingerprint; every arrival logged. Configure at Settings → Lead intake.
-- **Texting**: consent never assumed (needs "agreed" plus the consent wording); STOP wins when latest, START re-grants; quiet hours (default 20:00–08:00 tenant time); two automations, off by default; Twilio adapter with signature check; HELP reply only from owner-typed text. Settings → Texting.
+- **Texting**: consent never assumed (needs "agreed" plus the consent wording); STOP wins when latest, START re-grants; quiet hours (default 20:00–08:00 tenant time); two automations, off by default; SignalWire adapter with signature check; HELP reply only from owner-typed text. Settings → Texting.
 - **Import wizard** at `/import`, three steps: pick the source, drop files or paste, check and import. Reads xlsx (multi-sheet), csv/tsv/semicolon/pipe; guesses columns; maps CRM stage words to the five stages; shows a dry run; commits; **undo for 7 days**. Imports never grant text consent.
 - **CRM connections**: one-click connect for HubSpot, Salesforce, and Jobber (OAuth, tokens sealed with `CONNECTOR_SECRET`); each pull becomes a CSV that goes through the same wizard checks, dry run, and undo.
-- **Setup checklist** (Settings → Setup): "Connect your accounts", with a Books and bank panel, shows which env var names are set or missing (never values) and the webhook URLs to paste into Twilio, Meta, HubSpot, and Apple.
+- **Setup checklist** (Settings → Setup): "Connect your accounts", with a Books and bank panel, shows which env var names are set or missing (never values) and the webhook URLs to paste into SignalWire, Meta, HubSpot, and Apple.
 
 ### Phone receptionist
-- **Automated receptionist on Twilio Voice** (Settings → Phone receptionist): answers the company's number, says it is automated, asks what the caller needs and their name, and saves a lead for the calling number. During open hours, saying "representative" connects a live person; a gas, smoke, or flood word connects at any hour and marks the lead URGENT. After hours it only takes a message. Two silent turns end the call politely. Calls are never recorded. A call log shows each call's outcome.
+- **Automated receptionist on SignalWire Voice** (Settings → Phone receptionist): answers the company's number, says it is automated, asks what the caller needs and their name, and saves a lead for the calling number. During open hours, saying "representative" connects a live person; a gas, smoke, or flood word connects at any hour and marks the lead URGENT. After hours it only takes a message. Two silent turns end the call politely. Calls are never recorded. A call log shows each call's outcome.
 - Fixed script, not a language model, so it cannot promise prices or invent answers.
 
 ### Operations
@@ -110,7 +110,7 @@ A web desk (and an iPhone shell) for the owner and office staff of a service com
 | technician | own assigned jobs only |
 | platform admin | create tenants; no inbox browsing |
 
-**API route families** (`/v1/...`): auth, team, assistant, agents, sales (contacts, leads, pipeline), dispatch and meetings, invoices and finance, `webhooks/leads`, `webhooks/meta`, `webhooks/twilio` (sms, status, voice), `webhooks/stripe`, `pay/{token}`, `voice/*`, `bank-feed/*`, `imports/*` (detect, preview, dry-run, commit, history, undo), `connections/*`, `setup/status`, `devices/*`, `texting/*`. `/docs` is off unless `ENABLE_API_DOCS` is true on a local or dev environment.
+**API route families** (`/v1/...`): auth, team, assistant, agents, sales (contacts, leads, pipeline), dispatch and meetings, invoices and finance, `webhooks/leads`, `webhooks/meta`, `webhooks/signalwire` (sms, status, voice), `webhooks/stripe`, `pay/{token}`, `voice/*`, `bank-feed/*`, `imports/*` (detect, preview, dry-run, commit, history, undo), `connections/*`, `setup/status`, `devices/*`, `texting/*`. `/docs` is off unless `ENABLE_API_DOCS` is true on a local or dev environment.
 
 **Security**: hashed passwords, httpOnly session cookies, desk proxy allows only `/health` and `/v1/*`, secrets only in environment variables, connector tokens encrypted at rest, OAuth state HMAC-signed with a 10-minute life.
 
@@ -127,7 +127,7 @@ Set these as Railway variables (or in a local `.env`). Never paste keys into cha
 | Assistant | `OPENAI_API_KEY`, `ASSISTANT_MODEL` |
 | Voice | `ELEVENLABS_API_KEY`, `ELEVENLABS_MODEL_ID`, `ELEVENLABS_VOICE_ID` |
 | Email | `EMAIL_SMTP_HOST`, `EMAIL_FROM`, `EMAIL_SMTP_PORT`, `EMAIL_SMTP_USER`, `EMAIL_SMTP_PASSWORD` |
-| Texting and phone (Twilio) | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_MESSAGING_SERVICE_SID`, `PUBLIC_BASE_URL` |
+| Texting and phone (SignalWire) | `SIGNALWIRE_PROJECT_ID`, `SIGNALWIRE_API_TOKEN`, `SIGNALWIRE_SPACE`, `SIGNALWIRE_SIGNING_KEY`, `PUBLIC_BASE_URL` |
 | Card payments | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` |
 | Meta lead ads | Meta app id/secret, verify token and page token (see Settings → Setup for exact names) |
 | HubSpot | `HUBSPOT_CLIENT_ID`, `HUBSPOT_CLIENT_SECRET`, `WEB_BASE_URL` |
@@ -153,7 +153,7 @@ Set these as Railway variables (or in a local `.env`). Never paste keys into cha
 |---|---|---|
 | Assistant model | Mock replies from fleet counts | OpenAI |
 | Voice | Browser speech | ElevenLabs |
-| Texting and calls | `MockSms` (recorded); calls need Twilio | Twilio |
+| Texting and calls | `MockSms` (recorded); calls need SignalWire | SignalWire |
 | Card payments | Pay page says online payment is off | Stripe |
 | QuickBooks, Salesforce, Jobber, bank feed | Setup checklist shows missing | Real connect |
 | Push | `MockPush` | Apple APNs |
@@ -161,13 +161,13 @@ Set these as Railway variables (or in a local `.env`). Never paste keys into cha
 | HubSpot / Meta | Setup checklist shows missing | Real connect |
 | Payments, bank feed, calendar, telephony | Mock ports | Adapters can be added one at a time |
 
-Real Twilio (texts and calls), Stripe, Meta, HubSpot, Salesforce, Jobber, QuickBooks, Plaid, APNs, and Xcode builds have not been exercised from this repo's test environment. Each is tested with its outside calls simulated.
+Real SignalWire (texts and calls), Stripe, Meta, HubSpot, Salesforce, Jobber, QuickBooks, Plaid, APNs, and Xcode builds have not been exercised from this repo's test environment. Each is tested with its outside calls simulated.
 
 ## Not built yet
 
 Face ID unlock, in-app account deletion, App Store assets and privacy policy, a transactional email provider with open and click tracking (email goes over plain SMTP), funnels, digital products, courses, a community area, payroll, Housecall Pro and ServiceTitan connectors (file import works today), refunds from the desk, receipt OCR, sales tax engine, notification preferences by type, Android.
 
-Outside-account steps Arnold owns: Twilio account, number (with voice on), and A2P 10DLC registration; Stripe account; QuickBooks, Salesforce, Jobber developer apps; Plaid account; Meta Business, Page, and app review; HubSpot developer app; Apple Developer account, APNs key, final app identifier, and a Mac with Xcode.
+Outside-account steps Arnold owns: SignalWire account, number (with voice on), and A2P 10DLC registration; Stripe account; QuickBooks, Salesforce, Jobber developer apps; Plaid account; Meta Business, Page, and app review; HubSpot developer app; Apple Developer account, APNs key, final app identifier, and a Mac with Xcode.
 
 ## Run locally
 

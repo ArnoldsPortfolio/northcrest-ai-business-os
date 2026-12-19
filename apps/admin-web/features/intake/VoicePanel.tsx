@@ -39,13 +39,13 @@ export function VoicePanel() {
       <div>
         <h1 className="display text-4xl">Phone receptionist</h1>
         <p className="mt-1 text-sm text-muted">
-          Answers your Twilio number, says it is automated, takes the caller's need and name, and saves them as a lead. It never records
+          Answers your SignalWire number, says it is automated, takes the caller's need and name, and saves them as a lead. It never records
           calls.
         </p>
       </div>
       {info && !info.provider_ready ? (
         <p className="rounded-2xl border border-ink/30 bg-[var(--card)] p-4 text-sm">
-          Twilio is not connected yet, so no real calls reach this. Follow the Phone receptionist steps in Connect your accounts.
+          SignalWire is not connected yet, so no real calls reach this. Follow the Phone receptionist steps in Connect your accounts.
         </p>
       ) : null}
       {note ? <output className="block text-sm text-ink">{note}</output> : null}

@@ -17,7 +17,7 @@ os.environ.setdefault("DATABASE_URL_MIGRATE", "postgresql://postgres:postgres@lo
 os.environ.setdefault("DEMO_PASSWORD", "summit-peak-demo")
 
 from northcrest_adapters.meta_graph import parse_leadgen, valid_meta_signature  # noqa: E402
-from northcrest_adapters.twilio_sms import valid_twilio_signature  # noqa: E402
+from northcrest_adapters.signalwire_sms import valid_signalwire_signature  # noqa: E402
 from northcrest_api.main import app  # noqa: E402
 from northcrest_core.consent import QuietHours  # noqa: E402
 from northcrest_sales import intake  # noqa: E402
@@ -30,10 +30,10 @@ OWNER = "jordan.hale@summitpeak.example"
 DISPATCHER = "casey.nguyen@summitpeak.example"
 TECH = "riley.brooks@summitpeak.example"
 BASE = "https://desk.example.test"
-TOKEN = "test-twilio-token"
+TOKEN = "test-signalwire-key"
 NUMBER = "3035550100"
-SMS_PATH = "/v1/webhooks/twilio/sms"
-STATUS_PATH = "/v1/webhooks/twilio/status"
+SMS_PATH = "/v1/webhooks/signalwire/sms"
+STATUS_PATH = "/v1/webhooks/signalwire/status"
 
 
 def _client(email: str) -> TestClient:
@@ -56,8 +56,8 @@ def anon() -> TestClient:
 @pytest.fixture(autouse=True)
 def _clean(monkeypatch):
     monkeypatch.setenv("PUBLIC_BASE_URL", BASE)
-    monkeypatch.setenv("TWILIO_AUTH_TOKEN", TOKEN)
-    monkeypatch.delenv("TWILIO_ACCOUNT_SID", raising=False)
+    monkeypatch.setenv("SIGNALWIRE_SIGNING_KEY", TOKEN)
+    monkeypatch.delenv("SIGNALWIRE_PROJECT_ID", raising=False)
     yield
     with psycopg.connect(MIGRATE, autocommit=True) as conn:
         conn.execute("DELETE FROM sms_messages")
@@ -94,15 +94,15 @@ def _contact_id(name: str = "Intake test Ana") -> str:
         return str(conn.execute("SELECT id FROM contacts WHERE full_name = %s", (name,)).fetchone()[0])
 
 
-def _twilio(path: str, params: dict) -> dict:
+def _signed(path: str, params: dict) -> dict:
     data = BASE + path + "".join(f"{key}{params[key]}" for key in sorted(params))
     signature = base64.b64encode(hmac.new(TOKEN.encode(), data.encode(), hashlib.sha1).digest()).decode()
-    return {"content": urlencode(params), "headers": {"X-Twilio-Signature": signature, "Content-Type": "application/x-www-form-urlencoded"}}
+    return {"content": urlencode(params), "headers": {"X-SignalWire-Signature": signature, "Content-Type": "application/x-www-form-urlencoded"}}
 
 
 def _inbound(anon: TestClient, body: str, sid: str):
     params = {"From": "+13035550191", "To": f"+1{NUMBER}", "Body": body, "MessageSid": sid}
-    return anon.post(SMS_PATH, **_twilio(SMS_PATH, params))
+    return anon.post(SMS_PATH, **_signed(SMS_PATH, params))
 
 
 # pure rules -------------------------------------------------------------------------------------
@@ -147,9 +147,9 @@ def test_signatures_are_checked_not_trusted() -> None:
     assert not valid_meta_signature("secret", body + b" ", good)
     assert not valid_meta_signature("", body, good)
     params = {"From": "+13035550191", "Body": "hi"}
-    sent = _twilio("/x", params)["headers"]["X-Twilio-Signature"]
-    assert valid_twilio_signature(TOKEN, BASE + "/x", params, sent)
-    assert not valid_twilio_signature(TOKEN, BASE + "/x", {**params, "Body": "yo"}, sent)
+    sent = _signed("/x", params)["headers"]["X-SignalWire-Signature"]
+    assert valid_signalwire_signature(TOKEN, BASE + "/x", params, sent)
+    assert not valid_signalwire_signature(TOKEN, BASE + "/x", {**params, "Body": "yo"}, sent)
     change = {"field": "leadgen", "value": {"leadgen_id": "L1", "page_id": "9", "form_id": "F"}}
     payload = {"entry": [{"id": "9", "changes": [change, {"field": "other", "value": {}}]}]}
     assert parse_leadgen(payload) == [{"page_id": "9", "leadgen_id": "L1", "form_id": "F", "ad_id": "", "created_time": None}]
@@ -240,9 +240,9 @@ def test_a_new_form_cannot_undo_a_stop(owner: TestClient, anon: TestClient) -> N
     assert owner.get(f"/v1/texting/threads/{cid}").json()["consent"]["state"] == "stopped"
 
 
-def test_twilio_webhooks_need_a_valid_signature(anon: TestClient) -> None:
-    assert anon.post(SMS_PATH, content="From=%2B1&Body=hi", headers={"X-Twilio-Signature": "nope"}).status_code == 403
-    assert anon.post(STATUS_PATH, content="MessageSid=x", headers={"X-Twilio-Signature": "nope"}).status_code == 403
+def test_signalwire_webhooks_need_a_valid_signature(anon: TestClient) -> None:
+    assert anon.post(SMS_PATH, content="From=%2B1&Body=hi", headers={"X-SignalWire-Signature": "nope"}).status_code == 403
+    assert anon.post(STATUS_PATH, content="MessageSid=x", headers={"X-SignalWire-Signature": "nope"}).status_code == 403
 
 
 def test_quiet_hours_hold_a_text_until_they_end(owner: TestClient, anon: TestClient) -> None:
@@ -290,7 +290,7 @@ def test_delivery_receipts_update_the_message(owner: TestClient, anon: TestClien
     owner.post(f"/v1/texting/threads/{cid}/send", json={"body": "Hello"})
     with psycopg.connect(MIGRATE) as conn:
         sid = conn.execute("SELECT provider_id FROM sms_messages WHERE direction = 'out'").fetchone()[0]
-    ok = anon.post(STATUS_PATH, **_twilio(STATUS_PATH, {"MessageSid": sid, "MessageStatus": "delivered"}))
+    ok = anon.post(STATUS_PATH, **_signed(STATUS_PATH, {"MessageSid": sid, "MessageStatus": "delivered"}))
     assert ok.status_code == 204
     assert owner.get(f"/v1/texting/threads/{cid}").json()["messages"][0]["status"] == "delivered"
 

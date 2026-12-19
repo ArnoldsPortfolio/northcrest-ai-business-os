@@ -165,42 +165,42 @@ def _ready(env: list[dict]) -> bool:
 def setup_status(request: Request) -> dict:
     _office(request)
     base = _base_url(request)
-    texting = _env(["TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "PUBLIC_BASE_URL", "TWILIO_MESSAGING_SERVICE_SID"], ("TWILIO_MESSAGING_SERVICE_SID",))
+    texting = _env(["SIGNALWIRE_PROJECT_ID", "SIGNALWIRE_API_TOKEN", "SIGNALWIRE_SPACE", "SIGNALWIRE_SIGNING_KEY", "PUBLIC_BASE_URL"])
     meta = _env(["META_APP_SECRET", "META_VERIFY_TOKEN", "META_PAGE_ACCESS_TOKEN", "PUBLIC_BASE_URL"])
     hubspot = _env(["HUBSPOT_CLIENT_ID", "HUBSPOT_CLIENT_SECRET", "CONNECTOR_SECRET", "PUBLIC_BASE_URL"])
     push = _env(["APNS_KEY_ID", "APNS_TEAM_ID", "APNS_KEY_P8", "APNS_BUNDLE_ID", "APNS_ENV"], ("APNS_ENV",))
     items = [
         {
-            "id": "twilio",
-            "name": "Texting (Twilio)",
+            "id": "signalwire",
+            "name": "Texting (SignalWire)",
             "purpose": "Send and receive texts with leads.",
             "env": texting,
             "ready": _ready(texting),
             "urls": [
-                {"label": "Incoming texts", "value": f"{base}/v1/webhooks/twilio/sms"},
-                {"label": "Delivery receipts", "value": f"{base}/v1/webhooks/twilio/status"},
+                {"label": "Incoming texts", "value": f"{base}/v1/webhooks/signalwire/sms"},
+                {"label": "Delivery receipts", "value": f"{base}/v1/webhooks/signalwire/status"},
             ],
             "steps": [
-                "Create a Twilio account and buy or port a number.",
+                "Create a SignalWire account and buy or port a number.",
                 "Register your business and campaign for carrier approval (A2P 10DLC), or verify a toll-free number.",
-                "Add the account SID and auth token to Railway as the variables listed here.",
-                "Paste the two web addresses below into the number's messaging settings in Twilio.",
+                "Add the project ID, API token, space name and signing key to Railway as the variables listed here.",
+                "Paste the two web addresses below into the number's messaging settings in SignalWire.",
                 "In Settings, Texting, enter the sending number and turn on the automatic texts you want.",
             ],
         },
         {
             "id": "voice",
-            "name": "Phone receptionist (Twilio Voice)",
+            "name": "Phone receptionist (SignalWire Voice)",
             "purpose": "Answer calls with an automated receptionist that saves the caller as a lead, and connects a live person.",
             "env": texting,
             "ready": _ready(texting),
             "urls": [
-                {"label": "When a call comes in", "value": f"{base}/v1/webhooks/twilio/voice"},
-                {"label": "Call status updates", "value": f"{base}/v1/webhooks/twilio/voice/status"},
+                {"label": "When a call comes in", "value": f"{base}/v1/webhooks/signalwire/voice"},
+                {"label": "Call status updates", "value": f"{base}/v1/webhooks/signalwire/voice/status"},
             ],
             "steps": [
-                "Use the same Twilio number as texting (a number with voice turned on).",
-                "In Twilio, open the number, and under Voice set the incoming call webhook (POST) to the first address below.",
+                "Use the same SignalWire number as texting (a number with voice turned on).",
+                "In SignalWire, open the number, and under Voice set the incoming call webhook (POST) to the first address below.",
                 "Set the call status callback to the second address below.",
                 "In Settings, Phone receptionist, enter the number calls should transfer to, set your open hours, and turn it on.",
                 "Call the number from your own phone and check that the lead appears in Sales.",

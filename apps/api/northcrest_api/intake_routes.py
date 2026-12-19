@@ -1,6 +1,6 @@
 """Lead intake and texting HTTP.
 
-Staff routes use the session cookie. The webhook routes are public: each one proves who is calling (an ingest key, Meta's signature, or Twilio's
+Staff routes use the session cookie. The webhook routes are public: each one proves who is calling (an ingest key, Meta's signature, or SignalWire's
 signature) before any tenant data is touched, and each finds the tenant through a narrow database function that returns ids only.
 """
 
@@ -14,7 +14,7 @@ from xml.sax.saxutils import escape
 import psycopg
 from fastapi import APIRouter, Body, HTTPException, Request, Response
 from northcrest_adapters.meta_graph import MetaConfig, MetaError, fetch_lead, parse_leadgen, valid_meta_signature
-from northcrest_adapters.twilio_sms import MockSms, TwilioSms, valid_twilio_signature
+from northcrest_adapters.signalwire_sms import MockSms, SignalWireSms, valid_signalwire_signature
 from northcrest_db.intake_store import (
     IntakeStore,
     resolve_lead_key,
@@ -36,8 +36,8 @@ MAX_BODY = 64 * 1024
 
 
 def sms_provider():
-    """Twilio once its keys are set. Until then a mock, and the screens say so."""
-    return TwilioSms.from_env() or MockSms()
+    """SignalWire once its keys are set. Until then a mock, and the screens say so."""
+    return SignalWireSms.from_env() or MockSms()
 
 
 def _base_url(request: Request | None = None) -> str:
@@ -266,7 +266,7 @@ def _meta_one(config: MetaConfig, item: dict, request: Request) -> int:
     return 1
 
 
-# public: Twilio ---------------------------------------------------------------------------------------------
+# public: SignalWire ---------------------------------------------------------------------------------------------
 
 
 def _twiml(message: str | None) -> Response:
@@ -274,21 +274,21 @@ def _twiml(message: str | None) -> Response:
     return Response(content=f'<?xml version="1.0" encoding="UTF-8"?><Response>{inner}</Response>', media_type="application/xml")
 
 
-async def _twilio_params(request: Request, path: str) -> dict[str, str]:
-    token = os.environ.get("TWILIO_AUTH_TOKEN", "").strip()
+async def _provider_params(request: Request, path: str) -> dict[str, str]:
+    token = os.environ.get("SIGNALWIRE_SIGNING_KEY", "").strip()
     base = os.environ.get("PUBLIC_BASE_URL", "").strip().rstrip("/")
     if not token or not base:
-        raise HTTPException(status_code=503, detail="Twilio webhooks are not set up on this server")
+        raise HTTPException(status_code=503, detail="SignalWire webhooks are not set up on this server")
     raw = await _json_body(request)
     params = {key: values[0] for key, values in parse_qs(raw.decode(), keep_blank_values=True).items()}
-    if not valid_twilio_signature(token, f"{base}{path}", params, request.headers.get("x-twilio-signature", "")):
+    if not valid_signalwire_signature(token, f"{base}{path}", params, request.headers.get("x-signalwire-signature", "")):
         raise HTTPException(status_code=403, detail="The signature is not valid")
     return params
 
 
-@router.post("/v1/webhooks/twilio/sms")
-async def twilio_incoming(request: Request) -> Response:
-    params = await _twilio_params(request, "/v1/webhooks/twilio/sms")
+@router.post("/v1/webhooks/signalwire/sms")
+async def signalwire_incoming(request: Request) -> Response:
+    params = await _provider_params(request, "/v1/webhooks/signalwire/sms")
     with psycopg.connect(_dsn(), row_factory=dict_row) as lookup:
         found = resolve_sms_number(lookup, digits(params.get("To")))
     if not found:
@@ -299,9 +299,9 @@ async def twilio_incoming(request: Request) -> Response:
     return _twiml(reply)
 
 
-@router.post("/v1/webhooks/twilio/status")
-async def twilio_status(request: Request) -> Response:
-    params = await _twilio_params(request, "/v1/webhooks/twilio/status")
+@router.post("/v1/webhooks/signalwire/status")
+async def signalwire_status(request: Request) -> Response:
+    params = await _provider_params(request, "/v1/webhooks/signalwire/status")
     sid = params.get("MessageSid", "")
     with psycopg.connect(_dsn(), row_factory=dict_row) as lookup:
         found = resolve_sms_message(lookup, sid)
