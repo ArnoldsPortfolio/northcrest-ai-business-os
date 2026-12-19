@@ -1,0 +1,205 @@
+"use client";
+
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { api } from "@/lib/api";
+import { ArrowLeft, BellOff, Check, Paperclip, RotateCcw } from "lucide-react";
+import { useEffect, useState } from "react";
+import { type Member, PRIORITY_LABEL, STATUS_LABEL, type Thread, age, priorityTone, snoozeChoices } from "./mail";
+
+type Props = {
+  threadId: string;
+  members: Member[];
+  onBack: () => void;
+  onChanged: (message: string) => void;
+};
+
+/** One conversation with the four quick actions: reply, assign, snooze, resolve. */
+export function ThreadPane({ threadId, members, onBack, onChanged }: Props) {
+  const [thread, setThread] = useState<Thread | null>(null);
+  const [error, setError] = useState("");
+  const [draft, setDraft] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    setThread(null);
+    setError("");
+    setDraft("");
+    api<Thread>(`/v1/mail/threads/${threadId}`)
+      .then(setThread)
+      .catch(() => setError("This conversation could not load."));
+  }, [threadId]);
+
+  async function act(path: string, body: unknown, done: string) {
+    setBusy(true);
+    setError("");
+    try {
+      const next = await api<Thread>(`/v1/mail/threads/${threadId}/${path}`, { method: "POST", body: JSON.stringify(body ?? {}) });
+      setThread(next);
+      onChanged(done);
+      return true;
+    } catch (reason) {
+      setError(readable(reason));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function send() {
+    if (await act("reply", { body: draft }, "Reply saved on the conversation")) setDraft("");
+  }
+
+  if (error && !thread) {
+    return (
+      <div className="space-y-3 p-4">
+        <BackButton onBack={onBack} />
+        <p role="alert" className="text-sm">
+          {error}
+        </p>
+      </div>
+    );
+  }
+  if (!thread) {
+    return (
+      <div className="space-y-3 p-4">
+        <BackButton onBack={onBack} />
+        <p className="text-sm text-muted">Loading conversation…</p>
+      </div>
+    );
+  }
+  const closed = thread.status === "resolved";
+  return (
+    <div className="flex h-full flex-col gap-3 p-4">
+      <BackButton onBack={onBack} />
+      <header className="space-y-1">
+        <h2 className="display text-xl leading-tight">{thread.subject}</h2>
+        <p className="text-sm">
+          {thread.contact_name || thread.contact_email} · {thread.contact_email}
+        </p>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Badge tone={priorityTone(thread.priority)}>{PRIORITY_LABEL[thread.priority]}</Badge>
+          <Badge tone="info">{STATUS_LABEL[thread.status]}</Badge>
+          <Badge>{thread.category}</Badge>
+          <Badge>Received at {thread.account_label}</Badge>
+        </div>
+        <p className="text-sm">
+          <span className="font-medium">Why this priority:</span> {thread.priority_reason || "No reason recorded."}
+        </p>
+        <p className="text-sm">
+          <span className="font-medium">Next:</span> {thread.next_action}
+        </p>
+      </header>
+
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Conversation actions">
+        <label className="flex items-center gap-1.5 text-sm">
+          Owner
+          <select
+            aria-label="Assign to"
+            className="rounded-xl border border-line bg-transparent px-2 py-1 text-sm"
+            value={thread.owner_id ?? ""}
+            disabled={busy}
+            onChange={(event) => act("assign", { user_id: event.target.value || null }, event.target.value ? "Assigned" : "Now unassigned")}
+          >
+            <option value="">Unassigned</option>
+            {members.map((member) => (
+              <option key={member.id} value={member.id}>
+                {member.full_name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {thread.status === "snoozed" || closed ? (
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => act("reopen", {}, closed ? "Reopened" : "Snooze cancelled")}>
+            <RotateCcw size={14} aria-hidden /> {closed ? "Reopen" : "Cancel snooze"}
+          </Button>
+        ) : (
+          <>
+            {snoozeChoices().map((choice) => (
+              <Button
+                key={choice.label}
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                onClick={() => act("snooze", { until: choice.until.toISOString() }, `Snoozed: ${choice.label.toLowerCase()}`)}
+              >
+                <BellOff size={14} aria-hidden /> {choice.label}
+              </Button>
+            ))}
+            <Button size="sm" disabled={busy} onClick={() => act("resolve", {}, "Marked resolved")}>
+              <Check size={14} aria-hidden /> Resolve
+            </Button>
+          </>
+        )}
+      </div>
+
+      <ol className="min-h-0 flex-1 space-y-2 overflow-y-auto" aria-label="Messages">
+        {(thread.messages ?? []).map((message) => (
+          <li key={message.id} className={`rounded-2xl p-3 text-sm ${message.direction === "out" ? "bg-accent/10" : "glass-tile"}`}>
+            <p className="text-xs text-muted">
+              {message.direction === "out" ? `You, from ${message.from_email}` : message.from_name || message.from_email} ·{" "}
+              {age(message.sent_at)}
+              {message.direction === "out" && !message.delivered ? " · saved here, not sent by email yet" : ""}
+            </p>
+            <p className="mt-1 whitespace-pre-wrap">{message.body}</p>
+            {message.attachments.length ? (
+              <p className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                {message.attachments.map((file) => (
+                  <span key={file} className="inline-flex items-center gap-1 rounded-full border border-line px-2 py-0.5">
+                    <Paperclip size={12} aria-hidden /> {file}
+                  </span>
+                ))}
+              </p>
+            ) : null}
+          </li>
+        ))}
+      </ol>
+
+      {error ? (
+        <p role="alert" className="text-sm">
+          {error}
+        </p>
+      ) : null}
+      <form
+        className="space-y-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (draft.trim()) send();
+        }}
+      >
+        <label className="block text-sm">
+          Reply from {thread.account_address}
+          <textarea
+            className="mt-1 w-full rounded-2xl border border-line bg-transparent p-3 text-sm"
+            rows={4}
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            placeholder={`Write to ${thread.contact_name || thread.contact_email}`}
+          />
+        </label>
+        <Button type="submit" disabled={busy || !draft.trim()}>
+          Save reply
+        </Button>
+      </form>
+    </div>
+  );
+}
+
+function BackButton({ onBack }: { onBack: () => void }) {
+  return (
+    <Button variant="ghost" size="sm" className="self-start lg:hidden" onClick={onBack}>
+      <ArrowLeft size={14} aria-hidden /> Back to list
+    </Button>
+  );
+}
+
+function readable(reason: unknown): string {
+  const text = reason instanceof Error ? reason.message : "";
+  try {
+    const parsed = JSON.parse(text) as { detail?: string };
+    if (parsed.detail) return parsed.detail;
+  } catch {
+    // not JSON; fall through
+  }
+  return text || "That did not work. Nothing was changed.";
+}

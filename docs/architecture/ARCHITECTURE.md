@@ -1127,3 +1127,15 @@ The message box has a mic that dictates into the box (speech becomes text, nothi
 ### House word rule: no "please"
 
 `NO_PLEASE_RULE` in `plain_text.py` is part of the shared tone rule, so every agent chat turn carries it. The action-card and follow-up prompts carry it too, and the phone receptionist's fixed spoken lines were reworded. A prompt rule makes the model avoid the word but cannot guarantee it. Public form and payment page messages are product text, not agent speech, and are unchanged.
+
+### Email dashboard (phase 1 of 5)
+
+The Email screen (`/mail`) combines the company's mail accounts into one inbox. It has five cards (needs attention, needs reply, waiting on others, overdue follow-ups, team workload), a 24-hour daily summary, search, filters, and a conversation pane with reply, assign, snooze and resolve.
+
+- **Data:** migration `0045_mail_dashboard` adds `mail_accounts`, `mail_threads` and `mail_messages`, all tenant-isolated by row-level security. A thread carries its account, category, priority and a written reason, status (`open`, `waiting`, `snoozed`, `resolved`), owner, follow-up date and snooze time.
+- **One filter per card:** `LISTS` in `mail_store.py` holds the SQL for each list. The card counts and the lists behind them use the same text, so they cannot disagree. A snoozed thread counts as open again once its time passes, worked out at query time, so no clock job is needed.
+- **Replies** are stored under the account that received the conversation and marked `delivered = false`. The screen says "saved here, not sent by email yet". Real sending and receiving need mail sync, which is the next step and is built one provider at a time in test mode.
+- **Sample mail:** `POST /v1/mail/sample` adds fictional accounts and conversations (one account shows a failed sync) so a new company can try the screen. It refuses if accounts already exist.
+- **Filters live in the address bar** (`list`, `q`, `account`, `category`, `owner`, `sort`, `thread`), so opening a conversation and going back keeps them.
+- **Who:** owners and dispatchers. Technicians get a 403.
+- **Not built yet:** automatic priority and categories, follow-up dates and reminders, notes and history, snooze presets beyond three, analytics, suggested tasks (phases 2 to 5).
