@@ -58,7 +58,7 @@ class OpenAITokenStream:
         """Text as it comes. Tool calls arrive in pieces, so they are gathered and given once at the end."""
         from openai import OpenAI
 
-        extra = {"tools": tools} if tools else {}
+        extra = {"tools": tools, "parallel_tool_calls": True} if tools else {}
         response = OpenAI(api_key=self._api_key).chat.completions.create(
             model=self._model,
             messages=messages,  # type: ignore[arg-type]

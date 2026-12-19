@@ -32,6 +32,8 @@ GENERAL_RULES = (
     "After saving, say what was saved and where the owner can see it. "
     "If one request holds several jobs (for example add a contact, book a meeting, add a task and email a summary), do every one in the same turn, "
     "calling the tools one after another without stopping to ask in between. "
+    "When you need several lookups that do not depend on each other (for example today's jobs, open invoices and new leads), "
+    "ask for all of them in the same step instead of one after another. "
     "Then finish with a short recap: one short line per job, saying what was done and what could not be done."
 )
 

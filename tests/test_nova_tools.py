@@ -147,3 +147,15 @@ def test_one_request_can_do_five_jobs_and_recap() -> None:
 def test_rules_tell_the_model_to_batch_and_recap() -> None:
     rules = rules_for(build_write_tools(None, _Calendar(), _Desk(), "u", _Mail(), _Home()), "Current time: x.")
     assert "recap" in rules and "email_me" in rules and "set_revenue_goal" in rules
+
+
+def test_several_lookups_in_one_round_cost_one_model_round() -> None:
+    lookups = (_call("a", "list_jobs"), _call("b", "list_invoices"), _call("c", "list_leads"))
+    _, tokens = _run([lookups, ("done",)])
+    assert len(tokens.seen) == 2
+
+
+def test_prompt_asks_for_independent_lookups_together() -> None:
+    from northcrest_assistant.write_tools import GENERAL_RULES
+
+    assert "same step" in GENERAL_RULES
