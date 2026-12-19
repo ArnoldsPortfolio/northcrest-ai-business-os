@@ -11,6 +11,7 @@ import {
   filtersFromParams,
   followUpLabel,
   formatMinutes,
+  guessServers,
   localInputValue,
   presetRange,
   priorityTone,
@@ -145,5 +146,13 @@ describe("server messages", () => {
     expect(serverDetail(new Error('{"detail":"Email is for owners."}'))).toBe("Email is for owners.");
     expect(serverDetail(new Error("plain failure"))).toBe("");
     expect(serverDetail(new Error('{"detail":[1]}'))).toBe("");
+  });
+});
+
+describe("mailbox server guesses", () => {
+  it("builds imap and smtp names from the domain and stays blank until there is one", () => {
+    expect(guessServers("office@shop.example")).toEqual({ imap: "imap.shop.example", smtp: "smtp.shop.example" });
+    expect(guessServers("office@")).toEqual({ imap: "", smtp: "" });
+    expect(guessServers("nobody")).toEqual({ imap: "", smtp: "" });
   });
 });

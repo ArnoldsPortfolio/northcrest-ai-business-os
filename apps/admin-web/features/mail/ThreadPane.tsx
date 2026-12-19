@@ -103,7 +103,7 @@ export function ThreadPane({ threadId, members, categories, myName, onBack, onCh
     if (await act("notes", { body: note }, "Note added for the team")) setNote("");
   }
 
-  const gmail = thread?.account_provider === "gmail" || thread?.account_provider === "outlook";
+  const gmail = ["gmail", "outlook", "imap"].includes(thread?.account_provider ?? "");
 
   async function send() {
     const days = remind ? Number(remind) : null;
@@ -111,7 +111,7 @@ export function ThreadPane({ threadId, members, categories, myName, onBack, onCh
       await act(
         "reply",
         { body: draft, follow_up_days: days },
-        gmail ? `Reply sent from ${thread.account_address}` : "Reply saved on the conversation",
+        gmail ? `Reply sent from ${thread?.account_address}` : "Reply saved on the conversation",
       )
     )
       setDraft("");

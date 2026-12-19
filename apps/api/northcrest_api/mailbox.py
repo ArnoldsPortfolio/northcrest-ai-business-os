@@ -5,10 +5,10 @@ from northcrest_core.sealed import sealing_ready
 from northcrest_db.mail_store import MailRejected
 from psycopg import Connection
 
-from northcrest_api import gmail_service, outlook_service
+from northcrest_api import gmail_service, imap_service, outlook_service
 from northcrest_api.gmail_service import _account
 
-SERVICES = {"gmail": ("Gmail", gmail_service), "outlook": ("Outlook", outlook_service)}
+SERVICES = {"gmail": ("Gmail", gmail_service), "outlook": ("Outlook", outlook_service), "imap": ("This mailbox", imap_service)}
 
 
 def _pick(provider: str):
