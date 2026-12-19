@@ -27,7 +27,7 @@ class PostgresLeadWriter:
         return {"lead_id": str(row["id"]), "contact_id": contact_id, "name": fields["name"]}
 
     def _contact(self, fields: dict) -> str:
-        """A person already on file with the same email, phone, or a unique name is reused, not copied."""
+        """A person already on file with the same email, phone, or name is reused, not copied."""
         for column in ("email", "phone"):
             if not fields[column]:
                 continue
@@ -37,7 +37,7 @@ class PostgresLeadWriter:
             ).fetchone()
             if found:
                 return str(found["id"])
-        named = self._unique_name(fields["name"])
+        named = self._named_contact(fields["name"])
         if named:
             return named
         row = self._conn.execute(
@@ -50,15 +50,25 @@ class PostgresLeadWriter:
         ).fetchone()
         return str(row["id"])
 
-    def _unique_name(self, name: str) -> str:
-        rows = self._conn.execute(
+    def _named_contact(self, name: str) -> str:
+        """Reuse a live contact with this name. Prefer one that already has email or phone, then the earliest created."""
+        row = self._conn.execute(
             """
             SELECT id FROM contacts
-            WHERE deleted_at IS NULL AND lower(btrim(full_name)) = lower(%(name)s)
-            LIMIT 2
+            WHERE deleted_at IS NULL AND lower(btrim(full_name)) = lower(btrim(%(name)s))
+            ORDER BY
+              CASE
+                WHEN nullif(btrim(coalesce(email, '')), '') IS NOT NULL
+                  OR nullif(btrim(coalesce(phone, '')), '') IS NOT NULL
+                THEN 0
+                ELSE 1
+              END,
+              created_at ASC,
+              id ASC
+            LIMIT 1
             """,
             {"name": name},
-        ).fetchall()
-        if len(rows) != 1:
+        ).fetchone()
+        if not row:
             return ""
-        return str(rows[0]["id"])
+        return str(row["id"])
