@@ -127,7 +127,7 @@ Set these as Railway variables (or in a local `.env`). Never paste keys into cha
 | Seed logins (local) | `DEMO_PASSWORD`, `PLATFORM_ADMIN_PASSWORD` |
 | Assistant | `OPENAI_API_KEY`, `ASSISTANT_MODEL` |
 | Voice | `ELEVENLABS_API_KEY`, `ELEVENLABS_MODEL_ID`, `ELEVENLABS_VOICE_ID` |
-| Email | `EMAIL_SMTP_HOST`, `EMAIL_FROM`, `EMAIL_SMTP_PORT`, `EMAIL_SMTP_USER`, `EMAIL_SMTP_PASSWORD` |
+| Email | `EMAIL_SMTP_HOST`, `EMAIL_FROM`, `EMAIL_SMTP_PORT`, `EMAIL_SMTP_USER`, `EMAIL_SMTP_PASSWORD`; `APPLICATION_ALERT_EMAIL` (who is emailed when someone applies) |
 | Texting and phone (SignalWire) | `SIGNALWIRE_PROJECT_ID`, `SIGNALWIRE_API_TOKEN`, `SIGNALWIRE_SPACE`, `SIGNALWIRE_SIGNING_KEY`, `PUBLIC_BASE_URL` |
 | Card payments | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` |
 | Meta lead ads | Meta app id/secret, verify token and page token (see Settings → Setup for exact names) |

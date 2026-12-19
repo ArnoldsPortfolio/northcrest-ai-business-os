@@ -81,4 +81,10 @@ def create_company(platform_dsn: str, app_dsn: str, application_id: str) -> dict
         for key in code_keys():
             spec, digest = load_seeded_spec(key)
             _ensure_one_spec(conn, tenant_id, spec.key, spec.name, digest, spec.model_dump(mode="json"))
-    return {"tenant_id": tenant_id, "owner_email": row["email"].lower(), "temporary_password": password}
+    return {
+        "tenant_id": tenant_id,
+        "owner_email": row["email"].lower(),
+        "owner_name": row["contact_name"],
+        "company_name": row["company_name"],
+        "temporary_password": password,
+    }

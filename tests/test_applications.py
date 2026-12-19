@@ -155,3 +155,65 @@ def test_the_app_role_cannot_call_the_create_function():
     with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
             conn.execute("SELECT platform_create_company(gen_random_uuid(), '{}'::jsonb, 'x', ARRAY[]::text[], 'x')")
+
+
+class _Mailer:
+    def __init__(self) -> None:
+        self.sent: list[tuple[str, str, str]] = []
+
+    def send(self, to: str, subject: str, body: str) -> None:
+        self.sent.append((to, subject, body))
+
+
+def test_a_new_application_emails_only_the_platform_admin(monkeypatch):
+    from northcrest_api import application_routes
+
+    mailer = _Mailer()
+    monkeypatch.setattr(application_routes.SmtpMailer, "from_env", classmethod(lambda cls: mailer))
+    monkeypatch.setenv("APPLICATION_ALERT_EMAIL", "boss@example.test")
+    monkeypatch.setenv("PUBLIC_BASE_URL", "https://app.example.test")
+    assert TestClient(app).post("/v1/apply", json=GOOD).status_code == 200
+    assert [m[0] for m in mailer.sent] == ["boss@example.test"]
+    assert "Test Roofing Co" in mailer.sent[0][1] and "https://app.example.test/applications" in mailer.sent[0][2]
+
+
+def test_no_alert_address_or_no_mail_server_means_no_email_and_the_form_still_works(monkeypatch):
+    from northcrest_api import application_routes
+
+    mailer = _Mailer()
+    monkeypatch.setattr(application_routes.SmtpMailer, "from_env", classmethod(lambda cls: mailer))
+    monkeypatch.delenv("APPLICATION_ALERT_EMAIL", raising=False)
+    assert TestClient(app).post("/v1/apply", json=GOOD).status_code == 200
+    assert mailer.sent == []
+    monkeypatch.setenv("APPLICATION_ALERT_EMAIL", "boss@example.test")
+    monkeypatch.setattr(application_routes.SmtpMailer, "from_env", classmethod(lambda cls: None))
+    assert TestClient(app).post("/v1/apply", json={**GOOD, "email": "other@example.test"}).status_code == 200
+
+
+def test_a_mail_failure_never_blocks_the_form(monkeypatch):
+    from northcrest_api import application_routes
+
+    class Broken:
+        def send(self, *_):
+            raise OSError("smtp down")
+
+    monkeypatch.setattr(application_routes.SmtpMailer, "from_env", classmethod(lambda cls: Broken()))
+    monkeypatch.setenv("APPLICATION_ALERT_EMAIL", "boss@example.test")
+    assert TestClient(app).post("/v1/apply", json=GOOD).status_code == 200
+
+
+def test_creating_the_company_emails_the_owner_their_sign_in_details(monkeypatch):
+    from northcrest_api import application_routes
+
+    mailer = _Mailer()
+    monkeypatch.setattr(application_routes.SmtpMailer, "from_env", classmethod(lambda cls: mailer))
+    monkeypatch.delenv("APPLICATION_ALERT_EMAIL", raising=False)
+    monkeypatch.setenv("PUBLIC_BASE_URL", "https://app.example.test")
+    TestClient(app).post("/v1/apply", json=GOOD)
+    admin = TestClient(app)
+    _login(admin, PlatformAdminAccount.EMAIL)
+    made = admin.post(f"/v1/platform/applications/{_first_application(admin)}/create-company").json()
+    assert made["emailed"] is True
+    to, subject, body = mailer.sent[0]
+    assert to == "sam.test@example.test" and "Test Roofing Co" in subject
+    assert made["temporary_password"] in body and "https://app.example.test/login" in body
