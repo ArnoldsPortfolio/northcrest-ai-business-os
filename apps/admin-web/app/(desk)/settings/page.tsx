@@ -1,5 +1,6 @@
 "use client";
 
+import { ChangePassword } from "@/features/account/ChangePassword";
 import { DepartmentSettings } from "@/features/agents-desk/DepartmentSettings";
 import { canManageDispatch } from "@/features/dispatch/access";
 import { CalendarTabsSetting } from "@/features/dispatch/components/CalendarTabsSetting";
@@ -117,6 +118,7 @@ export default function SettingsPage() {
           </span>
         </a>
       ) : null}
+      <ChangePassword />
       <PhoneNotifications />
       <DepartmentSettings />
       <p className="rounded-2xl border border-ink/30 glass-card p-4 text-sm">
