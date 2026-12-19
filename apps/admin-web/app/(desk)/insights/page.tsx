@@ -1,5 +1,6 @@
 "use client";
 
+import { UsagePanel } from "@/features/insights/UsagePanel";
 import type { Details, Overview } from "@/features/insights/types";
 import { agingRows, categoryLabel, money } from "@/features/insights/view";
 import { api } from "@/lib/api";
@@ -213,6 +214,7 @@ export default function InsightsPage() {
           </Section>
         </>
       ) : null}
+      <UsagePanel />
     </div>
   );
 }

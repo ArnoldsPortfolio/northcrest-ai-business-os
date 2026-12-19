@@ -40,6 +40,7 @@ from northcrest_assistant.voices import (
     voice_name,
 )
 from northcrest_db.home_store import PostgresHome
+from northcrest_db.usage_store import PostgresModelUsage
 from northcrest_governance.documents import FileDocumentCatalog
 from northcrest_governance.service import GovernanceService
 from northcrest_governance.verifier import ModelJudgeVerifier
@@ -181,6 +182,10 @@ def build_assistant(conn: Connection, binding: ModelBinding | None = None) -> As
         governance=governance,
         personalities=personalities,
     )
+    tokens = build_token_stream()
+    attach = getattr(tokens, "attach_usage", None)
+    if attach is not None:
+        attach(PostgresModelUsage(conn).record)
     voice_mode = os.environ.get("ASSISTANT_VOICE_MODE", "push_to_talk").strip() or "push_to_talk"
     return AssistantService(
         graph=graph,
@@ -191,7 +196,7 @@ def build_assistant(conn: Connection, binding: ModelBinding | None = None) -> As
         voice_mode=voice_mode,
         legacy_graph=os.environ.get("ASSISTANT_LEGACY_GRAPH", "").strip() == "1",
         fleet=fleet,
-        tokens=build_token_stream(),
+        tokens=tokens,
         speech_key=_optional_secret("ELEVENLABS_API_KEY"),
         departments=PostgresDepartmentAccess(conn),
         personalities=personalities,

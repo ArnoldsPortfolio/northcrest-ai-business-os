@@ -213,6 +213,9 @@ class AssistantService:
         self._last_actions = []
         proposal = self._start_proposal(role, user_id, history, cleaned)
         owner = role == "owner"
+        begin = getattr(self._tokens, "begin_turn", None)
+        if begin is not None:
+            begin(thread_id)
         turn = LiveTurn(self._threads, self._tokens, self._propose, self._tool_loop(owner, user_id, thread_id, spec.key))
         try:
             yield from turn.play(

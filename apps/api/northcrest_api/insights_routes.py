@@ -71,6 +71,16 @@ def overview(request: Request) -> dict:
     )
 
 
+@router.get("/model-usage")
+def model_usage(request: Request, days: int = 7) -> dict:
+    """Measured language-model use for this company: calls and tokens per chat turn. No message text is stored."""
+    user, url = _owner(request)
+    from northcrest_db.usage_store import PostgresModelUsage
+
+    with tenant_connection(url, user.tenant_id) as conn:
+        return jsonable(PostgresModelUsage(conn).summary(days))
+
+
 @router.get("/details")
 def details(request: Request) -> dict:
     user, url = _owner(request)
