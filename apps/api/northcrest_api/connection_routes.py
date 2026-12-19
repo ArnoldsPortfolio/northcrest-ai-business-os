@@ -170,6 +170,7 @@ def setup_status(request: Request) -> dict:
     hubspot = _env(["HUBSPOT_CLIENT_ID", "HUBSPOT_CLIENT_SECRET", "CONNECTOR_SECRET", "PUBLIC_BASE_URL"])
     gmail = _env(["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "CONNECTOR_SECRET", "PUBLIC_BASE_URL"])
     outlook = _env(["MICROSOFT_CLIENT_ID", "MICROSOFT_CLIENT_SECRET", "CONNECTOR_SECRET", "PUBLIC_BASE_URL"])
+    imap = _env(["CONNECTOR_SECRET"])
     push = _env(["APNS_KEY_ID", "APNS_TEAM_ID", "APNS_KEY_P8", "APNS_BUNDLE_ID", "APNS_ENV"], ("APNS_ENV",))
     items = [
         {
@@ -268,6 +269,20 @@ def setup_status(request: Request) -> dict:
                 "Under Certificates and secrets, create a client secret and note its expiry date.",
                 "Add the application (client) ID and the secret value to Railway as MICROSOFT_CLIENT_ID and MICROSOFT_CLIENT_SECRET, plus CONNECTOR_SECRET.",
                 "Some work accounts need a Microsoft admin to approve the app before staff can connect.",
+            ],
+        },
+        {
+            "id": "imap",
+            "name": "Other email (IMAP and SMTP)",
+            "purpose": "Connect any mailbox that is not Gmail or Outlook, such as a hosting provider's or Fastmail or iCloud.",
+            "env": imap,
+            "ready": _ready(imap),
+            "urls": [],
+            "steps": [
+                "Add CONNECTOR_SECRET to Railway: any long random phrase, kept private. It encrypts the saved mailbox password.",
+                "At your mail provider, create an app password for this app. Do not use the main account password.",
+                "On the Email screen, choose Connect another mailbox. Enter the address, the app password, and the provider's IMAP and SMTP servers.",
+                "Only encrypted ports are allowed: 993 or 143 for receiving, 465 or 587 for sending.",
             ],
         },
     ]

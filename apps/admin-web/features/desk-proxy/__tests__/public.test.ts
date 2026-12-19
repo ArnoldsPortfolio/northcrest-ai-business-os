@@ -54,6 +54,8 @@ describe("public desk proxy allowlist", () => {
       ["v1", "mail", "outlook", "status"],
       ["v1", "mail", "accounts", "acc_1", "sync"],
       ["v1", "mail", "imap", "callback"],
+      ["v1", "mail", "imap", "connect"],
+      ["v1", "mail", "imap", "status"],
       ["v1", "connections", "hubspot", "callback"],
       [],
     ];
@@ -81,6 +83,8 @@ describe("public desk proxy route", () => {
       ["mail", "gmail", "start"],
       ["mail", "gmail", "status"],
       ["mail", "outlook", "start"],
+      ["mail", "imap", "connect"],
+      ["mail", "imap", "status"],
     ]) {
       const response = await GET(request() as never, { params: Promise.resolve({ path }) });
       expect(response.status).toBe(404);

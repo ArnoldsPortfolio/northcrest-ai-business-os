@@ -79,6 +79,57 @@ describe("Connect an inbox panel", () => {
     expect(button(host, "Connect Gmail")).toBeDefined();
   });
 
+  it("opens the mailbox form, guesses server names, and posts the details", async () => {
+    api.mockResolvedValue({ configured: true });
+    const onChanged = vi.fn();
+    const { host } = await show([], onChanged);
+    await act(async () => button(host, "Connect another mailbox")?.click());
+    const field = (label: string) =>
+      [...host.querySelectorAll("label")]
+        .find((item) => item.textContent?.startsWith(label))
+        ?.querySelector("input,select") as HTMLInputElement;
+    const type = async (input: HTMLInputElement, value: string) => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+      await act(async () => {
+        setter?.call(input, value);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    };
+    await type(field("Email address"), "office@shop.example");
+    expect(field("Receiving server").value).toBe("imap.shop.example");
+    expect(field("Sending server").value).toBe("smtp.shop.example");
+    await type(field("App password"), "secret-app-pass");
+    await act(async () => button(host, "Connect mailbox")?.click());
+    const call = api.mock.calls.find((item) => item[0] === "/v1/mail/imap/connect");
+    expect(JSON.parse(call?.[1].body)).toMatchObject({
+      address: "office@shop.example",
+      imap_host: "imap.shop.example",
+      imap_port: 993,
+      smtp_port: 465,
+    });
+    expect(onChanged).toHaveBeenCalledWith("Mailbox connected. Your recent conversations are loading.");
+  });
+
+  it("shows the server's reason when the mailbox is refused", async () => {
+    api.mockImplementation((path: string) =>
+      path.includes("imap/connect")
+        ? Promise.reject(new Error(JSON.stringify({ detail: "Use an app password." })))
+        : Promise.resolve({ configured: true }),
+    );
+    const { host } = await show([]);
+    await act(async () => button(host, "Connect another mailbox")?.click());
+    const inputs = host.querySelectorAll("form input");
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    await act(async () => {
+      setter?.call(inputs[0], "a@b.example");
+      inputs[0].dispatchEvent(new Event("input", { bubbles: true }));
+      setter?.call(inputs[1], "pw");
+      inputs[1].dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => button(host, "Connect mailbox")?.click());
+    expect(host.querySelector('form [role="alert"]')?.textContent).toContain("Use an app password.");
+  });
+
   it("offers no sync for a disconnected account", async () => {
     api.mockResolvedValue({ configured: true });
     const { host } = await show([{ ...account, disconnected: true }]);

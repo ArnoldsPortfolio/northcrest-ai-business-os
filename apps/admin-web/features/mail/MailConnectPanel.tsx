@@ -3,6 +3,7 @@
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { useEffect, useState } from "react";
+import { ImapForm } from "./ImapForm";
 import { type Account, serverDetail } from "./mail";
 
 type Props = {
@@ -15,12 +16,15 @@ const PROVIDERS = [
   { key: "outlook", name: "Outlook" },
 ] as const;
 
+const LABELS: Record<string, string> = { gmail: "Gmail", outlook: "Outlook", imap: "IMAP" };
+
 /** Connect, sync and disconnect real Gmail and Outlook inboxes. The provider handles the sign-in; no password passes through this app. */
 export function MailConnectPanel({ accounts, onChanged }: Props) {
   const [configured, setConfigured] = useState<Record<string, boolean | null>>({ gmail: null, outlook: null });
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
-  const connected = accounts.filter((account) => account.provider === "gmail" || account.provider === "outlook");
+  const [form, setForm] = useState(false);
+  const connected = accounts.filter((account) => ["gmail", "outlook", "imap"].includes(account.provider));
 
   useEffect(() => {
     for (const { key } of PROVIDERS) {
@@ -73,7 +77,19 @@ export function MailConnectPanel({ accounts, onChanged }: Props) {
             {connected.some((account) => account.provider === key) ? `Connect another ${name}` : `Connect ${name}`}
           </Button>
         ))}
+        <Button size="sm" variant="outline" onClick={() => setForm(true)} disabled={form}>
+          Connect another mailbox
+        </Button>
       </div>
+      {form ? (
+        <ImapForm
+          onCancel={() => setForm(false)}
+          onDone={(message) => {
+            setForm(false);
+            onChanged(message);
+          }}
+        />
+      ) : null}
       {PROVIDERS.filter(({ key }) => configured[key] === false).map(({ key, name }) => (
         <p key={key} className="text-muted">
           {name} is not set up for this app yet. An owner can finish it under Settings, Setup.
@@ -92,7 +108,7 @@ export function MailConnectPanel({ accounts, onChanged }: Props) {
         {connected.map((account) => (
           <li key={account.id} className="flex flex-wrap items-center gap-2">
             <span className="min-w-0 flex-1 truncate">
-              {account.address} ({account.provider === "outlook" ? "Outlook" : "Gmail"}) ·{" "}
+              {account.address} ({LABELS[account.provider] ?? account.provider}) ·{" "}
               {account.disconnected
                 ? "disconnected"
                 : account.last_synced_at
