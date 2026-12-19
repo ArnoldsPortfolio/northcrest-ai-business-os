@@ -42,6 +42,9 @@ export type Thread = {
   match?: string;
   messages?: Message[];
   notes?: Note[];
+  tasks?: Task[];
+  category_manual: boolean;
+  reply_draft?: string;
   events?: HistoryEvent[];
 };
 
@@ -59,6 +62,17 @@ export type SummaryItem = { kind: "fact" | "suggestion"; text: string; thread_id
 export type SummarySection = { title: string; items: SummaryItem[] };
 export type Summary = { since: string; sections: SummarySection[] };
 export type Note = { id: string; body: string; created_at: string; author: string | null };
+export type Task = {
+  id: string;
+  title: string;
+  due_at: string | null;
+  status: "suggested" | "open" | "done";
+  source_text: string;
+  owner_id: string | null;
+  owner_name: string | null;
+  completed_at: string | null;
+};
+export type Template = { id: string; name: string; body: string };
 export type HistoryEvent = {
   id: string;
   kind: "assigned" | "status" | "priority" | "message";
@@ -75,7 +89,14 @@ export type Counts = {
   workload: number;
   snoozed: number;
 };
-export type Overview = { counts: Counts; summary: Summary; accounts: Account[]; members: Member[]; categories: string[] };
+export type Overview = {
+  me: { id: string; full_name: string };
+  counts: Counts;
+  summary: Summary;
+  accounts: Account[];
+  members: Member[];
+  categories: string[];
+};
 
 export type ListKey = "inbox" | "attention" | "needs_reply" | "waiting" | "overdue" | "workload" | "snoozed" | "resolved";
 
@@ -200,4 +221,26 @@ export function sinceLabel(iso: string, now: Date = new Date()): string {
   const time = when.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
   const sameDay = when.toDateString() === now.toDateString();
   return sameDay ? `since ${time}` : `since ${when.toLocaleDateString(undefined, { month: "short", day: "numeric" })}, ${time}`;
+}
+
+/** Fills {{first_name}}, {{name}}, {{subject}}, {{my_name}} and {{account}} in a quick reply. Unknown words are left as written. */
+export function fillTemplate(body: string, thread: Thread, myName: string): string {
+  const values: Record<string, string> = {
+    first_name: (thread.contact_name || "there").split(" ")[0],
+    name: thread.contact_name || thread.contact_email,
+    subject: thread.subject,
+    my_name: myName,
+    account: thread.account_label,
+  };
+  return body.replace(/\{\{\s*(\w+)\s*\}\}/g, (whole, key: string) => values[key] ?? whole);
+}
+
+export function dueLabel(iso: string | null): string {
+  return iso ? `Due ${new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" })}` : "No due date";
+}
+
+/** A value for a "datetime-local" box, in the person's own time. */
+export function localInputValue(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }

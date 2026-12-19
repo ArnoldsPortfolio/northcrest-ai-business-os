@@ -1165,3 +1165,13 @@ Migration `0047_mail_team` adds `mail_notes`, `mail_events` and `mail_visits`, a
 - **Shared views:** owner and status live on the thread row, so a change by one person shows for everyone on the next load. The owner filter and the Unassigned option were built in phase 1.
 - **Daily summary** (`mail_summary.py`) is rebuilt on each request from live data. "Since" is per person: a visit lasts until 30 quiet minutes pass, so refreshing does not wipe the summary, and the next visit starts from the last time they were active (at most 7 days back, 24 hours for a first visit). Sections: important new conversations, decisions waiting for approval (the message asks for approval or sign-off), overdue replies and follow-ups, team activity needing attention, and suggested actions. Lines are labelled Fact (from the data) or Suggested (advice). Every line links to its conversation.
 - **Not built yet:** categories, templates, analytics, tasks (phases 4 and 5).
+
+### Email dashboard (phase 4 of 5): categories, quick replies, snooze, suggested tasks
+
+Migration `0048_mail_phase4` adds `mail_threads.category_manual` and the tables `mail_categories`, `mail_templates` and `mail_tasks`, all tenant-isolated.
+
+- **Categories.** `mail_category.py` suggests one of six built-in categories from keywords, and treats mail from the account's own domain as Internal operations. A category picked by hand is kept (`category_manual`); choosing Automatic hands it back. People can add their own categories. The category filter and the list on each conversation use the same names.
+- **Quick replies** are saved with placeholders (`{{first_name}}`, `{{subject}}`, `{{my_name}}`, `{{account}}`) that the screen fills in. "Suggest a reply" gives a short, editable draft that promises nothing specific. Inserting either one only fills the reply box, so nothing is sent until a person saves the reply. Three starter replies come with the sample mail.
+- **Snooze** now also takes a custom date and time. The three presets, cancel, return at the chosen time, and surfacing early on a new message were built earlier.
+- **Suggested tasks** (`mail_tasks.py`) are found by plain rules: a sentence that asks for something becomes a suggestion, with a due date when the sentence names one (today, tomorrow, "by Friday", "in 3 days"). Each shows the sentence it came from. Nothing becomes a task until a person confirms it, and they can change the wording, date and owner first, or dismiss it. Confirmed tasks stay linked to the conversation, including after they are done. The same title is not suggested twice on one conversation.
+- **Not built yet:** analytics (phase 5), and real mail sync.

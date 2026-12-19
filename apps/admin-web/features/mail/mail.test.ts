@@ -4,9 +4,12 @@ import {
   NO_FILTERS,
   age,
   dayValue,
+  dueLabel,
   endOfDay,
+  fillTemplate,
   filtersFromParams,
   followUpLabel,
+  localInputValue,
   priorityTone,
   sinceLabel,
   snoozeChoices,
@@ -89,5 +92,24 @@ describe("summary baseline", () => {
     expect(sinceLabel("2026-12-19T09:30:00", now)).toMatch(/^since \d/);
     expect(sinceLabel("2026-12-19T09:30:00", now)).not.toContain(",");
     expect(sinceLabel("2026-12-17T09:30:00", now)).toContain(",");
+  });
+});
+
+describe("quick replies and tasks", () => {
+  const thread = { contact_name: "Priya Nair", contact_email: "p@x.test", subject: "Leak", account_label: "Main office" } as Parameters<
+    typeof fillTemplate
+  >[1];
+  it("fills in the details and leaves unknown words alone", () => {
+    expect(fillTemplate("Hi {{first_name}}, re {{ subject }} from {{my_name}} at {{account}}. {{mystery}}", thread, "Jordan")).toBe(
+      "Hi Priya, re Leak from Jordan at Main office. {{mystery}}",
+    );
+    expect(fillTemplate("Hi {{first_name}}", { ...thread, contact_name: "" }, "Jordan")).toBe("Hi there");
+  });
+  it("labels due dates", () => {
+    expect(dueLabel(null)).toBe("No due date");
+    expect(dueLabel("2026-12-25T17:00:00Z")).toMatch(/^Due /);
+  });
+  it("writes a value a date-and-time box accepts", () => {
+    expect(localInputValue(new Date(2026, 11, 5, 9, 7))).toBe("2026-12-05T09:07");
   });
 });

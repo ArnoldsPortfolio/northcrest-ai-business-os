@@ -4,6 +4,8 @@ from datetime import datetime
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request
+from northcrest_db.mail_category import suggested_reply
+from northcrest_db.mail_extras import MailExtras
 from northcrest_db.mail_priority import follow_up_draft
 from northcrest_db.mail_sample import ACCOUNTS, THREADS
 from northcrest_db.mail_store import LISTS, MailNotFound, MailRejected, MailStore
@@ -44,6 +46,25 @@ class NoteBody(BaseModel):
     body: str
 
 
+class CategoryBody(BaseModel):
+    category: str | None = None
+
+
+class NameBody(BaseModel):
+    name: str
+
+
+class TemplateBody(BaseModel):
+    name: str
+    body: str
+
+
+class TaskBody(BaseModel):
+    title: str
+    due_at: str | None = None
+    owner_id: str | None = None
+
+
 class IncomingBody(BaseModel):
     body: str
 
@@ -66,7 +87,8 @@ def overview(request: Request) -> dict:
             "summary": summary.build(since, user.user_id),
             "accounts": [{**account, "failed": bool(account["sync_error"])} for account in store.accounts()],
             "members": store.members(),
-            "categories": store.categories(),
+            "categories": MailExtras(store).categories(),
+            "me": {"id": user.user_id, "full_name": user.full_name},
         }
 
     return _run(request, build)
@@ -166,6 +188,64 @@ def add_note(thread_id: str, body: NoteBody, request: Request) -> dict:
     return _run(request, lambda store, user: _full(store.add_note(checked, user.user_id, body.body), user.full_name))
 
 
+@router.post("/threads/{thread_id}/category")
+def category(thread_id: str, body: CategoryBody, request: Request) -> dict:
+    checked = _record_id(thread_id)
+    return _run(request, lambda store, user: _full(MailExtras(store).set_category(checked, body.category), user.full_name))
+
+
+@router.post("/categories")
+def add_category(body: NameBody, request: Request) -> dict:
+    return _run(request, lambda store, user: {"categories": MailExtras(store).add_category(body.name)})
+
+
+@router.get("/templates")
+def templates(request: Request) -> dict:
+    return _run(request, lambda store, user: {"templates": MailExtras(store).templates()})
+
+
+@router.post("/templates")
+def save_template(body: TemplateBody, request: Request) -> dict:
+    return _run(request, lambda store, user: {"templates": MailExtras(store).save_template(body.name, body.body)})
+
+
+@router.delete("/templates/{template_id}")
+def delete_template(template_id: str, request: Request) -> dict:
+    checked = _record_id(template_id)
+    return _run(request, lambda store, user: {"templates": MailExtras(store).delete_template(checked)})
+
+
+@router.get("/tasks")
+def open_tasks(request: Request) -> dict:
+    return _run(request, lambda store, user: {"tasks": MailExtras(store).open_tasks()})
+
+
+@router.post("/threads/{thread_id}/tasks")
+def add_task(thread_id: str, body: TaskBody, request: Request) -> dict:
+    checked = _record_id(thread_id)
+    due, owner = _task_fields(body)
+    return _run(request, lambda store, user: _full(MailExtras(store).add_task(checked, body.title, due, owner), user.full_name))
+
+
+@router.post("/tasks/{task_id}/confirm")
+def confirm_task(task_id: str, body: TaskBody, request: Request) -> dict:
+    checked = _record_id(task_id)
+    due, owner = _task_fields(body)
+    return _run(request, lambda store, user: _full(MailExtras(store).confirm_task(checked, body.title, due, owner), user.full_name))
+
+
+@router.post("/tasks/{task_id}/dismiss")
+def dismiss_task(task_id: str, request: Request) -> dict:
+    checked = _record_id(task_id)
+    return _run(request, lambda store, user: _full(MailExtras(store).dismiss_task(checked), user.full_name))
+
+
+@router.post("/tasks/{task_id}/complete")
+def complete_task(task_id: str, request: Request) -> dict:
+    checked = _record_id(task_id)
+    return _run(request, lambda store, user: _full(MailExtras(store).complete_task(checked), user.full_name))
+
+
 @router.post("/contacts/important")
 def important(body: ImportantBody, request: Request) -> dict:
     return _run(request, lambda store, user: {"rechecked": store.set_important(body.email, body.important)})
@@ -186,12 +266,31 @@ def simulate_reply(thread_id: str, body: IncomingBody, request: Request) -> dict
 
 @router.post("/sample")
 def sample(request: Request) -> dict:
-    return _run(request, lambda store, user: {"added": store.add_sample(user.user_id, {"accounts": ACCOUNTS, "threads": THREADS})})
+    def add(store: MailStore, user) -> dict:
+        added = store.add_sample(user.user_id, {"accounts": ACCOUNTS, "threads": THREADS})
+        extras = MailExtras(store)
+        extras.add_starters()
+        extras.scan_everything()
+        return {"added": added}
+
+    return _run(request, add)
 
 
 def _full(row: dict, sender: str = "") -> dict:
     draft = follow_up_draft(row["contact_name"], row["subject"], sender or "The team")
-    return _card(row) | {"messages": row["messages"], "notes": row["notes"], "events": row["events"], "follow_up_draft": draft}
+    reply = suggested_reply(row["contact_name"], row["subject"], row["priority"], sender or "The team")
+    return _card(row) | {
+        "messages": row["messages"],
+        "notes": row["notes"],
+        "events": row["events"],
+        "tasks": row["tasks"],
+        "follow_up_draft": draft,
+        "reply_draft": reply,
+    }
+
+
+def _task_fields(body: TaskBody) -> tuple[datetime | None, str | None]:
+    return (_instant(body.due_at) if body.due_at else None), (_record_id(body.owner_id) if body.owner_id else None)
 
 
 def _days(value: int | None) -> int | None:

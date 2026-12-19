@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { ArrowLeft, BellOff, Check, Paperclip, RotateCcw, Star } from "lucide-react";
 import { useEffect, useState } from "react";
+import { QuickReplies } from "./QuickReplies";
+import { TaskPanel } from "./TaskPanel";
 import {
   type Member,
   PRIORITY_LABEL,
@@ -15,6 +17,7 @@ import {
   dayValue,
   endOfDay,
   followUpLabel,
+  localInputValue,
   priorityTone,
   snoozeChoices,
   waited,
@@ -23,18 +26,22 @@ import {
 type Props = {
   threadId: string;
   members: Member[];
+  categories: string[];
+  myName: string;
   onBack: () => void;
   onChanged: (message: string) => void;
 };
 
 /** One conversation with the four quick actions: reply, assign, snooze, resolve. */
-export function ThreadPane({ threadId, members, onBack, onChanged }: Props) {
+export function ThreadPane({ threadId, members, categories, myName, onBack, onChanged }: Props) {
   const [thread, setThread] = useState<Thread | null>(null);
   const [error, setError] = useState("");
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [remind, setRemind] = useState("3");
   const [note, setNote] = useState("");
+  const [customSnooze, setCustomSnooze] = useState("");
+  const [newCategory, setNewCategory] = useState("");
 
   useEffect(() => {
     setThread(null);
@@ -50,7 +57,10 @@ export function ThreadPane({ threadId, members, onBack, onChanged }: Props) {
     setBusy(true);
     setError("");
     try {
-      const next = await api<Thread>(`/v1/mail/threads/${threadId}/${path}`, { method: "POST", body: JSON.stringify(body ?? {}) });
+      const next = await api<Thread>(path.startsWith("/") ? path : `/v1/mail/threads/${threadId}/${path}`, {
+        method: "POST",
+        body: JSON.stringify(body ?? {}),
+      });
       setThread(next);
       onChanged(done);
       return true;
@@ -72,6 +82,19 @@ export function ThreadPane({ threadId, members, onBack, onChanged }: Props) {
     } catch (reason) {
       setError(readable(reason));
     } finally {
+      setBusy(false);
+    }
+  }
+
+  async function addCategory() {
+    setBusy(true);
+    try {
+      await api("/v1/mail/categories", { method: "POST", body: JSON.stringify({ name: newCategory }) });
+      const added = newCategory;
+      setNewCategory("");
+      await act("category", { category: added }, `Category set to ${added}`);
+    } catch (reason) {
+      setError(readable(reason));
       setBusy(false);
     }
   }
@@ -161,6 +184,22 @@ export function ThreadPane({ threadId, members, onBack, onChanged }: Props) {
                 <BellOff size={14} aria-hidden /> {choice.label}
               </Button>
             ))}
+            <input
+              type="datetime-local"
+              aria-label="Snooze until"
+              className="rounded-xl border border-line bg-transparent px-2 py-1 text-sm"
+              min={localInputValue(new Date())}
+              value={customSnooze}
+              onChange={(event) => setCustomSnooze(event.target.value)}
+            />
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy || !customSnooze}
+              onClick={() => act("snooze", { until: new Date(customSnooze).toISOString() }, "Snoozed until the time you picked")}
+            >
+              Snooze to that time
+            </Button>
             <Button size="sm" disabled={busy} onClick={() => act("resolve", {}, "Marked resolved")}>
               <Check size={14} aria-hidden /> Resolve
             </Button>
@@ -217,6 +256,47 @@ export function ThreadPane({ threadId, members, onBack, onChanged }: Props) {
             {thread.needs_reply ? "No reply needed" : "Needs a reply"}
           </Button>
         ) : null}
+        <label className="flex items-center gap-1.5 text-sm">
+          Category
+          <select
+            aria-label="Category"
+            className="rounded-xl border border-line bg-transparent px-2 py-1 text-sm"
+            value={thread.category_manual ? thread.category : ""}
+            disabled={busy}
+            onChange={(event) =>
+              act(
+                "category",
+                { category: event.target.value || null },
+                event.target.value ? "Category set by you" : "Category is automatic again",
+              )
+            }
+          >
+            <option value="">Automatic ({thread.category})</option>
+            {categories.map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <form
+          className="flex items-center gap-1.5"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (newCategory.trim()) addCategory();
+          }}
+        >
+          <input
+            aria-label="New category"
+            className="w-32 rounded-xl border border-line bg-transparent px-2 py-1 text-sm"
+            placeholder="New category"
+            value={newCategory}
+            onChange={(event) => setNewCategory(event.target.value)}
+          />
+          <Button type="submit" size="sm" variant="outline" disabled={busy || !newCategory.trim()}>
+            Add
+          </Button>
+        </form>
         {!closed ? (
           <label className="flex items-center gap-1.5 text-sm">
             Follow up
@@ -298,6 +378,15 @@ export function ThreadPane({ threadId, members, onBack, onChanged }: Props) {
           </Button>
         </form>
       </section>
+      <TaskPanel
+        tasks={thread.tasks ?? []}
+        members={members}
+        busy={busy}
+        onConfirm={(id, fields) => act(`/v1/mail/tasks/${id}/confirm`, fields, "Task confirmed")}
+        onDismiss={(id) => act(`/v1/mail/tasks/${id}/dismiss`, {}, "Suggestion dismissed")}
+        onComplete={(id) => act(`/v1/mail/tasks/${id}/complete`, {}, "Task completed")}
+        onAdd={(fields) => act("tasks", fields, "Task added")}
+      />
       <details className="text-sm">
         <summary className="cursor-pointer font-medium">History ({(thread.events ?? []).length})</summary>
         <ul className="mt-1 space-y-0.5">
@@ -323,6 +412,7 @@ export function ThreadPane({ threadId, members, onBack, onChanged }: Props) {
           if (draft.trim()) send();
         }}
       >
+        <QuickReplies thread={thread} myName={myName} draft={draft} onInsert={setDraft} onNotice={onChanged} />
         <label className="block text-sm">
           Reply from {thread.account_address}
           <textarea
