@@ -1123,3 +1123,7 @@ A message spoken while the assistant is still answering the first now waits in t
 ### Message box: dictate and voice conversation
 
 The message box has a mic that dictates into the box (speech becomes text, nothing is sent until Enter) and a round button that starts a voice conversation (the call). The Send button is gone: Enter sends, Shift+Enter adds a line, and a message typed while a reply is coming waits in line. Replies are read aloud only during a voice conversation. Switching from one to the other keeps the microphone open. Agent chat pages without dictation show only the voice conversation button.
+
+### House word rule: no "please"
+
+`NO_PLEASE_RULE` in `plain_text.py` is part of the shared tone rule, so every agent chat turn carries it. The action-card and follow-up prompts carry it too, and the phone receptionist's fixed spoken lines were reworded. A prompt rule makes the model avoid the word but cannot guarantee it. Public form and payment page messages are product text, not agent speech, and are unchanged.

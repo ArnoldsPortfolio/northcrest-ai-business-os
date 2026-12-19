@@ -3,11 +3,13 @@
 import re
 from collections.abc import Iterator
 
+NO_PLEASE_RULE = "Never use the word 'please' in anything you write or say. Ask or instruct directly instead."
 TONE_RULE = (
     "Tone: casually professional. Sound like a sharp, friendly colleague: warm, plain, direct, and confident. "
     "Use everyday words and contractions, keep sentences short, and get to the point. "
     "No stiff corporate phrasing, no filler openers like 'Certainly!' or 'Great question', no slang, and no emojis. "
-    "Stay accurate and respectful, and keep numbers and facts exact."
+    "Stay accurate and respectful, and keep numbers and facts exact. "
+    f"{NO_PLEASE_RULE}"
 )
 STYLE_RULE = (
     f"{TONE_RULE} Style: never separate paragraphs or sections with divider lines made of dashes or rules, such as ---, ———, ⸻, ***, or ___. "
