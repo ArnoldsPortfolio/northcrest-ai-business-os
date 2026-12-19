@@ -4,12 +4,15 @@ import {
   NO_FILTERS,
   age,
   dayValue,
+  drillPath,
   dueLabel,
   endOfDay,
   fillTemplate,
   filtersFromParams,
   followUpLabel,
+  formatMinutes,
   localInputValue,
+  presetRange,
   priorityTone,
   sinceLabel,
   snoozeChoices,
@@ -111,5 +114,27 @@ describe("quick replies and tasks", () => {
   });
   it("writes a value a date-and-time box accepts", () => {
     expect(localInputValue(new Date(2026, 11, 5, 9, 7))).toBe("2026-12-05T09:07");
+  });
+});
+
+describe("analytics helpers", () => {
+  it("writes times people can read, and a dash for nothing", () => {
+    expect(formatMinutes(null)).toBe("—");
+    expect(formatMinutes(12.4)).toBe("12 min");
+    expect(formatMinutes(90)).toBe("1 hr 30 min");
+    expect(formatMinutes(120)).toBe("2 hr");
+    expect(formatMinutes(27 * 60)).toBe("1 day 3 hr");
+    expect(formatMinutes(48 * 60)).toBe("2 days");
+  });
+  it("ends a preset range today and counts today as day one", () => {
+    const today = new Date(2026, 11, 19);
+    expect(presetRange(7, today)).toEqual({ since: "2026-12-13", until: "2026-12-19" });
+    expect(presetRange(1, today)).toEqual({ since: "2026-12-19", until: "2026-12-19" });
+  });
+  it("asks for the conversations behind a number with the same range", () => {
+    expect(drillPath({ metric: "open", owner: "unassigned", label: "x" }, "2026-12-01", "2026-12-19")).toBe(
+      "/v1/mail/analytics/conversations?metric=open&since=2026-12-01&until=2026-12-19&owner=unassigned",
+    );
+    expect(drillPath({ metric: "volume", day: "2026-12-05", label: "x" }, "a", "b")).toContain("day=2026-12-05");
   });
 });

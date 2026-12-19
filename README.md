@@ -55,6 +55,7 @@ A web desk (and an iPhone shell) for the owner and office staff of a service com
 
 ### Operations
 - **Dispatch calendar**: day, week, month. Technician jobs from scheduled visits, owner and dispatcher meetings and quarterly goals, per-company tab order and default tab.
+- **Email dashboard** (`/mail`, owner and dispatcher): one inbox across accounts with five dashboard cards, a since-your-last-visit summary, search and filters, priority with a written reason (your choice always wins), needs-reply and follow-up tracking, owners, internal notes and history, categories, quick replies, suggested tasks you confirm, snooze, and response analytics with a date range and the conversations behind every number. It runs on sample mail until a real mailbox is connected (mail sync is not built yet), and replies are saved but not emailed.
 - **Jobs and field view**: technicians see only their assigned jobs.
 - **Vendors**, **Reviews** (private rating first, public link for 4–5), **Fleets**, **Engineers/Teammates** (invite by email, single-use link, 7 days). Creating an invite shows the join link on the Team screen and emails it when SMTP is set.
 - **Onboarding** for new companies; **Insights** dashboards; **Governance** modules.

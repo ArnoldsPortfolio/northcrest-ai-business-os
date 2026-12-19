@@ -45,6 +45,7 @@ export type Thread = {
   tasks?: Task[];
   category_manual: boolean;
   reply_draft?: string;
+  response_minutes?: number;
   events?: HistoryEvent[];
 };
 
@@ -243,4 +244,49 @@ export function dueLabel(iso: string | null): string {
 export function localInputValue(date: Date): string {
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+export type Analytics = {
+  range: { since: string; until: string; days: number };
+  first_response: { answered: number; average_minutes: number | null; median_minutes: number | null; definition: string };
+  unanswered: { count: number; definition: string };
+  overdue: { count: number; definition: string };
+  open_by_owner: { rows: { owner_id: string | null; owner_name: string; count: number }[]; total: number; definition: string };
+  volume: { total: number; by_day: { day: string; count: number }[]; definition: string };
+};
+
+export type Drill = {
+  metric: "first_response" | "unanswered" | "overdue" | "open" | "volume";
+  label: string;
+  owner?: string;
+  day?: string;
+};
+
+/** "45 min", "2 hr 30 min", "1 day 3 hr". Nothing at all becomes a dash, never a misleading zero. */
+export function formatMinutes(minutes: number | null): string {
+  if (minutes === null) return "—";
+  const whole = Math.round(minutes);
+  if (whole < 60) return `${whole} min`;
+  const hours = Math.floor(whole / 60);
+  if (hours < 24) return whole % 60 ? `${hours} hr ${whole % 60} min` : `${hours} hr`;
+  const days = Math.floor(hours / 24);
+  return hours % 24 ? `${days} day${days === 1 ? "" : "s"} ${hours % 24} hr` : `${days} day${days === 1 ? "" : "s"}`;
+}
+
+export type Preset = "7" | "30" | "90" | "custom";
+
+/** A date range that ends today and starts N-1 days earlier, as plain dates the API understands. */
+export function presetRange(days: number, today: Date = new Date()): { since: string; until: string } {
+  const day = (date: Date) =>
+    `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  const start = new Date(today);
+  start.setDate(today.getDate() - (days - 1));
+  return { since: day(start), until: day(today) };
+}
+
+export function drillPath(drill: Drill, since: string, until: string): string {
+  const params = new URLSearchParams({ metric: drill.metric, since, until });
+  if (drill.owner) params.set("owner", drill.owner);
+  if (drill.day) params.set("day", drill.day);
+  return `/v1/mail/analytics/conversations?${params.toString()}`;
 }

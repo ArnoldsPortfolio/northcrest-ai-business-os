@@ -1175,3 +1175,15 @@ Migration `0048_mail_phase4` adds `mail_threads.category_manual` and the tables 
 - **Snooze** now also takes a custom date and time. The three presets, cancel, return at the chosen time, and surfacing early on a new message were built earlier.
 - **Suggested tasks** (`mail_tasks.py`) are found by plain rules: a sentence that asks for something becomes a suggestion, with a due date when the sentence names one (today, tomorrow, "by Friday", "in 3 days"). Each shows the sentence it came from. Nothing becomes a task until a person confirms it, and they can change the wording, date and owner first, or dismiss it. Confirmed tasks stay linked to the conversation, including after they are done. The same title is not suggested twice on one conversation.
 - **Not built yet:** analytics (phase 5), and real mail sync.
+
+### Email dashboard (phase 5 of 5): analytics
+
+`GET /v1/mail/analytics?since=&until=` (dates in the company's time zone, both ends included, up to 366 days, default last 30) returns five numbers, each with a written definition. `GET /v1/mail/analytics/conversations?metric=` lists the conversations behind a number in the same shape as the inbox list. There is no new table: everything is computed from `mail_threads` and `mail_messages` in `mail_analytics.py`.
+
+- **First response time:** for conversations whose first message arrived in the range, the time from that message to the first reply after it. Average and median are shown. Conversations with no reply are left out here and counted under Unanswered. With nothing answered, the screen shows a dash, not zero.
+- **Unanswered:** first message in the range, not resolved, and still marked as needing a reply.
+- **Overdue follow-ups** and **open by owner** are counts as of now, not for the range, and say so.
+- **Incoming volume:** new conversations by the day their first message arrived, filled in with zero-count days.
+- **Open the conversations behind a number:** each tile, each owner row and each day bar opens its list, and a row opens the conversation in the inbox.
+- Analytics is a tab on the Email screen, so the inbox filters are kept while looking at it.
+- **Not built yet:** real mail sync (connecting Gmail, Outlook or IMAP). Replies are still saved, not sent.

@@ -4,6 +4,7 @@ from datetime import datetime
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request
+from northcrest_db.mail_analytics import MailAnalytics
 from northcrest_db.mail_category import suggested_reply
 from northcrest_db.mail_extras import MailExtras
 from northcrest_db.mail_priority import follow_up_draft
@@ -123,6 +124,19 @@ def threads(
         "sort": sort,
     }
     return _run(request, lambda store, user: {"threads": [_card(row) for row in store.threads(filters)]})
+
+
+@router.get("/analytics")
+def analytics(request: Request, since: str | None = None, until: str | None = None) -> dict:
+    return _run(request, lambda store, user: MailAnalytics(store).report(since, until))
+
+
+@router.get("/analytics/conversations")
+def analytics_conversations(
+    request: Request, metric: str, since: str | None = None, until: str | None = None, owner: str | None = None, day: str | None = None
+) -> dict:
+    who = owner if owner == "unassigned" else (_record_id(owner) if owner else None)
+    return _run(request, lambda store, user: {"threads": [_card(row) for row in MailAnalytics(store).conversations(metric, since, until, who, day)]})
 
 
 @router.get("/threads/{thread_id}")

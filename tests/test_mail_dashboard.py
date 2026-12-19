@@ -491,3 +491,123 @@ def test_a_custom_snooze_time_works_and_can_be_cancelled(mail: TestClient) -> No
     assert snoozed["status"] == "snoozed" and snoozed["snoozed_until"].startswith(when[:13])
     assert thread not in [r["id"] for r in mail.get("/v1/mail/threads").json()["threads"]]
     assert _post(mail, thread, "reopen")["status"] == "open"
+
+
+# --- analytics ---
+
+
+@pytest.fixture()
+def counted():
+    """A tiny inbox with known timings, so every analytics number can be checked by hand."""
+    with psycopg.connect(MIGRATE, row_factory=dict_row, autocommit=True) as conn:
+        tenant = conn.execute("SELECT id FROM tenants WHERE slug = 'summit-peak'").fetchone()
+        if tenant is None:
+            pytest.skip("seed data is not loaded")
+        tid = tenant["id"]
+        for table in ("mail_visits", "mail_messages", "mail_threads", "mail_accounts"):
+            conn.execute(f"DELETE FROM {table} WHERE tenant_id = %s", (tid,))
+        people = {r["full_name"]: r["id"] for r in conn.execute("SELECT id, full_name FROM users WHERE tenant_id = %s", (tid,)).fetchall()}
+        account = conn.execute(
+            "INSERT INTO mail_accounts (tenant_id, label, address) VALUES (%s, 'Main', 'office@counted.example') RETURNING id", (tid,)
+        ).fetchone()["id"]
+
+        def make(subject, hours_ago, reply_minutes, status, needs_reply, owner=None, overdue=False):
+            thread = conn.execute(
+                """
+                INSERT INTO mail_threads (tenant_id, account_id, subject, contact_email, status, needs_reply, owner_id, follow_up_at, last_message_at)
+                VALUES (%s, %s, %s, 'who@customer.example', %s, %s, %s, %s, now() - make_interval(hours => %s)) RETURNING id
+                """,
+                (tid, account, subject, status, needs_reply, people.get(owner), "2020-01-01" if overdue else None, hours_ago),
+            ).fetchone()["id"]
+            conn.execute(
+                "INSERT INTO mail_messages (tenant_id, thread_id, direction, from_email, to_email, body, sent_at) "
+                "VALUES (%s, %s, 'in', 'who@customer.example', 'office@counted.example', 'Hello', now() - make_interval(hours => %s))",
+                (tid, thread, hours_ago),
+            )
+            if reply_minutes is not None:
+                conn.execute(
+                    "INSERT INTO mail_messages (tenant_id, thread_id, direction, from_email, to_email, body, sent_at) "
+                    "VALUES (%s, %s, 'out', 'office@counted.example', 'who@customer.example', 'Hi', "
+                    "now() - make_interval(hours => %s) + make_interval(mins => %s))",
+                    (tid, thread, hours_ago, reply_minutes),
+                )
+            return str(thread)
+
+        ids = {
+            "A": make("A fast reply", 2, 30, "waiting", False, "Jordan Hale", overdue=True),
+            "B": make("B slow reply", 5, 90, "waiting", False, "Casey Nguyen"),
+            "C": make("C older reply", 72, 60, "resolved", False),
+            "D": make("D unanswered", 1, None, "open", True),
+            "E": make("E long ago", 40 * 24, 20, "resolved", False),
+            "F": make("F resolved unanswered", 4, None, "resolved", False),
+        }
+        yield _login(OWNER), ids
+        for table in ("mail_messages", "mail_threads", "mail_accounts"):
+            conn.execute(f"DELETE FROM {table} WHERE tenant_id = %s", (tid,))
+
+
+def test_analytics_numbers_match_the_inbox_and_each_has_a_definition(counted) -> None:
+    client, _ = counted
+    report = client.get("/v1/mail/analytics").json()
+    assert report["range"]["days"] == 30
+    assert report["first_response"] | {"definition": ""} == {"answered": 3, "average_minutes": 60.0, "median_minutes": 60.0, "definition": ""}
+    assert report["unanswered"]["count"] == 1
+    assert report["overdue"]["count"] == 1
+    owners = {row["owner_name"]: row["count"] for row in report["open_by_owner"]["rows"]}
+    assert owners == {"Jordan Hale": 1, "Casey Nguyen": 1, "Unassigned": 1} and report["open_by_owner"]["total"] == 3
+    assert report["volume"]["total"] == 5 and len(report["volume"]["by_day"]) == 30
+    assert sum(day["count"] for day in report["volume"]["by_day"]) == 5
+    for key in ("first_response", "unanswered", "overdue", "open_by_owner", "volume"):
+        assert len(report[key]["definition"]) > 30, key
+
+
+def test_a_wider_range_includes_older_conversations(counted) -> None:
+    client, _ = counted
+    since = (datetime.now(timezone.utc) - timedelta(days=60)).date().isoformat()
+    report = client.get("/v1/mail/analytics", params={"since": since}).json()
+    assert report["volume"]["total"] == 6 and report["first_response"]["answered"] == 4
+    assert report["first_response"]["median_minutes"] == 45.0
+
+
+def test_an_empty_range_has_no_response_times_instead_of_zero(counted) -> None:
+    client, _ = counted
+    far = (datetime.now(timezone.utc) - timedelta(days=200)).date().isoformat()
+    report = client.get("/v1/mail/analytics", params={"since": far, "until": far}).json()
+    assert report["first_response"]["average_minutes"] is None and report["first_response"]["answered"] == 0
+    assert report["volume"]["total"] == 0 and len(report["volume"]["by_day"]) == 1
+
+
+def _behind(client: TestClient, metric: str, **query):
+    response = client.get("/v1/mail/analytics/conversations", params={"metric": metric, **query})
+    assert response.status_code == 200, response.text
+    return response.json()["threads"]
+
+
+def test_every_metric_opens_the_conversations_behind_it(counted) -> None:
+    client, ids = counted
+    assert [t["subject"] for t in _behind(client, "unanswered")] == ["D unanswered"]
+    assert [t["subject"] for t in _behind(client, "overdue")] == ["A fast reply"]
+    slow_first = _behind(client, "first_response")
+    assert [(t["subject"], t["response_minutes"]) for t in slow_first] == [("B slow reply", 90.0), ("C older reply", 60.0), ("A fast reply", 30.0)]
+    assert [t["subject"] for t in _behind(client, "open", owner="unassigned")] == ["D unanswered"]
+    assert sorted(t["subject"] for t in _behind(client, "open")) == ["A fast reply", "B slow reply", "D unanswered"]
+    assert {t["id"] for t in _behind(client, "volume")} == {ids[k] for k in "ABCDF"}
+    assert all(t["next_action"] for t in _behind(client, "volume"))
+
+
+def test_volume_can_be_opened_for_one_day(counted) -> None:
+    from zoneinfo import ZoneInfo
+
+    client, _ = counted
+    today = datetime.now(ZoneInfo("America/Los_Angeles")).date().isoformat()
+    day = {t["subject"] for t in _behind(client, "volume", day=today)}
+    assert "D unanswered" in day and "C older reply" not in day
+
+
+def test_analytics_rejects_bad_ranges_and_other_roles(counted) -> None:
+    client, _ = counted
+    assert client.get("/v1/mail/analytics", params={"since": "2026-12-20", "until": "2026-12-01"}).status_code == 400
+    assert client.get("/v1/mail/analytics", params={"since": "2020-01-01", "until": "2026-12-01"}).status_code == 400
+    assert client.get("/v1/mail/analytics", params={"since": "soon"}).status_code == 400
+    assert client.get("/v1/mail/analytics/conversations", params={"metric": "nope"}).status_code == 400
+    assert _login(TECH).get("/v1/mail/analytics").status_code == 403
