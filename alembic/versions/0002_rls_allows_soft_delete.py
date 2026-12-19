@@ -46,17 +46,10 @@ def upgrade() -> None:
     op.execute("DROP POLICY IF EXISTS contacts_delete ON contacts")
     for table in _TABLES:
         op.execute(f"DROP POLICY IF EXISTS tenant_isolation ON {table}")
-        op.execute(
-            f"CREATE POLICY tenant_isolation ON {table} "
-            "USING (tenant_id = app_tenant()) WITH CHECK (tenant_id = app_tenant())"
-        )
+        op.execute(f"CREATE POLICY tenant_isolation ON {table} USING (tenant_id = app_tenant()) WITH CHECK (tenant_id = app_tenant())")
 
 
 def downgrade() -> None:
     for table in _TABLES:
         op.execute(f"DROP POLICY IF EXISTS tenant_isolation ON {table}")
-        op.execute(
-            f"CREATE POLICY tenant_isolation ON {table} "
-            "USING (tenant_id = app_tenant() AND deleted_at IS NULL) "
-            "WITH CHECK (tenant_id = app_tenant())"
-        )
+        op.execute(f"CREATE POLICY tenant_isolation ON {table} USING (tenant_id = app_tenant() AND deleted_at IS NULL) WITH CHECK (tenant_id = app_tenant())")

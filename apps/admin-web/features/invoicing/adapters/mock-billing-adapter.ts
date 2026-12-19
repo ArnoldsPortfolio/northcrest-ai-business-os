@@ -1,8 +1,9 @@
+import { type Pool, options as bankOptions, decide, parseStatement } from "../bank";
 import {
+  OPEN_CUSTOMER,
   type PaidEvent,
   type RawInvoice,
   type RawPayable,
-  OPEN_CUSTOMER,
   addDays,
   buildCards,
   buildCash,
@@ -17,27 +18,26 @@ import {
   receivableRow,
   receivableState,
 } from "../engine";
-import { type Pool, decide, options as bankOptions, parseStatement } from "../bank";
 import { CATEGORIES, OWNER_ONLY_OVER, readReceipt } from "../finance";
 import type { BillingPort } from "../ports";
 import type {
   AuditItem,
+  AutomationSettings,
+  Automations,
   BankBoard,
   BankKind,
   BankLine,
   BankResult,
   Budget,
+  CaptureInput,
   ComplianceInput,
   ComplianceItem,
+  Contact,
   ExpenseBoard,
   ExpenseDetail,
   ExpenseEdit,
   ExpenseInput,
   ExpenseResult,
-  Automations,
-  AutomationSettings,
-  CaptureInput,
-  Contact,
   InvoiceEvent,
   MatchOption,
   NewInvoiceInput,
@@ -71,8 +71,14 @@ const LABELS: Record<string, [string, string]> = {
   capture: ["Supplier invoice capture", "Read the supplier, number, total, due date and PO from pasted or uploaded invoice text."],
   routing: ["Approval routing", "Send supplier invoices to the right approver. Large ones go to a second person."],
   matching: ["Purchase order matching", "Match supplier invoices to a purchase order or expense when the PO number is exact."],
-  flagging: ["Duplicate and mismatch flags", "Flag duplicates, totals that do not match, and missing fields. These always wait for a person."],
-  reconcile: ["Payment reconciliation", "Apply an incoming payment when exactly one open invoice has that balance. Anything less certain goes to review."],
+  flagging: [
+    "Duplicate and mismatch flags",
+    "Flag duplicates, totals that do not match, and missing fields. These always wait for a person.",
+  ],
+  reconcile: [
+    "Payment reconciliation",
+    "Apply an incoming payment when exactly one open invoice has that balance. Anything less certain goes to review.",
+  ],
 };
 
 const PEOPLE: Person[] = [
@@ -113,7 +119,16 @@ export class MockBillingAdapter implements BillingPort {
     if (this.seeded) return;
     this.seeded = true;
     const t = this.today();
-    const inv = (n: number, contact: Contact, title: string, status: RawInvoice["status"], total: number, balance: number, due: number | null, extra: Partial<RawInvoice> = {}) => {
+    const inv = (
+      n: number,
+      contact: Contact,
+      title: string,
+      status: RawInvoice["status"],
+      total: number,
+      balance: number,
+      due: number | null,
+      extra: Partial<RawInvoice> = {},
+    ) => {
       this.invoices.push({
         id: `inv-${n}`,
         number: `INV-${1100 + n}`,
@@ -140,18 +155,48 @@ export class MockBillingAdapter implements BillingPort {
     inv(1, CONTACTS[0], "Furnace tune-up, two units", "sent", 640, 640, -9, { viewed: true });
     inv(2, CONTACTS[1], "Mini-split install", "partially_paid", 4200, 2700, 5);
     inv(3, CONTACTS[2], "Water heater flush", "sent", 185, 185, 3, { failedPayments: 1 });
-    inv(4, CONTACTS[0], "Emergency call-out", "disputed", 350, 350, -2, { disputeReason: "The customer says the visit was under an hour." });
+    inv(4, CONTACTS[0], "Emergency call-out", "disputed", 350, 350, -2, {
+      disputeReason: "The customer says the visit was under an hour.",
+    });
     inv(5, CONTACTS[1], "Duct cleaning", "sent", 380, 380, null);
     inv(6, CONTACTS[2], "Spring AC check", "draft", 129, 129, 14);
     inv(7, CONTACTS[3], "AC repair", "sent", 420, 420, 14);
-    this.payments.push({ id: "pay-1", invoiceId: "inv-2", amount: 1500, status: "succeeded", kind: "deposit", method: "card", note: "", receivedOn: addDays(t, -6), createdAt: addDays(t, -6) });
-    this.payments.push({ id: "pay-2", invoiceId: null, amount: 640, status: "succeeded", kind: "payment", method: "bank", note: "Bank line", receivedOn: addDays(t, -1), createdAt: addDays(t, -1) });
+    this.payments.push({
+      id: "pay-1",
+      invoiceId: "inv-2",
+      amount: 1500,
+      status: "succeeded",
+      kind: "deposit",
+      method: "card",
+      note: "",
+      receivedOn: addDays(t, -6),
+      createdAt: addDays(t, -6),
+    });
+    this.payments.push({
+      id: "pay-2",
+      invoiceId: null,
+      amount: 640,
+      status: "succeeded",
+      kind: "payment",
+      method: "bank",
+      note: "Bank line",
+      receivedOn: addDays(t, -1),
+      createdAt: addDays(t, -1),
+    });
     const po = (id: string, kind: SpendRecord["kind"], supplier: string, number: string, amount: number) =>
       this.spend.push({ id, kind, supplierName: supplier, number, amount, spentOn: addDays(t, -14) });
     po("sp-1", "purchase_order", "Cascade Supply Co.", "PO-2041", 1284.5);
     po("sp-2", "purchase_order", "Northwind Fuel & Fleet", "PO-2050", 412);
     po("sp-3", "expense", "Redline Parts Wholesale", "EXP-118", 742.1);
-    const pay = (n: number, supplier: string, number: string, amount: number, due: number | null, status: RawPayable["status"], extra: Partial<RawPayable> = {}) =>
+    const pay = (
+      n: number,
+      supplier: string,
+      number: string,
+      amount: number,
+      due: number | null,
+      status: RawPayable["status"],
+      extra: Partial<RawPayable> = {},
+    ) =>
       this.bills.push({
         id: `sup-${n}`,
         seq: n,
@@ -183,9 +228,26 @@ export class MockBillingAdapter implements BillingPort {
     const past = (n: number, contact: Contact, title: string, total: number, ago: number, late: number) => {
       const due = addDays(t, -ago + 14);
       this.invoices.push({
-        id: `inv-${n}`, number: `INV-${1000 + n}`, title, contactId: contact.id, customer: contact.fullName, email: contact.email, status: "paid", total, balance: 0, dueOn: due,
-        viewed: true, owner: OWNER, disputeReason: null, remindersOn: false, lastReminderAt: null, payLink: null, sentAt: addDays(t, -ago), failedPayments: 0,
-        issuedOn: addDays(t, -ago), paidOn: addDays(due, late),
+        id: `inv-${n}`,
+        number: `INV-${1000 + n}`,
+        title,
+        contactId: contact.id,
+        customer: contact.fullName,
+        email: contact.email,
+        status: "paid",
+        total,
+        balance: 0,
+        dueOn: due,
+        viewed: true,
+        owner: OWNER,
+        disputeReason: null,
+        remindersOn: false,
+        lastReminderAt: null,
+        payLink: null,
+        sentAt: addDays(t, -ago),
+        failedPayments: 0,
+        issuedOn: addDays(t, -ago),
+        paidOn: addDays(due, late),
       });
     };
     past(81, CONTACTS[0], "Boiler service", 980, 88, 22);
@@ -195,19 +257,67 @@ export class MockBillingAdapter implements BillingPort {
     past(97, CONTACTS[2], "Drain clearing", 260, 38, 6);
     past(99, CONTACTS[2], "Water softener", 780, 24, 4);
     const history = (n: number, supplier: string, number: string, amount: number, received: number, paidDay: number) =>
-      this.bills.push({ id: `sup-${n}`, seq: n, supplier, number, amount, dueOn: addDays(t, paidDay), receivedOn: addDays(t, received), status: "paid", source: "upload", approver: OWNER, approvedAt: addDays(t, received), scheduledFor: null, paidOn: addDays(t, paidDay), poNumber: "", spendId: null, blockReason: "", cleared: [] });
+      this.bills.push({
+        id: `sup-${n}`,
+        seq: n,
+        supplier,
+        number,
+        amount,
+        dueOn: addDays(t, paidDay),
+        receivedOn: addDays(t, received),
+        status: "paid",
+        source: "upload",
+        approver: OWNER,
+        approvedAt: addDays(t, received),
+        scheduledFor: null,
+        paidOn: addDays(t, paidDay),
+        poNumber: "",
+        spendId: null,
+        blockReason: "",
+        cleared: [],
+      });
     history(9, "Redline Parts Wholesale", "RP-5190", 298, -88, -72);
     history(10, "Redline Parts Wholesale", "RP-5302", 315.4, -58, -43);
     history(11, "Cascade Supply Co.", "INV-8702", 1190, -75, -50);
     history(12, "Northwind Fuel & Fleet", "NF-3188", 342, -50, -30);
-    const groups: Record<string, string> = { "Cascade Supply Co.": "Materials", "Redline Parts Wholesale": "Materials", "Northwind Fuel & Fleet": "Fuel & vehicles", "Harbor Tool Rental": "Tools & equipment" };
+    const groups: Record<string, string> = {
+      "Cascade Supply Co.": "Materials",
+      "Redline Parts Wholesale": "Materials",
+      "Northwind Fuel & Fleet": "Fuel & vehicles",
+      "Harbor Tool Rental": "Tools & equipment",
+    };
     for (const bill of this.bills) bill.category = groups[bill.supplier] ?? "Other";
-    const exp = (n: number, vendor: string, description: string, amount: number, category: string, ago: number, status: ExpenseDetail["status"], job: string | null) => {
+    const exp = (
+      n: number,
+      vendor: string,
+      description: string,
+      amount: number,
+      category: string,
+      ago: number,
+      status: ExpenseDetail["status"],
+      job: string | null,
+    ) => {
       const inv = job ? this.invoices.find((item) => item.number === job) : undefined;
       this.expenseList.push({
-        id: `exp-${n}`, spentOn: addDays(t, -ago), vendor, description, amount, category, status, source: "manual", contactId: inv?.contactId ?? null, contactName: inv?.customer ?? "",
-        invoiceId: inv?.id ?? null, invoiceNumber: inv?.number ?? "", submittedBy: OWNER, decidedBy: status === "approved" ? OWNER : "", decidedAt: status === "approved" ? t : null, rejectReason: "",
-        ownerOnly: amount >= OWNER_ONLY_OVER, receiptText: "", events: [],
+        id: `exp-${n}`,
+        spentOn: addDays(t, -ago),
+        vendor,
+        description,
+        amount,
+        category,
+        status,
+        source: "manual",
+        contactId: inv?.contactId ?? null,
+        contactName: inv?.customer ?? "",
+        invoiceId: inv?.id ?? null,
+        invoiceNumber: inv?.number ?? "",
+        submittedBy: OWNER,
+        decidedBy: status === "approved" ? OWNER : "",
+        decidedAt: status === "approved" ? t : null,
+        rejectReason: "",
+        ownerOnly: amount >= OWNER_ONLY_OVER,
+        receiptText: "",
+        events: [],
       });
     };
     exp(1, "Ridgeline Hardware", "Fittings and copper line", 186.4, "Materials", 4, "approved", "INV-1102");
@@ -235,7 +345,11 @@ export class MockBillingAdapter implements BillingPort {
     due(2, "General liability insurance renewal", "insurance", 9, "Placeholder date. Check your policy.");
     due(3, "Quarterly estimated tax payment", "tax", 20, "Placeholder date. Confirm the amount and date with your accountant.");
     due(4, "Contractor license renewal", "license", 45, "Placeholder date. Check your license.");
-    for (const [number, pct, days] of [["INV-8855", 2, 10], ["NF-3310", 1, 10], ["INV-8841", 1.5, 15]] as const) {
+    for (const [number, pct, days] of [
+      ["INV-8855", 2, 10],
+      ["NF-3310", 1, 10],
+      ["INV-8841", 1.5, 15],
+    ] as const) {
       const bill = this.bills.find((item) => item.number === number);
       if (bill) Object.assign(bill, { discountPct: pct, discountDays: days });
     }
@@ -243,8 +357,25 @@ export class MockBillingAdapter implements BillingPort {
     const none = "No open record has exactly this amount.";
     const line = (n: number, ago: number, description: string, amount: number, kind: BankKind | null, number: string, reason: string) => {
       const pool = this.bankPool();
-      const record = kind ? pool.find((r) => r.kind === kind && (r.label.startsWith(number) || r.name === number) && r.cents === Math.round(Math.abs(amount) * 100)) : undefined;
-      this.bankList.push({ id: `bnk-${n}`, postedOn: addDays(t, -ago), description, amount, status: record ? "matched" : "unmatched", matchKind: record?.kind ?? null, matchId: record?.id ?? null, matchLabel: record?.label ?? "", reason, byPerson: false, options: [], byId: null });
+      const record = kind
+        ? pool.find(
+            (r) => r.kind === kind && (r.label.startsWith(number) || r.name === number) && r.cents === Math.round(Math.abs(amount) * 100),
+          )
+        : undefined;
+      this.bankList.push({
+        id: `bnk-${n}`,
+        postedOn: addDays(t, -ago),
+        description,
+        amount,
+        status: record ? "matched" : "unmatched",
+        matchKind: record?.kind ?? null,
+        matchId: record?.id ?? null,
+        matchLabel: record?.label ?? "",
+        reason,
+        byPerson: false,
+        options: [],
+        byId: null,
+      });
     };
     line(1, 3, "DEPOSIT ACH Dana Whitfield", 640, "invoice", "INV-1101", only);
     line(2, 3, "CHECK DEPOSIT 4471", 2700, "invoice", "INV-1102", only);
@@ -256,7 +387,17 @@ export class MockBillingAdapter implements BillingPort {
     this.log("inv-1", "Reminder queued", "Three days after the due date.", true);
     this.log("sup-2", "Approved", `Scheduled for ${addDays(t, 20)}.`);
     this.log("sup-7", "Marked paid", "Paid by Jordan Hale.");
-    this.recurringList.push({ id: "rec-1", contactId: "c-dana", contactName: "Dana Whitfield", title: "Maintenance plan", amount: 59, cadence: "monthly", nextOn: addDays(t, 12), netDays: 14, active: true });
+    this.recurringList.push({
+      id: "rec-1",
+      contactId: "c-dana",
+      contactName: "Dana Whitfield",
+      title: "Maintenance plan",
+      amount: 59,
+      cadence: "monthly",
+      nextOn: addDays(t, 12),
+      netDays: 14,
+      active: true,
+    });
   }
 
   private log(id: string, event: string, detail = "", automated = false) {
@@ -288,7 +429,12 @@ export class MockBillingAdapter implements BillingPort {
   private payableDetail(id: string): PayableDetail {
     const inv = this.sup(id);
     const row = payableRow(inv, this.bills, this.spend, this.today());
-    return { ...row, notes: "", events: this.events.get(id) ?? [], matchOptions: this.spend.filter((s) => s.supplierName.toLowerCase() === inv.supplier.toLowerCase()) };
+    return {
+      ...row,
+      notes: "",
+      events: this.events.get(id) ?? [],
+      matchOptions: this.spend.filter((s) => s.supplierName.toLowerCase() === inv.supplier.toLowerCase()),
+    };
   }
 
   private rResult = (id: string, message: string): ReceivableResult => ({ message, invoice: this.receivableDetail(id) });
@@ -312,7 +458,9 @@ export class MockBillingAdapter implements BillingPort {
   }
 
   private unmatched() {
-    return this.payments.filter((p) => !p.invoiceId && p.status === "succeeded").map((p) => ({ id: p.id, amount: p.amount, receivedOn: p.receivedOn ?? this.today() }));
+    return this.payments
+      .filter((p) => !p.invoiceId && p.status === "succeeded")
+      .map((p) => ({ id: p.id, amount: p.amount, receivedOn: p.receivedOn ?? this.today() }));
   }
 
   // reads ---------------------------------------------------------------------
@@ -332,8 +480,12 @@ export class MockBillingAdapter implements BillingPort {
   }
 
   private paidEvents(): PaidEvent[] {
-    const incoming = this.payments.filter((p) => p.invoiceId && p.status === "succeeded").map((p) => ({ day: p.receivedOn ?? this.today(), amount: p.amount, direction: "in" as const }));
-    const outgoing = this.bills.filter((p) => p.status === "paid" && p.paidOn).map((p) => ({ day: p.paidOn as string, amount: p.amount, direction: "out" as const }));
+    const incoming = this.payments
+      .filter((p) => p.invoiceId && p.status === "succeeded")
+      .map((p) => ({ day: p.receivedOn ?? this.today(), amount: p.amount, direction: "in" as const }));
+    const outgoing = this.bills
+      .filter((p) => p.status === "paid" && p.paidOn)
+      .map((p) => ({ day: p.paidOn as string, amount: p.amount, direction: "out" as const }));
     return [...incoming, ...outgoing];
   }
 
@@ -376,7 +528,9 @@ export class MockBillingAdapter implements BillingPort {
 
   async expenses(): Promise<ExpenseBoard> {
     this.seed();
-    const items = [...this.expenseList].sort((a, b) => b.spentOn.localeCompare(a.spentOn)).map(({ receiptText: _r, events: _e, ...rest }) => rest);
+    const items = [...this.expenseList]
+      .sort((a, b) => b.spentOn.localeCompare(a.spentOn))
+      .map(({ receiptText: _r, events: _e, ...rest }) => rest);
     return { items, categories: [...CATEGORIES], ownerOnlyOver: OWNER_ONLY_OVER };
   }
 
@@ -393,14 +547,31 @@ export class MockBillingAdapter implements BillingPort {
     if (!(amount > 0)) fail("The total could not be read. Enter it by hand.");
     const spentOn = input.spentOn ?? found?.spentOn ?? this.today();
     if (spentOn > addDays(this.today(), 1)) fail("The date is in the future");
-    const inv = input.invoiceId ? (this.invoices.find((item) => item.id === input.invoiceId) ?? fail("Choose a job from your invoices")) : null;
+    const inv = input.invoiceId
+      ? (this.invoices.find((item) => item.id === input.invoiceId) ?? fail("Choose a job from your invoices"))
+      : null;
     this.seq += 1;
     const id = `exp-${this.seq}`;
     this.expenseList.push({
-      id, spentOn, vendor, description: input.description?.trim() ?? "", amount, category: (CATEGORIES as readonly string[]).includes(input.category ?? "") ? (input.category as string) : "Other",
-      status: "submitted", source: input.text?.trim() ? "receipt" : "manual", contactId: inv?.contactId ?? input.contactId ?? null,
-      contactName: inv?.customer ?? CONTACTS.find((c) => c.id === input.contactId)?.fullName ?? "", invoiceId: inv?.id ?? null, invoiceNumber: inv?.number ?? "", submittedBy: OWNER,
-      decidedBy: "", decidedAt: null, rejectReason: "", ownerOnly: amount >= OWNER_ONLY_OVER, receiptText: input.text ?? "", events: [],
+      id,
+      spentOn,
+      vendor,
+      description: input.description?.trim() ?? "",
+      amount,
+      category: (CATEGORIES as readonly string[]).includes(input.category ?? "") ? (input.category as string) : "Other",
+      status: "submitted",
+      source: input.text?.trim() ? "receipt" : "manual",
+      contactId: inv?.contactId ?? input.contactId ?? null,
+      contactName: inv?.customer ?? CONTACTS.find((c) => c.id === input.contactId)?.fullName ?? "",
+      invoiceId: inv?.id ?? null,
+      invoiceNumber: inv?.number ?? "",
+      submittedBy: OWNER,
+      decidedBy: "",
+      decidedAt: null,
+      rejectReason: "",
+      ownerOnly: amount >= OWNER_ONLY_OVER,
+      receiptText: input.text ?? "",
+      events: [],
     });
     this.log(id, "Submitted", input.text?.trim() ? "Read from the receipt text. Check the vendor, total and date." : "Entered by hand.");
     return this.expResult(id, "Expense submitted for approval");
@@ -418,8 +589,15 @@ export class MockBillingAdapter implements BillingPort {
     if (edit.description !== undefined) row.description = edit.description.trim();
     if (edit.category !== undefined) row.category = (CATEGORIES as readonly string[]).includes(edit.category) ? edit.category : "Other";
     if (edit.invoiceId !== undefined || edit.contactId !== undefined) {
-      const inv = edit.invoiceId ? (this.invoices.find((item) => item.id === edit.invoiceId) ?? fail("Choose a job from your invoices")) : null;
-      Object.assign(row, { invoiceId: inv?.id ?? null, invoiceNumber: inv?.number ?? "", contactId: inv?.contactId ?? edit.contactId ?? null, contactName: inv?.customer ?? CONTACTS.find((c) => c.id === edit.contactId)?.fullName ?? "" });
+      const inv = edit.invoiceId
+        ? (this.invoices.find((item) => item.id === edit.invoiceId) ?? fail("Choose a job from your invoices"))
+        : null;
+      Object.assign(row, {
+        invoiceId: inv?.id ?? null,
+        invoiceNumber: inv?.number ?? "",
+        contactId: inv?.contactId ?? edit.contactId ?? null,
+        contactName: inv?.customer ?? CONTACTS.find((c) => c.id === edit.contactId)?.fullName ?? "",
+      });
     }
     this.log(id, "Details updated", "Details changed.");
     return this.expResult(id, "Expense updated");
@@ -457,9 +635,12 @@ export class MockBillingAdapter implements BillingPort {
     const next = items.filter((item) => item.monthlyAmount > 0);
     for (const item of next) {
       const before = this.budgetList.find((entry) => entry.category === item.category);
-      if (!before || before.monthlyAmount !== item.monthlyAmount || before.alertAtPct !== item.alertAtPct) this.log(`bud-${item.category}`, "Budget set", `${item.category}: ${item.monthlyAmount} a month, alert at ${item.alertAtPct}%.`);
+      if (!before || before.monthlyAmount !== item.monthlyAmount || before.alertAtPct !== item.alertAtPct)
+        this.log(`bud-${item.category}`, "Budget set", `${item.category}: ${item.monthlyAmount} a month, alert at ${item.alertAtPct}%.`);
     }
-    for (const before of this.budgetList) if (!next.some((item) => item.category === before.category)) this.log(`bud-${before.category}`, "Budget removed", `${before.category}.`);
+    for (const before of this.budgetList)
+      if (!next.some((item) => item.category === before.category))
+        this.log(`bud-${before.category}`, "Budget removed", `${before.category}.`);
     this.budgetList = structuredClone(next);
     return { message: "Budgets saved", items: structuredClone(this.budgetList) };
   }
@@ -475,7 +656,15 @@ export class MockBillingAdapter implements BillingPort {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(input.dueOn)) fail("Due date must be a date");
     this.seq += 1;
     const id = `cmp-${this.seq}`;
-    this.complianceList.push({ id, title: input.title.trim(), kind: input.kind, dueOn: input.dueOn, note: input.note?.trim() ?? "", done: false, doneAt: null });
+    this.complianceList.push({
+      id,
+      title: input.title.trim(),
+      kind: input.kind,
+      dueOn: input.dueOn,
+      note: input.note?.trim() ?? "",
+      done: false,
+      doneAt: null,
+    });
     this.log(id, "Date added", `${input.title.trim()}, due ${input.dueOn}.`);
     return { message: "Date added", items: await this.compliance() };
   }
@@ -492,14 +681,41 @@ export class MockBillingAdapter implements BillingPort {
     const rows: Pool[] = [];
     for (const inv of this.invoices) {
       const open = inv.balance > 0 && !["draft", "disputed", "paid"].includes(inv.status);
-      rows.push({ kind: "invoice", id: inv.id, sign: 1, cents: Math.round(inv.balance * 100), on: inv.dueOn ?? inv.issuedOn ?? null, name: inv.customer, label: `${inv.number} · ${inv.customer}`, open });
+      rows.push({
+        kind: "invoice",
+        id: inv.id,
+        sign: 1,
+        cents: Math.round(inv.balance * 100),
+        on: inv.dueOn ?? inv.issuedOn ?? null,
+        name: inv.customer,
+        label: `${inv.number} · ${inv.customer}`,
+        open,
+      });
     }
     for (const bill of this.bills) {
       const on = bill.paidOn ?? bill.scheduledFor ?? bill.dueOn;
-      rows.push({ kind: "bill", id: bill.id, sign: -1, cents: Math.round(bill.amount * 100), on, name: bill.supplier, label: `${bill.number || "Bill"} · ${bill.supplier || "Supplier"}`, open: ["scheduled", "paid"].includes(bill.status) });
+      rows.push({
+        kind: "bill",
+        id: bill.id,
+        sign: -1,
+        cents: Math.round(bill.amount * 100),
+        on,
+        name: bill.supplier,
+        label: `${bill.number || "Bill"} · ${bill.supplier || "Supplier"}`,
+        open: ["scheduled", "paid"].includes(bill.status),
+      });
     }
     for (const item of this.expenseList) {
-      rows.push({ kind: "expense", id: item.id, sign: -1, cents: Math.round(item.amount * 100), on: item.spentOn, name: item.vendor, label: `Expense · ${item.vendor}`, open: item.status === "approved" });
+      rows.push({
+        kind: "expense",
+        id: item.id,
+        sign: -1,
+        cents: Math.round(item.amount * 100),
+        on: item.spentOn,
+        name: item.vendor,
+        label: `Expense · ${item.vendor}`,
+        open: item.status === "approved",
+      });
     }
     return rows;
   }
@@ -517,7 +733,10 @@ export class MockBillingAdapter implements BillingPort {
       .map(({ byId: _by, ...row }) => ({
         ...row,
         matchLabel: row.matchId ? (labels.get(`${row.matchKind}:${row.matchId}`) ?? "A record that is no longer listed") : "",
-        options: row.status === "unmatched" ? bankOptions(row, pool, taken).map((r) => ({ kind: r.kind, id: r.id, label: r.label, amount: r.cents / 100 })) : [],
+        options:
+          row.status === "unmatched"
+            ? bankOptions(row, pool, taken).map((r) => ({ kind: r.kind, id: r.id, label: r.label, amount: r.cents / 100 }))
+            : [],
       }));
     const waiting = items.filter((row) => row.status === "unmatched");
     const total = (list: BankLine[]) => Math.round(list.reduce((sum, row) => sum + Math.abs(row.amount), 0) * 100) / 100;
@@ -545,24 +764,48 @@ export class MockBillingAdapter implements BillingPort {
   async importBank(text: string): Promise<BankResult> {
     this.seed();
     const { lines, skipped } = parseStatement(text);
-    if (lines.length === 0) fail("No lines could be read. Each line needs a date, a description and an amount, like 2026-12-10, ACH Cascade Supply, -640.00");
+    if (lines.length === 0)
+      fail("No lines could be read. Each line needs a date, a description and an amount, like 2026-12-10, ACH Cascade Supply, -640.00");
     const pool = this.bankPool();
     let added = 0;
     let matched = 0;
     let duplicates = 0;
     for (const line of lines) {
-      if (this.bankList.some((row) => row.postedOn === line.postedOn && row.description.toLowerCase() === line.description.toLowerCase() && row.amount === line.amount)) {
+      if (
+        this.bankList.some(
+          (row) =>
+            row.postedOn === line.postedOn &&
+            row.description.toLowerCase() === line.description.toLowerCase() &&
+            row.amount === line.amount,
+        )
+      ) {
         duplicates += 1;
         continue;
       }
       const result = decide(line, pool, this.bankTaken());
       this.seq += 1;
       const id = `bnk-${this.seq}`;
-      this.bankList.push({ id, ...line, status: result.record ? "matched" : "unmatched", matchKind: result.record?.kind ?? null, matchId: result.record?.id ?? null, matchLabel: "", reason: result.reason, byPerson: false, options: [], byId: null });
+      this.bankList.push({
+        id,
+        ...line,
+        status: result.record ? "matched" : "unmatched",
+        matchKind: result.record?.kind ?? null,
+        matchId: result.record?.id ?? null,
+        matchLabel: "",
+        reason: result.reason,
+        byPerson: false,
+        options: [],
+        byId: null,
+      });
       added += 1;
       if (result.record) matched += 1;
     }
-    if (added) this.log(this.bankList[this.bankList.length - 1].id, "Statement imported", `${added} lines read, ${matched} matched automatically, ${added - matched} need review.`);
+    if (added)
+      this.log(
+        this.bankList[this.bankList.length - 1].id,
+        "Statement imported",
+        `${added} lines read, ${matched} matched automatically, ${added - matched} need review.`,
+      );
     return { message: `${added} lines added, ${matched} matched`, result: { added, matched, duplicates, skipped }, ...this.bankBoard() };
   }
 
@@ -570,8 +813,10 @@ export class MockBillingAdapter implements BillingPort {
     const line = this.bankLine(id);
     if (line.status === "matched") fail("This line is already matched. Unmatch it first");
     const record = this.bankPool().find((r) => r.kind === kind && r.id === recordId) ?? fail("That record was not found");
-    if (record.sign !== (line.amount > 0 ? 1 : -1)) fail("Money in matches a customer invoice. Money out matches a supplier invoice or an expense");
-    if (this.bankList.some((row) => row.status === "matched" && row.matchKind === kind && row.matchId === recordId)) fail("Another bank line is already matched to that record");
+    if (record.sign !== (line.amount > 0 ? 1 : -1))
+      fail("Money in matches a customer invoice. Money out matches a supplier invoice or an expense");
+    if (this.bankList.some((row) => row.status === "matched" && row.matchKind === kind && row.matchId === recordId))
+      fail("Another bank line is already matched to that record");
     const gap = Math.abs(record.cents - Math.round(Math.abs(line.amount) * 100)) / 100;
     const reason = gap === 0 ? "Matched by a person." : `Matched by a person. The amounts differ by $${gap.toFixed(2)}.`;
     Object.assign(line, { status: "matched", matchKind: kind, matchId: recordId, reason, byPerson: true });
@@ -605,7 +850,19 @@ export class MockBillingAdapter implements BillingPort {
       const expense = this.expenseList.find((item) => item.id === id);
       const item = this.complianceList.find((entry) => entry.id === id);
       const line = this.bankList.find((entry) => entry.id === id);
-      const kind: AuditItem["kind"] | null = inv ? "customer" : bill ? "supplier" : expense ? "expense" : id.startsWith("bud-") ? "budget" : item ? "compliance" : line ? "bank" : null;
+      const kind: AuditItem["kind"] | null = inv
+        ? "customer"
+        : bill
+          ? "supplier"
+          : expense
+            ? "expense"
+            : id.startsWith("bud-")
+              ? "budget"
+              : item
+                ? "compliance"
+                : line
+                  ? "bank"
+                  : null;
       if (!kind) continue;
       const who = inv?.customer ?? bill?.supplier ?? expense?.vendor ?? item?.title ?? line?.description ?? id.replace("bud-", "");
       for (const event of list) items.push({ ...event, kind, subjectId: id, number: inv?.number ?? bill?.number ?? "", who });
@@ -698,7 +955,12 @@ export class MockBillingAdapter implements BillingPort {
     if (receivableState(inv, this.today()) !== "draft") fail("Only a draft can be sent. Use a reminder for an invoice already sent.");
     const missing = missingCustomerFields(inv);
     if (missing.length) fail(`Add ${missing.join(", ")} before sending.`);
-    Object.assign(inv, { status: "sent", sentAt: new Date().toISOString(), payLink: onlinePayment ? `https://pay.example.com/i/${id}` : null, remindersOn: true });
+    Object.assign(inv, {
+      status: "sent",
+      sentAt: new Date().toISOString(),
+      payLink: onlinePayment ? `https://pay.example.com/i/${id}` : null,
+      remindersOn: true,
+    });
     this.log(id, "Sent", onlinePayment ? "Sent with an online payment link." : "Sent without an online payment link.");
     return this.rResult(id, `Sent ${inv.number} to ${inv.customer}`);
   }
@@ -721,7 +983,11 @@ export class MockBillingAdapter implements BillingPort {
   async recordPayment(id: string, input: { amount: number; kind: string; method: string; receivedOn?: string; note?: string }) {
     const inv = this.inv(id);
     if (!(input.amount > 0)) fail("Amount must be more than 0");
-    const message = this.applyAmount(inv, input.amount, `${input.kind[0].toUpperCase()}${input.kind.slice(1)} of $${input.amount.toFixed(2)} by ${input.method}`);
+    const message = this.applyAmount(
+      inv,
+      input.amount,
+      `${input.kind[0].toUpperCase()}${input.kind.slice(1)} of $${input.amount.toFixed(2)} by ${input.method}`,
+    );
     this.payments.unshift({
       id: `pay-${++this.seq}`,
       invoiceId: id,
@@ -770,7 +1036,12 @@ export class MockBillingAdapter implements BillingPort {
       if (credit > inv.balance + 0.009) fail(`The credit cannot be more than the $${inv.balance.toFixed(2)} still owed`);
       inv.total = cents(inv.total - credit);
       inv.balance = cents(inv.balance - credit);
-      Object.assign(inv, { status: inv.balance <= 0 ? "paid" : "sent", disputeReason: null, remindersOn: inv.balance > 0, ...(inv.balance <= 0 ? { paidOn: this.today() } : {}) });
+      Object.assign(inv, {
+        status: inv.balance <= 0 ? "paid" : "sent",
+        disputeReason: null,
+        remindersOn: inv.balance > 0,
+        ...(inv.balance <= 0 ? { paidOn: this.today() } : {}),
+      });
       this.log(id, "Dispute resolved", `Credit of $${credit.toFixed(2)} given. ${input.note}`);
       return this.rResult(id, `Dispute resolved with a $${credit.toFixed(2)} credit.`);
     }
@@ -796,7 +1067,10 @@ export class MockBillingAdapter implements BillingPort {
 
   async capture(input: CaptureInput) {
     this.seed();
-    const read = input.text?.trim() && this.settings.capture.on ? readText(input.text) : { supplier: "", number: "", amount: 0, dueOn: null as string | null, po: "", discountPct: 0, discountDays: 0 };
+    const read =
+      input.text?.trim() && this.settings.capture.on
+        ? readText(input.text)
+        : { supplier: "", number: "", amount: 0, dueOn: null as string | null, po: "", discountPct: 0, discountDays: 0 };
     const supplier = (input.supplierName || read.supplier || "").trim();
     const number = (input.number || read.number || "").trim();
     const amount = input.amount || read.amount || 0;
@@ -854,7 +1128,19 @@ export class MockBillingAdapter implements BillingPort {
     if (flags.length) fail(`Review the ${flags[0].label.toLowerCase()} before you ${verb}. ${flags[0].detail}`);
   }
 
-  async updatePayable(id: string, edit: { supplierName?: string; number?: string; amount?: number; dueOn?: string; poNumber?: string; category?: string; discountPct?: number; discountDays?: number }) {
+  async updatePayable(
+    id: string,
+    edit: {
+      supplierName?: string;
+      number?: string;
+      amount?: number;
+      dueOn?: string;
+      poNumber?: string;
+      category?: string;
+      discountPct?: number;
+      discountDays?: number;
+    },
+  ) {
     const inv = this.sup(id);
     if (inv.status === "paid") fail("A paid invoice cannot be edited");
     if (edit.supplierName !== undefined) inv.supplier = edit.supplierName.trim();
@@ -862,7 +1148,9 @@ export class MockBillingAdapter implements BillingPort {
     if (edit.poNumber !== undefined) inv.poNumber = edit.poNumber.trim();
     if (edit.amount !== undefined) inv.amount = edit.amount;
     if (edit.dueOn) inv.dueOn = edit.dueOn;
-    const detailsChanged = [edit.supplierName, edit.number, edit.poNumber, edit.amount, edit.dueOn].some((value) => value !== undefined && value !== "");
+    const detailsChanged = [edit.supplierName, edit.number, edit.poNumber, edit.amount, edit.dueOn].some(
+      (value) => value !== undefined && value !== "",
+    );
     if (detailsChanged) {
       inv.cleared = [];
       this.log(id, "Details updated", "Earlier review decisions were reset because the details changed.");
@@ -874,7 +1162,8 @@ export class MockBillingAdapter implements BillingPort {
     if (edit.discountPct !== undefined || edit.discountDays !== undefined) {
       const pct = edit.discountPct ?? 0;
       const days = edit.discountDays ?? 0;
-      if (pct < 0 || pct > 50 || (pct > 0 && (days < 1 || days > 120))) fail("The discount must be between 0 and 50 percent, paid within 1 to 120 days");
+      if (pct < 0 || pct > 50 || (pct > 0 && (days < 1 || days > 120)))
+        fail("The discount must be between 0 and 50 percent, paid within 1 to 120 days");
       Object.assign(inv, pct === 0 ? { discountPct: 0, discountDays: 0 } : { discountPct: pct, discountDays: days });
       this.log(id, "Early-pay terms set", pct === 0 ? "Early-pay terms removed." : `${pct}% if paid within ${days} days.`);
     }
@@ -887,7 +1176,8 @@ export class MockBillingAdapter implements BillingPort {
 
   async approve(id: string) {
     const inv = this.sup(id);
-    if (inv.status !== "awaiting_approval") fail(inv.status === "received" ? "Send this invoice for approval first" : "This invoice is not waiting for approval");
+    if (inv.status !== "awaiting_approval")
+      fail(inv.status === "received" ? "Send this invoice for approval first" : "This invoice is not waiting for approval");
     this.requireClear(inv, "approve it");
     const t = this.today();
     const when = inv.dueOn && inv.dueOn > t ? inv.dueOn : t;
@@ -936,7 +1226,9 @@ export class MockBillingAdapter implements BillingPort {
 
   async match(id: string, spendRecordId: string | null) {
     const inv = this.sup(id);
-    const chosen = spendRecordId ? (this.spend.find((s) => s.id === spendRecordId) ?? fail("That purchase order or expense was not found")) : null;
+    const chosen = spendRecordId
+      ? (this.spend.find((s) => s.id === spendRecordId) ?? fail("That purchase order or expense was not found"))
+      : null;
     inv.spendId = chosen?.id ?? null;
     inv.cleared = inv.cleared.filter((f) => f !== "mismatch");
     this.log(id, chosen ? "Matched" : "Match removed", chosen ? `Matched to ${chosen.number}.` : "");
@@ -954,12 +1246,29 @@ export class MockBillingAdapter implements BillingPort {
 
   // recurring and automations -----------------------------------------------------
 
-  async createRecurring(input: { contactId: string; title: string; amount: number; cadence: "weekly" | "monthly" | "quarterly"; startOn: string; netDays: number }) {
+  async createRecurring(input: {
+    contactId: string;
+    title: string;
+    amount: number;
+    cadence: "weekly" | "monthly" | "quarterly";
+    startOn: string;
+    netDays: number;
+  }) {
     this.seed();
     const contact = CONTACTS.find((c) => c.id === input.contactId) ?? fail("Choose a customer");
     if (!input.title.trim()) fail("A description is required");
     if (!(input.amount > 0)) fail("Amount must be more than 0");
-    this.recurringList.push({ id: `rec-${++this.seq}`, contactId: contact.id, contactName: contact.fullName, title: input.title.trim(), amount: input.amount, cadence: input.cadence, nextOn: input.startOn, netDays: input.netDays, active: true });
+    this.recurringList.push({
+      id: `rec-${++this.seq}`,
+      contactId: contact.id,
+      contactName: contact.fullName,
+      title: input.title.trim(),
+      amount: input.amount,
+      cadence: input.cadence,
+      nextOn: input.startOn,
+      netDays: input.netDays,
+      active: true,
+    });
     return { message: `Recurring invoice set up. Next one: ${input.startOn}`, recurring: this.recurringList };
   }
 
@@ -983,7 +1292,14 @@ export class MockBillingAdapter implements BillingPort {
     if (!cfg.on) return [];
     return this.invoices.filter((inv) => {
       const state = receivableState(inv, t);
-      if (!["sent", "viewed", "partially_paid", "overdue"].includes(state) || !inv.remindersOn || !inv.dueOn || !inv.email || inv.balance <= 0) return false;
+      if (
+        !["sent", "viewed", "partially_paid", "overdue"].includes(state) ||
+        !inv.remindersOn ||
+        !inv.dueOn ||
+        !inv.email ||
+        inv.balance <= 0
+      )
+        return false;
       if (inv.lastReminderAt?.slice(0, 10) === t) return false;
       const offset = Math.round((Date.parse(t) - Date.parse(inv.dueOn)) / 86_400_000);
       return cfg.afterDays.includes(offset) || (offset <= 0 && cfg.beforeDays.includes(-offset));
@@ -1001,9 +1317,24 @@ export class MockBillingAdapter implements BillingPort {
           const contact = CONTACTS.find((c) => c.id === item.contactId) as Contact;
           this.seq += 1;
           this.invoices.push({
-            id: `inv-${this.seq}`, number: `INV-${1100 + this.seq}`, title: item.title, contactId: contact.id, customer: contact.fullName, email: contact.email, status: "draft",
-            total: item.amount, balance: item.amount, dueOn: addDays(item.nextOn, item.netDays), viewed: false, owner: OWNER, disputeReason: null, remindersOn: true,
-            lastReminderAt: null, payLink: null, sentAt: null, failedPayments: 0,
+            id: `inv-${this.seq}`,
+            number: `INV-${1100 + this.seq}`,
+            title: item.title,
+            contactId: contact.id,
+            customer: contact.fullName,
+            email: contact.email,
+            status: "draft",
+            total: item.amount,
+            balance: item.amount,
+            dueOn: addDays(item.nextOn, item.netDays),
+            viewed: false,
+            owner: OWNER,
+            disputeReason: null,
+            remindersOn: true,
+            lastReminderAt: null,
+            payLink: null,
+            sentAt: null,
+            failedPayments: 0,
           });
           this.log(`inv-${this.seq}`, "Created", `Draft created from the ${item.cadence} schedule.`, true);
           item.nextOn = nextRun(item.nextOn, item.cadence);
@@ -1016,7 +1347,9 @@ export class MockBillingAdapter implements BillingPort {
     let reconciled = 0;
     if (this.settings.reconcile.on) {
       for (const pay of this.unmatched()) {
-        const options = this.openOptions().filter((o) => receivableState(this.inv(o.invoiceId), t) !== "disputed" && cents(o.balance) === cents(pay.amount));
+        const options = this.openOptions().filter(
+          (o) => receivableState(this.inv(o.invoiceId), t) !== "disputed" && cents(o.balance) === cents(pay.amount),
+        );
         if (options.length === 1) {
           await this.reconcile(pay.id, options[0].invoiceId);
           reconciled += 1;
@@ -1036,7 +1369,9 @@ export class MockBillingAdapter implements BillingPort {
 
 function readText(text: string) {
   const pick = (re: RegExp) => re.exec(text)?.[1]?.trim() ?? "";
-  const amount = Number(pick(/(?:total\s*due|amount\s*due|balance\s*due|total)\s*[:-]?\s*\$?\s*([0-9][0-9,]*(?:\.[0-9]{2})?)/i).replace(/,/g, ""));
+  const amount = Number(
+    pick(/(?:total\s*due|amount\s*due|balance\s*due|total)\s*[:-]?\s*\$?\s*([0-9][0-9,]*(?:\.[0-9]{2})?)/i).replace(/,/g, ""),
+  );
   const due = pick(/due\s*(?:date|on)?\s*[:-]?\s*(\d{4}-\d{2}-\d{2})/i);
   return {
     supplier: pick(/^(?:from|supplier|vendor|bill\s*from)\s*[:-]\s*(.+)$/im),
@@ -1050,7 +1385,9 @@ function readText(text: string) {
 
 /** Early-pay terms such as "2/10 net 30" or "2% if paid within 10 days". */
 export function readTerms(text: string): { discountPct: number; discountDays: number } {
-  const found = /(\d+(?:\.\d+)?)\s*\/\s*(\d{1,3})\s*,?\s*net\s*(\d{1,3})/i.exec(text) ?? /(\d+(?:\.\d+)?)\s*%\s*(?:discount\s*)?(?:if\s+paid\s+)?(?:within|in)\s*(\d{1,3})\s*days/i.exec(text);
+  const found =
+    /(\d+(?:\.\d+)?)\s*\/\s*(\d{1,3})\s*,?\s*net\s*(\d{1,3})/i.exec(text) ??
+    /(\d+(?:\.\d+)?)\s*%\s*(?:discount\s*)?(?:if\s+paid\s+)?(?:within|in)\s*(\d{1,3})\s*days/i.exec(text);
   if (!found) return { discountPct: 0, discountDays: 0 };
   const pct = Number(found[1]);
   const days = Number(found[2]);

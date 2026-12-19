@@ -6,8 +6,8 @@ import { useCallback, useEffect, useState } from "react";
 import { FIELD, dueText, usd } from "../format";
 import type { BillingPort } from "../ports";
 import type { Contact, PaymentKind, PaymentMethod, ReceivableDetail, ReceivableResult } from "../types";
-import { Collapse, ErrorLine, FlagBadges, ReceivableBadge, useAction } from "./bits";
 import { PaymentList, Timeline } from "./Timeline";
+import { Collapse, ErrorLine, FlagBadges, ReceivableBadge, useAction } from "./bits";
 
 export function InvoiceSheet({
   id,
@@ -51,21 +51,35 @@ export function InvoiceSheet({
   return (
     <Sheet open={!!id} onOpenChange={(open) => (open ? null : onClose())}>
       {id ? (
-        <SheetContent title={detail ? `${detail.number || "Invoice"} · ${detail.customer || "No customer"}` : "Invoice"} overlay={false} className="max-w-lg">
+        <SheetContent
+          title={detail ? `${detail.number || "Invoice"} · ${detail.customer || "No customer"}` : "Invoice"}
+          overlay={false}
+          className="max-w-lg"
+        >
           {failed ? <p className="text-sm">This invoice could not load.</p> : null}
           {flash ? (
             <p role="status" className="mb-3 rounded-2xl border border-line bg-ink/5 px-3 py-2 text-sm">
               {flash}
             </p>
           ) : null}
-          {detail ? <Body detail={detail} port={port} today={today} contacts={contacts} apply={apply} /> : failed ? null : <p className="text-sm text-muted">Loading</p>}
+          {detail ? (
+            <Body detail={detail} port={port} today={today} contacts={contacts} apply={apply} />
+          ) : failed ? null : (
+            <p className="text-sm text-muted">Loading</p>
+          )}
         </SheetContent>
       ) : null}
     </Sheet>
   );
 }
 
-function Body({ detail, port, today, contacts, apply }: { detail: ReceivableDetail; port: BillingPort; today: string; contacts: Contact[]; apply: (r: ReceivableResult) => void }) {
+function Body({
+  detail,
+  port,
+  today,
+  contacts,
+  apply,
+}: { detail: ReceivableDetail; port: BillingPort; today: string; contacts: Contact[]; apply: (r: ReceivableResult) => void }) {
   const open = detail.state !== "paid";
   return (
     <div className="space-y-4">
@@ -94,7 +108,11 @@ function Body({ detail, port, today, contacts, apply }: { detail: ReceivableDeta
       {open && detail.state !== "draft" && detail.state !== "disputed" ? <Dispute detail={detail} port={port} apply={apply} /> : null}
       {open && detail.state !== "draft" ? (
         <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={detail.remindersOn} onChange={(event) => port.setReminders(detail.id, event.target.checked).then(apply)} />
+          <input
+            type="checkbox"
+            checked={detail.remindersOn}
+            onChange={(event) => port.setReminders(detail.id, event.target.checked).then(apply)}
+          />
           Send automatic reminders for this invoice
         </label>
       ) : null}
@@ -138,7 +156,12 @@ function Primary({ detail, port, apply }: { detail: ReceivableDetail; port: Bill
   if (["sent", "viewed", "partially_paid", "overdue"].includes(detail.state)) {
     return (
       <div className="space-y-2">
-        <Button type="button" variant={detail.nextAction.key === "remind" ? "default" : "outline"} disabled={pending} onClick={() => run(() => port.remind(detail.id)).then((r) => r && apply(r))}>
+        <Button
+          type="button"
+          variant={detail.nextAction.key === "remind" ? "default" : "outline"}
+          disabled={pending}
+          onClick={() => run(() => port.remind(detail.id)).then((r) => r && apply(r))}
+        >
           {pending ? "Sending" : "Send payment reminder"}
         </Button>
         {detail.lastReminderAt ? <p className="text-xs text-muted">Last reminder {detail.lastReminderAt.slice(0, 10)}</p> : null}
@@ -149,7 +172,12 @@ function Primary({ detail, port, apply }: { detail: ReceivableDetail; port: Bill
   return null;
 }
 
-function PaymentForm({ detail, port, apply, deposit }: { detail: ReceivableDetail; port: BillingPort; apply: (r: ReceivableResult) => void; deposit?: boolean }) {
+function PaymentForm({
+  detail,
+  port,
+  apply,
+  deposit,
+}: { detail: ReceivableDetail; port: BillingPort; apply: (r: ReceivableResult) => void; deposit?: boolean }) {
   const { pending, error, run } = useAction();
   const [amount, setAmount] = useState(String(detail.balance));
   const [kind, setKind] = useState<PaymentKind>(deposit ? "deposit" : "payment");
@@ -168,7 +196,15 @@ function PaymentForm({ detail, port, apply, deposit }: { detail: ReceivableDetai
       <form onSubmit={submit} className="grid grid-cols-2 gap-2">
         <label className="text-xs text-muted">
           Amount
-          <input className={FIELD} type="number" step="0.01" min="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} required />
+          <input
+            className={FIELD}
+            type="number"
+            step="0.01"
+            min="0.01"
+            value={amount}
+            onChange={(event) => setAmount(event.target.value)}
+            required
+          />
         </label>
         <label className="text-xs text-muted">
           Type
@@ -220,7 +256,13 @@ function Dispute({ detail, port, apply }: { detail: ReceivableDetail; port: Bill
         What is the dispute?
         <textarea className={FIELD} rows={2} value={reason} onChange={(event) => setReason(event.target.value)} />
       </label>
-      <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => run(() => port.dispute(detail.id, reason)).then((r) => r && apply(r))}>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        disabled={pending}
+        onClick={() => run(() => port.dispute(detail.id, reason)).then((r) => r && apply(r))}
+      >
         Mark as disputed
       </Button>
       <ErrorLine text={error} />
@@ -248,7 +290,11 @@ function Resolve({ detail, port, apply }: { detail: ReceivableDetail; port: Bill
         type="button"
         size="sm"
         disabled={pending}
-        onClick={() => run(() => port.resolveDispute(detail.id, credit ? { outcome: "credit", creditAmount: Number(credit), note } : { outcome: "keep", note })).then((r) => r && apply(r))}
+        onClick={() =>
+          run(() =>
+            port.resolveDispute(detail.id, credit ? { outcome: "credit", creditAmount: Number(credit), note } : { outcome: "keep", note }),
+          ).then((r) => r && apply(r))
+        }
       >
         {credit ? "Give credit and resolve" : "Invoice stands: resolve"}
       </Button>
@@ -257,7 +303,12 @@ function Resolve({ detail, port, apply }: { detail: ReceivableDetail; port: Bill
   );
 }
 
-function Fix({ detail, port, contacts, apply }: { detail: ReceivableDetail; port: BillingPort; contacts: Contact[]; apply: (r: ReceivableResult) => void }) {
+function Fix({
+  detail,
+  port,
+  contacts,
+  apply,
+}: { detail: ReceivableDetail; port: BillingPort; contacts: Contact[]; apply: (r: ReceivableResult) => void }) {
   const { pending, error, run } = useAction();
   const [due, setDue] = useState(detail.dueOn ?? "");
   const [contact, setContact] = useState(detail.contactId ?? "");
@@ -281,7 +332,15 @@ function Fix({ detail, port, contacts, apply }: { detail: ReceivableDetail; port
           </select>
         </label>
       </div>
-      <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => run(() => port.updateInvoice(detail.id, { dueOn: due || undefined, contactId: contact || undefined })).then((r) => r && apply(r))}>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        disabled={pending}
+        onClick={() =>
+          run(() => port.updateInvoice(detail.id, { dueOn: due || undefined, contactId: contact || undefined })).then((r) => r && apply(r))
+        }
+      >
         Save details
       </Button>
       <ErrorLine text={error} />

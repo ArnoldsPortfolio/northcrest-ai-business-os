@@ -7,10 +7,16 @@ import { CATEGORIES, money } from "../finance";
 import { FIELD, shortDate } from "../format";
 import type { BillingPort } from "../ports";
 import type { ExpenseDetail, ExpenseResult, Receivable } from "../types";
-import { Collapse, ErrorLine, useAction } from "./bits";
 import { Timeline } from "./Timeline";
+import { Collapse, ErrorLine, useAction } from "./bits";
 
-export function ExpenseSheet({ id, port, jobs, onClose, onChanged }: { id: string | null; port: BillingPort; jobs: Receivable[]; onClose: () => void; onChanged: (message: string) => void }) {
+export function ExpenseSheet({
+  id,
+  port,
+  jobs,
+  onClose,
+  onChanged,
+}: { id: string | null; port: BillingPort; jobs: Receivable[]; onClose: () => void; onChanged: (message: string) => void }) {
   const [detail, setDetail] = useState<ExpenseDetail | null>(null);
   const [failed, setFailed] = useState(false);
   const [flash, setFlash] = useState("");
@@ -20,7 +26,10 @@ export function ExpenseSheet({ id, port, jobs, onClose, onChanged }: { id: strin
     setFailed(false);
     setFlash("");
     if (!id) return;
-    port.expense(id).then(setDetail).catch(() => setFailed(true));
+    port
+      .expense(id)
+      .then(setDetail)
+      .catch(() => setFailed(true));
   }, [id, port]);
 
   const apply = useCallback(
@@ -42,14 +51,23 @@ export function ExpenseSheet({ id, port, jobs, onClose, onChanged }: { id: strin
               {flash}
             </p>
           ) : null}
-          {detail ? <Body detail={detail} port={port} jobs={jobs} apply={apply} /> : failed ? null : <p className="text-sm text-muted">Loading</p>}
+          {detail ? (
+            <Body detail={detail} port={port} jobs={jobs} apply={apply} />
+          ) : failed ? null : (
+            <p className="text-sm text-muted">Loading</p>
+          )}
         </SheetContent>
       ) : null}
     </Sheet>
   );
 }
 
-function Body({ detail, port, jobs, apply }: { detail: ExpenseDetail; port: BillingPort; jobs: Receivable[]; apply: (r: ExpenseResult) => void }) {
+function Body({
+  detail,
+  port,
+  jobs,
+  apply,
+}: { detail: ExpenseDetail; port: BillingPort; jobs: Receivable[]; apply: (r: ExpenseResult) => void }) {
   const { pending, error, run } = useAction();
   const [reason, setReason] = useState("");
   const [category, setCategory] = useState(detail.category);
@@ -62,12 +80,28 @@ function Body({ detail, port, jobs, apply }: { detail: ExpenseDetail; port: Bill
         <Fact label="Total" value={money(detail.amount)} big />
         <Fact label="Date" value={shortDate(detail.spentOn)} />
         <Fact label="Category" value={detail.category} />
-        <Fact label="Job" value={detail.invoiceNumber ? `${detail.invoiceNumber} · ${detail.contactName}` : detail.contactName || "Not tied to a job"} />
+        <Fact
+          label="Job"
+          value={detail.invoiceNumber ? `${detail.invoiceNumber} · ${detail.contactName}` : detail.contactName || "Not tied to a job"}
+        />
         <Fact label="Submitted by" value={detail.submittedBy || "Unknown"} />
-        <Fact label="Status" value={waiting ? (detail.ownerOnly ? "Needs an owner" : "Needs approval") : detail.status === "approved" ? `Approved by ${detail.decidedBy}` : `Rejected by ${detail.decidedBy}`} />
+        <Fact
+          label="Status"
+          value={
+            waiting
+              ? detail.ownerOnly
+                ? "Needs an owner"
+                : "Needs approval"
+              : detail.status === "approved"
+                ? `Approved by ${detail.decidedBy}`
+                : `Rejected by ${detail.decidedBy}`
+          }
+        />
       </dl>
       {detail.description ? <p className="text-sm">{detail.description}</p> : null}
-      {detail.rejectReason ? <p className="rounded-2xl border border-dashed border-line px-3 py-2 text-sm">Rejected because: {detail.rejectReason}</p> : null}
+      {detail.rejectReason ? (
+        <p className="rounded-2xl border border-dashed border-line px-3 py-2 text-sm">Rejected because: {detail.rejectReason}</p>
+      ) : null}
       {waiting ? (
         <div className="space-y-2 rounded-2xl border border-line p-3">
           <div className="flex gap-2">
@@ -77,9 +111,20 @@ function Body({ detail, port, jobs, apply }: { detail: ExpenseDetail; port: Bill
           </div>
           <label className="block text-xs text-muted">
             Reason, if you reject it (kept in the history)
-            <input className={FIELD} value={reason} onChange={(event) => setReason(event.target.value)} placeholder="For example: personal purchase" />
+            <input
+              className={FIELD}
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+              placeholder="For example: personal purchase"
+            />
           </label>
-          <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => run(() => port.rejectExpense(detail.id, reason)).then((r) => r && apply(r))}>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={pending}
+            onClick={() => run(() => port.rejectExpense(detail.id, reason)).then((r) => r && apply(r))}
+          >
             Reject
           </Button>
           {detail.ownerOnly ? <p className="text-xs text-muted">Over the owner limit, so only an owner can decide this one.</p> : null}
@@ -103,14 +148,30 @@ function Body({ detail, port, jobs, apply }: { detail: ExpenseDetail; port: Bill
             Job
             <select className={FIELD} value={job} onChange={(event) => setJob(event.target.value)}>
               <option value="">Not tied to a job</option>
-              {jobs.filter((row) => row.state !== "draft").map((row) => (
-                <option key={row.id} value={row.id}>
-                  {row.number} · {row.customer} · {row.title}
-                </option>
-              ))}
+              {jobs
+                .filter((row) => row.state !== "draft")
+                .map((row) => (
+                  <option key={row.id} value={row.id}>
+                    {row.number} · {row.customer} · {row.title}
+                  </option>
+                ))}
             </select>
           </label>
-          <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => run(() => port.updateExpense(detail.id, { category, description, ...(job !== (detail.invoiceId ?? "") ? { invoiceId: job || null } : {}) })).then((r) => r && apply(r))}>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={pending}
+            onClick={() =>
+              run(() =>
+                port.updateExpense(detail.id, {
+                  category,
+                  description,
+                  ...(job !== (detail.invoiceId ?? "") ? { invoiceId: job || null } : {}),
+                }),
+              ).then((r) => r && apply(r))
+            }
+          >
             Save changes
           </Button>
         </Collapse>

@@ -1,6 +1,6 @@
-import { type EntryKind, toneClass } from "../tone";
 import { sliceLabel } from "../place";
 import { civilLabel } from "../range";
+import { type EntryKind, toneClass } from "../tone";
 
 export function DayAgenda({
   day,

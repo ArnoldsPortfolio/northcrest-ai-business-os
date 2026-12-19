@@ -284,9 +284,7 @@ def test_tool_results_keep_the_data_label_when_replayed() -> None:
 
 
 def test_personal_data_is_redacted() -> None:
-    text = redact_prompt(
-        "Email ada@example.com, ssn 123-45-6789, account 123456789012, routing 021000021, live at 10 Oak Street."
-    )
+    text = redact_prompt("Email ada@example.com, ssn 123-45-6789, account 123456789012, routing 021000021, live at 10 Oak Street.")
     assert "ada@example.com" not in text
     assert "123-45-6789" not in text
     assert "123456789012" not in text

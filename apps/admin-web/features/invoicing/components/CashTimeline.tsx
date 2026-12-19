@@ -7,10 +7,28 @@ import { Hatch } from "./bits";
 
 const HEIGHT = 64;
 
-export function CashTimeline({ cash, compact, onOpen }: { cash: Cash; compact?: boolean; onOpen: (kind: "customer" | "supplier", id: string) => void }) {
+export function CashTimeline({
+  cash,
+  compact,
+  onOpen,
+}: { cash: Cash; compact?: boolean; onOpen: (kind: "customer" | "supplier", id: string) => void }) {
   const [picked, setPicked] = useState<string | null>(null);
-  const columns = useMemo(() => [{ key: "overdue", label: "Overdue", date: "", incoming: cash.overdue.incoming, outgoing: cash.overdue.outgoing }, ...cash.days.map((d) => ({ key: d.date, label: shortDate(d.date), date: d.date, incoming: d.incoming, outgoing: d.outgoing }))], [cash]);
-  const scale = Math.max(1, ...columns.flatMap((c) => [c.incoming.invoiced, c.incoming.paid + c.incoming.expected, c.outgoing.invoiced, c.outgoing.paid + c.outgoing.expected]));
+  const columns = useMemo(
+    () => [
+      { key: "overdue", label: "Overdue", date: "", incoming: cash.overdue.incoming, outgoing: cash.overdue.outgoing },
+      ...cash.days.map((d) => ({ key: d.date, label: shortDate(d.date), date: d.date, incoming: d.incoming, outgoing: d.outgoing })),
+    ],
+    [cash],
+  );
+  const scale = Math.max(
+    1,
+    ...columns.flatMap((c) => [
+      c.incoming.invoiced,
+      c.incoming.paid + c.incoming.expected,
+      c.outgoing.invoiced,
+      c.outgoing.paid + c.outgoing.expected,
+    ]),
+  );
   const chosen = columns.find((c) => c.key === picked);
   const t = cash.totals;
 
@@ -59,11 +77,22 @@ function Bar({ side, scale, up }: { side: CashSide; scale: number; up?: boolean 
   const px = (value: number) => Math.round((value / scale) * HEIGHT);
   return (
     <span className={`relative flex w-8 ${up ? "items-end" : "items-start"}`} style={{ height: HEIGHT }} aria-hidden>
-      {side.invoiced > 0 ? <span className="absolute inset-x-0 border border-dashed border-ink/50" style={{ height: px(side.invoiced), [up ? "bottom" : "top"]: 0 }} /> : null}
+      {side.invoiced > 0 ? (
+        <span
+          className="absolute inset-x-0 border border-dashed border-ink/50"
+          style={{ height: px(side.invoiced), [up ? "bottom" : "top"]: 0 }}
+        />
+      ) : null}
       <span className={`absolute inset-x-1 flex ${up ? "flex-col-reverse" : "flex-col"}`} style={{ [up ? "bottom" : "top"]: 0 }}>
         {side.paid > 0 ? <span className="bg-ink" style={{ height: Math.max(2, px(side.paid)) }} /> : null}
         {side.expected > 0 ? (
-          <span className="border border-ink/70" style={{ height: Math.max(2, px(side.expected)), backgroundImage: "repeating-linear-gradient(45deg, currentColor 0 2px, transparent 2px 5px)" }} />
+          <span
+            className="border border-ink/70"
+            style={{
+              height: Math.max(2, px(side.expected)),
+              backgroundImage: "repeating-linear-gradient(45deg, currentColor 0 2px, transparent 2px 5px)",
+            }}
+          />
         ) : null}
       </span>
     </span>
@@ -97,7 +126,12 @@ function Legend() {
   );
 }
 
-function Behind({ label, incoming, outgoing, onOpen }: { label: string; incoming: CashSide; outgoing: CashSide; onOpen: (kind: "customer" | "supplier", id: string) => void }) {
+function Behind({
+  label,
+  incoming,
+  outgoing,
+  onOpen,
+}: { label: string; incoming: CashSide; outgoing: CashSide; onOpen: (kind: "customer" | "supplier", id: string) => void }) {
   return (
     <div className="mt-2 rounded-2xl border border-line p-3" role="region" aria-label={`Invoices behind ${label}`}>
       <p className="mb-2 text-sm font-medium">{label}</p>
@@ -119,7 +153,11 @@ function Group({ title, side, onOpen }: { title: string; side: CashSide; onOpen:
       <ul className="mt-1 space-y-1">
         {side.items.map((item: CashItem) => (
           <li key={`${item.kind}-${item.id}`}>
-            <button type="button" onClick={() => onOpen(item.kind, item.id)} className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1 text-left text-sm hover:bg-ink/5">
+            <button
+              type="button"
+              onClick={() => onOpen(item.kind, item.id)}
+              className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1 text-left text-sm hover:bg-ink/5"
+            >
               <span className="truncate">
                 {item.label || "Unknown"} <span className="text-xs text-muted">{item.number}</span>
                 {item.held ? <span className="ml-1 text-xs">(held for review)</span> : null}

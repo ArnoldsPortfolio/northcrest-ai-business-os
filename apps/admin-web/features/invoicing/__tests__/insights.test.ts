@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { MockBillingAdapter } from "../adapters/mock-billing-adapter";
-import { agingPayables, agingReceivables, buildClose, buildForecast, buildKpis, buildSummary, DEFAULT_FORECAST, findAnomalies, slowPayers } from "../insights";
+import {
+  DEFAULT_FORECAST,
+  agingPayables,
+  agingReceivables,
+  buildClose,
+  buildForecast,
+  buildKpis,
+  buildSummary,
+  findAnomalies,
+  slowPayers,
+} from "../insights";
 
 async function load() {
   const port = new MockBillingAdapter();
@@ -89,7 +99,9 @@ describe("unusual items", () => {
     const found = findAnomalies(receivables, payables);
     const redline = found.filter((item) => item.who === "Redline Parts Wholesale");
     expect(redline.length).toBeGreaterThan(0);
-    expect(redline.some((item) => item.reasons.some((reason) => reason.includes("times what Redline Parts Wholesale usually bills")))).toBe(true);
+    expect(redline.some((item) => item.reasons.some((reason) => reason.includes("times what Redline Parts Wholesale usually bills")))).toBe(
+      true,
+    );
     expect(found.some((item) => item.reasons.some((reason) => reason.startsWith("Possible duplicate")))).toBe(true);
     expect(found.every((item) => item.reasons.length > 0)).toBe(true);
   });

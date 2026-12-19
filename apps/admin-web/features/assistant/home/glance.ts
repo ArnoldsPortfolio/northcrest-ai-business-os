@@ -21,13 +21,19 @@ export function leadsToday(leads: LeadStamp[] | null, now: Date): number | null 
 export function quotesOutTotal(quotes: QuoteRow[] | null): number | null {
   if (!quotes) return null;
   const open = quotes.filter((row) => !CLOSED_QUOTE.has(row.status));
-  return sumKnown(open.map((row) => asNumber(row.total_amount)), open.length === 0);
+  return sumKnown(
+    open.map((row) => asNumber(row.total_amount)),
+    open.length === 0,
+  );
 }
 
 export function owedTotal(invoices: InvoiceRow[] | null): number | null {
   if (!invoices) return null;
   const open = invoices.filter((row) => row.status !== "paid");
-  return sumKnown(open.map((row) => asNumber(row.balance_amount)), open.length === 0);
+  return sumKnown(
+    open.map((row) => asNumber(row.balance_amount)),
+    open.length === 0,
+  );
 }
 
 export function figureText(value: number | null, money: boolean): string {

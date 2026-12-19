@@ -21,8 +21,5 @@ class PlatformAdminAccount:
         env = os.environ if environ is None else environ
         password = env.get("PLATFORM_ADMIN_PASSWORD", "").strip()
         if not password:
-            raise RuntimeError(
-                "PLATFORM_ADMIN_PASSWORD is required to seed the platform admin. "
-                "Set it in the environment. Do not commit a value."
-            )
+            raise RuntimeError("PLATFORM_ADMIN_PASSWORD is required to seed the platform admin. Set it in the environment. Do not commit a value.")
         return cls(email=EMAIL, full_name=_FULL_NAME, password=password)

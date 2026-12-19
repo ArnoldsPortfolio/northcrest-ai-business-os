@@ -14,11 +14,7 @@ def platform_database_url(env: str, environ: Mapping[str, str]) -> str:
 
 def _missing_platform_url(env: str) -> str:
     if env == _LOCAL:
-        return (
-            "DATABASE_URL_PLATFORM is required. "
-            "Local development sets it from .env.example. "
-            "There is no localhost fallback."
-        )
+        return "DATABASE_URL_PLATFORM is required. Local development sets it from .env.example. There is no localhost fallback."
     return (
         "DATABASE_URL_PLATFORM is required when NORTHCREST_ENV is not local. "
         "Set it in Railway variables for this environment. "

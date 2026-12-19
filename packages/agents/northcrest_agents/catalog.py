@@ -318,7 +318,9 @@ def _later_flows() -> list[FlowSpec]:
         .decide("emergency_job", "route_f9_emergency_job", yes="preempt_lowest_priority_slot_notify", no="book_visit_notify_technician_customer")
         .act("preempt_lowest_priority_slot_notify")
         .act("book_visit_notify_technician_customer")
-        .decide("technician_late_by_15_min", "route_f9_technician_late_by_15_min", yes="notify_customer_offer_reschedule", no="technician_en_route_arrives_starts")
+        .decide(
+            "technician_late_by_15_min", "route_f9_technician_late_by_15_min", yes="notify_customer_offer_reschedule", no="technician_en_route_arrives_starts"
+        )
         .act("notify_customer_offer_reschedule")
         .decide("customer_accepts_new_time", "route_f9_customer_accepts_new_time", yes="technician_en_route_arrives_starts", no="f5_booking_reschedule")
         .hand("f5_booking_reschedule", F5, "reschedule")
@@ -380,7 +382,9 @@ def _later_flows() -> list[FlowSpec]:
         .act("day_14_final_notice_pause")
         .decide("customer_disputes_charge", "route_f11_customer_disputes_charge", yes="f22_human_escalation_dispute", no="balance_write_off_limit")
         .hand("f22_human_escalation_dispute", F22, "dispute")
-        .decide("balance_write_off_limit", "route_f11_balance_write_off_limit", yes="owner_picks_collections_agency_payment", no="owner_writes_off_small_balance")
+        .decide(
+            "balance_write_off_limit", "route_f11_balance_write_off_limit", yes="owner_picks_collections_agency_payment", no="owner_writes_off_small_balance"
+        )
         .act("owner_picks_collections_agency_payment")
         .end("end_collections_plan_set", "collections")
         .act("owner_writes_off_small_balance")
@@ -478,7 +482,12 @@ def _later_flows() -> list[FlowSpec]:
         .act("create_lead_referrer_code_dedupe")
         .hand("f1_lead_capture_source_referral", F1, "referral")
         .entry("referred_job_paid_event_from")
-        .decide("referrer_eligible_not_self_no", "route_f14_referrer_eligible_not_self_no", yes="issue_reward_credit_thank_referrer", no="decline_reward_politely_log_reason")
+        .decide(
+            "referrer_eligible_not_self_no",
+            "route_f14_referrer_eligible_not_self_no",
+            yes="issue_reward_credit_thank_referrer",
+            no="decline_reward_politely_log_reason",
+        )
         .act("issue_reward_credit_thank_referrer")
         .end("end_reward_issued", "reward_issued")
         .act("decline_reward_politely_log_reason")
@@ -585,7 +594,9 @@ def _later_flows() -> list[FlowSpec]:
         .hand("f23_error_handling_2_failures", F23, "provisioning")
         .act("forward_client_s_existing_line")
         .act("connect_calendar_crm_sms_payments")
-        .decide("all_connection_tests_pass", "route_f18_all_connection_tests_pass", yes="import_faq_website_into_knowledge", no="show_failing_adapter_client_re")
+        .decide(
+            "all_connection_tests_pass", "route_f18_all_connection_tests_pass", yes="import_faq_website_into_knowledge", no="show_failing_adapter_client_re"
+        )
         .act("show_failing_adapter_client_re")
         .act("import_faq_website_into_knowledge")
         .act("pick_vertical_pack_config_prompts")
@@ -651,18 +662,27 @@ def _later_flows() -> list[FlowSpec]:
         _B(F20, "supervisor", "Operations", "deletion_export_request_any_channel")
         .entry("deletion_export_request_any_channel")
         .act("log_request_start_30_day")
-        .decide("requester_identity_verified", "route_f20_requester_identity_verified", yes="legal_hold_tax_retention_duty", no="ask_2_verification_facts_offer")
+        .decide(
+            "requester_identity_verified", "route_f20_requester_identity_verified", yes="legal_hold_tax_retention_duty", no="ask_2_verification_facts_offer"
+        )
         .act("ask_2_verification_facts_offer")
         .decide("verified_within_2_tries", "route_f20_verified_within_2_tries", yes="legal_hold_tax_retention_duty", no="f22_human_escalation_cannot_verify")
         .hand("f22_human_escalation_cannot_verify", F22, "cannot_verify")
-        .decide("legal_hold_tax_retention_duty", "route_f20_legal_hold_tax_retention_duty", no="build_data_map_contact_calls", yes="keep_required_records_only_document")
+        .decide(
+            "legal_hold_tax_retention_duty",
+            "route_f20_legal_hold_tax_retention_duty",
+            no="build_data_map_contact_calls",
+            yes="keep_required_records_only_document",
+        )
         .act("keep_required_records_only_document")
         .act("build_data_map_contact_calls")
         .decide("request_type_export", "route_f20_request_type_export", yes="compile_export_secure_link_7", no="delete_rows_files_redact_traces")
         .act("compile_export_secure_link_7")
         .end("end_export_delivered", "exported")
         .act("delete_rows_files_redact_traces")
-        .decide("deletion_verified_all_stores", "route_f20_deletion_verified_all_stores", yes="end_deleted_audit_entry_logged", no="retry_job_alert_engineer_keep")
+        .decide(
+            "deletion_verified_all_stores", "route_f20_deletion_verified_all_stores", yes="end_deleted_audit_entry_logged", no="retry_job_alert_engineer_keep"
+        )
         .end("end_deleted_audit_entry_logged", "deleted")
         .act("retry_job_alert_engineer_keep")
         .edge("deletion_export_request_any_channel", "log_request_start_30_day")
@@ -685,10 +705,17 @@ def _later_flows() -> list[FlowSpec]:
         .decide("owner_acknowledges_30_min", "route_f21_owner_acknowledges_30_min", no="f22_human_escalation_backup", yes="write_10_line_digest_wins")
         .hand("f22_human_escalation_backup", F22, "digest_unacked")
         .act("write_10_line_digest_wins")
-        .decide("owner_channel_verified_not_muted", "route_f21_owner_channel_verified_not_muted", yes="deliver_via_sms_email_dashboard", no="fallback_email_admin_inbox_flag")
+        .decide(
+            "owner_channel_verified_not_muted",
+            "route_f21_owner_channel_verified_not_muted",
+            yes="deliver_via_sms_email_dashboard",
+            no="fallback_email_admin_inbox_flag",
+        )
         .act("fallback_email_admin_inbox_flag")
         .act("deliver_via_sms_email_dashboard")
-        .decide("owner_replies_approve_decline", "route_f21_owner_replies_approve_decline", yes="apply_decisions_through_supervisor_log", no="end_digest_delivered")
+        .decide(
+            "owner_replies_approve_decline", "route_f21_owner_replies_approve_decline", yes="apply_decisions_through_supervisor_log", no="end_digest_delivered"
+        )
         .act("apply_decisions_through_supervisor_log")
         .end("end_decisions_applied", "decisions_applied")
         .end("end_digest_delivered", "delivered")
@@ -750,7 +777,12 @@ def _later_flows() -> list[FlowSpec]:
         .end("end_resumed_original_flow_continues", "resumed")
         .decide("retries_3", "route_f23_retries_3", yes="backoff_2s_8s_30s_same", no="dead_letter_job_show_customer")
         .act("dead_letter_job_show_customer")
-        .decide("customer_impacting_booking_payment_emergency", "route_f23_customer_impacting_booking_payment_emergency", yes="f22_human_escalation", no="queue_manual_retry_owner_inbox")
+        .decide(
+            "customer_impacting_booking_payment_emergency",
+            "route_f23_customer_impacting_booking_payment_emergency",
+            yes="f22_human_escalation",
+            no="queue_manual_retry_owner_inbox",
+        )
         .hand("f22_human_escalation", F22, "customer_impact")
         .act("queue_manual_retry_owner_inbox")
         .end("end_queued", "queued")

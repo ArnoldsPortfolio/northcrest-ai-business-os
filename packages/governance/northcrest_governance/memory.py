@@ -61,9 +61,7 @@ class MemoryGovernanceStore:
 
     def start_run(self, agent_key: str, policy_version: int, status: str, block_reason: str) -> str:
         run_id = self._next("run")
-        self._runs.append(
-            {"id": run_id, "agent_key": agent_key, "policy_version": policy_version, "status": status, "block_reason": block_reason}
-        )
+        self._runs.append({"id": run_id, "agent_key": agent_key, "policy_version": policy_version, "status": status, "block_reason": block_reason})
         return run_id
 
     def save_decision(self, run_id: str, agent_key: str, decision: Decision) -> None:

@@ -26,7 +26,5 @@ def test_phone_with_a_leading_one_is_a_different_person() -> None:
 
 
 def test_lost_row_needs_a_reason() -> None:
-    message = RowValidator("America/Los_Angeles").lead(
-        {"full_name": "Pat", "phone": "7025550199", "stage": "lost", "lost_reason": ""}
-    )
+    message = RowValidator("America/Los_Angeles").lead({"full_name": "Pat", "phone": "7025550199", "stage": "lost", "lost_reason": ""})
     assert "reason" in message

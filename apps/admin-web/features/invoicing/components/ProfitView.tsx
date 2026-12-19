@@ -1,7 +1,7 @@
 "use client";
 
+import { type Burn, type CostRef, type MarginMonth, type Profit, money } from "../finance";
 import { FIELD, usd } from "../format";
-import { type Burn, type CostRef, type MarginMonth, money, type Profit } from "../finance";
 import type { Ref } from "../insights";
 import { CostRefs } from "./CostRefs";
 
@@ -33,19 +33,42 @@ export function ProfitView({
     <div className="space-y-8">
       <section aria-label="Margin, burn and runway">
         <h2 className="mb-1 text-sm font-medium">Margin, burn and runway</h2>
-        <p className="mb-3 text-xs text-muted">Revenue is what you invoiced. Costs are approved expenses plus supplier bills, by the month spent or received. Direct costs are materials, fuel and vehicles, and subcontractors.</p>
+        <p className="mb-3 text-xs text-muted">
+          Revenue is what you invoiced. Costs are approved expenses plus supplier bills, by the month spent or received. Direct costs are
+          materials, fuel and vehicles, and subcontractors.
+        </p>
         <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Stat label={`Gross margin · ${last.label}`} value={last.margin === null ? "No invoices" : `${last.margin}%`} hint={`${money(last.revenue)} invoiced, ${money(last.direct)} direct costs`} />
-          <Stat label={`Gross margin · ${now.label} so far`} value={now.margin === null ? "No invoices" : `${now.margin}%`} hint={`${money(now.revenue)} invoiced, ${money(now.direct)} direct costs`} dashed />
-          <Stat label="Monthly spending (burn)" value={money(burn.spend)} hint={burn.months ? `Average of ${burn.months} full month${burn.months === 1 ? "" : "s"}` : "No costs yet"} />
+          <Stat
+            label={`Gross margin · ${last.label}`}
+            value={last.margin === null ? "No invoices" : `${last.margin}%`}
+            hint={`${money(last.revenue)} invoiced, ${money(last.direct)} direct costs`}
+          />
+          <Stat
+            label={`Gross margin · ${now.label} so far`}
+            value={now.margin === null ? "No invoices" : `${now.margin}%`}
+            hint={`${money(now.revenue)} invoiced, ${money(now.direct)} direct costs`}
+            dashed
+          />
+          <Stat
+            label="Monthly spending (burn)"
+            value={money(burn.spend)}
+            hint={burn.months ? `Average of ${burn.months} full month${burn.months === 1 ? "" : "s"}` : "No costs yet"}
+          />
           <Stat label="Runway" value={burn.runwayMonths === null ? "Not shown" : `${burn.runwayMonths} months`} hint={burn.note} />
         </dl>
         <label className="mt-3 block max-w-xs text-xs text-muted">
           Cash on hand today (you type it)
-          <input className={FIELD} inputMode="decimal" placeholder="Optional" value={cash} onChange={(event) => onCash(event.target.value)} />
+          <input
+            className={FIELD}
+            inputMode="decimal"
+            placeholder="Optional"
+            value={cash}
+            onChange={(event) => onCash(event.target.value)}
+          />
         </label>
         <p className="mt-1 text-xs text-muted">
-          Net burn is spending minus money collected: {money(burn.spend)} − {money(burn.collected)} = {money(burn.netBurn)} a month. No bank is connected, so your cash is what you type.
+          Net burn is spending minus money collected: {money(burn.spend)} − {money(burn.collected)} = {money(burn.netBurn)} a month. No bank
+          is connected, so your cash is what you type.
         </p>
       </section>
 
@@ -55,15 +78,29 @@ export function ProfitView({
           {margins.map((month) => (
             <li key={month.month} className="flex flex-col items-center">
               <span className="text-[11px] tabular-nums text-muted">{month.margin === null ? "–" : `${month.margin}%`}</span>
-              <span className="flex h-24 w-full items-end gap-0.5" title={`${month.label}: ${usd(month.revenue)} invoiced, ${usd(month.direct + month.other)} costs`}>
-                <span className={`w-1/2 rounded-t-md ${month.partial ? "border border-dashed border-ink" : "bg-ink"}`} style={{ height: `${Math.max(2, (month.revenue / top) * 100)}%` }} />
-                <span className="w-1/2 rounded-t-md border border-ink" style={{ height: `${Math.max(2, ((month.direct + month.other) / top) * 100)}%`, backgroundImage: "repeating-linear-gradient(45deg, currentColor 0 2px, transparent 2px 5px)" }} />
+              <span
+                className="flex h-24 w-full items-end gap-0.5"
+                title={`${month.label}: ${usd(month.revenue)} invoiced, ${usd(month.direct + month.other)} costs`}
+              >
+                <span
+                  className={`w-1/2 rounded-t-md ${month.partial ? "border border-dashed border-ink" : "bg-ink"}`}
+                  style={{ height: `${Math.max(2, (month.revenue / top) * 100)}%` }}
+                />
+                <span
+                  className="w-1/2 rounded-t-md border border-ink"
+                  style={{
+                    height: `${Math.max(2, ((month.direct + month.other) / top) * 100)}%`,
+                    backgroundImage: "repeating-linear-gradient(45deg, currentColor 0 2px, transparent 2px 5px)",
+                  }}
+                />
               </span>
               <span className="text-[11px] text-muted">{month.label.slice(0, 3)}</span>
             </li>
           ))}
         </ol>
-        <p className="mt-1 text-xs text-muted">Solid: invoiced. Hatched: all costs. The percentage is gross margin. The dashed bar is this month so far.</p>
+        <p className="mt-1 text-xs text-muted">
+          Solid: invoiced. Hatched: all costs. The percentage is gross margin. The dashed bar is this month so far.
+        </p>
         <details className="mt-1 text-xs text-muted">
           <summary className="min-h-8 cursor-pointer py-1">Records behind each month</summary>
           {margins.map((month) => (
@@ -79,9 +116,17 @@ export function ProfitView({
       </section>
 
       <ProfitList title="Profit by customer" rows={profit.customers} onOpen={onOpen} onExpense={onExpense} onBill={onBill} />
-      <ProfitList title="Profit by job" rows={profit.jobs} onOpen={onOpen} onExpense={onExpense} onBill={onBill} empty="No expense is tied to a job yet. Tie one when you add it." />
+      <ProfitList
+        title="Profit by job"
+        rows={profit.jobs}
+        onOpen={onOpen}
+        onExpense={onExpense}
+        onBill={onBill}
+        empty="No expense is tied to a job yet. Tie one when you add it."
+      />
       <p className="text-xs text-muted">
-        {money(profit.untied)} of costs are not tied to a customer or job (supplier bills and general expenses), so profit by customer and job is higher than your real profit.
+        {money(profit.untied)} of costs are not tied to a customer or job (supplier bills and general expenses), so profit by customer and
+        job is higher than your real profit.
       </p>
     </div>
   );
@@ -101,7 +146,14 @@ function RefList({ refs, onOpen }: { refs: Ref[]; onOpen: Open }) {
   );
 }
 
-function ProfitList({ title, rows, empty, onOpen, onExpense, onBill }: { title: string; rows: Profit[]; empty?: string; onOpen: Open; onExpense: (id: string) => void; onBill: (id: string) => void }) {
+function ProfitList({
+  title,
+  rows,
+  empty,
+  onOpen,
+  onExpense,
+  onBill,
+}: { title: string; rows: Profit[]; empty?: string; onOpen: Open; onExpense: (id: string) => void; onBill: (id: string) => void }) {
   return (
     <section aria-label={title}>
       <h2 className="mb-2 text-sm font-medium">{title}</h2>

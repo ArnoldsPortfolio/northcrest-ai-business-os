@@ -64,7 +64,12 @@ export function ReceptionistSettings({
   }, [open, agent.key, assistant]);
 
   return (
-    <Sheet open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
+    <Sheet
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+    >
       <SheetContent title="Receptionist settings">
         <div className="space-y-4">
           {profile ? (
@@ -93,7 +98,9 @@ export function ReceptionistSettings({
           <section className="space-y-1 text-sm">
             <h2 className="font-medium">Hours</h2>
             {hours ? (
-              <p className="text-muted">After hours {hours.start} to {hours.end}. A call in that window waits for the next open hour.</p>
+              <p className="text-muted">
+                After hours {hours.start} to {hours.end}. A call in that window waits for the next open hour.
+              </p>
             ) : (
               <p className="text-muted">{hoursNote || "Loading hours."}</p>
             )}

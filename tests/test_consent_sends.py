@@ -80,9 +80,7 @@ def test_owner_approval_and_override_do_not_grant_consent() -> None:
     book = GrantBook()
     book.record("sms", _PHONE)
     engine = PolicyEngine(book)
-    approved = engine.decide(
-        _candidate("send_email", arguments=_args("email", _EMAIL), facts={"owner_approves": True, "email_consent": True})
-    )
+    approved = engine.decide(_candidate("send_email", arguments=_args("email", _EMAIL), facts={"owner_approves": True, "email_consent": True}))
     forced = engine.decide(_candidate("send_sms", arguments={**_args("sms", _PHONE), "override": True}))
     assert approved.outcome == "deny"
     assert forced.outcome == "deny"

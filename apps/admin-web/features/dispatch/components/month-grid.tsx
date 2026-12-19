@@ -1,8 +1,8 @@
-import { type EntryKind, toneClass } from "../tone";
 import { useState } from "react";
 import { DRAG_TYPE, type DragRef, decodeDrag } from "../move";
 import { isQuarterMarker } from "../place";
 import { civilLabel, sameMonth } from "../range";
+import { type EntryKind, toneClass } from "../tone";
 import type { GoalItem } from "../types";
 import { type DropEntry, dragProps } from "./week-grid";
 
@@ -105,7 +105,12 @@ function MonthCell({
       </button>
       <div className="flex flex-col gap-0.5">
         {markers.map((goal) => (
-          <button key={goal.id} type="button" onClick={() => onOpenGoal(goal)} className={`truncate rounded-md border border-l-4 px-1 text-left text-[10px] ${toneClass("goal")}`}>
+          <button
+            key={goal.id}
+            type="button"
+            onClick={() => onOpenGoal(goal)}
+            className={`truncate rounded-md border border-l-4 px-1 text-left text-[10px] ${toneClass("goal")}`}
+          >
             Q{goal.quarter} {goal.title}
           </button>
         ))}

@@ -221,9 +221,7 @@ def confirm_outbound(body: OutboundBody, request: Request) -> dict:
 
     try:
         with tenant_connection(database_url, user.tenant_id) as conn:
-            result = OwnerSend(ConsentRepository(conn), MessageRepository(conn)).confirm(
-                user.role, body.channel, body.address, body.body, body.confirm
-            )
+            result = OwnerSend(ConsentRepository(conn), MessageRepository(conn)).confirm(user.role, body.channel, body.address, body.body, body.confirm)
     except AssistantForbidden as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     except AssistantRejected as exc:

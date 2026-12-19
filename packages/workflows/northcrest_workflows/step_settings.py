@@ -46,11 +46,7 @@ class StepSettings:
         diagram = _diagram(node_key)
         saved = self._rows(workflow_id, node_key)
         known = {step.id for step in diagram.steps}
-        edges = [
-            {"source": source, "target": target, "label": label}
-            for source, target, label in edges_for(node_key)
-            if source in known and target in known
-        ]
+        edges = [{"source": source, "target": target, "label": label} for source, target, label in edges_for(node_key) if source in known and target in known]
         return {
             "node_key": diagram.node_key,
             "name": diagram.name,

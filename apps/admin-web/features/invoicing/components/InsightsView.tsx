@@ -3,8 +3,18 @@
 import { Button } from "@/components/ui/button";
 import type { DiscountOffer } from "../finance";
 import { usd } from "../format";
+import {
+  type Aging,
+  type Anomaly,
+  BUCKETS,
+  type Go,
+  type Kpi,
+  type Ref,
+  type SlowPayer,
+  type SummaryLine,
+  type TrendMonth,
+} from "../insights";
 import { DiscountPanel } from "./DiscountPanel";
-import { type Aging, type Anomaly, BUCKETS, type Go, type Kpi, type Ref, type SlowPayer, type SummaryLine, type TrendMonth } from "../insights";
 
 type Open = (kind: "customer" | "supplier", id: string) => void;
 
@@ -19,7 +29,12 @@ export type InsightsData = {
   discounts: { offers: DiscountOffer[]; missed: number; potential: number };
 };
 
-export function InsightsView({ data, onOpen, onGo, onOpenBill }: { data: InsightsData; onOpen: Open; onGo: (go: Go) => void; onOpenBill: (id: string) => void }) {
+export function InsightsView({
+  data,
+  onOpen,
+  onGo,
+  onOpenBill,
+}: { data: InsightsData; onOpen: Open; onGo: (go: Go) => void; onOpenBill: (id: string) => void }) {
   return (
     <div className="space-y-8">
       <section aria-label="Summary">
@@ -34,7 +49,9 @@ export function InsightsView({ data, onOpen, onGo, onOpenBill }: { data: Insight
             </li>
           ))}
         </ul>
-        <p className="mt-1 text-xs text-muted">Written from your invoices by fixed rules, not guessed. Each line opens the records it is based on.</p>
+        <p className="mt-1 text-xs text-muted">
+          Written from your invoices by fixed rules, not guessed. Each line opens the records it is based on.
+        </p>
       </section>
 
       <section aria-label="Key numbers">
@@ -43,7 +60,9 @@ export function InsightsView({ data, onOpen, onGo, onOpenBill }: { data: Insight
           {data.kpis.map((kpi) => (
             <li key={kpi.key} className="raised flex flex-col rounded-2xl p-4">
               <span className="text-xs text-muted">{kpi.label}</span>
-              <span className="mt-1 text-2xl font-semibold tabular-nums">{kpi.value === null ? "Not enough data" : kpi.unit === "days" ? `${kpi.value} days` : usd(kpi.value)}</span>
+              <span className="mt-1 text-2xl font-semibold tabular-nums">
+                {kpi.value === null ? "Not enough data" : kpi.unit === "days" ? `${kpi.value} days` : usd(kpi.value)}
+              </span>
               <details className="mt-2 text-xs text-muted">
                 <summary className="cursor-pointer min-h-8 py-1">How this is worked out</summary>
                 <p className="mb-2">{kpi.how}</p>
@@ -52,10 +71,17 @@ export function InsightsView({ data, onOpen, onGo, onOpenBill }: { data: Insight
             </li>
           ))}
         </ul>
-        <p className="mt-1 text-xs text-muted">Gross margin, burn and runway are on the Profit tab. They use your approved costs, and runway needs the cash you type.</p>
+        <p className="mt-1 text-xs text-muted">
+          Gross margin, burn and runway are on the Profit tab. They use your approved costs, and runway needs the cash you type.
+        </p>
       </section>
 
-      <DiscountPanel offers={data.discounts.offers} missed={data.discounts.missed} potential={data.discounts.potential} onOpen={onOpenBill} />
+      <DiscountPanel
+        offers={data.discounts.offers}
+        missed={data.discounts.missed}
+        potential={data.discounts.potential}
+        onOpen={onOpenBill}
+      />
 
       <Trend months={data.trend} onOpen={onOpen} />
 
@@ -65,7 +91,9 @@ export function InsightsView({ data, onOpen, onGo, onOpenBill }: { data: Insight
       <section aria-label="Slow payers">
         <h2 className="mb-2 text-sm font-medium">Customers who pay late</h2>
         {data.slow.length === 0 ? (
-          <p className="rounded-2xl border border-line px-4 py-3 text-sm text-muted">No customer is paying a week or more late on average.</p>
+          <p className="rounded-2xl border border-line px-4 py-3 text-sm text-muted">
+            No customer is paying a week or more late on average.
+          </p>
         ) : (
           <ul className="divide-y divide-line rounded-2xl border border-line">
             {data.slow.map((payer) => (
@@ -95,8 +123,15 @@ export function InsightsView({ data, onOpen, onGo, onOpenBill }: { data: Insight
               <li key={`${item.kind}-${item.id}`} className="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium">
-                    {item.who} <span className="text-xs font-normal text-muted">{item.number || "No number"} · {usd(item.amount)}</span>
-                    <span className={`ml-2 rounded-full border px-2 py-0.5 text-[10px] ${item.severity === "high" ? "border-ink" : "border-dashed border-line text-muted"}`}>{item.severity === "high" ? "Look first" : "Look"}</span>
+                    {item.who}{" "}
+                    <span className="text-xs font-normal text-muted">
+                      {item.number || "No number"} · {usd(item.amount)}
+                    </span>
+                    <span
+                      className={`ml-2 rounded-full border px-2 py-0.5 text-[10px] ${item.severity === "high" ? "border-ink" : "border-dashed border-line text-muted"}`}
+                    >
+                      {item.severity === "high" ? "Look first" : "Look"}
+                    </span>
                   </p>
                   <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs text-muted">
                     {item.reasons.map((reason) => (
@@ -143,13 +178,18 @@ function Trend({ months, onOpen }: { months: TrendMonth[]; onOpen: Open }) {
           <li key={item.month} className="flex flex-col items-center">
             <span className="text-[11px] tabular-nums text-muted">{usd(item.amount)}</span>
             <span className="flex h-20 w-full items-end">
-              <span className={`w-full rounded-t-md ${index === months.length - 1 ? "border border-dashed border-ink" : "bg-ink"}`} style={{ height: `${Math.max(2, (item.amount / top) * 100)}%` }} />
+              <span
+                className={`w-full rounded-t-md ${index === months.length - 1 ? "border border-dashed border-ink" : "bg-ink"}`}
+                style={{ height: `${Math.max(2, (item.amount / top) * 100)}%` }}
+              />
             </span>
             <span className="text-[11px] text-muted">{item.label.slice(0, 3)}</span>
           </li>
         ))}
       </ol>
-      <p className="mt-1 text-xs text-muted">The dashed bar is this month so far. Revenue here means invoices you issued, whether or not they are paid.</p>
+      <p className="mt-1 text-xs text-muted">
+        The dashed bar is this month so far. Revenue here means invoices you issued, whether or not they are paid.
+      </p>
       <details className="mt-1 text-xs text-muted">
         <summary className="min-h-8 cursor-pointer py-1">Invoices behind each month</summary>
         {months.map((item) => (
@@ -197,7 +237,10 @@ function AgingTable({ title, aging, onOpen }: { title: string; aging: Aging; onO
                     </details>
                   </td>
                   {row.amounts.map((amount, index) => (
-                    <td key={BUCKETS[index]} className={`px-2 py-2 text-right tabular-nums ${amount === 0 ? "text-muted" : index > 1 ? "font-semibold" : ""}`}>
+                    <td
+                      key={BUCKETS[index]}
+                      className={`px-2 py-2 text-right tabular-nums ${amount === 0 ? "text-muted" : index > 1 ? "font-semibold" : ""}`}
+                    >
                       {amount === 0 ? "–" : usd(amount)}
                     </td>
                   ))}

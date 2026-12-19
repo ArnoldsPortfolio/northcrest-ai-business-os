@@ -1,6 +1,6 @@
 // Finance insights worked out from the invoice lists. Pure functions: the same rows always give the same answer,
 // and every figure carries the invoices behind it so a person can check it.
-import { addDays, daysBetween, OPEN_CUSTOMER } from "./engine";
+import { OPEN_CUSTOMER, addDays, daysBetween } from "./engine";
 import type { BankLine, ComplianceItem, Expense, Payable, Receivable, ReviewItem, Section } from "./types";
 
 export type Ref = { kind: "customer" | "supplier"; id: string; label: string; amount: number };
@@ -13,9 +13,20 @@ const median = (values: number[]) => {
   const mid = Math.floor(sorted.length / 2);
   return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 };
-const usdText = (value: number) => value.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: value % 1 === 0 ? 0 : 2 });
-const invoiceRef = (row: Receivable, amount = row.balance): Ref => ({ kind: "customer", id: row.id, label: `${row.number} ${row.customer}`.trim(), amount });
-const billRef = (bill: Payable): Ref => ({ kind: "supplier", id: bill.id, label: `${bill.number || "No number"} ${bill.supplier}`.trim(), amount: bill.amount });
+const usdText = (value: number) =>
+  value.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: value % 1 === 0 ? 0 : 2 });
+const invoiceRef = (row: Receivable, amount = row.balance): Ref => ({
+  kind: "customer",
+  id: row.id,
+  label: `${row.number} ${row.customer}`.trim(),
+  amount,
+});
+const billRef = (bill: Payable): Ref => ({
+  kind: "supplier",
+  id: bill.id,
+  label: `${bill.number || "No number"} ${bill.supplier}`.trim(),
+  amount: bill.amount,
+});
 
 // aging ---------------------------------------------------------------------------
 
@@ -42,16 +53,38 @@ function age(entries: { name: string; amount: number; daysLate: number; ref: Ref
 }
 
 export function agingReceivables(rows: Receivable[]): Aging {
-  return age(openInvoices(rows).map((row) => ({ name: row.customer || "No customer", amount: row.balance, daysLate: row.daysOverdue, ref: invoiceRef(row) })));
+  return age(
+    openInvoices(rows).map((row) => ({
+      name: row.customer || "No customer",
+      amount: row.balance,
+      daysLate: row.daysOverdue,
+      ref: invoiceRef(row),
+    })),
+  );
 }
 
 export function agingPayables(rows: Payable[]): Aging {
-  return age(unpaidBills(rows).map((row) => ({ name: row.supplier || "Unknown supplier", amount: row.amount, daysLate: row.daysOverdue, ref: billRef(row) })));
+  return age(
+    unpaidBills(rows).map((row) => ({
+      name: row.supplier || "Unknown supplier",
+      amount: row.amount,
+      daysLate: row.daysOverdue,
+      ref: billRef(row),
+    })),
+  );
 }
 
 // slow payers -----------------------------------------------------------------------
 
-export type SlowPayer = { customer: string; invoices: number; averageLate: number; lateShare: number; openBalance: number; reason: string; refs: Ref[] };
+export type SlowPayer = {
+  customer: string;
+  invoices: number;
+  averageLate: number;
+  lateShare: number;
+  openBalance: number;
+  reason: string;
+  refs: Ref[];
+};
 
 /** Days after the due date that each customer has paid, from invoices that are already paid. Negative means early. */
 export function paymentHabits(rows: Receivable[]) {
@@ -118,7 +151,11 @@ export function buildKpis(receivables: Receivable[], payables: Payable[], today:
     {
       key: "collect",
       label: "Average days from invoice to payment",
-      value: collected.length ? Math.round(collected.reduce((total, row) => total + daysBetween(row.issuedOn as string, row.paidOn as string), 0) / collected.length) : null,
+      value: collected.length
+        ? Math.round(
+            collected.reduce((total, row) => total + daysBetween(row.issuedOn as string, row.paidOn as string), 0) / collected.length,
+          )
+        : null,
       unit: "days",
       how: `The average over ${collected.length} paid invoice${collected.length === 1 ? "" : "s"}: payment date minus the date it was issued.`,
       refs: collected.map((row) => invoiceRef(row, row.total)),
@@ -171,7 +208,16 @@ function revenueTrend(receivables: Receivable[], today: string): TrendMonth[] {
 
 export type ForecastOptions = { lateDays: number; delayBillDays: number; includeDisputed: boolean; opening: number | null };
 export type ForecastItem = Ref & { on: string; why: string };
-export type ForecastWeek = { index: number; start: string; end: string; inflow: number; outflow: number; net: number; running: number | null; items: ForecastItem[] };
+export type ForecastWeek = {
+  index: number;
+  start: string;
+  end: string;
+  inflow: number;
+  outflow: number;
+  net: number;
+  running: number | null;
+  items: ForecastItem[];
+};
 export type Left = Ref & { reason: string };
 export type Forecast = {
   weeks: ForecastWeek[];
@@ -188,7 +234,16 @@ export const DEFAULT_FORECAST: ForecastOptions = { lateDays: 0, delayBillDays: 0
 
 export function buildForecast(receivables: Receivable[], payables: Payable[], today: string, options: ForecastOptions): Forecast {
   const habits = paymentHabits(receivables);
-  const weeks: ForecastWeek[] = Array.from({ length: WEEKS }, (_, index) => ({ index, start: addDays(today, index * 7), end: addDays(today, index * 7 + 6), inflow: 0, outflow: 0, net: 0, running: null, items: [] }));
+  const weeks: ForecastWeek[] = Array.from({ length: WEEKS }, (_, index) => ({
+    index,
+    start: addDays(today, index * 7),
+    end: addDays(today, index * 7 + 6),
+    inflow: 0,
+    outflow: 0,
+    net: 0,
+    running: null,
+    items: [],
+  }));
   const left: Left[] = [];
   const place = (item: ForecastItem, direction: "in" | "out") => {
     const week = weeks[Math.floor(daysBetween(today, item.on) / 7)];
@@ -260,7 +315,16 @@ export function buildForecast(receivables: Receivable[], payables: Payable[], to
 
 // anomalies ----------------------------------------------------------------------------------
 
-export type Anomaly = { kind: "customer" | "supplier"; id: string; who: string; number: string; amount: number; severity: "high" | "medium"; reasons: string[]; unusual: boolean };
+export type Anomaly = {
+  kind: "customer" | "supplier";
+  id: string;
+  who: string;
+  number: string;
+  amount: number;
+  severity: "high" | "medium";
+  reasons: string[];
+  unusual: boolean;
+};
 
 export function findAnomalies(receivables: Receivable[], payables: Payable[]): Anomaly[] {
   const found: Anomaly[] = [];
@@ -268,11 +332,19 @@ export function findAnomalies(receivables: Receivable[], payables: Payable[]): A
     const reasons: string[] = [];
     let unusual = false;
     const name = bill.supplier.trim().toLowerCase();
-    const earlier = payables.filter((other) => other.id !== bill.id && other.supplier.trim().toLowerCase() === name && other.amount > 0 && (other.receivedOn ?? "") <= (bill.receivedOn ?? ""));
+    const earlier = payables.filter(
+      (other) =>
+        other.id !== bill.id &&
+        other.supplier.trim().toLowerCase() === name &&
+        other.amount > 0 &&
+        (other.receivedOn ?? "") <= (bill.receivedOn ?? ""),
+    );
     if (name && earlier.length >= 2) {
       const usual = median(earlier.map((other) => other.amount));
       if (bill.amount >= usual * 2 && bill.amount - usual >= 200) {
-        reasons.push(`The amount is ${(bill.amount / usual).toFixed(1)} times what ${bill.supplier} usually bills (${usdText(round(usual))}, from ${earlier.length} earlier invoices).`);
+        reasons.push(
+          `The amount is ${(bill.amount / usual).toFixed(1)} times what ${bill.supplier} usually bills (${usdText(round(usual))}, from ${earlier.length} earlier invoices).`,
+        );
         unusual = true;
       }
     }
@@ -281,11 +353,31 @@ export function findAnomalies(receivables: Receivable[], payables: Payable[]): A
       unusual = true;
     }
     for (const flag of bill.flags) if (flag.key === "duplicate" || flag.key === "mismatch") reasons.push(`${flag.label}: ${flag.detail}`);
-    if (reasons.length) found.push({ kind: "supplier", id: bill.id, who: bill.supplier || "Unknown supplier", number: bill.number, amount: bill.amount, severity: reasons.length > 1 || bill.amount >= 1000 ? "high" : "medium", reasons, unusual });
+    if (reasons.length)
+      found.push({
+        kind: "supplier",
+        id: bill.id,
+        who: bill.supplier || "Unknown supplier",
+        number: bill.number,
+        amount: bill.amount,
+        severity: reasons.length > 1 || bill.amount >= 1000 ? "high" : "medium",
+        reasons,
+        unusual,
+      });
   }
   for (const row of openInvoices(receivables)) {
     const failed = row.flags.find((flag) => flag.key === "failed_payment");
-    if (failed) found.push({ kind: "customer", id: row.id, who: row.customer, number: row.number, amount: row.balance, severity: "medium", reasons: [`${failed.label}: ${failed.detail}`], unusual: false });
+    if (failed)
+      found.push({
+        kind: "customer",
+        id: row.id,
+        who: row.customer,
+        number: row.number,
+        amount: row.balance,
+        severity: "medium",
+        reasons: [`${failed.label}: ${failed.detail}`],
+        unusual: false,
+      });
   }
   return found.sort((a, b) => (a.severity === b.severity ? b.amount - a.amount : a.severity === "high" ? -1 : 1));
 }
@@ -299,7 +391,13 @@ export type Close = { tasks: CloseTask[]; done: number; variances: Variance[]; m
 
 const people = (names: string[]) => [...new Set(names.filter(Boolean))].join(", ") || "Unassigned";
 
-export function buildClose(receivables: Receivable[], payables: Payable[], review: ReviewItem[], today: string, extras: { expenses?: Expense[]; compliance?: ComplianceItem[]; bank?: BankLine[] } = {}): Close {
+export function buildClose(
+  receivables: Receivable[],
+  payables: Payable[],
+  review: ReviewItem[],
+  today: string,
+  extras: { expenses?: Expense[]; compliance?: ComplianceItem[]; bank?: BankLine[] } = {},
+): Close {
   const make = (key: string, label: string, why: string, rows: { amount: number; owner: string }[], go: Go): CloseTask => ({
     key,
     label,
@@ -315,30 +413,111 @@ export function buildClose(receivables: Receivable[], payables: Payable[], revie
   const flagged = (keys: string[]) => (row: Receivable | Payable) => row.flags.some((flag) => keys.includes(flag.key));
   const payments = review.filter((item) => item.kind === "payment");
   const tasks = [
-    make("payments", "Match incoming payments to invoices", "A payment with no invoice cannot be counted as received.", payments.map((item) => ({ amount: item.amount, owner: item.owner || "Owner" })), { section: "review" }),
-    make("approve", "Approve or reject supplier invoices", "Bills that no one has approved cannot be scheduled for payment.", payables.filter((row) => row.state === "awaiting_approval").map(bill), { section: "suppliers", filter: "awaiting_approval" }),
-    make("stale", "Mark bills paid that are past their payment date", "The books show a bill as unpaid after its scheduled date has passed.", payables.filter((row) => row.state !== "paid" && row.scheduledFor && row.scheduledFor < today).map(bill), { section: "suppliers", filter: "scheduled" }),
-    make("flags", "Clear duplicate and mismatch flags", "A person decides whether each flagged bill is real.", payables.filter(flagged(["duplicate", "mismatch"])).map(bill), { section: "suppliers", filter: "attention" }),
-    make("disputes", "Settle disputed customer invoices", "A disputed amount may not be collected.", receivables.filter((row) => row.state === "disputed").map(customer), { section: "customers", filter: "disputed" }),
-    make("missing", "Fill in missing details", "Invoices without a customer, due date or amount cannot be reported on.", [...receivables.filter(flagged(["missing_info"])).map(customer), ...payables.filter(flagged(["missing_info"])).map(bill)], { section: "review" }),
-    make("drafts", "Send or delete draft invoices", "Work that is billed to no one is missing from revenue.", receivables.filter((row) => row.state === "draft").map(customer), { section: "customers", filter: "draft" }),
-    make("late", "Chase invoices more than 30 days late", "These are the least likely to be paid without a call.", receivables.filter((row) => row.daysOverdue > 30 && row.state !== "disputed").map(customer), { section: "customers", filter: "overdue" }),
-    make("expenses", "Approve or reject expenses", "An expense that no one has approved is not counted in your costs.", (extras.expenses ?? []).filter((row) => row.status === "submitted").map((row) => ({ amount: row.amount, owner: "Owner" })), { section: "expenses", filter: "submitted" }),
-    make("bank", "Match bank lines to records", "A bank line with no record behind it cannot be counted or explained.", (extras.bank ?? []).filter((row) => row.status === "unmatched").map((row) => ({ amount: Math.abs(row.amount), owner: "Owner" })), { section: "bank", filter: "unmatched" }),
-    make("compliance", "Tax and compliance dates due in the next 30 days", "Dates you entered that are overdue or close. Confirm each with your accountant.", (extras.compliance ?? []).filter((row) => !row.done && row.dueOn <= addDays(today, 30)).map(() => ({ amount: 0, owner: "Owner" })), { section: "close" }),
-    make("unusual", "Look at unusual bills", "The amount is far from what the supplier usually bills.", findAnomalies([], payables).filter((item) => item.unusual).map((item) => ({ amount: item.amount, owner: "Owner" })), { section: "insights" }),
+    make(
+      "payments",
+      "Match incoming payments to invoices",
+      "A payment with no invoice cannot be counted as received.",
+      payments.map((item) => ({ amount: item.amount, owner: item.owner || "Owner" })),
+      { section: "review" },
+    ),
+    make(
+      "approve",
+      "Approve or reject supplier invoices",
+      "Bills that no one has approved cannot be scheduled for payment.",
+      payables.filter((row) => row.state === "awaiting_approval").map(bill),
+      { section: "suppliers", filter: "awaiting_approval" },
+    ),
+    make(
+      "stale",
+      "Mark bills paid that are past their payment date",
+      "The books show a bill as unpaid after its scheduled date has passed.",
+      payables.filter((row) => row.state !== "paid" && row.scheduledFor && row.scheduledFor < today).map(bill),
+      { section: "suppliers", filter: "scheduled" },
+    ),
+    make(
+      "flags",
+      "Clear duplicate and mismatch flags",
+      "A person decides whether each flagged bill is real.",
+      payables.filter(flagged(["duplicate", "mismatch"])).map(bill),
+      { section: "suppliers", filter: "attention" },
+    ),
+    make(
+      "disputes",
+      "Settle disputed customer invoices",
+      "A disputed amount may not be collected.",
+      receivables.filter((row) => row.state === "disputed").map(customer),
+      { section: "customers", filter: "disputed" },
+    ),
+    make(
+      "missing",
+      "Fill in missing details",
+      "Invoices without a customer, due date or amount cannot be reported on.",
+      [...receivables.filter(flagged(["missing_info"])).map(customer), ...payables.filter(flagged(["missing_info"])).map(bill)],
+      { section: "review" },
+    ),
+    make(
+      "drafts",
+      "Send or delete draft invoices",
+      "Work that is billed to no one is missing from revenue.",
+      receivables.filter((row) => row.state === "draft").map(customer),
+      { section: "customers", filter: "draft" },
+    ),
+    make(
+      "late",
+      "Chase invoices more than 30 days late",
+      "These are the least likely to be paid without a call.",
+      receivables.filter((row) => row.daysOverdue > 30 && row.state !== "disputed").map(customer),
+      { section: "customers", filter: "overdue" },
+    ),
+    make(
+      "expenses",
+      "Approve or reject expenses",
+      "An expense that no one has approved is not counted in your costs.",
+      (extras.expenses ?? []).filter((row) => row.status === "submitted").map((row) => ({ amount: row.amount, owner: "Owner" })),
+      { section: "expenses", filter: "submitted" },
+    ),
+    make(
+      "bank",
+      "Match bank lines to records",
+      "A bank line with no record behind it cannot be counted or explained.",
+      (extras.bank ?? []).filter((row) => row.status === "unmatched").map((row) => ({ amount: Math.abs(row.amount), owner: "Owner" })),
+      { section: "bank", filter: "unmatched" },
+    ),
+    make(
+      "compliance",
+      "Tax and compliance dates due in the next 30 days",
+      "Dates you entered that are overdue or close. Confirm each with your accountant.",
+      (extras.compliance ?? []).filter((row) => !row.done && row.dueOn <= addDays(today, 30)).map(() => ({ amount: 0, owner: "Owner" })),
+      { section: "close" },
+    ),
+    make(
+      "unusual",
+      "Look at unusual bills",
+      "The amount is far from what the supplier usually bills.",
+      findAnomalies([], payables)
+        .filter((item) => item.unusual)
+        .map((item) => ({ amount: item.amount, owner: "Owner" })),
+      { section: "insights" },
+    ),
   ];
   const trend = revenueTrend(receivables, today);
   const keys = monthKeys(today);
   const bills = keys.map((month) => sum(payables.filter((row) => row.receivedOn?.startsWith(month)).map((row) => row.amount)));
   const last = trend.length - 2;
   const variances: Variance[] = [];
-  for (const [label, series] of [["Invoiced", trend.map((item) => item.amount)], ["Bills received", bills]] as const) {
+  for (const [label, series] of [
+    ["Invoiced", trend.map((item) => item.amount)],
+    ["Bills received", bills],
+  ] as const) {
     const now = series[last];
     const before = series[last - 1];
     if (before > 0 && Math.abs(now - before) >= 500 && Math.abs(now - before) / before >= 0.25) {
       const change = Math.round(((now - before) / before) * 100);
-      variances.push({ label, change, text: `${label} went ${change > 0 ? "up" : "down"} ${Math.abs(change)}% last month: ${usdText(before)} to ${usdText(now)}. Check that nothing is missing or counted twice.` });
+      variances.push({
+        label,
+        change,
+        text: `${label} went ${change > 0 ? "up" : "down"} ${Math.abs(change)}% last month: ${usdText(before)} to ${usdText(now)}. Check that nothing is missing or counted twice.`,
+      });
     }
   }
   return { tasks, done: tasks.filter((task) => task.done).length, variances, month: trend[last].label };
@@ -348,7 +527,13 @@ export function buildClose(receivables: Receivable[], payables: Payable[], revie
 
 export type SummaryLine = { text: string; go: Go; source: string };
 
-export function buildSummary(receivables: Receivable[], payables: Payable[], review: ReviewItem[], forecast: Forecast, today: string): { title: string; lines: SummaryLine[] } {
+export function buildSummary(
+  receivables: Receivable[],
+  payables: Payable[],
+  review: ReviewItem[],
+  forecast: Forecast,
+  today: string,
+): { title: string; lines: SummaryLine[] } {
   const open = openInvoices(receivables);
   const late = open.filter((row) => row.daysOverdue > 0);
   const oldest = [...late].sort((a, b) => b.daysOverdue - a.daysOverdue)[0];
@@ -368,14 +553,21 @@ export function buildSummary(receivables: Receivable[], payables: Payable[], rev
       source: `${unpaid.length} supplier bills`,
     },
   ];
-  if (slow) lines.push({ text: `${slow.customer} pays about ${slow.averageLate} days late on average and owes ${usdText(slow.openBalance)} now.`, go: { section: "insights" }, source: `${slow.invoices} paid invoices` });
+  if (slow)
+    lines.push({
+      text: `${slow.customer} pays about ${slow.averageLate} days late on average and owes ${usdText(slow.openBalance)} now.`,
+      go: { section: "insights" },
+      source: `${slow.invoices} paid invoices`,
+    });
   lines.push({
     text: `Over the next 13 weeks, ${usdText(forecast.inflow)} is expected in and ${usdText(forecast.outflow)} out, a net of ${usdText(forecast.net)}. This covers only invoices and bills you already have.`,
     go: { section: "forecast" },
     source: "13-week forecast",
   });
   lines.push({
-    text: review.length ? `${review.length} item${review.length === 1 ? "" : "s"} need a person to decide. Nothing in the queue is resolved automatically.` : "Nothing is waiting for a person to decide.",
+    text: review.length
+      ? `${review.length} item${review.length === 1 ? "" : "s"} need a person to decide. Nothing in the queue is resolved automatically.`
+      : "Nothing is waiting for a person to decide.",
     go: { section: "review" },
     source: "review queue",
   });

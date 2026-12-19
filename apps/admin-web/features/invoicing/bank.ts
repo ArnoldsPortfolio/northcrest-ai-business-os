@@ -5,7 +5,16 @@ import type { BankKind } from "./types";
 
 export const FAR_DAYS = 45;
 export type ParsedLine = { postedOn: string; description: string; amount: number };
-export type Pool = { kind: BankKind; id: string; sign: 1 | -1; cents: number; on: string | null; name: string; label: string; open: boolean };
+export type Pool = {
+  kind: BankKind;
+  id: string;
+  sign: 1 | -1;
+  cents: number;
+  on: string | null;
+  name: string;
+  label: string;
+  open: boolean;
+};
 export type Decision = { record: Pool | null; reason: string };
 
 const DATE = /^(\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}\/\d{4})$/;
@@ -65,7 +74,10 @@ function readLine(line: string): ParsedLine | string {
 export function parseStatement(text: string): { lines: ParsedLine[]; skipped: { line: string; reason: string }[] } {
   const lines: ParsedLine[] = [];
   const skipped: { line: string; reason: string }[] = [];
-  const rows = text.split("\n").map((row) => row.trim()).filter(Boolean);
+  const rows = text
+    .split("\n")
+    .map((row) => row.trim())
+    .filter(Boolean);
   rows.forEach((row, index) => {
     const read = readLine(row);
     if (typeof read === "string") {
@@ -96,7 +108,8 @@ export function decide(line: ParsedLine, pool: Pool[], taken: { kind: string | n
   if (found.length === 0) return { record: null, reason: "No open record has exactly this amount." };
   if (found.length === 1) {
     const gap = found[0].on ? Math.abs(daysBetween(found[0].on, line.postedOn)) : null;
-    if (gap !== null && gap > FAR_DAYS) return { record: null, reason: `One record has this amount, but its date is ${gap} days from this line.` };
+    if (gap !== null && gap > FAR_DAYS)
+      return { record: null, reason: `One record has this amount, but its date is ${gap} days from this line.` };
     return { record: found[0], reason: "Exact amount, and the only open record with it." };
   }
   const named = found.filter((r) => namesIt(line.description, r.name));
