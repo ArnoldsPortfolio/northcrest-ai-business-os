@@ -4,11 +4,13 @@ from datetime import datetime, time, timedelta, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import Response
 from northcrest_adapters.action_log import PostgresActionLog
 from northcrest_adapters.briefing_email import PostgresBriefingEmail
 from northcrest_adapters.briefing_store import ensure_briefing
 from northcrest_adapters.insights_read import PostgresInsights, clean_vendor
 from northcrest_assistant import insights
+from northcrest_db.export_store import PostgresDataExport
 from northcrest_db.session import tenant_connection
 from pydantic import BaseModel
 
@@ -165,3 +167,25 @@ def end_vendor(vendor_id: str, request: Request) -> dict:
         if not PostgresInsights(conn).end_vendor(vendor_id):
             raise HTTPException(status_code=404, detail="Not found")
     return {"ended": True}
+
+
+@router.get("/export")
+def export_data(request: Request) -> Response:
+    """The owner downloads everything the company holds as one ZIP of CSV files, and the download is written to the ledger."""
+    user, url = _owner(request)
+    with tenant_connection(url, user.tenant_id) as conn:
+        data, counts = PostgresDataExport(conn).build_zip()
+        PostgresActionLog(conn).record(
+            {
+                "tool": "export_data",
+                "level": 3,
+                "approval": "owner_request",
+                "summary": "Downloaded all company data",
+                "args": {"files": counts},
+                "state": "completed",
+                "actor": user.user_id,
+                "agent_key": "owner",
+            }
+        )
+    name = f"northcrest-export-{datetime.now(timezone.utc):%Y-%m-%d}.zip"
+    return Response(data, media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})

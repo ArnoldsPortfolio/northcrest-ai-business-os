@@ -36,6 +36,7 @@ A web desk (and an iPhone shell) for the owner and office staff of a service com
 - **Forms** (`/marketing`): create a public lead form, copy the link or an iframe embed. Each answer becomes a lead in Sales tagged with the form's source; a hidden spam field and a daily cap protect it; an optional "send me news and offers" box adds the person to the email list.
 - **Email campaigns** (`/marketing`): add people who agreed to hear from you (the owner ticks that they did), write a campaign, send yourself a test, then send in batches of 100. Every email carries the company name, the mailing address, and a one-click unsubscribe; sending stays off until a mailing address is saved and email is set up. Someone who unsubscribes stays off the list. Legal wording stays a marked placeholder for review.
 - **Model use** (Insights page, owner only): measured tokens in and out per chat turn, and model calls per turn, for the last 7 days.
+- **Download my data** (Settings, owner only): one ZIP of CSV files with contacts, leads, quotes, jobs, invoices, payments and more. Passwords, tokens and deleted records are left out, and each download is written to the action ledger.
 - **Guided tour**: a "Take a quick tour" button on Home walks through the places each role can open.
 
 ### Sales and leads

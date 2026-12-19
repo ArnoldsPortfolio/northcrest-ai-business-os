@@ -100,6 +100,23 @@ export default function SettingsPage() {
           →
         </span>
       </Link>
+      {session.role === "owner" ? (
+        <a
+          href="/api/backend/v1/insights/export"
+          download
+          className="glass-tile flex items-center justify-between gap-3 rounded-3xl p-5 transition-transform duration-200 hover:-translate-y-0.5"
+        >
+          <span>
+            <span className="block text-base font-medium text-ink">Download my data</span>
+            <span className="block text-sm text-muted">
+              One ZIP of spreadsheets with your contacts, leads, jobs, invoices and payments.
+            </span>
+          </span>
+          <span aria-hidden className="text-muted">
+            ↓
+          </span>
+        </a>
+      ) : null}
       <PhoneNotifications />
       <DepartmentSettings />
       <p className="rounded-2xl border border-ink/30 bg-[var(--card)] p-4 text-sm">
