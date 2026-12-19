@@ -336,7 +336,7 @@ function DepartmentOff({
         <button
           type="button"
           disabled={pending}
-          className="rounded-full bg-ink px-3 py-1.5 text-sm text-paper disabled:opacity-50"
+          className="rounded-full bg-accent px-3 py-1.5 text-sm text-white disabled:opacity-50"
           onClick={onEnable}
         >
           Turn on {name}

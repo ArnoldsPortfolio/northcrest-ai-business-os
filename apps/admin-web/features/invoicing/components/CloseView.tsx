@@ -50,7 +50,7 @@ export function CloseView({
           <li key={task.key} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
             <span
               aria-hidden
-              className={`flex size-5 shrink-0 items-center justify-center rounded-full border text-[11px] ${task.done ? "border-ink bg-ink text-paper" : "border-line"}`}
+              className={`flex size-5 shrink-0 items-center justify-center rounded-full border text-[11px] ${task.done ? "border-accent bg-accent text-white" : "border-line"}`}
             >
               {task.done ? "✓" : ""}
             </span>

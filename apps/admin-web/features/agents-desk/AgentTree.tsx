@@ -58,7 +58,7 @@ function AgentTreeRow({
         onClick={() => choose(row, onSelect, onToggle)}
         className={cn(
           "flex w-full items-center gap-2 rounded-xl border border-line px-3 py-2 text-left text-sm",
-          selected ? "bg-ink text-paper" : "bg-paper text-ink",
+          selected ? "bg-accent text-white" : "bg-paper text-ink",
           row.enabled ? "" : "opacity-60",
         )}
       >

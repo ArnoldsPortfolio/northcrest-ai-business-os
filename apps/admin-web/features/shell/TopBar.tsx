@@ -34,7 +34,7 @@ export function TopBar({ onOpenPalette }: { onOpenPalette: () => void }) {
         <Menu.Root>
           <Menu.Trigger
             aria-label={`Account menu for ${session.userName}`}
-            className="grid h-11 w-11 place-items-center rounded-2xl bg-ink text-xs font-bold text-paper shadow-[inset_0_1px_0_rgb(var(--bg)/0.35),0_4px_10px_rgb(0_0_0/0.4)] xl:h-9 xl:w-9"
+            className="grid h-11 w-11 place-items-center rounded-2xl bg-accent text-xs font-bold text-white shadow-[inset_0_1px_0_rgb(var(--bg)/0.35),0_4px_10px_rgb(0_0_0/0.4)] xl:h-9 xl:w-9"
           >
             {initials}
           </Menu.Trigger>

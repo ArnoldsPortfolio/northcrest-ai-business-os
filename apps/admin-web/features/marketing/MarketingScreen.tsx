@@ -17,7 +17,7 @@ import {
 } from "./marketing";
 
 const BOX = "rounded-xl border border-ink/25 bg-transparent px-3 py-2 text-sm text-ink";
-const BUTTON = "rounded-xl bg-ink px-4 py-2 text-sm font-bold text-paper disabled:opacity-40";
+const BUTTON = "rounded-xl bg-accent px-4 py-2 text-sm font-bold text-white disabled:opacity-40";
 
 /** Lead forms that feed Sales, and simple email campaigns to people who agreed to hear from you. */
 export function MarketingScreen() {

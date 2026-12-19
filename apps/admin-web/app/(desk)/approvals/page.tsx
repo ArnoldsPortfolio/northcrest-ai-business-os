@@ -65,7 +65,7 @@ function PendingCard({ item, onAnswer }: { item: PendingAction; onAnswer: Answer
         <button
           type="button"
           onClick={() => onAnswer(item.id, "confirm", editing ? changedFields(original, draft) : undefined)}
-          className="inline-flex h-9 items-center gap-1.5 rounded-full bg-ink px-4 text-xs text-paper"
+          className="inline-flex h-9 items-center gap-1.5 rounded-full bg-accent px-4 text-xs text-white"
         >
           <Check size={14} aria-hidden /> {editing ? "Approve with changes" : "Approve"}
         </button>

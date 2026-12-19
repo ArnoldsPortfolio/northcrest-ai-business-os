@@ -75,7 +75,7 @@ export function ExpensesView({
               type="button"
               aria-pressed={filter === item.id}
               onClick={() => onFilter(item.id)}
-              className={`min-h-9 shrink-0 whitespace-nowrap rounded-full border px-3 text-xs ${filter === item.id ? "border-ink bg-ink text-paper" : "border-line text-muted hover:text-ink"}`}
+              className={`min-h-9 shrink-0 whitespace-nowrap rounded-full border px-3 text-xs ${filter === item.id ? "border-accent bg-accent text-white" : "border-line text-muted hover:text-ink"}`}
             >
               {item.label} <span className="opacity-70">{counts[item.id]}</span>
             </button>

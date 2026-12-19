@@ -20,11 +20,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             __html: "try{if(localStorage.getItem('nc-theme')==='light')document.documentElement.classList.remove('dark')}catch(e){}",
           }}
         />
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560;9..144,640&family=Outfit:wght@380;520;640&display=swap"
-          rel="stylesheet"
-        />
       </head>
       <body>
         <TextScale />

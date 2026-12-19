@@ -2,31 +2,36 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Black and white only. Channels are space-separated RGB so Tailwind opacity modifiers work. */
+/* Apple-style system palette. Channels are space-separated RGB so Tailwind opacity modifiers work.
+   Light: grouped gray page with white cards. Dark: true black page with raised dark gray cards. One accent: system blue. */
 :root {
-  --bg: 255 255 255;
-  --fg: 10 10 10;
-  --muted: 102 102 102;
-  --card-rgb: 247 247 247;
+  --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", system-ui, "Segoe UI", Roboto, sans-serif;
+  --bg: 242 242 247;
+  --fg: 0 0 0;
+  --muted: 108 108 112;
+  --card-rgb: 255 255 255;
+  --accent: 0 122 255;
   --paper: rgb(var(--bg));
   --ink: rgb(var(--fg));
-  --line: rgb(var(--fg) / 0.14);
+  --line: rgb(60 60 67 / 0.18);
   --card: rgb(var(--card-rgb));
-  --glass: rgb(var(--bg) / 0.8);
+  --glass: rgb(var(--bg) / 0.72);
   --copper: rgb(var(--fg));
   --pine: rgb(var(--fg));
   --hi: 255 255 255;
   --shade: 0 0 0;
-  --shadow-a: 0.06;
-  --shadow-b: 0.12;
+  --shadow-a: 0.04;
+  --shadow-b: 0.08;
   color-scheme: light;
 }
 
 .dark {
-  --bg: 28 28 30;
+  --bg: 0 0 0;
   --fg: 255 255 255;
-  --muted: 186 186 192;
-  --card-rgb: 44 44 48;
+  --muted: 174 174 178;
+  --card-rgb: 28 28 30;
+  --accent: 10 132 255;
+  --line: rgb(84 84 88 / 0.5);
   --hi: 255 255 255;
   --shadow-a: 0.5;
   --shadow-b: 0.7;
@@ -106,61 +111,51 @@ html {
   }
 }
 
-/* Ambient depth: a soft spotlight from the top, fading to the base. */
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background: radial-gradient(900px 500px at 70% -10%, rgb(var(--fg) / 0.07), transparent 70%),
-    radial-gradient(700px 400px at 0% 100%, rgb(var(--fg) / 0.04), transparent 70%);
-}
-
 body {
   background: var(--paper);
   color: var(--ink);
-  font-family: Outfit, ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
 }
 
 .display {
-  font-family: Outfit, ui-sans-serif, system-ui, sans-serif;
-  font-weight: 640;
-  letter-spacing: -0.01em;
+  font-family: var(--font-ui);
+  font-weight: 700;
+  letter-spacing: -0.022em;
 }
 
 .glass {
   background: rgb(var(--fg) / 0.06);
   border: 1px solid rgb(var(--fg) / 0.14);
-  backdrop-filter: blur(18px);
+  backdrop-filter: blur(24px) saturate(180%);
+}
+
+/* Light mode: white cards on the gray page, like Apple's grouped lists. Dark mode keeps the translucent look. */
+:root:not(.dark) .glass,
+:root:not(.dark) .glass-tile {
+  background: rgb(var(--card-rgb) / 0.86);
+  border: 0.5px solid var(--line);
+  box-shadow: 0 1px 2px rgb(var(--shade) / var(--shadow-a));
 }
 
 .glass-tile {
   background: rgb(var(--fg) / 0.08);
   border: 1px solid rgb(var(--fg) / 0.14);
-  backdrop-filter: blur(18px);
+  backdrop-filter: blur(24px) saturate(180%);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08);
 }
 
 /* Elevation: layered shadow + lit top edge + faint gradient, like paper stacked above the page. */
 .raised {
-  background: linear-gradient(180deg, rgb(var(--card-rgb)) 0%, rgb(var(--card-rgb) / 0.82) 100%);
-  border: 1px solid var(--line);
-  box-shadow:
-    inset 0 1px 0 rgb(var(--hi) / 0.09),
-    0 1px 2px rgb(var(--shade) / var(--shadow-a)),
-    0 8px 24px -8px rgb(var(--shade) / var(--shadow-a)),
-    0 24px 48px -24px rgb(var(--shade) / var(--shadow-b));
+  background: var(--card);
+  border: 0.5px solid var(--line);
+  box-shadow: 0 1px 2px rgb(var(--shade) / var(--shadow-a)), 0 8px 24px -12px rgb(var(--shade) / var(--shadow-b));
   transition: transform 200ms ease, opacity 200ms ease;
 }
 
 .raised-hover:hover {
-  transform: translateY(-3px);
-  box-shadow:
-    inset 0 1px 0 rgb(var(--hi) / 0.12),
-    0 2px 4px rgb(var(--shade) / var(--shadow-a)),
-    0 16px 32px -8px rgb(var(--shade) / var(--shadow-b)),
-    0 36px 64px -24px rgb(var(--shade) / var(--shadow-b));
+  transform: translateY(-2px);
+  box-shadow: 0 2px 4px rgb(var(--shade) / var(--shadow-a)), 0 16px 32px -12px rgb(var(--shade) / var(--shadow-b));
 }
 
 /* Inset wells (tab bars, rows) sit below the surface. */
@@ -173,7 +168,7 @@ body {
 }
 
 *:focus-visible {
-  outline: 2px solid var(--ink);
+  outline: 2px solid rgb(var(--accent));
   outline-offset: 2px;
 }
 

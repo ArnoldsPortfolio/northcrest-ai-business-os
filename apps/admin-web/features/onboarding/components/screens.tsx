@@ -70,7 +70,7 @@ export function BusinessScreen({
             return (
               <label
                 key={trade.id}
-                className={`min-h-11 cursor-pointer rounded-full border px-4 py-2 text-sm ${selected ? "border-ink bg-ink text-paper" : "border-line"}`}
+                className={`min-h-11 cursor-pointer rounded-full border px-4 py-2 text-sm ${selected ? "border-accent bg-accent text-white" : "border-line"}`}
               >
                 <input
                   type="radio"
@@ -127,7 +127,7 @@ export function ChoiceScreen({
             return (
               <label
                 key={offer.id}
-                className={`block cursor-pointer rounded-3xl border p-4 text-left ${selected ? "border-ink bg-ink text-paper" : "border-line bg-[var(--card)]"}`}
+                className={`block cursor-pointer rounded-3xl border p-4 text-left ${selected ? "border-accent bg-accent text-white" : "border-line bg-[var(--card)]"}`}
               >
                 <input type="radio" name="first-job" className="sr-only" checked={selected} onChange={() => onSelect(offer.id)} />
                 <span className="block text-base font-medium">{offer.title}</span>

@@ -9,7 +9,7 @@ const STEPS: Array<{ id: JourneyStep; label: string }> = [
 ];
 
 export const primaryButton =
-  "inline-flex min-h-12 items-center justify-center rounded-full bg-ink px-6 text-base font-medium text-paper disabled:opacity-60";
+  "inline-flex min-h-12 items-center justify-center rounded-full bg-accent px-6 text-base font-medium text-white disabled:opacity-60";
 
 export const quietButton =
   "inline-flex min-h-12 items-center justify-center rounded-full border border-line px-6 text-base disabled:opacity-60";
@@ -32,7 +32,7 @@ export function SetupFrame({
       <div className="mx-auto flex min-h-dvh w-full max-w-3xl flex-col px-5 py-6 sm:px-8 sm:py-10 lg:max-w-5xl lg:px-10 lg:py-12">
         <header className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <span className="grid h-10 w-10 place-items-center rounded-2xl bg-ink text-paper">
+            <span className="grid h-10 w-10 place-items-center rounded-2xl bg-accent text-white">
               <Hexagon size={16} strokeWidth={2.4} aria-hidden />
             </span>
             <span className="display text-lg tracking-tight">North Crest</span>

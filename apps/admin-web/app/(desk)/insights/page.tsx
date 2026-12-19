@@ -148,7 +148,7 @@ export default function InsightsPage() {
                   <button
                     type="button"
                     onClick={() => match(row.payment_id, row.matches[0].invoice_id)}
-                    className="mt-2 h-8 rounded-full bg-ink px-3 text-xs text-paper"
+                    className="mt-2 h-8 rounded-full bg-accent px-3 text-xs text-white"
                   >
                     Match to {row.matches[0].contact_name}
                   </button>

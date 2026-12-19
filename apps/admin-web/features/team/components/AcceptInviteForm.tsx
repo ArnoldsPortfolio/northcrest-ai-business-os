@@ -50,7 +50,7 @@ export function AcceptInviteForm({
         />
       </label>
       {error ? <p className="text-sm">{error}</p> : null}
-      <button type="submit" className="rounded-full bg-ink px-4 py-2 text-paper">
+      <button type="submit" className="rounded-full bg-accent px-4 py-2 text-white">
         Choose password and enter
       </button>
     </form>

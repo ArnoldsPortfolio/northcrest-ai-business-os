@@ -30,7 +30,7 @@ export function SalesDesk() {
               aria-selected={selected}
               className={cn(
                 "rounded-full px-4 py-1.5 text-sm transition-opacity duration-200",
-                selected ? "bg-ink text-paper" : "text-muted",
+                selected ? "bg-accent text-white" : "text-muted",
               )}
               onClick={() => router.replace(salesHref(item.id))}
             >

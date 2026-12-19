@@ -42,7 +42,7 @@ export function WorkflowList() {
           <h1 className="display text-4xl">Workflows</h1>
           <p className="mt-1 text-sm text-muted">The jobs on your board. A North Crest admin can turn extra jobs on for your company.</p>
         </div>
-        <button type="button" onClick={() => void create()} className="rounded-full bg-ink px-4 py-2 text-sm text-paper">
+        <button type="button" onClick={() => void create()} className="rounded-full bg-accent px-4 py-2 text-sm text-white">
           New workflow
         </button>
       </div>

@@ -44,7 +44,7 @@ export function NotificationsMenu() {
       >
         <Bell size={16} aria-hidden />
         {unread > 0 ? (
-          <span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-ink px-1 text-[10px] font-bold text-paper">
+          <span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-accent px-1 text-[10px] font-bold text-white">
             {unread}
           </span>
         ) : null}

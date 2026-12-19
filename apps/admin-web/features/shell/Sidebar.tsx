@@ -277,7 +277,7 @@ export function Sidebar() {
           )}
           aria-label="North Crest"
         >
-          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-ink text-paper">
+          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-accent text-white">
             <Hexagon size={16} strokeWidth={2.6} aria-hidden />
           </span>
           <span className={cn(!phoneOpen && "max-md:sr-only", collapsed && "md:sr-only")}>
@@ -313,7 +313,7 @@ export function Sidebar() {
             aria-label="Talk to my assistant"
             onClick={voice.openVoice}
             className={cn(
-              "mx-auto mb-2 grid h-11 w-11 place-items-center rounded-xl bg-ink text-paper",
+              "mx-auto mb-2 grid h-11 w-11 place-items-center rounded-xl bg-accent text-white",
               phoneOpen && "max-md:hidden",
               !collapsed && "md:hidden",
             )}

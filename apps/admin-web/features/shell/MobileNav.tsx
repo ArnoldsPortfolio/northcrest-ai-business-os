@@ -29,7 +29,7 @@ export function MobileNav() {
                 aria-current={active ? "page" : undefined}
                 className={cn(
                   "flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-full px-1 text-[11px] leading-none transition-colors duration-200",
-                  active ? "bg-ink text-paper" : "text-muted hover:text-ink",
+                  active ? "bg-accent text-white" : "text-muted hover:text-ink",
                 )}
               >
                 <Icon size={18} aria-hidden />

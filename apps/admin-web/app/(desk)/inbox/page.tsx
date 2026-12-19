@@ -59,7 +59,7 @@ export default function InboxPage() {
             onChange={(event) => setProblem(event.target.value)}
           />
         </label>
-        <button type="submit" className="rounded-full bg-ink px-4 py-2 text-paper">
+        <button type="submit" className="rounded-full bg-accent px-4 py-2 text-white">
           Simulate text lead
         </button>
         {note ? <p className="text-sm">{note}</p> : null}
