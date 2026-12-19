@@ -181,6 +181,7 @@ body {
   }
 }
 
+/* biome-ignore lint/correctness/noUnknownMediaFeatureName: a real, newer media feature the linter does not know yet */
 @media (prefers-reduced-transparency: reduce) {
   .glass,
   .glass-tile,
