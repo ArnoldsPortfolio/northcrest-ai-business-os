@@ -190,6 +190,8 @@ export function HomeScreen() {
         onUnqueue={thread.unqueue}
         onResume={thread.resumeQueue}
         onListen={runtime.toggleListen}
+        onDictate={runtime.toggleDictate}
+        mode={runtime.mode}
         readBars={runtime.readBars}
         reducedMotion={runtime.reducedMotion}
         callStatus={runtime.callStatus}

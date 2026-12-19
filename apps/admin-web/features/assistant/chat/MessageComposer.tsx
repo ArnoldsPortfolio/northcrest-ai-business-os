@@ -1,10 +1,11 @@
 "use client";
 
 import type { OrbAgent } from "@/components/agent-orb/orb";
-import { ListenButton } from "@/features/assistant/components/ListenButton";
+import { DictateButton } from "@/features/assistant/components/DictateButton";
 import { MicStrip } from "@/features/assistant/components/MicStrip";
+import { VoiceConversationButton } from "@/features/assistant/components/VoiceConversationButton";
 import type { ListenPhase } from "@/features/assistant/listen/opening";
-import { Send, Square, X } from "lucide-react";
+import { Square, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { fitHeight, shouldSubmit } from "./composer-keys";
 import type { QueuedMessage } from "./message-queue";
@@ -31,6 +32,8 @@ export function MessageComposer({
   reducedMotion = false,
   callStatus = "listening",
   voiceNote,
+  onDictate,
+  mode = "call",
 }: {
   draft: string;
   sending: boolean;
@@ -52,6 +55,9 @@ export function MessageComposer({
   reducedMotion?: boolean;
   callStatus?: "listening" | "thinking" | "speaking";
   voiceNote?: string;
+  /** When given, a mic button dictates into the box and the round button starts a voice conversation. */
+  onDictate?: () => void;
+  mode?: "off" | "dictate" | "call";
 }) {
   const field = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -100,7 +106,14 @@ export function MessageComposer({
         </ul>
       ) : null}
       {phase === "listening" && readBars ? (
-        <MicStrip readBars={readBars} reducedMotion={reducedMotion} status={callStatus} onEnd={onListen} voiceNote={voiceNote} />
+        <MicStrip
+          readBars={readBars}
+          reducedMotion={reducedMotion}
+          status={callStatus}
+          mode={mode}
+          onEnd={mode === "dictate" && onDictate ? onDictate : onListen}
+          voiceNote={voiceNote}
+        />
       ) : null}
       <form
         className="glass-tile flex bottom-0 z-20 mt-3 flex items-end gap-2 rounded-3xl py-2 pl-5 pr-2 transition-shadow duration-200 focus-within:ring-1 focus-within:ring-ink/30 motion-reduce:transition-none"
@@ -127,7 +140,7 @@ export function MessageComposer({
           placeholder={placeholder}
           className="min-w-0 flex-1 resize-none bg-transparent py-2.5 text-base leading-snug text-ink outline-none placeholder:text-muted focus-visible:outline-none"
         />
-        <ListenButton phase={phase} onToggle={onListen} agent={agent} appearance="mic" />
+        {onDictate ? <DictateButton active={phase === "listening" && mode === "dictate"} onToggle={onDictate} /> : null}
         {sending ? (
           <button
             type="button"
@@ -139,16 +152,7 @@ export function MessageComposer({
             <Square size={14} aria-hidden fill="currentColor" />
           </button>
         ) : null}
-        <button
-          type="submit"
-          disabled={!canSend}
-          aria-label={sending ? "Add to queue" : "Send"}
-          title={sending ? "Add to queue (Enter)" : "Send (Enter)"}
-          className="flex h-11 shrink-0 items-center gap-2 rounded-full bg-accent px-4 text-sm font-medium text-white transition-[opacity,transform] hover:opacity-90 active:scale-95 disabled:cursor-not-allowed disabled:opacity-100 motion-reduce:transition-none"
-        >
-          {sending ? "Queue" : "Send"}
-          <Send size={16} aria-hidden />
-        </button>
+        <VoiceConversationButton active={phase === "listening" && mode === "call"} onToggle={onListen} />
       </form>
     </div>
   );

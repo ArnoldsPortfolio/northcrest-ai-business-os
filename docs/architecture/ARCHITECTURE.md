@@ -1119,3 +1119,7 @@ When email is set up (`EMAIL_SMTP_HOST`, `EMAIL_FROM`) and `APPLICATION_ALERT_EM
 ### Agent call: second messages and voice reasons
 
 A message spoken while the assistant is still answering the first now waits in the queue and is sent next. It used to be dropped, which is why the call seemed to hear only the first thing you said. The microphone now pauses only while the assistant is speaking, not while it thinks, and a three-second safety net reopens the recognizer if the browser dropped it. When ElevenLabs refuses a request, the desk shows why (key rejected, voice needs a paid plan, voice not found, out of credits) under the call strip, and the API logs the vendor status.
+
+### Message box: dictate and voice conversation
+
+The message box has a mic that dictates into the box (speech becomes text, nothing is sent until Enter) and a round button that starts a voice conversation (the call). The Send button is gone: Enter sends, Shift+Enter adds a line, and a message typed while a reply is coming waits in line. Replies are read aloud only during a voice conversation. Switching from one to the other keeps the microphone open. Agent chat pages without dictation show only the voice conversation button.

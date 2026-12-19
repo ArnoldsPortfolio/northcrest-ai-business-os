@@ -12,12 +12,14 @@ export function MicStrip({
   status = "listening",
   onEnd,
   voiceNote,
+  mode = "call",
 }: {
   readBars: () => number[];
   reducedMotion?: boolean;
   status?: "listening" | "thinking" | "speaking";
   onEnd?: () => void;
   voiceNote?: string;
+  mode?: "off" | "dictate" | "call";
 }) {
   const [heights, setHeights] = useState<number[]>(() => stripHeights([], COUNT));
   const [quietMs, setQuietMs] = useState(0);
@@ -70,16 +72,22 @@ export function MicStrip({
           ))}
         </div>
         <p className="shrink-0 text-sm font-bold text-ink">
-          {status === "thinking" ? "Thinking…" : status === "speaking" ? "Speaking…" : (hint ?? "Listening… take your time")}
+          {mode === "dictate"
+            ? (hint ?? "Dictating… press Enter to send")
+            : status === "thinking"
+              ? "Thinking…"
+              : status === "speaking"
+                ? "Speaking…"
+                : (hint ?? "Listening… take your time")}
         </p>
         {onEnd ? (
           <button
             type="button"
             onClick={onEnd}
             className="shrink-0 rounded-full bg-red-600 px-3 py-1 text-sm font-medium text-white"
-            aria-label="End call"
+            aria-label={mode === "dictate" ? "Stop dictating" : "End call"}
           >
-            End call
+            {mode === "dictate" ? "Stop" : "End call"}
           </button>
         ) : null}
       </div>
