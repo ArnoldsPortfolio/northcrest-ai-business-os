@@ -12,6 +12,7 @@ import { ListenSession } from "./listen/listen-session";
 import { AnalyserMicMeter } from "./listen/mic-meter";
 import { type ListenPhase, isListenShortcut } from "./listen/opening";
 import { BrowserSpeechInput } from "./listen/speech-input";
+import { UtteranceBuffer } from "./listen/utterance-buffer";
 
 type ThreadState = ReturnType<typeof useAssistantThread>;
 type SpeakerState = ReturnType<typeof useReplySpeaker>;
@@ -29,6 +30,8 @@ export type AssistantRuntimeValue = {
   allowListen: () => void;
   readBars: () => number[];
   readLevel: () => number;
+  /** Agent call: what the assistant is doing while the microphone stays open. */
+  callStatus: "listening" | "thinking" | "speaking";
 };
 
 const AssistantRuntimeContext = createContext<AssistantRuntimeValue | null>(null);
@@ -66,14 +69,19 @@ export function AssistantRuntime({ children }: { children: React.ReactNode }) {
   const [notice, setNotice] = useState("");
   const [reducedMotion, setReducedMotion] = useState(false);
   const listenRef = useRef<ListenSession | null>(null);
+  const bufferRef = useRef<UtteranceBuffer | null>(null);
+  if (bufferRef.current === null) {
+    // Agent call: words are held until you have been quiet for a moment, then go as one message.
+    bufferRef.current = new UtteranceBuffer((text) => {
+      void sendVoiceRef.current(text);
+      setPanelOpen(true);
+    });
+  }
   if (listenRef.current === null) {
     listenRef.current = new ListenSession(
       new AnalyserMicMeter(),
       new BrowserSpeechInput(),
-      (text) => {
-        void sendVoiceRef.current(text);
-        setPanelOpen(true);
-      },
+      (text) => bufferRef.current?.add(text),
       (next) => setPhase(next),
     );
   }
@@ -94,6 +102,7 @@ export function AssistantRuntime({ children }: { children: React.ReactNode }) {
   const prime = speaker.prime;
   const toggleListen = useCallback(() => {
     prime();
+    bufferRef.current?.flush();
     void listenRef.current?.toggle().then(applyPhase);
   }, [applyPhase, prime]);
 
@@ -112,6 +121,7 @@ export function AssistantRuntime({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!deskOwnsVoice) return;
+    bufferRef.current?.cancel();
     listenRef.current?.stop();
     setPhase("off");
   }, [deskOwnsVoice]);
@@ -124,12 +134,14 @@ export function AssistantRuntime({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const active = listenRef.current;
     if (!active || phase !== "listening") return;
-    if (speaker.speaking) active.pauseRecognition();
+    // On a call the microphone waits while the assistant thinks and talks, then opens again by itself.
+    if (speaker.speaking || thread.sending) active.pauseRecognition();
     else active.resumeRecognition();
-  }, [phase, speaker.speaking]);
+  }, [phase, speaker.speaking, thread.sending]);
 
   useEffect(() => {
     return () => {
+      bufferRef.current?.cancel();
       listenRef.current?.stop();
     };
   }, []);
@@ -164,6 +176,7 @@ export function AssistantRuntime({ children }: { children: React.ReactNode }) {
     allowListen,
     readBars,
     readLevel,
+    callStatus: speaker.speaking ? "speaking" : thread.sending ? "thinking" : "listening",
   };
 
   return (

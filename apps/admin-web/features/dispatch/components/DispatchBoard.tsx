@@ -12,7 +12,6 @@ import { daysFor, shiftAnchor } from "../range";
 import type { DispatchBoard as Board, CalendarTab, CalendarView, GoalItem, JobItem, MeetingItem } from "../types";
 import { TasksList } from "./TasksList";
 import { CalendarChrome } from "./calendar-chrome";
-import { DayAgenda } from "./day-agenda";
 import { type Editor, EditorSheet } from "./editor-sheet";
 import { MonthGrid } from "./month-grid";
 import { QuarterStrip } from "./quarter-strip";
@@ -121,6 +120,7 @@ export function DispatchBoard() {
           }}
           onOpenGoal={(goal) => setEditor({ kind: "goal", goal })}
           onDropEntry={board.canManage ? dropEntry : undefined}
+          onCreate={board.canManage ? (day) => setEditor(newEntry(tabNow, day)) : undefined}
         />
       ) : null}
       {view === "week" && (tabNow === "goals" || tabNow === "all") ? (
@@ -133,15 +133,26 @@ export function DispatchBoard() {
           timeZone={zone}
           entriesFor={(day) => entriesFor(day, tabNow, board, zone, setEditor, board.canManage)}
           onDropEntry={board.canManage ? dropEntry : undefined}
+          onCreateAt={board.canManage ? (day, minutes) => setEditor(newEntry(tabNow, day, minutes)) : undefined}
         />
       ) : null}
       {view === "day" && tabNow !== "goals" ? (
-        <DayAgenda
-          day={anchor}
-          timeZone={zone}
-          entries={entriesFor(anchor, tabNow, board, zone, setEditor, board.canManage)}
-          empty={emptyCopy(tabNow)}
-        />
+        <>
+          {entriesFor(anchor, tabNow, board, zone, setEditor, board.canManage).length === 0 ? (
+            <p className="mb-2 rounded-2xl border border-dashed border-line px-4 py-3 text-center text-sm text-muted">
+              {emptyCopy(tabNow)}
+              {board.canManage ? " Click a time to add one." : ""}
+            </p>
+          ) : null}
+          <WeekGrid
+            days={[anchor]}
+            today={today}
+            timeZone={zone}
+            entriesFor={(day) => entriesFor(day, tabNow, board, zone, setEditor, board.canManage)}
+            onDropEntry={board.canManage ? dropEntry : undefined}
+            onCreateAt={board.canManage ? (day, minutes) => setEditor(newEntry(tabNow, day, minutes)) : undefined}
+          />
+        </>
       ) : null}
       {view === "day" && tabNow === "goals" && activeGoals.length === 0 ? (
         <p className="rounded-2xl border border-dashed border-line px-4 py-8 text-center text-sm text-muted">{emptyCopy(tabNow)}</p>
@@ -281,9 +292,11 @@ function tabMeetings(meetings: MeetingItem[], tab: CalendarTab): MeetingItem[] {
   return meetings.filter((meeting) => meeting.calendar === (tab === "personal" ? "personal" : "team"));
 }
 
-function newEntry(tab: CalendarTab, day: string): Editor {
+function newEntry(tab: CalendarTab, day: string, minutes?: number): Editor {
   if (tab === "goals") return { kind: "goal", goal: null };
-  return { kind: "meeting", meeting: null, day, calendar: tab === "personal" ? "personal" : "team" };
+  const startTime =
+    minutes === undefined ? undefined : `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+  return { kind: "meeting", meeting: null, day, startTime, calendar: tab === "personal" ? "personal" : "team" };
 }
 
 function isOpenVisit(job: JobItem): boolean {

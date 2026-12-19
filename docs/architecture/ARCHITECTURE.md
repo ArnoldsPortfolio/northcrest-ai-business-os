@@ -1100,6 +1100,14 @@ The assistant asks for independent lookups in the same model step, and the strea
 
 On an application card the platform admin presses "Create company and owner login". `POST /v1/platform/applications/{id}/create-company` calls the database function `platform_create_company` (migration 0043, platform role only), which makes the company, its owner (the applicant's email), its module switches and links the application, marking it approved. The API then adds the standard workflows for that company. The owner's temporary password is made once, shown once to the admin and stored only as a hash, so the admin sends it to the owner by hand until email is live. A second press is refused. A new company starts with first-run setup on its first sign-in.
 
+
 ### Assistant chat bubble
 
 On pages other than Home, the round chat button opens the assistant as a rounded glass bubble just above the button, not a full-height side panel. The same button turns into a close (X) button while the bubble is open. On a phone the bubble sits above the bottom bar.
+### Calendar: click to add, category, one grid for day and week
+
+Clicking empty space in the week or day grid opens a new entry at that time (snapped to 15 minutes). Clicking empty space in a month cell opens one on that day at 9:00. Each entry has a title, start, end, location, notes, calendar (team or personal) and a category (migration 0044, `team_meetings.category`, up to 40 characters). Day view is the week grid with one column, so drag-and-drop works the same in day, week and month. A drag sends no category, so the entry keeps the one it had.
+
+### Agent call (voice)
+
+The mic button on Home is now a call. Speech is held in `UtteranceBuffer` and sent as one message after 2.2 seconds of quiet, so a breath no longer sends a half sentence. The microphone pauses while the assistant thinks and speaks, then opens again by itself, until you press End call. The strip shows Listening, Thinking or Speaking. If the server has no ElevenLabs key the browser voice reads the reply, and the strip says so.

@@ -23,6 +23,7 @@ class MeetingBody(BaseModel):
     starts_at: str
     ends_at: str
     calendar: str | None = None
+    category: str | None = None
     tenant_id: str | None = None
 
 
@@ -163,6 +164,7 @@ def _meeting_raw(body: MeetingBody) -> dict:
         "starts_at": _instant(body.starts_at),
         "ends_at": _instant(body.ends_at),
         "calendar": body.calendar,
+        "category": body.category,
     }
 
 

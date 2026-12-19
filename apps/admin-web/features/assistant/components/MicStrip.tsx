@@ -6,7 +6,19 @@ import { noSoundHint, stripHeights } from "../listen/strip";
 const COUNT = 24;
 
 /** A live voice-vibration strip: it moves as the microphone hears you, and says so when it hears nothing. */
-export function MicStrip({ readBars, reducedMotion = false }: { readBars: () => number[]; reducedMotion?: boolean }) {
+export function MicStrip({
+  readBars,
+  reducedMotion = false,
+  status = "listening",
+  onEnd,
+  voiceNote,
+}: {
+  readBars: () => number[];
+  reducedMotion?: boolean;
+  status?: "listening" | "thinking" | "speaking";
+  onEnd?: () => void;
+  voiceNote?: string;
+}) {
   const [heights, setHeights] = useState<number[]>(() => stripHeights([], COUNT));
   const [quietMs, setQuietMs] = useState(0);
   const read = useRef(readBars);
@@ -44,19 +56,34 @@ export function MicStrip({ readBars, reducedMotion = false }: { readBars: () => 
 
   const hint = noSoundHint(quietMs);
   return (
-    <output className="mb-2 flex items-center gap-3 rounded-2xl border border-ink/20 glass-card px-4 py-2" data-mic-strip>
-      <div className="flex h-8 flex-1 items-center justify-center gap-[3px]" role="img" aria-label="Microphone level">
-        {heights.map((h, index) => (
-          <span
-            // biome-ignore lint/suspicious/noArrayIndexKey: fixed-length strip
-            key={index}
-            aria-hidden
-            className="w-[3px] rounded-full bg-accent"
-            style={{ height: `${Math.round(h * 100)}%`, transition: reducedMotion ? "none" : "height 70ms linear" }}
-          />
-        ))}
+    <output className="mb-2 block rounded-2xl border border-ink/20 glass-card px-4 py-2" data-mic-strip>
+      <div className="flex items-center gap-3">
+        <div className="flex h-8 flex-1 items-center justify-center gap-[3px]" role="img" aria-label="Microphone level">
+          {heights.map((h, index) => (
+            <span
+              // biome-ignore lint/suspicious/noArrayIndexKey: fixed-length strip
+              key={index}
+              aria-hidden
+              className="w-[3px] rounded-full bg-accent"
+              style={{ height: `${Math.round(h * 100)}%`, transition: reducedMotion ? "none" : "height 70ms linear" }}
+            />
+          ))}
+        </div>
+        <p className="shrink-0 text-sm font-bold text-ink">
+          {status === "thinking" ? "Thinking…" : status === "speaking" ? "Speaking…" : (hint ?? "Listening… take your time")}
+        </p>
+        {onEnd ? (
+          <button
+            type="button"
+            onClick={onEnd}
+            className="shrink-0 rounded-full bg-red-600 px-3 py-1 text-sm font-medium text-white"
+            aria-label="End call"
+          >
+            End call
+          </button>
+        ) : null}
       </div>
-      <p className="shrink-0 text-sm font-bold text-ink">{hint ?? "Listening… I hear you"}</p>
+      {voiceNote ? <p className="mt-1 text-xs text-muted">{voiceNote}</p> : null}
     </output>
   );
 }
