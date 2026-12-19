@@ -238,3 +238,20 @@ def _red() -> str:
     with psycopg.connect(MIGRATE, row_factory=dict_row) as conn:
         row = conn.execute("SELECT id FROM tenants WHERE slug = 'red-mesa'").fetchone()
     return str(row["id"])
+
+
+def test_a_meeting_keeps_its_category_until_it_is_changed(client: TestClient) -> None:
+    _login(client, "casey.nguyen@summitpeak.example")
+    body = {"title": "Call Dana", "starts_at": "2026-06-04T15:00:00Z", "ends_at": "2026-06-04T15:30:00Z", "category": "Call"}
+    created = client.post("/v1/dispatch/meetings", json=body)
+    assert created.status_code == 200 and created.json()["category"] == "Call"
+    meeting_id = created.json()["id"]
+    # A drag sends no category. The entry keeps the one it had.
+    moved = client.patch(
+        f"/v1/dispatch/meetings/{meeting_id}",
+        json={**{k: v for k, v in body.items() if k != "category"}, "starts_at": "2026-06-05T15:00:00Z", "ends_at": "2026-06-05T15:30:00Z"},
+    )
+    assert moved.status_code == 200 and moved.json()["category"] == "Call"
+    changed = client.patch(f"/v1/dispatch/meetings/{meeting_id}", json={**body, "category": "Site visit"})
+    assert changed.json()["category"] == "Site visit"
+    assert client.post("/v1/dispatch/meetings", json={**body, "category": "x" * 80}).status_code == 400

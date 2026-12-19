@@ -16,5 +16,6 @@ class MeetingDraft:
             "location": clean_text(raw.get("location"), 160, "Location"),
             "starts_at": starts,
             "ends_at": ends,
+            "category": clean_text(raw.get("category"), 40, "Category") if raw.get("category") is not None else None,
             "calendar": raw.get("calendar") if raw.get("calendar") in ("team", "personal") else None,
         }

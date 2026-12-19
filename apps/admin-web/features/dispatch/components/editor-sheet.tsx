@@ -7,10 +7,18 @@ import type { DispatchPort } from "../ports";
 import type { GoalInput, GoalItem, GoalStatus, JobItem, MeetingCalendar, MeetingInput, MeetingItem } from "../types";
 import { DeleteRow, MoveRow } from "./entry-actions";
 
+const CATEGORIES = ["Meeting", "Call", "Site visit", "Follow-up", "Personal", "Other"];
+
+/** The hour after a start time such as 09:00, kept inside the same day. */
+export function plusHour(time: string): string {
+  const [hour = "9", minute = "00"] = time.split(":");
+  return `${String(Math.min(Number(hour) + 1, 23)).padStart(2, "0")}:${minute}`;
+}
+
 const FIELD = "mt-1 w-full rounded-xl border border-line glass-card px-3 py-2 text-sm";
 
 export type Editor =
-  | { kind: "meeting"; meeting: MeetingItem | null; day: string; calendar?: MeetingCalendar }
+  | { kind: "meeting"; meeting: MeetingItem | null; day: string; calendar?: MeetingCalendar; startTime?: string }
   | { kind: "goal"; goal: GoalItem | null }
   | { kind: "job"; job: JobItem };
 
@@ -46,6 +54,7 @@ export function EditorSheet({
             <MeetingForm
               meeting={editor.meeting}
               day={editor.day}
+              startTime={editor.startTime}
               startCalendar={editor.calendar ?? "team"}
               timeZone={timeZone}
               canManage={canManage}
@@ -140,6 +149,7 @@ function JobFacts({ job, timeZone }: { job: JobItem; timeZone: string }) {
 function MeetingForm({
   meeting,
   day,
+  startTime,
   startCalendar,
   timeZone,
   canManage,
@@ -148,6 +158,7 @@ function MeetingForm({
 }: {
   meeting: MeetingItem | null;
   day: string;
+  startTime?: string;
   startCalendar: MeetingCalendar;
   timeZone: string;
   canManage: boolean;
@@ -157,9 +168,10 @@ function MeetingForm({
   const [title, setTitle] = useState(meeting?.title ?? "");
   const [location, setLocation] = useState(meeting?.location ?? "");
   const [notes, setNotes] = useState(meeting?.notes ?? "");
-  const [starts, setStarts] = useState(meeting ? isoToLocalInput(meeting.startsAt, timeZone) : `${day}T09:00`);
-  const [ends, setEnds] = useState(meeting ? isoToLocalInput(meeting.endsAt, timeZone) : `${day}T10:00`);
+  const [starts, setStarts] = useState(meeting ? isoToLocalInput(meeting.startsAt, timeZone) : `${day}T${startTime ?? "09:00"}`);
+  const [ends, setEnds] = useState(meeting ? isoToLocalInput(meeting.endsAt, timeZone) : `${day}T${plusHour(startTime ?? "09:00")}`);
   const [calendar, setCalendar] = useState<MeetingCalendar>(meeting?.calendar ?? startCalendar);
+  const [category, setCategory] = useState(meeting?.category ?? "");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
 
@@ -181,6 +193,7 @@ function MeetingForm({
       startsAt: zonedInputToIso(starts, timeZone),
       endsAt: zonedInputToIso(ends, timeZone),
       calendar,
+      category,
     };
     setPending(true);
     setError("");
@@ -208,6 +221,15 @@ function MeetingForm({
           <select className={FIELD} value={calendar} onChange={(event) => setCalendar(event.target.value as MeetingCalendar)}>
             <option value="team">Team (everyone sees it)</option>
             <option value="personal">Personal (only you)</option>
+          </select>
+        </label>
+        <label className="block text-sm">
+          Category
+          <select className={FIELD} value={category} onChange={(event) => setCategory(event.target.value)}>
+            <option value="">None</option>
+            {CATEGORIES.map((name) => (
+              <option key={name}>{name}</option>
+            ))}
           </select>
         </label>
         <label className="block text-sm">
@@ -271,6 +293,12 @@ function MeetingRead({ meeting, timeZone }: { meeting: MeetingItem; timeZone: st
           {isoToLocalInput(meeting.startsAt, timeZone).replace("T", " ")} – {isoToLocalInput(meeting.endsAt, timeZone).slice(11)}
         </dd>
       </div>
+      {meeting.category ? (
+        <div>
+          <dt className="text-xs text-muted">Category</dt>
+          <dd>{meeting.category}</dd>
+        </div>
+      ) : null}
       {meeting.location ? (
         <div>
           <dt className="text-xs text-muted">Location</dt>
