@@ -54,7 +54,7 @@ export function SignInScreen({
               onChange={(value) => onChange("password", value)}
             />
             {error ? (
-              <p role="alert" className="rounded-2xl border border-line bg-[var(--card)] px-4 py-3 text-sm">
+              <p role="alert" className="rounded-2xl border border-line glass-card px-4 py-3 text-sm">
                 {error}
               </p>
             ) : null}
@@ -107,7 +107,7 @@ function Field({
         required
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="mt-2 min-h-12 w-full rounded-2xl border border-line bg-[var(--card)] px-4 text-base font-normal"
+        className="mt-2 min-h-12 w-full rounded-2xl border border-line glass-card px-4 text-base font-normal"
       />
     </label>
   );

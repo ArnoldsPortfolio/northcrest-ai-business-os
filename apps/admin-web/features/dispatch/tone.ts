@@ -22,7 +22,7 @@ const DOT: Record<EntryKind, string> = {
 };
 
 export function toneClass(kind: EntryKind | undefined): string {
-  return kind ? TONE[kind] : "border-ink/40 bg-[var(--card)] hover:bg-ink/5";
+  return kind ? TONE[kind] : "border-ink/40 glass-card hover:bg-ink/5";
 }
 
 export function dotClass(kind: EntryKind): string {

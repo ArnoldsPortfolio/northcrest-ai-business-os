@@ -39,7 +39,7 @@ export function TopBar({ onOpenPalette }: { onOpenPalette: () => void }) {
             {initials}
           </Menu.Trigger>
           <Menu.Portal>
-            <Menu.Content align="end" sideOffset={8} className="glass z-50 min-w-[200px] rounded-2xl bg-[var(--card)] p-1.5 shadow-2xl">
+            <Menu.Content align="end" sideOffset={8} className="glass z-50 min-w-[200px] rounded-2xl glass-card p-1.5 shadow-2xl">
               <div className="px-2.5 py-2">
                 <p className="text-sm font-medium">{session.userName}</p>
                 <p className="text-xs capitalize text-muted">{session.role}</p>

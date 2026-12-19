@@ -29,7 +29,7 @@ export function TenantSwitcher() {
         <ChevronsUpDown size={13} className="shrink-0 text-muted" aria-hidden />
       </Menu.Trigger>
       <Menu.Portal>
-        <Menu.Content align="start" sideOffset={8} className="glass z-50 min-w-[240px] rounded-2xl bg-[var(--card)] p-1.5 shadow-2xl">
+        <Menu.Content align="start" sideOffset={8} className="glass z-50 min-w-[240px] rounded-2xl glass-card p-1.5 shadow-2xl">
           <Menu.Label className="px-2.5 py-1.5 text-[11px] uppercase tracking-wider text-muted">Your companies</Menu.Label>
           {session.tenants.map((tenant) => (
             <Menu.Item

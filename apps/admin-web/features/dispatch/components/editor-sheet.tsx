@@ -7,7 +7,7 @@ import type { DispatchPort } from "../ports";
 import type { GoalInput, GoalItem, GoalStatus, JobItem, MeetingCalendar, MeetingInput, MeetingItem } from "../types";
 import { DeleteRow, MoveRow } from "./entry-actions";
 
-const FIELD = "mt-1 w-full rounded-xl border border-line bg-[var(--card)] px-3 py-2 text-sm";
+const FIELD = "mt-1 w-full rounded-xl border border-line glass-card px-3 py-2 text-sm";
 
 export type Editor =
   | { kind: "meeting"; meeting: MeetingItem | null; day: string; calendar?: MeetingCalendar }

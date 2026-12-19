@@ -50,7 +50,7 @@ export function WorkflowPicker({
 }) {
   const groups = groupBySector(items);
   return (
-    <aside className="rounded-3xl border border-line bg-[var(--card)] p-3">
+    <aside className="rounded-3xl border border-line glass-card p-3">
       <h2 className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted">Workflows</h2>
       <div className="max-h-[640px] space-y-3 overflow-auto">
         {groups.map((group) => (

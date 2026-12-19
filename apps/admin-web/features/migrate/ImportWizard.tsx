@@ -245,7 +245,7 @@ export function ImportWizard() {
       {step === 3 ? (
         <section aria-label="Check and import" className="space-y-3">
           {done ? (
-            <div className="rounded-3xl border border-ink/30 bg-[var(--card)] p-5 text-sm">
+            <div className="rounded-3xl border border-ink/30 glass-card p-5 text-sm">
               <p className="font-medium text-ink">Imported {done.imported} rows.</p>
               <p className="mt-1 text-muted">These people were not texted, emailed or called. Texting stays off until they agree to it.</p>
               <button type="button" className={`${button} mt-3`} onClick={startOver}>

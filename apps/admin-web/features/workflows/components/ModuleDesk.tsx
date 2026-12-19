@@ -86,7 +86,7 @@ export function ModulePanel({
     return <p className="text-sm text-muted">Loading modules.</p>;
   }
   return (
-    <section className="rounded-3xl border border-line bg-[var(--card)] p-4">
+    <section className="rounded-3xl border border-line glass-card p-4">
       <h2 className="text-xs font-semibold text-muted">{technical ? "Module" : "Job"}</h2>
       <p className="mt-2 whitespace-normal break-words text-lg">{ownerTitle(module.name, technical)}</p>
       <p className="mt-1 text-sm text-muted">{module.summary}</p>

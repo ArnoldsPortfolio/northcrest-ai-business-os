@@ -95,7 +95,7 @@ export function IsoView({
         <OrbitControls makeDefault enableDamping />
         <Bind api={api} onZoom={setZoom} />
       </Canvas>
-      <div className="absolute bottom-3 left-3 flex items-center gap-1 rounded-2xl border border-line bg-[var(--card)] px-2 py-1 text-xs text-ink">
+      <div className="absolute bottom-3 left-3 flex items-center gap-1 rounded-2xl border border-line glass-card px-2 py-1 text-xs text-ink">
         <button type="button" aria-label="Zoom out" className="rounded-lg p-1" onClick={() => api.current.zoomBy(1 / 1.25)}>
           <ZoomOut size={14} />
         </button>

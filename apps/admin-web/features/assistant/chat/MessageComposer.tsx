@@ -68,7 +68,7 @@ export function MessageComposer({
           {queue.map((item) => (
             <li
               key={item.id}
-              className="chat-enter flex items-center gap-2 rounded-2xl border border-ink/15 bg-[var(--card)] px-3 py-1.5 text-sm text-muted"
+              className="chat-enter flex items-center gap-2 rounded-2xl border border-ink/15 glass-card px-3 py-1.5 text-sm text-muted"
             >
               <span className="shrink-0 text-xs uppercase tracking-wide">Queued</span>
               <span className="min-w-0 flex-1 truncate text-ink">{item.text}</span>

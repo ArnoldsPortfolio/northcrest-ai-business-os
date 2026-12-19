@@ -26,7 +26,7 @@ export function NodeInspector({
     .filter((run) => run.status === "failed" || run.status === "dead_letter")
     .filter((run) => (run.output?.trace ?? []).includes(stepId)).length;
   return (
-    <section className="rounded-3xl border border-line bg-[var(--card)] p-3">
+    <section className="rounded-3xl border border-line glass-card p-3">
       <h2 className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted">Node</h2>
       <p className="text-sm font-medium">{title}</p>
       <p className="mt-1 text-xs text-muted">

@@ -234,7 +234,7 @@ export function Sidebar() {
           "glass flex shrink-0 flex-col border-y-0 border-l-0 py-3",
           !phoneOpen && "max-md:hidden",
           phoneOpen
-            ? "fixed inset-y-0 left-0 z-50 w-60 px-3 shadow-2xl max-md:!bg-[var(--card)] max-md:backdrop-blur-none"
+            ? "fixed inset-y-0 left-0 z-50 w-60 px-3 shadow-2xl max-md:!glass-card max-md:backdrop-blur-none"
             : "sticky top-0 z-40 h-dvh w-[4.25rem] px-1.5",
           "md:sticky md:top-0 md:z-auto md:h-dvh md:overflow-y-auto md:py-4 md:shadow-[8px_0_32px_-12px_rgb(0_0_0/0.45)]",
           collapsed ? "md:w-[4.5rem] md:px-2" : "md:w-60 md:px-3",

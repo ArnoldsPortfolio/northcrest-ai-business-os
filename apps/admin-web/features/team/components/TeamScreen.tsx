@@ -19,7 +19,7 @@ type Props = {
 
 export function TeamScreen(props: Props) {
   return (
-    <section data-team-screen className="space-y-4 rounded-3xl border border-line bg-[var(--card)] p-4">
+    <section data-team-screen className="space-y-4 rounded-3xl border border-line glass-card p-4">
       <header>
         <h2 className="text-xl font-semibold">Team</h2>
         <p className="mt-1 text-sm text-muted">

@@ -92,7 +92,7 @@ export function DiagramView({
       style={{ position: "fixed" }}
       className="inset-0 z-[70] m-0 h-screen max-h-none w-screen max-w-none bg-ink/50 p-4"
     >
-      <div className="mx-auto flex h-full max-w-6xl flex-col overflow-hidden rounded-3xl border border-line bg-[var(--card)] text-ink">
+      <div className="mx-auto flex h-full max-w-6xl flex-col overflow-hidden rounded-3xl border border-line glass-card text-ink">
         <header className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
           <div>
             <p className="text-[10px] uppercase tracking-[0.16em] text-muted">{nodeKey}</p>

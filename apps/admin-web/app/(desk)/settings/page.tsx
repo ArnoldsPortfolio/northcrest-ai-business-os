@@ -119,13 +119,13 @@ export default function SettingsPage() {
       ) : null}
       <PhoneNotifications />
       <DepartmentSettings />
-      <p className="rounded-2xl border border-ink/30 bg-[var(--card)] p-4 text-sm">
+      <p className="rounded-2xl border border-ink/30 glass-card p-4 text-sm">
         Recording is off. Disclosure, consent, quiet-hours explanation, and deletion copy are placeholders for Arnold or counsel. They are
         not shown to customers as policy.
       </p>
       <CalendarTabsSetting onSaved={load} />
       {manage ? (
-        <pre className="overflow-auto rounded-3xl border border-line bg-[var(--card)] p-4 text-xs">{JSON.stringify(config, null, 2)}</pre>
+        <pre className="overflow-auto rounded-3xl border border-line glass-card p-4 text-xs">{JSON.stringify(config, null, 2)}</pre>
       ) : null}
       <TeamSettings />
       <GovernancePanel />

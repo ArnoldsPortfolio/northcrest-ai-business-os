@@ -112,7 +112,7 @@ function PolicyForm(props: {
 }) {
   return (
     <form
-      className="space-y-2 rounded-3xl border border-line bg-[var(--card)] p-4"
+      className="space-y-2 rounded-3xl border border-line glass-card p-4"
       onSubmit={(event) => {
         event.preventDefault();
         props.onSubmit();

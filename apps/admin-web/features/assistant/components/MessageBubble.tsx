@@ -57,7 +57,7 @@ export function MessageBubble({ message }: { message: AssistantMessage }) {
   if (!mine) {
     // Answers are plain text on the page, not a box, so long replies can breathe.
     return (
-      <div className="chat-enter max-w-[46rem] text-base text-ink">
+      <div className="chat-enter glass-bubble max-w-[46rem] rounded-[1.4rem] rounded-bl-md px-4 py-3 text-base text-ink">
         <MessageBody body={message.body} />
       </div>
     );
@@ -66,7 +66,7 @@ export function MessageBubble({ message }: { message: AssistantMessage }) {
     <div className="chat-enter flex justify-end">
       <div
         className={cn(
-          "rounded-[1.4rem] rounded-br-md bg-accent px-4 py-3 text-base leading-relaxed text-white [&_*]:text-white",
+          "glass-bubble glass-bubble-mine rounded-[1.4rem] rounded-br-md px-4 py-3 text-base leading-relaxed text-ink",
           wide ? "w-full" : "max-w-[85%] md:max-w-[75%]",
         )}
       >

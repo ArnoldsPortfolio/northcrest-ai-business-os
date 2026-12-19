@@ -34,7 +34,7 @@ export function AcceptInviteForm({
       <label className="text-sm">
         Your name
         <input
-          className="mt-1 w-full rounded-xl border border-line bg-[var(--card)] px-3 py-2"
+          className="mt-1 w-full rounded-xl border border-line glass-card px-3 py-2"
           value={fullName}
           onChange={(event) => setFullName(event.target.value)}
         />
@@ -44,7 +44,7 @@ export function AcceptInviteForm({
         <input
           type="password"
           autoComplete="new-password"
-          className="mt-1 w-full rounded-xl border border-line bg-[var(--card)] px-3 py-2"
+          className="mt-1 w-full rounded-xl border border-line glass-card px-3 py-2"
           value={password}
           onChange={(event) => setPassword(event.target.value)}
         />

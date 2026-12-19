@@ -41,7 +41,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm" />
         <Dialog.Content
           aria-describedby={undefined}
-          className="glass fixed left-1/2 top-[18%] z-50 w-[560px] max-w-[94vw] -translate-x-1/2 overflow-hidden rounded-2xl bg-[var(--card)] shadow-2xl"
+          className="glass fixed left-1/2 top-[18%] z-50 w-[560px] max-w-[94vw] -translate-x-1/2 overflow-hidden rounded-2xl glass-card shadow-2xl"
         >
           <Dialog.Title className="sr-only">Command palette</Dialog.Title>
           <Command label="Command palette" loop>

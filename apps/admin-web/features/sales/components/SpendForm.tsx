@@ -52,7 +52,7 @@ export function SpendForm() {
   }
 
   return (
-    <section className="rounded-3xl border border-line bg-[var(--card)] p-4">
+    <section className="rounded-3xl border border-line glass-card p-4">
       <h2 className="text-lg font-semibold">Ad spend</h2>
       <p className="mt-1 text-sm opacity-70">Type what you spent. The cost per lead uses the same source name as the lead.</p>
       <form onSubmit={save} className="mt-3 grid gap-2 sm:grid-cols-4">
