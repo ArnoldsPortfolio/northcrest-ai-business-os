@@ -28,6 +28,7 @@ from northcrest_tenancy.binding import bind_staff, reject_body_tenant
 from psycopg.rows import dict_row
 from pydantic import BaseModel
 
+from northcrest_api.account_routes import router as account_router
 from northcrest_api.application_routes import router as application_router
 from northcrest_api.assistant_routes import router as assistant_router
 from northcrest_api.assistant_wiring import build_governance
@@ -74,6 +75,7 @@ app = FastAPI(
     openapi_url=_docs.openapi_url,
     lifespan=_lifespan,
 )
+app.include_router(account_router)
 app.include_router(assistant_router)
 app.include_router(billing_router)
 app.include_router(dispatch_router)

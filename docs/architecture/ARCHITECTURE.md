@@ -1115,3 +1115,7 @@ The mic button on Home is now a call. Speech is held in `UtteranceBuffer` and se
 ### Sign-up emails
 
 When email is set up (`EMAIL_SMTP_HOST`, `EMAIL_FROM`) and `APPLICATION_ALERT_EMAIL` holds your address, each get-started submission sends you an alert with the details and a link to Applications. The applicant is deliberately not emailed, so the public form cannot be used to send mail to other people. When the platform admin creates a company, the owner is emailed the sign-in address, their email and the temporary password, and the Applications card says whether that email went out. Sending runs after the response and never blocks or fails the form or the company. There is no change-password screen yet, so the temporary password stays the password until one is built.
+
+### Change my password
+
+Settings has a "Change my password" card for every signed-in role. `PUT /v1/account/password` needs the current password, rejects wrong, short (under 10), spaced or unchanged passwords, stores only the new hash and writes a `change_password` line to the action ledger with no password in it. Other signed-in sessions are not signed out, because sessions are signed tokens without a server list. That is a known limit. This is also how a new owner replaces the temporary password they were emailed.
