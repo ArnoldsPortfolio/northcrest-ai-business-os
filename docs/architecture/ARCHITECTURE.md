@@ -1119,3 +1119,49 @@ When email is set up (`EMAIL_SMTP_HOST`, `EMAIL_FROM`) and `APPLICATION_ALERT_EM
 ### Change my password
 
 Settings has a "Change my password" card for every signed-in role. `PUT /v1/account/password` needs the current password, rejects wrong, short (under 10), spaced or unchanged passwords, stores only the new hash and writes a `change_password` line to the action ledger with no password in it. Other signed-in sessions are not signed out, because sessions are signed tokens without a server list. That is a known limit. This is also how a new owner replaces the temporary password they were emailed.
+
+### Agent call: second messages and voice reasons
+
+A message spoken while the assistant is still answering the first now waits in the queue and is sent next. It used to be dropped, which is why the call seemed to hear only the first thing you said. The microphone now pauses only while the assistant is speaking, not while it thinks, and a three-second safety net reopens the recognizer if the browser dropped it. When ElevenLabs refuses a request, the desk shows why (key rejected, voice needs a paid plan, voice not found, out of credits) under the call strip, and the API logs the vendor status.
+
+### Message box: dictate and voice conversation
+
+The message box has a mic that dictates into the box (speech becomes text, nothing is sent until Enter) and a round button that starts a voice conversation (the call). The Send button is gone: Enter sends, Shift+Enter adds a line, and a message typed while a reply is coming waits in line. Replies are read aloud only during a voice conversation. Switching from one to the other keeps the microphone open. Agent chat pages without dictation show only the voice conversation button.
+
+### House word rule: no "please"
+
+`NO_PLEASE_RULE` in `plain_text.py` is part of the shared tone rule, so every agent chat turn carries it. The action-card and follow-up prompts carry it too, and the phone receptionist's fixed spoken lines were reworded. A prompt rule makes the model avoid the word but cannot guarantee it. Public form and payment page messages are product text, not agent speech, and are unchanged.
+
+### Email dashboard (phase 1 of 5)
+
+The Email screen (`/mail`) combines the company's mail accounts into one inbox. It has five cards (needs attention, needs reply, waiting on others, overdue follow-ups, team workload), a 24-hour daily summary, search, filters, and a conversation pane with reply, assign, snooze and resolve.
+
+- **Data:** migration `0045_mail_dashboard` adds `mail_accounts`, `mail_threads` and `mail_messages`, all tenant-isolated by row-level security. A thread carries its account, category, priority and a written reason, status (`open`, `waiting`, `snoozed`, `resolved`), owner, follow-up date and snooze time.
+- **One filter per card:** `LISTS` in `mail_store.py` holds the SQL for each list. The card counts and the lists behind them use the same text, so they cannot disagree. A snoozed thread counts as open again once its time passes, worked out at query time, so no clock job is needed.
+- **Replies** are stored under the account that received the conversation and marked `delivered = false`. The screen says "saved here, not sent by email yet". Real sending and receiving need mail sync, which is the next step and is built one provider at a time in test mode.
+- **Sample mail:** `POST /v1/mail/sample` adds fictional accounts and conversations (one account shows a failed sync) so a new company can try the screen. It refuses if accounts already exist.
+- **Filters live in the address bar** (`list`, `q`, `account`, `category`, `owner`, `sort`, `thread`), so opening a conversation and going back keeps them.
+- **Who:** owners and dispatchers. Technicians get a 403.
+- **Not built yet:** automatic priority and categories, follow-up dates and reminders, notes and history, snooze presets beyond three, analytics, suggested tasks (phases 2 to 5).
+
+### Email dashboard (phase 2 of 5): priority, needs reply, follow-ups
+
+Migration `0046_mail_priority_followups` adds `mail_threads.priority_manual` and the `mail_contacts` table (important contacts).
+
+- **Priority rules** live in `mail_priority.py`. They are plain pattern rules, not a model call: an emergency word, a deadline or same-day ask, money words, a request, and whether the contact is marked important. Each flag stores a written reason that starts with "Suggested:".
+- **Manual wins.** Setting a priority by hand stores `priority_manual = true` and the reason "Set by you." New mail never overwrites it. Choosing "Automatic" hands the decision back and re-runs the rules.
+- **Needs reply** is a flag the rules set when new mail asks something and a person can add or clear. Sending a reply clears it and moves the conversation to Waiting on others. The list shows how long a conversation has waited.
+- **Follow-ups.** A reply can set a reminder (3 days, 1 week, or none). The date can be changed or cleared on the conversation. A suggested follow-up message fills the reply box for editing and is never sent on its own.
+- **Reminders stop** when the contact answers, or the conversation is resolved. An answer moves Waiting to Open and clears the date.
+- **Incoming mail** goes through `MailStore.receive`, which mail sync will call. A request reopens resolved work and surfaces a snoozed conversation early. A plain thank-you leaves resolved work resolved. Until sync exists, "Simulate customer reply" calls it for sample accounts only (the route refuses real providers).
+- **Not built yet:** notes and history, daily summary upgrade, categories, templates, analytics, tasks (phases 3 to 5).
+
+### Email dashboard (phase 3 of 5): team assignments, notes, history, daily summary
+
+Migration `0047_mail_team` adds `mail_notes`, `mail_events` and `mail_visits`, all tenant-isolated.
+
+- **Notes** are a separate table from `mail_messages`, so an internal note can never go out in a reply. Each note shows its author.
+- **History** (`mail_events`) records assignment changes, status changes (reply, snooze, resolve, reopen, new message), and manual priority changes, with who did it. A message from the contact has no actor.
+- **Shared views:** owner and status live on the thread row, so a change by one person shows for everyone on the next load. The owner filter and the Unassigned option were built in phase 1.
+- **Daily summary** (`mail_summary.py`) is rebuilt on each request from live data. "Since" is per person: a visit lasts until 30 quiet minutes pass, so refreshing does not wipe the summary, and the next visit starts from the last time they were active (at most 7 days back, 24 hours for a first visit). Sections: important new conversations, decisions waiting for approval (the message asks for approval or sign-off), overdue replies and follow-ups, team activity needing attention, and suggested actions. Lines are labelled Fact (from the data) or Suggested (advice). Every line links to its conversation.
+- **Not built yet:** categories, templates, analytics, tasks (phases 4 and 5).

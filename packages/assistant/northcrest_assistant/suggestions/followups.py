@@ -4,6 +4,8 @@ import json
 import re
 from collections.abc import Iterable
 
+from northcrest_assistant.plain_text import NO_PLEASE_RULE
+
 _ASK = (
     "You write the next three things the owner could ask for, based on this chat. "
     "Each must be specific to what was just discussed, doable by reading the desk (no sending, no price changes, no money moves), "
@@ -11,6 +13,7 @@ _ASK = (
     "(for example: Send an invoice, List overdue quotes, Draft a follow-up text). Never a question or a single word. "
     'Reply with only JSON: [{"title": "...", "reason": "one short sentence on why it follows"}] with exactly 3 items. '
     "Never repeat a task already asked."
+    f" {NO_PLEASE_RULE}"
 )
 _LIMIT = 3
 _TITLE_MAX = 80

@@ -190,14 +190,12 @@ export function HomeScreen() {
         onUnqueue={thread.unqueue}
         onResume={thread.resumeQueue}
         onListen={runtime.toggleListen}
+        onDictate={runtime.toggleDictate}
+        mode={runtime.mode}
         readBars={runtime.readBars}
         reducedMotion={runtime.reducedMotion}
         callStatus={runtime.callStatus}
-        voiceNote={
-          speaker.engine === "browser"
-            ? "You are hearing the browser voice. Hailey's voice needs the ElevenLabs key on the server."
-            : undefined
-        }
+        voiceNote={speaker.engine === "browser" ? `You are hearing the browser voice. ${speaker.problem}`.trim() : undefined}
       />
     </div>
   );

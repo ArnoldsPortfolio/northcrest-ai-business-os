@@ -26,7 +26,11 @@ export type AssistantRuntimeValue = {
   reducedMotion: boolean;
   panelOpen: boolean;
   setPanelOpen: (open: boolean) => void;
+  /** Start or end a voice conversation (the call). */
   toggleListen: () => void;
+  /** Start or stop dictating into the message box. */
+  toggleDictate: () => void;
+  mode: "off" | "dictate" | "call";
   allowListen: () => void;
   readBars: () => number[];
   readLevel: () => number;
@@ -66,8 +70,16 @@ export function AssistantRuntime({ children }: { children: React.ReactNode }) {
   sendVoiceRef.current = thread.sendVoice;
   const [panelOpen, setPanelOpen] = useState(false);
   const [phase, setPhase] = useState<ListenPhase>("off");
+  const [mode, setMode] = useState<"off" | "dictate" | "call">("off");
+  const modeRef = useRef<"off" | "dictate" | "call">("off");
+  const draftRef = useRef("");
+  draftRef.current = thread.draft;
+  const setDraftRef = useRef(thread.setDraft);
+  setDraftRef.current = thread.setDraft;
   const [notice, setNotice] = useState("");
   const [reducedMotion, setReducedMotion] = useState(false);
+  const phaseRef = useRef<ListenPhase>("off");
+  phaseRef.current = phase;
   const listenRef = useRef<ListenSession | null>(null);
   const bufferRef = useRef<UtteranceBuffer | null>(null);
   if (bufferRef.current === null) {
@@ -81,7 +93,14 @@ export function AssistantRuntime({ children }: { children: React.ReactNode }) {
     listenRef.current = new ListenSession(
       new AnalyserMicMeter(),
       new BrowserSpeechInput(),
-      (text) => bufferRef.current?.add(text),
+      (text) => {
+        if (modeRef.current === "dictate") {
+          // Dictation fills the message box. You press Enter to send.
+          setDraftRef.current(`${draftRef.current} ${text}`.trim());
+          return;
+        }
+        bufferRef.current?.add(text);
+      },
       (next) => setPhase(next),
     );
   }
@@ -100,16 +119,39 @@ export function AssistantRuntime({ children }: { children: React.ReactNode }) {
   }, []);
 
   const prime = speaker.prime;
-  const toggleListen = useCallback(() => {
-    prime();
-    bufferRef.current?.flush();
-    void listenRef.current?.toggle().then(applyPhase);
-  }, [applyPhase, prime]);
+  const choose = useCallback((next: "off" | "dictate" | "call") => {
+    modeRef.current = next;
+    setMode(next);
+  }, []);
+  const toggleMode = useCallback(
+    (wanted: "dictate" | "call") => {
+      prime();
+      const live = listenRef.current;
+      if (!live) return;
+      if (phaseRef.current === "listening" && modeRef.current !== wanted) {
+        // Already listening in the other way: switch without closing the microphone.
+        bufferRef.current?.cancel();
+        choose(wanted);
+        return;
+      }
+      bufferRef.current?.flush();
+      void live.toggle().then((next) => {
+        applyPhase(next);
+        choose(next === "listening" ? wanted : "off");
+      });
+    },
+    [applyPhase, choose, prime],
+  );
+  const toggleListen = useCallback(() => toggleMode("call"), [toggleMode]);
+  const toggleDictate = useCallback(() => toggleMode("dictate"), [toggleMode]);
 
   const allowListen = useCallback(() => {
     prime();
-    void listenRef.current?.start().then(applyPhase);
-  }, [applyPhase, prime]);
+    void listenRef.current?.start().then((next) => {
+      applyPhase(next);
+      choose(next === "listening" ? "call" : "off");
+    });
+  }, [applyPhase, choose, prime]);
 
   useEffect(() => {
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -124,20 +166,33 @@ export function AssistantRuntime({ children }: { children: React.ReactNode }) {
     bufferRef.current?.cancel();
     listenRef.current?.stop();
     setPhase("off");
-  }, [deskOwnsVoice]);
+    choose("off");
+  }, [deskOwnsVoice, choose]);
+
+  useEffect(() => {
+    if (phase !== "listening" && modeRef.current !== "off") choose("off");
+  }, [phase, choose]);
 
   const setSpoken = speaker.setActive;
   useEffect(() => {
-    setSpoken(phase === "listening");
-  }, [phase, setSpoken]);
+    // Replies are read aloud only during a voice conversation, not while dictating.
+    setSpoken(phase === "listening" && mode === "call");
+  }, [phase, mode, setSpoken]);
 
   useEffect(() => {
     const active = listenRef.current;
     if (!active || phase !== "listening") return;
-    // On a call the microphone waits while the assistant thinks and talks, then opens again by itself.
-    if (speaker.speaking || thread.sending) active.pauseRecognition();
+    // On a call the microphone waits only while the assistant is talking, so it does not hear itself. While it thinks, you can keep talking.
+    if (speaker.speaking) active.pauseRecognition();
     else active.resumeRecognition();
-  }, [phase, speaker.speaking, thread.sending]);
+  }, [phase, speaker.speaking]);
+
+  useEffect(() => {
+    // Safety net: if the browser dropped the recognizer, open it again every few seconds while a call is on and the assistant is quiet.
+    if (phase !== "listening" || speaker.speaking) return;
+    const timer = window.setInterval(() => listenRef.current?.resumeRecognition(), 3000);
+    return () => window.clearInterval(timer);
+  }, [phase, speaker.speaking]);
 
   useEffect(() => {
     return () => {
@@ -173,6 +228,8 @@ export function AssistantRuntime({ children }: { children: React.ReactNode }) {
     panelOpen,
     setPanelOpen,
     toggleListen,
+    toggleDictate,
+    mode,
     allowListen,
     readBars,
     readLevel,
