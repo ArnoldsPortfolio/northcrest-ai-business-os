@@ -2,7 +2,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { GmailPanel } from "../GmailPanel";
+import { MailConnectPanel } from "../MailConnectPanel";
 import type { Account } from "../mail";
 
 const api = vi.fn();
@@ -22,13 +22,13 @@ const account: Account = {
 async function show(accounts: Account[], onChanged = vi.fn()) {
   const host = document.createElement("div");
   document.body.appendChild(host);
-  await act(async () => createRoot(host).render(<GmailPanel accounts={accounts} onChanged={onChanged} />));
+  await act(async () => createRoot(host).render(<MailConnectPanel accounts={accounts} onChanged={onChanged} />));
   return { host, onChanged };
 }
 
 const button = (host: HTMLElement, text: string) => [...host.querySelectorAll("button")].find((item) => item.textContent?.includes(text));
 
-describe("Gmail panel", () => {
+describe("Connect an inbox panel", () => {
   beforeEach(() => {
     document.body.innerHTML = "";
     api.mockReset();
@@ -37,8 +37,10 @@ describe("Gmail panel", () => {
   it("says when Gmail is not set up and disables Connect", async () => {
     api.mockResolvedValue({ configured: false });
     const { host } = await show([]);
-    expect(host.textContent).toContain("not set up for this app yet");
+    expect(host.textContent).toContain("Gmail is not set up for this app yet");
+    expect(host.textContent).toContain("Outlook is not set up for this app yet");
     expect(button(host, "Connect Gmail")?.hasAttribute("disabled")).toBe(true);
+    expect(button(host, "Connect Outlook")?.hasAttribute("disabled")).toBe(true);
   });
 
   it("marks the consent wording as a placeholder", async () => {
@@ -53,7 +55,7 @@ describe("Gmail panel", () => {
     expect(host.textContent).toContain("office@summitpeak.example");
     await act(async () => button(host, "Sync now")?.click());
     expect(api).toHaveBeenCalledWith("/v1/mail/accounts/a1/sync", expect.objectContaining({ method: "POST" }));
-    expect(onChanged).toHaveBeenCalledWith("Gmail synced");
+    expect(onChanged).toHaveBeenCalledWith("Mailbox synced");
     await act(async () => button(host, "Disconnect")?.click());
     expect(api).toHaveBeenCalledWith("/v1/mail/accounts/a1/disconnect", expect.objectContaining({ method: "POST" }));
   });
@@ -67,6 +69,14 @@ describe("Gmail panel", () => {
     const { host } = await show([account]);
     await act(async () => button(host, "Sync now")?.click());
     expect(host.querySelector('[role="alert"]')?.textContent).toContain("Connect Gmail again");
+  });
+
+  it("lists an Outlook account with its provider", async () => {
+    api.mockResolvedValue({ configured: true });
+    const { host } = await show([{ ...account, id: "o1", provider: "outlook", address: "shop@summitpeak.example" }]);
+    expect(host.textContent).toContain("shop@summitpeak.example (Outlook)");
+    expect(button(host, "Connect another Outlook")).toBeDefined();
+    expect(button(host, "Connect Gmail")).toBeDefined();
   });
 
   it("offers no sync for a disconnected account", async () => {

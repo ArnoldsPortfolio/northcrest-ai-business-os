@@ -15,7 +15,7 @@ from northcrest_db.mail_summary import MailSummary
 from northcrest_db.session import tenant_connection
 from pydantic import BaseModel
 
-from northcrest_api import gmail_service
+from northcrest_api import gmail_service, mailbox
 from northcrest_api.intake_routes import _base_url
 from northcrest_api.serialize import jsonable
 
@@ -159,13 +159,10 @@ def reply(thread_id: str, body: ReplyBody, request: Request) -> dict:
     def send(store: MailStore, user) -> dict:
         external_id = None
         thread = store.thread(checked)
-        if thread.get("account_provider") == "gmail":
+        if thread.get("account_provider") in mailbox.SERVICES:
             if not body.body.strip():
                 raise MailRejected("Write a reply first.")
-            cfg = gmail_service.config(_base_url(request))
-            if cfg is None:
-                raise HTTPException(status_code=503, detail="Gmail is not set up for this app yet.")
-            external_id = gmail_service.send_reply(store._conn, thread, body.body.strip(), cfg)
+            external_id = mailbox.send_reply(store._conn, thread, body.body.strip(), _base_url(request))
         return _full(store.reply(checked, user.user_id, body.body, _days(body.follow_up_days), external_id=external_id), user.full_name)
 
     return _run(request, send)

@@ -10,7 +10,7 @@ import { AlertTriangle, Paperclip, RefreshCw, Search } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { AnalyticsScreen } from "./AnalyticsScreen";
-import { GmailPanel } from "./GmailPanel";
+import { MailConnectPanel } from "./MailConnectPanel";
 import { ThreadPane } from "./ThreadPane";
 import {
   CARDS,
@@ -100,16 +100,17 @@ export function MailScreen() {
   }, [typed]);
 
   useEffect(() => {
-    const result = params.get("gmail");
-    if (!result) return;
+    const found = (["gmail", "outlook"] as const).find((key) => params.get(key));
+    if (!found) return;
+    const name = found === "gmail" ? "Gmail" : "Outlook";
     const messages: Record<string, string> = {
-      connected: "Gmail connected. Your recent conversations are loading.",
-      cancelled: "Gmail was not connected. You can try again any time.",
-      failed: "Gmail could not be connected. Try again, or check the setup steps.",
+      connected: `${name} connected. Your recent conversations are loading.`,
+      cancelled: `${name} was not connected. You can try again any time.`,
+      failed: `${name} could not be connected. Try again, or check the setup steps.`,
     };
-    setNotice(messages[result] ?? "");
+    setNotice(messages[params.get(found) ?? ""] ?? "");
     const next = new URLSearchParams(params.toString());
-    next.delete("gmail");
+    next.delete(found);
     const query = next.toString();
     router.replace(query ? `${pathname}?${query}` : pathname);
   }, []);
@@ -176,7 +177,7 @@ export function MailScreen() {
         </div>
       ) : null}
 
-      {!empty && !analytics && !openId ? <GmailPanel accounts={accounts} onChanged={changed} /> : null}
+      {!empty && !analytics && !openId ? <MailConnectPanel accounts={accounts} onChanged={changed} /> : null}
 
       {!empty && analytics ? (
         <AnalyticsScreen onOpen={(id) => showView("inbox", id)} />
@@ -184,9 +185,9 @@ export function MailScreen() {
         <div className="space-y-3">
           <EmptyState
             title="No mail accounts yet"
-            hint="Connect your Gmail, or add fictional sample mail to see how the dashboard works."
+            hint="Connect your Gmail or Outlook, or add fictional sample mail to see how the dashboard works."
           />
-          <GmailPanel accounts={accounts} onChanged={changed} />
+          <MailConnectPanel accounts={accounts} onChanged={changed} />
           <div className="flex justify-center">
             <Button onClick={loadSample}>Add sample mail</Button>
           </div>
