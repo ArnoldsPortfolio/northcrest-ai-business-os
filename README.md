@@ -132,6 +132,7 @@ Set these as Railway variables (or in a local `.env`). Never paste keys into cha
 | Texting and phone (SignalWire) | `SIGNALWIRE_PROJECT_ID`, `SIGNALWIRE_API_TOKEN`, `SIGNALWIRE_SPACE`, `SIGNALWIRE_SIGNING_KEY`, `PUBLIC_BASE_URL` |
 | Card payments | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` |
 | Meta lead ads | Meta app id/secret, verify token and page token (see Settings → Setup for exact names) |
+| Gmail (Email screen) | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `CONNECTOR_SECRET`, `PUBLIC_BASE_URL` |
 | HubSpot | `HUBSPOT_CLIENT_ID`, `HUBSPOT_CLIENT_SECRET`, `WEB_BASE_URL` |
 | Connections | `CONNECTOR_SECRET` (encrypts stored tokens) |
 | Salesforce, Jobber | `SALESFORCE_CLIENT_ID`, `SALESFORCE_CLIENT_SECRET`, `JOBBER_CLIENT_ID`, `JOBBER_CLIENT_SECRET` |

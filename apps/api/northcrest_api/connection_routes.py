@@ -168,6 +168,7 @@ def setup_status(request: Request) -> dict:
     texting = _env(["SIGNALWIRE_PROJECT_ID", "SIGNALWIRE_API_TOKEN", "SIGNALWIRE_SPACE", "SIGNALWIRE_SIGNING_KEY", "PUBLIC_BASE_URL"])
     meta = _env(["META_APP_SECRET", "META_VERIFY_TOKEN", "META_PAGE_ACCESS_TOKEN", "PUBLIC_BASE_URL"])
     hubspot = _env(["HUBSPOT_CLIENT_ID", "HUBSPOT_CLIENT_SECRET", "CONNECTOR_SECRET", "PUBLIC_BASE_URL"])
+    gmail = _env(["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "CONNECTOR_SECRET", "PUBLIC_BASE_URL"])
     push = _env(["APNS_KEY_ID", "APNS_TEAM_ID", "APNS_KEY_P8", "APNS_BUNDLE_ID", "APNS_ENV"], ("APNS_ENV",))
     items = [
         {
@@ -233,6 +234,22 @@ def setup_status(request: Request) -> dict:
                 "Create a HubSpot developer app and give it the scope crm.objects.contacts.read.",
                 "Add the redirect address below to the app.",
                 "Add the client ID and client secret to Railway, plus CONNECTOR_SECRET: any long random phrase, kept private.",
+            ],
+        },
+        {
+            "id": "gmail",
+            "name": "Gmail (email dashboard)",
+            "purpose": "Read recent Gmail conversations in the Email screen and send replies from your own address.",
+            "env": gmail,
+            "ready": _ready(gmail),
+            "urls": [{"label": "Redirect address for the Google OAuth client", "value": f"{base}/v1/mail/gmail/callback"}],
+            "steps": [
+                "In Google Cloud Console, create a project, turn on the Gmail API, and set up the OAuth consent screen.",
+                "Add the scopes gmail.readonly and gmail.send. Google treats both as sensitive or restricted.",
+                "In Testing mode, add each Gmail address that will connect as a test user (100 at most). Sign-ins expire after 7 days.",
+                "Create an OAuth client (type Web application) and add the redirect address below.",
+                "Add the client ID and secret to Railway as GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, plus CONNECTOR_SECRET.",
+                "Going past Testing mode needs Google's app verification and a paid yearly security assessment. Not started here.",
             ],
         },
     ]

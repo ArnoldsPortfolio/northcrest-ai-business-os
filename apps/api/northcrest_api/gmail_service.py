@@ -108,6 +108,7 @@ def sync(conn: Connection, account_id: str, cfg: GmailConfig) -> int:
             added += ingest.apply(account, gmail.parse_thread(client.thread(item["id"]), account["address"]))
     except GmailError as exc:
         conn.execute("UPDATE mail_accounts SET sync_error = %(e)s WHERE id = %(id)s", {"e": str(exc)[:300], "id": account_id})
+        conn.commit()  # the caller's connection rolls back when an error is raised; the saved reason must stay
         raise
     conn.execute("UPDATE mail_accounts SET last_synced_at = now(), sync_error = '' WHERE id = %(id)s", {"id": account_id})
     return added
@@ -118,8 +119,7 @@ def send_reply(conn: Connection, thread: dict, body: str, cfg: GmailConfig) -> s
     account = _account(conn, str(thread["account_id"]))
     ids = conn.execute("SELECT external_id FROM mail_threads WHERE id = %(id)s", {"id": thread["id"]}).fetchone()
     last_in = conn.execute(
-        "SELECT rfc_message_id FROM mail_messages WHERE thread_id = %(id)s AND direction = 'in' AND rfc_message_id IS NOT NULL "
-        "ORDER BY sent_at DESC LIMIT 1",
+        "SELECT rfc_message_id FROM mail_messages WHERE thread_id = %(id)s AND direction = 'in' AND rfc_message_id IS NOT NULL ORDER BY sent_at DESC LIMIT 1",
         {"id": thread["id"]},
     ).fetchone()
     try:
@@ -129,6 +129,7 @@ def send_reply(conn: Connection, thread: dict, body: str, cfg: GmailConfig) -> s
     except GmailError as exc:
         if exc.reconnect:
             conn.execute("UPDATE mail_accounts SET sync_error = %(e)s WHERE id = %(id)s", {"e": str(exc)[:300], "id": account["id"]})
+            conn.commit()
         raise
     return str(sent["id"])
 

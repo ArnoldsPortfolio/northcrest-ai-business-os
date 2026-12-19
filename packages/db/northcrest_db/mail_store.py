@@ -93,8 +93,10 @@ class MailStore:
         self._conn = conn
 
     def accounts(self) -> list[dict]:
-        return self._rows("SELECT id, label, address, provider, last_synced_at, sync_error, (disconnected_at IS NOT NULL) AS disconnected "
-            "FROM mail_accounts WHERE deleted_at IS NULL ORDER BY label")
+        return self._rows(
+            "SELECT id, label, address, provider, last_synced_at, sync_error, (disconnected_at IS NOT NULL) AS disconnected "
+            "FROM mail_accounts WHERE deleted_at IS NULL ORDER BY label"
+        )
 
     def members(self) -> list[dict]:
         return self._rows("SELECT id, full_name, role FROM users WHERE deleted_at IS NULL AND role <> 'platform_admin' ORDER BY full_name")

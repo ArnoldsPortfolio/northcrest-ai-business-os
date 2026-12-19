@@ -10,6 +10,7 @@ import { AlertTriangle, Paperclip, RefreshCw, Search } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { AnalyticsScreen } from "./AnalyticsScreen";
+import { GmailPanel } from "./GmailPanel";
 import { ThreadPane } from "./ThreadPane";
 import {
   CARDS,
@@ -98,6 +99,21 @@ export function MailScreen() {
     return () => clearTimeout(timer);
   }, [typed]);
 
+  useEffect(() => {
+    const result = params.get("gmail");
+    if (!result) return;
+    const messages: Record<string, string> = {
+      connected: "Gmail connected. Your recent conversations are loading.",
+      cancelled: "Gmail was not connected. You can try again any time.",
+      failed: "Gmail could not be connected. Try again, or check the setup steps.",
+    };
+    setNotice(messages[result] ?? "");
+    const next = new URLSearchParams(params.toString());
+    next.delete("gmail");
+    const query = next.toString();
+    router.replace(query ? `${pathname}?${query}` : pathname);
+  }, []);
+
   function changed(message: string) {
     setNotice(message);
     loadOverview();
@@ -160,14 +176,17 @@ export function MailScreen() {
         </div>
       ) : null}
 
+      {!empty && !analytics && !openId ? <GmailPanel accounts={accounts} onChanged={changed} /> : null}
+
       {!empty && analytics ? (
         <AnalyticsScreen onOpen={(id) => showView("inbox", id)} />
       ) : empty ? (
         <div className="space-y-3">
           <EmptyState
             title="No mail accounts yet"
-            hint="Connecting a real inbox arrives with mail sync. Add fictional sample mail to see how the dashboard works."
+            hint="Connect your Gmail, or add fictional sample mail to see how the dashboard works."
           />
+          <GmailPanel accounts={accounts} onChanged={changed} />
           <div className="flex justify-center">
             <Button onClick={loadSample}>Add sample mail</Button>
           </div>

@@ -16,15 +16,19 @@ from northcrest_api.intake_routes import _base_url
 
 router = APIRouter(prefix="/v1/mail", tags=["mail"])
 
-OFFICE = {"owner", "admin", "dispatcher"}
+OFFICE = {"owner", "admin", "dispatcher", "platform_admin"}
+CONNECTORS = {"owner", "platform_admin"}
 
 
 def _user(request: Request, owner_only: bool = False):
     from northcrest_api.main import current_user
 
     user = current_user(request)
-    if user.role not in OFFICE or (owner_only and user.role != "owner"):
-        raise HTTPException(status_code=403, detail="Only an owner can connect or disconnect Gmail." if owner_only else "Email is for the owner and the dispatcher.")
+    if user.role not in OFFICE or (owner_only and user.role not in CONNECTORS):
+        raise HTTPException(
+            status_code=403,
+            detail="Only an owner can connect or disconnect Gmail." if owner_only else "Email is for owners, dispatchers and the platform admin.",
+        )
     return user
 
 
@@ -99,7 +103,7 @@ def sync_now(account_id: str, request: Request) -> dict:
             added = gmail_service.sync(conn, account_id, cfg)
     except GmailError as exc:
         # The reason is saved on the account, so the inbox banner shows it too.
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+        raise HTTPException(status_code=409 if exc.reconnect else 502, detail=str(exc)) from exc
     except MailRejected as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return {"added": added}

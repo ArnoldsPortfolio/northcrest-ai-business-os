@@ -40,6 +40,7 @@ from northcrest_api.connector_routes import router as connector_router
 from northcrest_api.device_routes import router as device_router
 from northcrest_api.dispatch_routes import router as dispatch_router
 from northcrest_api.docs_policy import ApiDocsPolicy
+from northcrest_api.gmail_routes import router as gmail_router
 from northcrest_api.governance_routes import router as governance_router
 from northcrest_api.harness_routes import router as harness_router
 from northcrest_api.health import HealthStatusFactory
@@ -48,7 +49,6 @@ from northcrest_api.import_routes import router as import_router
 from northcrest_api.insights_routes import router as insights_router
 from northcrest_api.intake_routes import router as intake_router
 from northcrest_api.job_routes import router as job_router
-from northcrest_api.gmail_routes import router as gmail_router
 from northcrest_api.mail_routes import router as mail_router
 from northcrest_api.marketing_routes import router as marketing_router
 from northcrest_api.onboarding_routes import router as onboarding_router
