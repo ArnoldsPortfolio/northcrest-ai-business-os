@@ -144,7 +144,7 @@ export function MessageComposer({
           disabled={!canSend}
           aria-label={sending ? "Add to queue" : "Send"}
           title={sending ? "Add to queue (Enter)" : "Send (Enter)"}
-          className="flex h-11 shrink-0 items-center gap-2 rounded-full bg-accent px-4 text-sm font-medium text-white transition-[opacity,transform] hover:opacity-90 active:scale-95 disabled:cursor-not-allowed disabled:opacity-30 motion-reduce:transition-none"
+          className="flex h-11 shrink-0 items-center gap-2 rounded-full bg-accent px-4 text-sm font-medium text-white transition-[opacity,transform] hover:opacity-90 active:scale-95 disabled:cursor-not-allowed disabled:opacity-100 motion-reduce:transition-none"
         >
           {sending ? "Queue" : "Send"}
           <Send size={16} aria-hidden />
