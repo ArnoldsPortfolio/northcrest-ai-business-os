@@ -19,8 +19,10 @@ export function MonthGrid({
   onOpenDay,
   onOpenGoal,
   onDropEntry,
+  onCreate,
 }: {
   onDropEntry?: DropEntry;
+  onCreate?: (day: string) => void;
   anchor: string;
   days: string[];
   today: string;
@@ -51,6 +53,7 @@ export function MonthGrid({
               onOpenDay={onOpenDay}
               onOpenGoal={onOpenGoal}
               onDropEntry={onDropEntry}
+              onCreate={onCreate}
             />
           ))}
         </div>
@@ -68,8 +71,10 @@ function MonthCell({
   onOpenDay,
   onOpenGoal,
   onDropEntry,
+  onCreate,
 }: {
   onDropEntry?: DropEntry;
+  onCreate?: (day: string) => void;
   day: string;
   anchor: string;
   today: string;
@@ -84,7 +89,11 @@ function MonthCell({
   const [over, setOver] = useState(false);
   const ring = day === today ? "ring-1 ring-ink" : "";
   return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: a pointer shortcut. Keyboard users add entries with the New button.
     <div
+      onClick={(event) => {
+        if (onCreate && !(event.target as HTMLElement).closest("button")) onCreate(day);
+      }}
       className={`min-h-16 rounded-lg p-1 sm:min-h-24 ${over ? "bg-ink/15" : "bg-ink/[0.03]"} ${ring}`}
       onDragOver={(event) => {
         if (!onDropEntry || !event.dataTransfer.types.includes(DRAG_TYPE)) return;

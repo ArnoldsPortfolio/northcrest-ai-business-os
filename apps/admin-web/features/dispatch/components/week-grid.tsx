@@ -35,6 +35,7 @@ export type TimedEntry = {
 };
 
 export type DropEntry = (ref: DragRef, day: string, minutes: number | null) => void;
+export type CreateAt = (day: string, minutes: number) => void;
 
 export function WeekGrid({
   days,
@@ -42,17 +43,20 @@ export function WeekGrid({
   timeZone,
   entriesFor,
   onDropEntry,
+  onCreateAt,
 }: {
   days: string[];
   today: string;
   timeZone: string;
   entriesFor: (day: string) => TimedEntry[];
   onDropEntry?: DropEntry;
+  onCreateAt?: CreateAt;
 }) {
+  const single = days.length === 1;
   return (
     <div className="overflow-x-auto">
-      <div className="min-w-[40rem] md:min-w-0">
-        <div className="grid grid-cols-[3.5rem_repeat(7,minmax(0,1fr))]">
+      <div className={single ? "" : "min-w-[40rem] md:min-w-0"}>
+        <div className="grid" style={{ gridTemplateColumns: `3.5rem repeat(${days.length}, minmax(0, 1fr))` }}>
           <div />
           {days.map((day) => (
             <div
@@ -65,7 +69,14 @@ export function WeekGrid({
           ))}
           <HourRail />
           {days.map((day) => (
-            <DayColumn key={day} day={day} entries={entriesFor(day)} timeZone={timeZone} onDropEntry={onDropEntry} />
+            <DayColumn
+              key={day}
+              day={day}
+              entries={entriesFor(day)}
+              timeZone={timeZone}
+              onDropEntry={onDropEntry}
+              onCreateAt={onCreateAt}
+            />
           ))}
         </div>
       </div>
@@ -90,16 +101,23 @@ function DayColumn({
   entries,
   timeZone,
   onDropEntry,
-}: { day: string; entries: TimedEntry[]; timeZone: string; onDropEntry?: DropEntry }) {
+  onCreateAt,
+}: { day: string; entries: TimedEntry[]; timeZone: string; onDropEntry?: DropEntry; onCreateAt?: CreateAt }) {
   const [over, setOver] = useState(false);
   const outside = entries.filter((entry) => {
     const slice = sliceOnDay(entry.startsAt, entry.endsAt, day, timeZone);
     return placeTimed(slice.start, slice.end).kind === "outside";
   });
   return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: a pointer shortcut. Keyboard users add entries with the New button.
     <div
       className={`relative border-l border-line ${over ? "bg-ink/5" : ""}`}
       style={{ height: HOURS.length * HOUR_PX }}
+      onClick={(event) => {
+        // Only a click on empty space starts a new entry. A click on an entry opens that entry.
+        if (!onCreateAt || (event.target as HTMLElement).closest("button")) return;
+        onCreateAt(day, minutesAtOffset(event.clientY - event.currentTarget.getBoundingClientRect().top));
+      }}
       onDragOver={(event) => {
         if (!onDropEntry || !event.dataTransfer.types.includes(DRAG_TYPE)) return;
         event.preventDefault();

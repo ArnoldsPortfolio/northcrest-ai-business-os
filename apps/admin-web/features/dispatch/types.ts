@@ -29,6 +29,7 @@ export type MeetingItem = {
   startsAt: string;
   endsAt: string;
   calendar: MeetingCalendar;
+  category?: string;
 };
 
 export type GoalStatus = "planned" | "on_track" | "at_risk" | "done";
@@ -50,6 +51,7 @@ export type MeetingInput = {
   startsAt: string;
   endsAt: string;
   calendar?: MeetingCalendar;
+  category?: string;
 };
 
 export type GoalInput = {

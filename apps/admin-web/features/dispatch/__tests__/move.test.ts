@@ -30,3 +30,11 @@ describe("moving calendar entries", () => {
     expect(decodeDrag('{"kind":"job"}')).toBeNull();
   });
 });
+
+describe("starting an entry from a click", () => {
+  it("ends one hour after the clicked time and stays inside the day", async () => {
+    const { plusHour } = await import("../components/editor-sheet");
+    expect(plusHour("09:15")).toBe("10:15");
+    expect(plusHour("23:00")).toBe("23:00");
+  });
+});

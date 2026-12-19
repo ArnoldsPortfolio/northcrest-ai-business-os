@@ -58,7 +58,7 @@ class DispatchCalendarStore:
     def meetings(self, start: datetime, end: datetime, user_id: str) -> list[dict]:
         return self._rows(
             """
-            SELECT id, title, notes, location, starts_at, ends_at, calendar
+            SELECT id, title, notes, location, starts_at, ends_at, calendar, category
             FROM team_meetings
             WHERE deleted_at IS NULL
               AND (calendar = 'team' OR created_by = %(user)s::uuid)
@@ -72,13 +72,13 @@ class DispatchCalendarStore:
     def insert_meeting(self, fields: dict, created_by: str) -> dict:
         row = self._conn.execute(
             """
-            INSERT INTO team_meetings (tenant_id, title, notes, location, starts_at, ends_at, calendar, created_by)
+            INSERT INTO team_meetings (tenant_id, title, notes, location, starts_at, ends_at, calendar, category, created_by)
             VALUES (
-              app_tenant(), %(title)s, %(notes)s, %(location)s, %(starts_at)s, %(ends_at)s, %(calendar)s, %(created_by)s
+              app_tenant(), %(title)s, %(notes)s, %(location)s, %(starts_at)s, %(ends_at)s, %(calendar)s, %(category)s, %(created_by)s
             )
-            RETURNING id, title, notes, location, starts_at, ends_at, calendar
+            RETURNING id, title, notes, location, starts_at, ends_at, calendar, category
             """,
-            {**fields, "calendar": fields.get("calendar") or "team", "created_by": created_by},
+            {**fields, "calendar": fields.get("calendar") or "team", "category": fields.get("category") or "", "created_by": created_by},
         ).fetchone()
         return dict(row or {})
 
@@ -87,11 +87,11 @@ class DispatchCalendarStore:
             """
             UPDATE team_meetings
             SET title = %(title)s, notes = %(notes)s, location = %(location)s,
-                starts_at = %(starts_at)s, ends_at = %(ends_at)s, calendar = COALESCE(%(calendar)s, calendar)
+                starts_at = %(starts_at)s, ends_at = %(ends_at)s, calendar = COALESCE(%(calendar)s, calendar), category = COALESCE(%(category)s, category)
             WHERE id = %(id)s AND deleted_at IS NULL AND (calendar = 'team' OR created_by = %(user)s::uuid)
-            RETURNING id, title, notes, location, starts_at, ends_at, calendar
+            RETURNING id, title, notes, location, starts_at, ends_at, calendar, category
             """,
-            {**fields, "calendar": fields.get("calendar"), "id": meeting_id, "user": user_id},
+            {**fields, "calendar": fields.get("calendar"), "category": fields.get("category"), "id": meeting_id, "user": user_id},
         ).fetchone()
         if row is None:
             return None
