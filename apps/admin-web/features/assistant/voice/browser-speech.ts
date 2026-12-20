@@ -3,6 +3,8 @@ export interface SpeechFallback {
   cancel(): void;
   /** Call from a click so the browser allows speech later, when a reply arrives with no click. */
   prime?(): void;
+  /** False when this browser has no speech at all, so a reply would be silent. */
+  canSpeak?(): boolean;
 }
 
 const START_GRACE_MS = 1500;
@@ -44,6 +46,10 @@ export class BrowserSpeech implements SpeechFallback {
     };
     if (busy) window.setTimeout(begin, SETTLE_MS);
     else begin();
+  }
+
+  canSpeak(): boolean {
+    return this.synthesis() !== null && typeof window.SpeechSynthesisUtterance !== "undefined";
   }
 
   cancel(): void {
