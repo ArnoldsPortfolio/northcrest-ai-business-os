@@ -1212,3 +1212,7 @@ On an agent call the microphone keeps listening for as long as you like. What yo
 
 Suggestion tiles (Home, the side panel and the full-page chat) are now slim pill rows stacked one above the other, one line for the title and one small line for the reason, each truncated rather than wrapped. They replace the two-across square tiles; the old `narrow` option is gone because every width uses the same single column. The chat column's suggestion chips use the same stacked layout.
 
+
+## Asking is the approval (no repeat confirmations)
+
+When the owner asks the assistant to add a contact, create a task, book a meeting or send an email, it runs at once and the card shows the result (done or failed). The assistant no longer says "should I" for things already asked. `permissions.CONFIRM_FIRST` (`send_invoice`, `make_payment`) is the only list that still waits on a second tap. Consent checks for email to customers still apply. `AssistantService._place` runs the action through `ActionService.confirm`, so the payload-hash, ledger and failure handling are unchanged.

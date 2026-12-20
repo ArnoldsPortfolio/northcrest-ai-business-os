@@ -17,6 +17,7 @@ from northcrest_assistant.context import ContextBuilder
 from northcrest_assistant.errors import AssistantForbidden, AssistantNotFound, AssistantRejected
 from northcrest_assistant.graph import AssistantGraph
 from northcrest_assistant.live_turn import VOICE_UNAVAILABLE, LiveTurn, TokenSource
+from northcrest_assistant.permissions import CONFIRM_FIRST
 from northcrest_assistant.personality import prompt_note
 from northcrest_assistant.ports import SuggestionStorePort, ThreadStorePort
 from northcrest_assistant.schemas import NewThread, ThreadRecord
@@ -58,6 +59,7 @@ class AssistantService:
         departments=None,
         personalities=None,
         action_store=None,
+        action_runner=None,
         lead_writer=None,
         calendar_writer=None,
         desk_writer=None,
@@ -83,6 +85,7 @@ class AssistantService:
         self._departments = departments or _EmptyDepartments()
         self._personalities = personalities
         self._action_store = action_store
+        self._action_runner = action_runner
         self._lead_writer = lead_writer
         self._calendar_writer = calendar_writer
         self._desk_writer = desk_writer
@@ -287,11 +290,14 @@ class AssistantService:
             return []
         # A meeting is put on the calendar by the chat tool, so a second, card-based copy is never offered.
         skip = {"create_meeting"} if self._calendar_writer is not None and hasattr(self._tokens, "stream_with_tools") else set()
-        return [
-            present_action(self._action_store.insert(thread_id, item["kind"], item["args"], actions.summary(item["kind"], item["args"]), user_id))
-            for item in proposed
-            if item["kind"] not in skip
-        ]
+        return [self._place(thread_id, user_id, item) for item in proposed if item["kind"] not in skip]
+
+    def _place(self, thread_id: str, user_id: str, item: dict) -> dict:
+        """Asking for it is the approval, so it runs now. Only a kind in CONFIRM_FIRST waits for a tap."""
+        row = self._action_store.insert(thread_id, item["kind"], item["args"], actions.summary(item["kind"], item["args"]), user_id)
+        if self._action_runner is None or item["kind"] in CONFIRM_FIRST:
+            return present_action(row)
+        return self._action_runner.confirm("owner", user_id, str(row["id"]))
 
     def _collect_live(self, role: str, user_id: str, thread_id: str, text: str, modality: str) -> dict:
         deltas = [item for item in self.iter_live(role, user_id, thread_id, text, modality) if isinstance(item, str)]

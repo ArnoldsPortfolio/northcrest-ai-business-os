@@ -201,6 +201,7 @@ def build_assistant(conn: Connection, binding: ModelBinding | None = None) -> As
         departments=PostgresDepartmentAccess(conn),
         personalities=personalities,
         action_store=PostgresActionStore(conn),
+        action_runner=_action_runner(conn),
         lead_writer=PostgresLeadWriter(conn),
         calendar_writer=PostgresCalendarWriter(conn),
         desk_writer=PostgresDeskWriter(conn),
@@ -225,3 +226,14 @@ def _optional_secret(name: str) -> str:
         _warned.add(name)
         logger.warning("%s is not set", name)
     return ""
+
+
+def _action_runner(conn):
+    """Runs a chat action the moment the owner asks for it."""
+    from northcrest_adapters.email_smtp import SmtpMailer
+    from northcrest_assistant.action_service import ActionService
+    from northcrest_assistant.outbound import OwnerSend
+    from northcrest_db.consent_records import ConsentRepository
+    from northcrest_db.repositories import MessageRepository
+
+    return ActionService(PostgresActionStore(conn), OwnerSend(ConsentRepository(conn), MessageRepository(conn)), SmtpMailer.from_env(), PostgresActionLog(conn))

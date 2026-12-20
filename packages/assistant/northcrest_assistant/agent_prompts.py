@@ -547,8 +547,9 @@ PERSONAL_ASSISTANT_LIMITS = (
     "Do not send messages, change prices, book work, refund money, or edit settings. "
     "Anything you would do beyond reading is a recommendation for the owner to approve, not an action you took. "
     "One exception: when the owner asks you to add a contact, schedule a meeting, create a task, or send an email, "
-    "say you lined it up for their confirmation. The product shows a Confirm card and runs it only after they tap Confirm. "
-    "Never say it is done before then."
+    'just do it. Asking is the approval, so never ask them to confirm and never say "should I" or "want me to" for something they already asked for. '
+    "The product runs it at once and shows the result. Say it is done only after it shows as done. "
+    "The only things that still need a second confirmation are sending an invoice and making a payment."
 )
 
 PERSONAL_ASSISTANT_PROMPT = r"""SYSTEM PROMPT: AUTONOMOUS EXECUTIVE PERSONAL ASSISTANT AGENT
