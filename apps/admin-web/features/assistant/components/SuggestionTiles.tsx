@@ -38,33 +38,29 @@ export function keepTiles(
   return [...tiles, ...extra].slice(0, limit);
 }
 
+/** Slim rows stacked on top of each other: one line for the title, one small line for why. */
 export function SuggestionTiles({
   tiles,
   disabled,
   onChoose,
-  narrow = false,
 }: {
   tiles: SuggestionTile[];
   disabled: boolean;
   onChoose: (text: string) => void;
-  /** Side panel: always two squares across, all tiles shown. */
-  narrow?: boolean;
 }) {
   if (tiles.length === 0) return null;
   return (
-    <section aria-label="Suggestions" className={narrow ? "grid grid-cols-2 gap-3" : "grid grid-cols-2 gap-3 lg:grid-cols-3"}>
-      {tiles.map((tile, index) => (
+    <section aria-label="Suggestions" className="flex flex-col gap-2">
+      {tiles.map((tile) => (
         <button
           key={tile.id}
           type="button"
           disabled={disabled}
           onClick={() => onChoose(tile.send)}
-          className={`glass-tile flex aspect-square flex-col justify-between gap-2 overflow-hidden rounded-3xl p-4 text-left transition-transform duration-200 hover:-translate-y-0.5 disabled:opacity-50 motion-reduce:transition-none ${
-            narrow ? "" : "sm:aspect-auto sm:min-h-28 sm:gap-3 sm:p-5"
-          } ${!narrow && index >= 3 ? "lg:hidden" : ""}`}
+          className="glass-tile flex w-full min-w-0 flex-col justify-center gap-0.5 rounded-full px-5 py-2.5 text-left transition-transform duration-200 hover:-translate-y-0.5 disabled:opacity-50 motion-reduce:transition-none"
         >
-          <span className="line-clamp-4 text-base font-medium leading-snug text-ink">{tile.title}</span>
-          {tile.detail ? <span className="line-clamp-2 text-xs text-muted sm:text-sm">{tile.detail}</span> : null}
+          <span className="truncate text-sm font-medium leading-snug text-ink">{tile.title}</span>
+          {tile.detail ? <span className="truncate text-xs text-muted">{tile.detail}</span> : null}
         </button>
       ))}
     </section>
