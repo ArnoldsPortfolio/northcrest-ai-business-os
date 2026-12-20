@@ -13,7 +13,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Fragment, useEffect, useState } from "react";
 import { onDeskNav } from "./desk-nav";
-import { DESK_NAV, HOME_HREF, type NavItem, isActive, navForRole } from "./nav";
+import { AGENT_APPROVALS, DESK_NAV, HOME_HREF, type NavItem, isActive, navForRole } from "./nav";
 import { readAgentsOpen, readCollapsed, writeAgentsOpen, writeCollapsed } from "./sidebar-preference";
 
 const NARROW = "(max-width: 767px)";
@@ -110,6 +110,20 @@ function AgentLinks({
           </li>
         );
       })}
+      <li>
+        <Link
+          href={AGENT_APPROVALS.href}
+          onClick={onNavigate}
+          aria-current={isActive(pathname, AGENT_APPROVALS.href) ? "page" : undefined}
+          className={cn(
+            "flex min-h-10 items-center gap-2 rounded-lg px-2 py-1.5 text-sm transition-colors duration-200 xl:min-h-0",
+            isActive(pathname, AGENT_APPROVALS.href) ? "bg-ink/10 text-ink" : "text-muted hover:bg-ink/5 hover:text-ink",
+          )}
+        >
+          <AGENT_APPROVALS.icon className="h-6 w-6 shrink-0 p-1" aria-hidden />
+          <span className="leading-tight">{AGENT_APPROVALS.label}</span>
+        </Link>
+      </li>
     </ul>
   );
 }

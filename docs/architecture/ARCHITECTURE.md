@@ -1224,3 +1224,7 @@ The Meta ads dashboard (charts, totals, campaign table, connect button) is the f
 ## Agents list
 
 The agents list (menu, hub and status strip) is: Personal Assistant, Marketing, Sales, Finance, Operations. The Receptionist is off the list. Marketing, Finance and Operations are placeholders ("Coming soon", no chat, not connected to anything). The phone receptionist behind SignalWire is unchanged.
+
+## Agent approvals and the Meta ads dashboard shell
+
+Approvals moved out of the work menu to the bottom of the Agents list, labelled "Agent approvals" (same page, `/approvals`). The Meta ads section on Marketing always draws: while loading, on a load error (the reason is shown) and before connecting it shows an empty dashboard of dashes and chart slots, so it is clear where the numbers will appear.

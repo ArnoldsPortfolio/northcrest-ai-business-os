@@ -1,6 +1,7 @@
 "use client";
 
 import { AgentOrb } from "@/components/agent-orb/AgentOrb";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { HUB_AGENTS } from "./agents";
 import { chatHref } from "./chips";
@@ -45,6 +46,9 @@ export function AgentsHub() {
           );
         })}
       </div>
+      <Link href="/approvals" className="glass-tile rounded-2xl px-4 py-3 text-center text-sm font-medium text-ink">
+        Agent approvals
+      </Link>
     </div>
   );
 }

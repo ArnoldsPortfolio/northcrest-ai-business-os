@@ -31,7 +31,6 @@ export const DESK_NAV: NavItem[] = [
 
 export const WORK_NAV: NavItem[] = [
   { href: "/mail", label: "Email", icon: Mail },
-  { href: "/approvals", label: "Approvals", icon: ShieldCheck },
   { href: "/sales", label: "Sales", icon: Handshake },
   { href: "/customers", label: "Customers", icon: Contact },
   { href: "/marketing", label: "Marketing", icon: Megaphone },
@@ -44,7 +43,10 @@ export const WORK_NAV: NavItem[] = [
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
-export const ALL_NAV: NavItem[] = [...DESK_NAV, ...WORK_NAV];
+/** Sits at the very bottom of the Agents list, not in the work menu. */
+export const AGENT_APPROVALS: NavItem = { href: "/approvals", label: "Agent approvals", icon: ShieldCheck };
+
+export const ALL_NAV: NavItem[] = [...DESK_NAV, ...WORK_NAV, AGENT_APPROVALS];
 
 export function navForRole(role: string): { desk: NavItem[]; work: NavItem[] } {
   const hideMoney = role === "admin" || role === "technician";
