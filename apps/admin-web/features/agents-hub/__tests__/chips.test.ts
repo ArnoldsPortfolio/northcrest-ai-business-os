@@ -55,3 +55,21 @@ describe("agent chats", () => {
     expect(draftFromReply("This is Alex.")).toBeNull();
   });
 });
+
+describe("agent list order", () => {
+  it("lists the five agents in order, with no receptionist and placeholders for the rest", async () => {
+    const { HUB_AGENTS } = await import("../agents");
+    expect(HUB_AGENTS.map((agent) => agent.title)).toEqual([
+      "Personal Assistant Agent",
+      "Marketing Agent",
+      "Sales Agent",
+      "Finance Agent",
+      "Operations Agent",
+    ]);
+    expect(HUB_AGENTS.filter((agent) => agent.placeholder).map((agent) => agent.title)).toEqual([
+      "Marketing Agent",
+      "Finance Agent",
+      "Operations Agent",
+    ]);
+  });
+});

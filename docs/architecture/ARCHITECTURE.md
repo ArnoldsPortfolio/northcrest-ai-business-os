@@ -1220,3 +1220,7 @@ When the owner asks the assistant to add a contact, create a task, book a meetin
 ## Meta ads sit at the top of the Marketing tab
 
 The Meta ads dashboard (charts, totals, campaign table, connect button) is the first section of the Marketing tab, above Forms and Email, and also shows in demo mode. Marketing stays owner-only in the menu.
+
+## Agents list
+
+The agents list (menu, hub and status strip) is: Personal Assistant, Marketing, Sales, Finance, Operations. The Receptionist is off the list. Marketing, Finance and Operations are placeholders ("Coming soon", no chat, not connected to anything). The phone receptionist behind SignalWire is unchanged.

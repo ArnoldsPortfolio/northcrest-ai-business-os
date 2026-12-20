@@ -82,6 +82,15 @@ function AgentLinks({
       className={cn("mb-1 ml-4 space-y-0.5 border-l border-ink/10 pl-2", !phoneOpen && "max-md:hidden", collapsed && "md:hidden")}
     >
       {HUB_AGENTS.map((agent) => {
+        if (agent.placeholder || !agent.orb) {
+          return (
+            <li key={agent.key} className="flex min-h-10 items-center gap-2 px-2 py-1.5 text-sm text-muted opacity-60 xl:min-h-0">
+              <span aria-hidden className="h-6 w-6 shrink-0 rounded-full border border-dashed border-ink/30" />
+              <span className="leading-tight">{agent.title}</span>
+              <span className="ml-auto text-xs">Soon</span>
+            </li>
+          );
+        }
         const href = chatHref(agent.key);
         const active = isActive(pathname, href);
         return (

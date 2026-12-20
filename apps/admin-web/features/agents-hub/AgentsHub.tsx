@@ -22,6 +22,15 @@ export function AgentsHub() {
       </header>
       <div className="grid grid-cols-3 gap-3">
         {HUB_AGENTS.map((agent) => {
+          if (agent.placeholder || !agent.orb) {
+            return (
+              <div key={agent.key} className="glass-tile flex flex-col items-center gap-3 rounded-3xl px-2 py-4 opacity-60">
+                <span aria-hidden className="h-24 w-24 rounded-full border border-dashed border-ink/30" />
+                <span className="text-center text-sm font-medium text-ink">{agent.title}</span>
+                <span className="text-xs text-muted">Coming soon</span>
+              </div>
+            );
+          }
           return (
             <button
               key={agent.key}
