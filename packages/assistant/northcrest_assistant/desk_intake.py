@@ -4,7 +4,8 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 
 from northcrest_assistant.calendar_intake import zone_of
-from northcrest_assistant.lead_intake import _EMAIL, _PHONE, parse_money
+from northcrest_assistant.email_check import normalize_email, valid_email
+from northcrest_assistant.lead_intake import _PHONE, parse_money
 from northcrest_assistant.schemas import ToolSpec
 
 _STATUSES = ("planned", "on_track", "at_risk", "done")
@@ -91,21 +92,27 @@ RULES = {
     "add_contact": "Contacts: ask for the name, then email, phone and company. Name is required.",
     "add_company": "Companies: ask for the company name, then industry, city, main contact, email, phone, stage and deal value. Name is required.",
     "create_task": "Tasks: ask what it is and when it is due if the owner did not say. Times are in the company time zone.",
-    "create_quote": "Quotes: ask who it is for and what is on it (item, quantity, price). Save it as a draft. Never send it.",
-    "create_invoice": "Invoices: ask who it is for and the amount. Save it as a draft. Never send it.",
+    "create_quote": (
+        "Quotes: call create_quote only when the owner asked to draft or make a quote. "
+        "A follow-up task to send a quote is a task, not a quote. Save a quote as a draft. Never send it."
+    ),
+    "create_invoice": (
+        "Invoices: ask who it is for and the amount. Call create_invoice only when the owner asked for an invoice. "
+        "The first call waits for a Yes and does not save. Never send it. Never say it was created while it is waiting."
+    ),
     "add_vendor": "Vendors: ask who the vendor is, what they supply, the monthly cost and when the contract ends (YYYY-MM-DD). Name is required.",
     "add_goal": "Goals: ask what the goal is. Use this quarter unless the owner names another.",
 }
 
 
 def clean_person(args: dict) -> tuple[dict, str]:
-    email = str(args.get("email") or "").strip()
+    email = normalize_email(args.get("email"))
     phone = str(args.get("phone") or "").strip()
-    if email and not _EMAIL.match(email):
+    if email and not valid_email(email):
         return {}, "That email address does not look right. Ask the owner to check it, or leave it out."
     if phone and not _PHONE.match(phone):
         return {}, "That phone number does not look right. Ask the owner to check it, or leave it out."
-    return {"email": email.lower(), "phone": phone}, ""
+    return {"email": email, "phone": phone}, ""
 
 
 def clean_contact(args: dict) -> tuple[dict, str]:
@@ -266,10 +273,13 @@ def clean_vendor(body: dict) -> tuple[dict, str]:
         return {}, "Monthly cost should be a number."
     if cost < 0:
         return {}, "Monthly cost cannot be negative."
+    email = normalize_email(body.get("contact_email"))[:200]
+    if email and not valid_email(email):
+        return {}, "That email address does not look right."
     return {
         "name": name[:120],
         "category": str(body.get("category") or "").strip()[:60],
-        "contact_email": str(body.get("contact_email") or "").strip()[:200],
+        "contact_email": email,
         "monthly_cost": cost,
         "contract_end": end,
         "notes": str(body.get("notes") or "").strip()[:500],
