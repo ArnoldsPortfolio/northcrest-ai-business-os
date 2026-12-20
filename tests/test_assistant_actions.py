@@ -162,7 +162,7 @@ def test_sales_summary_tool_defaults_to_this_month_and_rejects_bad_periods():
     assert any(spec.name == "sales_summary" for spec in runner.definitions())
 
 
-def test_live_turn_returns_confirm_cards_for_an_instruction_and_none_for_a_question():
+def test_live_turn_runs_what_the_owner_asked_for_at_once_and_none_for_a_question():
     import sys
 
     sys.path.insert(0, "tests")
@@ -195,11 +195,12 @@ def test_live_turn_returns_confirm_cards_for_an_instruction_and_none_for_a_quest
         fleet=fleet,
         tokens=Tokens(),
         action_store=store,
+        action_runner=ActionService(store, Outbound(), None),
     )
     opened = service.open_thread("owner", "user-1", "text")
     asked = service.send("owner", "user-1", opened["id"], "Add a contact named Valerie Michaels, val@example.com", "text")
     assert [card["summary"] for card in asked["actions"]] == ["Add contact Valerie Michaels"]
-    assert asked["actions"][0]["status"] == "proposed" and store.writes == []
+    assert asked["actions"][0]["status"] == "done" and [kind for kind, _ in store.writes] == ["contact"]
     question = service.send("owner", "user-1", opened["id"], "What should I look at today?", "text")
     assert question["actions"] == []
     other = service.open_thread("dispatcher", "user-9", "text")
@@ -271,3 +272,17 @@ def test_defer_keeps_it_open_and_only_the_owner_may_do_it():
     assert store.rows[action_id]["deferred_until"] == "+168h"
     with pytest.raises(AssistantForbidden):
         service.defer("technician", action_id)
+
+
+def test_only_invoices_and_payments_still_wait_for_a_second_tap():
+    from northcrest_assistant.permissions import CARD_POLICIES, CONFIRM_FIRST
+
+    assert CONFIRM_FIRST == {"send_invoice", "make_payment"}
+    assert all(policy.approval == "owner_request" for policy in CARD_POLICIES.values())
+    assert not CONFIRM_FIRST & set(actions.KINDS)
+
+
+def test_assistant_prompt_never_asks_to_confirm_a_requested_action():
+    from northcrest_assistant.agent_prompts import PERSONAL_ASSISTANT_LIMITS
+
+    assert "Confirm card" not in PERSONAL_ASSISTANT_LIMITS and "never ask them to confirm" in PERSONAL_ASSISTANT_LIMITS

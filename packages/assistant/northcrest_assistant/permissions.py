@@ -34,13 +34,16 @@ POLICIES: dict[str, Policy] = {
     "set_revenue_goal": Policy(2, "owner_request"),
 }
 
-# Actions that wait on a confirm card, by action kind. The owner taps Confirm on the exact action.
+# How each chat action is approved. The owner asked for it in chat, so that request is the approval and it runs at once.
 CARD_POLICIES: dict[str, Policy] = {
-    "add_contact": Policy(2, "card"),
-    "create_task": Policy(2, "card"),
-    "create_meeting": Policy(3, "card"),
-    "send_email": Policy(3, "card"),
+    "add_contact": Policy(2, "owner_request"),
+    "create_task": Policy(2, "owner_request"),
+    "create_meeting": Policy(3, "owner_request"),
+    "send_email": Policy(3, "owner_request"),
 }
+
+# The only things that still wait on a second tap: sending an invoice and making a payment.
+CONFIRM_FIRST = frozenset({"send_invoice", "make_payment"})
 
 # What agents can never do on their own, however they are asked.
 OWNER_ONLY = frozenset({"owner"})
