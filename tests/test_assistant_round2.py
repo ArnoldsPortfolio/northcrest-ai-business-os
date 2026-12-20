@@ -107,7 +107,8 @@ def test_follow_up_task_does_not_count_as_a_quote_request() -> None:
     tokens = ScriptedToolTokens([(_call("create_quote", title="Should not run", customer="Elena Brooks", total=90),), ("Task only.",)])
     loop = ToolLoop(ToolRunner(_Fleet(), _Clock()), tokens, build_write_tools(None, None, desk, "u"), None, "owner")  # type: ignore[arg-type]
     list(loop.run([{"role": "user", "content": asked}]))
-    assert loop.ran[0]["state"] == "failed"
+    quote = next(row for row in loop.ran if row["tool"] == "create_quote")
+    assert quote["state"] == "failed"
 
 
 def test_refusal_catches_plurals_and_typos_and_states_them_once() -> None:
@@ -120,6 +121,7 @@ def test_refusal_catches_plurals_and_typos_and_states_them_once() -> None:
         "give 20% off": ["offer_discount"],
         "refund them": ["issue_refund"],
         "sign the agreement": ["sign_contract"],
+        "sine the contrct": ["sign_contract"],
         "giv 50% discnt and remov his recrd": ["offer_discount", "delete_record"],
     }
     for text, expected in samples.items():
