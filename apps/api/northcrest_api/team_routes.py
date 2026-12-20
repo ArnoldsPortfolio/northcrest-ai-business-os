@@ -15,7 +15,7 @@ from northcrest_tenancy.binding import bind_staff, reject_body_tenant
 from psycopg.errors import CheckViolation
 from pydantic import BaseModel
 
-from northcrest_api.auth import issue_token
+from northcrest_api.auth import issue_token, set_session_cookie
 from northcrest_api.serialize import jsonable
 
 router = APIRouter(prefix="/v1/team", tags=["team"])
@@ -83,7 +83,7 @@ def remove(user_id: str, request: Request) -> dict:
 
 
 @router.post("/accept")
-def accept(body: AcceptBody, response: Response) -> dict:
+def accept(body: AcceptBody, request: Request, response: Response) -> dict:
     _ = body.tenant_id
     try:
         claimed = _claim(body)
@@ -95,9 +95,10 @@ def accept(body: AcceptBody, response: Response) -> dict:
         role=claimed["role"],
         full_name=claimed["full_name"],
     )
-    from northcrest_api.main import settings
+    from northcrest_api.main import _live_user, settings
 
-    response.set_cookie("nc_session", issue_token(trusted, settings().session_secret), httponly=True, samesite="lax", path="/")
+    _trusted, version = _live_user(trusted.user_id)
+    set_session_cookie(response, request, issue_token(trusted, settings().session_secret, session_version=version))
     return {"full_name": trusted.full_name, "role": trusted.role}
 
 

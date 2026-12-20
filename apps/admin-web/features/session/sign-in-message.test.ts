@@ -13,6 +13,12 @@ describe("sign-in errors", () => {
     expect(message).not.toContain("{");
   });
 
+  it("says to wait after too many attempts", () => {
+    expect(signInError(new Error('{"detail":"Too many attempts. Try again later."}'))).toBe(
+      "Too many sign-in attempts. Wait a bit and try again.",
+    );
+  });
+
   it("says the desk could not be reached", () => {
     expect(signInError(new TypeError("Failed to fetch"))).toContain("connection");
   });

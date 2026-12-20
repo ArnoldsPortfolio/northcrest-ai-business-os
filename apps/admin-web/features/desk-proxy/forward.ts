@@ -27,6 +27,7 @@ export type ProxyResult = {
   setCookie: string | null;
   cacheControl: string | null;
   location: string | null;
+  retryAfter: string | null;
   body: ArrayBuffer;
 };
 
@@ -41,6 +42,8 @@ export const PROXY_REQUEST_HEADERS = [
   "stripe-signature",
   "x-hub-signature-256",
   "x-hub-signature",
+  "x-forwarded-for",
+  "x-forwarded-proto",
 ] as const;
 
 export function copyProxyHeaders(header: (name: string) => string | null): Headers {
@@ -73,6 +76,7 @@ export async function forwardDeskProxy(call: ProxyCall, fetchImpl: ProxyFetch): 
     setCookie: upstream.headers.get("set-cookie"),
     cacheControl: upstream.headers.get("cache-control"),
     location: upstream.headers.get("location"),
+    retryAfter: upstream.headers.get("retry-after"),
     body: await upstream.arrayBuffer(),
   };
 }
@@ -82,6 +86,7 @@ export function proxyResponse(result: ProxyResult): Response {
   if (result.setCookie) headers.set("set-cookie", result.setCookie);
   if (result.cacheControl) headers.set("cache-control", result.cacheControl);
   if (result.location) headers.set("location", result.location);
+  if (result.retryAfter) headers.set("retry-after", result.retryAfter);
   headers.set("content-type", result.contentType || "application/json");
   return new Response(result.body, { status: result.status, headers });
 }
@@ -118,6 +123,7 @@ export async function handleDeskProxy(request: IncomingProxy, fetchImpl: ProxyFe
     setCookie: upstream.headers.get("set-cookie"),
     cacheControl: upstream.headers.get("cache-control"),
     location: upstream.headers.get("location"),
+    retryAfter: upstream.headers.get("retry-after"),
     body: await upstream.arrayBuffer(),
   });
 }
