@@ -27,7 +27,7 @@ const PROMPT_DETAIL: Record<string, string> = {
 
 const FALLBACK_DETAIL = "A next step you can tap to keep going.";
 const BLOCKED =
-  /\b(discount\w*|% off|refund\w*|change (the )?price|sign (the )?contract|delete (the |his |her )?(record|contact|lead|customer))\b/i;
+  /\b(discount\w*|% off|refund\w*|change (the )?price|sign (the )?contract|draft(?:ing)? .{0,24}contracts?|delete (the |his |her |their |any |old )?(records?|contacts?|leads?|customers?))\b/i;
 
 /** Starter prompts are plain strings. Each tile still gets a non-empty subtitle. */
 export function tilesFromPrompts(prompts: readonly string[]): SuggestionTile[] {
