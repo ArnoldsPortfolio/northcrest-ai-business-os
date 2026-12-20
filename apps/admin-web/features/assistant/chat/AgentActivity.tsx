@@ -14,7 +14,7 @@ export function AgentActivity({ steps, persist = false }: { steps: ActivityStep[
   if (steps.length === 0 || !now) return null;
   const finished = persist || steps.every((step) => step.state === "done" || step.state === "failed");
   return (
-    <div className="text-sm text-muted">
+    <div className="text-sm text-muted" data-side="right">
       <div className="flex items-center gap-2">
         <output aria-live="polite" className="contents">
           {finished ? (

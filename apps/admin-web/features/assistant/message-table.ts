@@ -45,12 +45,14 @@ export function splitBody(body: string): BodyPart[] {
   return parts;
 }
 
-const MONEY_HEADER = /revenue|amount|total|balance|price|goal|owed|sales|cost|value/i;
+const MONEY_HEADER = /revenue|amount|total|balance|price|goal|owed|sales|cost|spend|expense|mrr|ad spend/i;
+const COUNT_METRIC = /\b(leads?|invoices?|tasks?|jobs?|callbacks?|appointments?|inventory|quotes?|customers?|reviews?|count|open)\b/i;
 const BARE_NUMBER = /^-?\d+(?:\.\d+)?$/;
 
-/** Bare money figures become dollars, so a table never shows a lone 0 for revenue. */
+/** Bare money figures become dollars. Integer counts stay plain numbers. */
 export function formatMoneyCell(header: string, metric: string, cell: string): string {
   if (!BARE_NUMBER.test(cell)) return cell;
+  if (COUNT_METRIC.test(metric) && !MONEY_HEADER.test(metric)) return cell;
   const headerIsValue = /^value$/i.test(header.trim());
   const money = headerIsValue ? MONEY_HEADER.test(metric) : MONEY_HEADER.test(header) || MONEY_HEADER.test(metric);
   if (!money) return cell;

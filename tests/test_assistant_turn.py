@@ -221,9 +221,14 @@ def test_chat_runs_a_lookup_mid_answer_and_reports_each_step() -> None:
     text = "".join(item for item in items if isinstance(item, str))
     steps = [item for item in items if isinstance(item, dict)]
     assert text == "You have open work."
-    assert [(step["tool"], step["state"]) for step in steps] == [("plan", "done"), ("fleet_counts", "active"), ("fleet_counts", "done")]
-    assert steps[0]["label"] == "Let me check."
-    assert steps[1]["label"] == "Counting open work"
+    assert [(step["tool"], step["state"]) for step in steps] == [
+        ("reason", "done"),
+        ("plan", "done"),
+        ("fleet_counts", "active"),
+        ("fleet_counts", "done"),
+    ]
+    assert steps[1]["label"] == "Let me check."
+    assert steps[2]["label"] == "Counting open work"
     tool_turn = script.seen[1][-1]
     assert tool_turn["role"] == "tool" and "counts" in tool_turn["content"]
     assert threads.messages[-1]["body"] == text
@@ -240,7 +245,7 @@ def test_chat_never_runs_a_write_tool_and_reports_the_failure() -> None:
     service._tokens = ScriptedToolTokens([(call,), ("Sorry.",)])
     opened = service.open_thread("owner", "user-1", "text")
     items = list(service.iter_live("owner", "user-1", opened["id"], "Ban a word", "text"))
-    assert [item["state"] for item in items if isinstance(item, dict)] == ["active", "failed"]
+    assert [item["state"] for item in items if isinstance(item, dict)] == ["done", "active", "failed"]
 
 
 def test_editing_an_owner_message_replaces_it_and_what_followed() -> None:

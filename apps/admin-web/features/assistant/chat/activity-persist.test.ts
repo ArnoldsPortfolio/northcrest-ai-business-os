@@ -9,4 +9,9 @@ describe("finished step log", () => {
     expect(kept.map((step) => step.id)).toEqual(["received", "thinking", "t1", "writing"]);
     expect(kept.every((step) => step.state === "done")).toBe(true);
   });
+
+  it("still keeps a reasoning log when the turn ran no named tools", () => {
+    const kept = finishedSteps([]);
+    expect(kept.map((step) => step.id)).toEqual(["received", "thinking", "reason", "writing"]);
+  });
 });

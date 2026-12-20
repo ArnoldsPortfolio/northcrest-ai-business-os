@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 
 from northcrest_harness.errors import HarnessBlocked
 
-from northcrest_assistant import actions, calendar_intake, lead_intake
+from northcrest_assistant import actions, calendar_intake, desk_intake, lead_intake
 from northcrest_assistant.access import AssistantAccess
 from northcrest_assistant.action_service import present_action
 from northcrest_assistant.agent_catalog import PERSONAL_KEY, AgentCatalog, AgentSpec
@@ -16,6 +16,7 @@ from northcrest_assistant.clock import SystemClock
 from northcrest_assistant.context import ContextBuilder
 from northcrest_assistant.errors import AssistantForbidden, AssistantNotFound, AssistantRejected
 from northcrest_assistant.graph import AssistantGraph
+from northcrest_assistant.intent import asks_confirm, is_no, is_yes
 from northcrest_assistant.live_turn import VOICE_UNAVAILABLE, LiveTurn, TokenSource
 from northcrest_assistant.permissions import CONFIRM_FIRST, can_save, role_note
 from northcrest_assistant.personality import prompt_note
@@ -93,6 +94,8 @@ class AssistantService:
         self._mail = mail
         self._home = home
         self._last_actions: list[dict] = []
+        self._last_confirm: dict | None = None
+        self._invoice_confirmed = False
         self._builder = ContextBuilder()
         self._presenter = SuggestionPresenter()
 
@@ -214,6 +217,8 @@ class AssistantService:
         offline = offline_reply(spec, cleaned, fleet)
         self._pending_draft = outbound_draft(cleaned)
         self._last_actions = []
+        self._last_confirm = None
+        self._invoice_confirmed = self._settle_invoice(role, user_id, thread_id, cleaned)
         proposal = self._start_proposal(role, user_id, history, cleaned)
         begin = getattr(self._tokens, "begin_turn", None)
         if begin is not None:
@@ -226,7 +231,7 @@ class AssistantService:
                 modality,
                 history,
                 "",
-                self._live_system(spec) + self._write_rules(role, user_id),
+                self._live_system(spec) + self._write_rules(role, user_id) + self._invoice_note(cleaned),
                 offline,
             )
         except HarnessBlocked as exc:
@@ -234,7 +239,58 @@ class AssistantService:
         saved_body = str((turn.saved or {}).get("body") or "")
         self._pending_draft = merge_draft(self._pending_draft, saved_body)
         self._last_actions = self._finish_proposal(proposal, thread_id, user_id)
+        self._finish_invoice(role, user_id, thread_id, turn)
+        pending = getattr(getattr(turn, "_loop", None), "pending_confirm", None)
+        if pending:
+            self._last_confirm = {"needed": True, "prompt": saved_body, "kind": "invoice"}
+        elif asks_confirm(saved_body):
+            self._last_confirm = {"needed": True, "prompt": saved_body, "kind": "reply"}
         self._last_live = turn
+
+    def _settle_invoice(self, role: str, user_id: str, thread_id: str, text: str) -> bool:
+        """Yes saves a waiting draft invoice. No drops it. Other messages leave it waiting."""
+        log = self._action_log
+        if log is None or not hasattr(log, "awaiting_invoice"):
+            return False
+        pending = log.awaiting_invoice(thread_id)
+        if not pending:
+            return False
+        if is_no(text):
+            log.close_awaiting(str(pending["id"]), "canceled", {"note": "The owner said no. Nothing was saved."})
+            return False
+        if not is_yes(text):
+            return False
+        _ = role, user_id
+        return True
+
+    def _finish_invoice(self, role: str, user_id: str, thread_id: str, turn: LiveTurn) -> None:
+        """If Yes arrived and the model did not save the waiting draft, save it now."""
+        if not self._invoice_confirmed or self._action_log is None or self._desk_writer is None:
+            return
+        if not can_save("create_invoice", role):
+            return
+        pending = self._action_log.awaiting_invoice(thread_id) if hasattr(self._action_log, "awaiting_invoice") else None
+        if not pending:
+            return
+        ran = list(getattr(getattr(turn, "_loop", None), "ran", []) or [])
+        saved_now = any(
+            row.get("tool") == "create_invoice" and row.get("state") == "done" and "pending_confirmation" not in str(row.get("result") or "") for row in ran
+        )
+        if saved_now:
+            self._action_log.close_awaiting(str(pending["id"]), "completed", {"note": "Saved after the owner said Yes."})
+            return
+        args = pending.get("args") or {}
+        if isinstance(args, str):
+            import json
+
+            args = json.loads(args)
+        fields, reason = desk_intake.clean_invoice(args if isinstance(args, dict) else {})
+        if reason:
+            self._action_log.close_awaiting(str(pending["id"]), "failed", {"note": reason})
+            return
+        saved = self._desk_writer.create_invoice(fields)
+        self._action_log.close_awaiting(str(pending["id"]), "completed", saved if isinstance(saved, dict) else {"saved": True})
+        _ = user_id
 
     def _write_tools(self, role: str, user_id: str) -> list:
         """Save tools this role may use from chat, matching the same StaffPolicy limits as the rest of the desk."""
@@ -254,7 +310,15 @@ class AssistantService:
             return None
         audit = self._audit_sink(thread_id, agent_key, user_id)
         earlier = (lambda key: self._action_log.completed_since(key, REPEAT_MINUTES)) if self._action_log is not None else None
-        return ToolLoop(ToolRunner(self._fleet, SystemClock()), self._tokens, self._write_tools(role, user_id), audit, role, earlier)  # type: ignore[arg-type]
+        return ToolLoop(
+            ToolRunner(self._fleet, SystemClock()),
+            self._tokens,
+            self._write_tools(role, user_id),
+            audit,
+            role,
+            earlier,
+            self._invoice_confirmed,
+        )  # type: ignore[arg-type]
 
     def _write_rules(self, role: str, user_id: str) -> str:
         """The chat rules for the save tools this role can use, plus the clock the calendar needs."""
@@ -262,6 +326,16 @@ class AssistantService:
         writer = self._calendar_writer or self._desk_writer
         zone_line = calendar_intake.now_line(writer.zone()) if tools and writer is not None else ""
         return rules_for(tools, zone_line) + role_note(role)
+
+    def _invoice_note(self, text: str) -> str:
+        if self._invoice_confirmed:
+            return (
+                " The owner said Yes to the waiting draft invoice. Call create_invoice now with the same details. "
+                "Say it is saved only after the tool returns saved true."
+            )
+        if is_no(text):
+            return " If a draft invoice was waiting, the owner said No. Nothing was saved."
+        return ""
 
     def _start_proposal(self, role: str, user_id: str, history: list[dict[str, str]], text: str):
         """Ask the model for actions while the reply streams, so the owner waits for neither."""
@@ -329,6 +403,8 @@ class AssistantService:
             payload["outbound_draft"] = self._pending_draft
         if self._last_actions:
             payload["actions"] = self._last_actions
+        if self._last_confirm:
+            payload["confirmation"] = self._last_confirm
         return payload
 
     def voice_session(self, role: str, user_id: str, thread_id: str, audio: bytes) -> dict:

@@ -53,6 +53,28 @@ class PostgresActionLog:
         ).fetchone()
         return dict(row["result"]) if row else None
 
+    def awaiting_invoice(self, thread_id: str) -> dict | None:
+        """The latest draft invoice on this thread that is still waiting for a Yes."""
+        row = self._conn.execute(
+            """
+            SELECT id, args, result FROM action_log
+            WHERE thread_id = %(thread)s AND tool = 'create_invoice' AND state = 'awaiting_approval'
+            ORDER BY created_at DESC LIMIT 1
+            """,
+            {"thread": thread_id},
+        ).fetchone()
+        return plain_row(row) if row else None
+
+    def close_awaiting(self, row_id: str, state: str, result: dict | None = None) -> None:
+        self._conn.execute(
+            """
+            UPDATE action_log
+            SET state = %(state)s, result = %(result)s, finished_at = now()
+            WHERE id = %(id)s AND state = 'awaiting_approval'
+            """,
+            {"id": row_id, "state": state, "result": json.dumps(result or {}, default=str)},
+        )
+
     def recent(self, limit: int) -> list[dict]:
         rows = self._conn.execute(
             """

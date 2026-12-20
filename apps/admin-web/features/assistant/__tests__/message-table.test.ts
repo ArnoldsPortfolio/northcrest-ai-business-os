@@ -39,5 +39,8 @@ describe("metrics tables", () => {
   it("formats a bare money zero as $0", () => {
     expect(formatMoneyCell("Value", "Revenue", "0")).toBe("$0");
     expect(formatMoneyCell("Value", "Open leads", "2")).toBe("2");
+    expect(formatMoneyCell("Value", "Open Leads", "0")).toBe("0");
+    expect(formatMoneyCell("Value", "Open Invoices", "0")).toBe("0");
+    expect(formatMoneyCell("Value", "Ad spend", "40")).toBe("$40");
   });
 });

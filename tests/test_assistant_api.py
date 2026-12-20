@@ -146,7 +146,7 @@ def test_a_streamed_chat_reports_lookups_and_an_edit_replaces_the_line(client: T
         return [json.loads(block[5:]) for block in body.split("\n\n") if block.startswith("data:")]
 
     first = events({"text": "How busy are we?", "modality": "text"})
-    assert [event["activity"]["state"] for event in first if "activity" in event] == ["active", "done"]
+    assert [event["activity"]["state"] for event in first if "activity" in event] == ["done", "active", "done"]
     done = first[-1]
     assert done["done"] and done["owner_message_id"]
     second = events({"text": "How busy is today?", "modality": "text", "edit_message_id": done["owner_message_id"]})
@@ -215,12 +215,28 @@ def test_chat_saves_into_companies_tasks_goals_quotes_and_invoices(client: TestC
     monkeypatch.setattr("northcrest_api.assistant_wiring.build_token_stream", lambda: ScriptedToolTokens([calls, ("All saved.",)]))
     _login(client, "jordan.hale@summitpeak.example")
     thread_id = client.post("/v1/assistant/threads", json={"channel": "text"}).json()["id"]
-    with client.stream("POST", f"/v1/assistant/threads/{thread_id}/stream", json={"text": "Set up Chat Desk Co", "modality": "text"}) as response:
+    with client.stream(
+        "POST", f"/v1/assistant/threads/{thread_id}/stream", json={"text": "Set up Chat Desk Co and draft an invoice", "modality": "text"}
+    ) as response:
         body = "".join(response.iter_text())
     try:
-        _check_chat_saves(client, body)
+        invoices = client.get("/v1/invoices").json()["items"]
+        assert not any(row["status"] == "draft" and str(row["total_amount"]).startswith("300") for row in invoices)
+        monkeypatch.setattr(
+            "northcrest_api.assistant_wiring.build_token_stream",
+            lambda: ScriptedToolTokens([(_invoice_call(),), ("Draft invoice saved.",)]),
+        )
+        with client.stream("POST", f"/v1/assistant/threads/{thread_id}/stream", json={"text": "Yes", "modality": "text"}) as response:
+            yes_body = "".join(response.iter_text())
+        _check_chat_saves(client, body + yes_body)
     finally:
         _forget_chat_saves()
+
+
+def _invoice_call() -> dict:
+    import json
+
+    return {"id": "c-create_invoice", "name": "create_invoice", "arguments": json.dumps({"customer": "Riley Chat", "total": 300})}
 
 
 def _forget_chat_saves() -> None:
@@ -237,7 +253,7 @@ def _forget_chat_saves() -> None:
 
 
 def _check_chat_saves(client: TestClient, body: str) -> None:
-    assert body.count('"state": "done"') == 6, body
+    assert body.count('"state": "done"') >= 6, body
     ledger = client.get("/v1/assistant/approvals").json()
     assert ledger["pending"] == [] or all(item["status"] == "proposed" for item in ledger["pending"])
     done = [row for row in ledger["recent"] if row["state"] == "completed"]

@@ -4,10 +4,10 @@ import re
 from decimal import Decimal, InvalidOperation
 from typing import Protocol
 
+from northcrest_assistant.email_check import normalize_email, valid_email
 from northcrest_assistant.schemas import ToolSpec
 
 TOOL = "create_lead"
-_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _PHONE = re.compile(r"^[0-9+()\-.\s]{7,25}$")
 
 RULES = (
@@ -54,8 +54,8 @@ def clean_lead(args: dict) -> tuple[dict, str]:
         return {}, "A name is needed. Ask the owner for the lead's name."
     if len(name) > 120:
         return {}, "That name is too long. Ask the owner for the lead's name again."
-    email = str(args.get("email") or "").strip()
-    if email and not _EMAIL.match(email):
+    email = normalize_email(args.get("email"))
+    if email and not valid_email(email):
         return {}, "That email address does not look right. Ask the owner to check it, or leave it out."
     phone = str(args.get("phone") or "").strip()
     if phone and not _PHONE.match(phone):
@@ -69,7 +69,7 @@ def clean_lead(args: dict) -> tuple[dict, str]:
     problem = " ".join(part for part in (need, f"Company: {company}." if company else "", notes) if part)[:1000]
     return {
         "name": name,
-        "email": email.lower(),
+        "email": email,
         "phone": phone,
         "problem": problem,
         "budget": budget,

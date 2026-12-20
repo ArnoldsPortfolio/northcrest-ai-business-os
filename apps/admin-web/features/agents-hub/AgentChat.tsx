@@ -53,6 +53,7 @@ export function AgentChat({ agentKey }: { agentKey: string }) {
   const [toneError, setToneError] = useState("");
   const [tonePending, setTonePending] = useState(false);
   const [sendDraft, setSendDraft] = useState<OutboundDraft | null>(null);
+  const [otherCue, setOtherCue] = useState(0);
   const [enabling, setEnabling] = useState(false);
   const speaker = useReplySpeaker(voice);
   const chatOpen = gate === "open" || (isDepartment(gate) && gate.enabled);
@@ -247,6 +248,9 @@ export function AgentChat({ agentKey }: { agentKey: string }) {
               tools={thread.tools}
               toolsFor={thread.toolsFor}
               onEdit={(id, text) => void thread.editMessage(id, text)}
+              onConfirmYes={() => void thread.sendText("Yes")}
+              onConfirmNo={() => void thread.sendText("No")}
+              onConfirmOther={() => setOtherCue((count) => count + 1)}
             />
             {messages.map((message) =>
               message.role === "assistant" && draftFromReply(message.body) ? (
@@ -311,6 +315,7 @@ export function AgentChat({ agentKey }: { agentKey: string }) {
         placeholder={`Ask ${title}…`}
         disabled={Boolean(off)}
         fieldId="agent-ask"
+        focusNonce={otherCue}
       />
     </div>
   );

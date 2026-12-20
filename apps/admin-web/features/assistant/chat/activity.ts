@@ -30,13 +30,13 @@ export function turnSteps(signals: TurnSignals): ActivityStep[] {
   ];
 }
 
-/** Steps kept above a finished reply so Show steps stays available after the turn ends. */
+/** Steps kept beside a finished reply so Show steps stays available after the turn ends. */
 export function finishedSteps(tools: ActivityStep[]): ActivityStep[] {
-  if (tools.length === 0) return [];
+  const ran = tools.length > 0 ? tools : [{ id: "reason", label: "Working through the request", state: "done" as const }];
   return [
     { id: "received", label: "Message received", state: "done" },
     { id: "thinking", label: "Thinking", state: "done" },
-    ...tools.map((step) => ({ ...step, state: step.state === "active" ? ("done" as const) : step.state })),
+    ...ran.map((step) => ({ ...step, state: step.state === "active" ? ("done" as const) : step.state })),
     { id: "writing", label: "Writing the reply", state: "done" },
   ];
 }

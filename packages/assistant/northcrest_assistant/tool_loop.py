@@ -5,7 +5,8 @@ import logging
 from collections.abc import Callable, Iterator, Sequence
 from typing import Protocol
 
-from northcrest_assistant import permissions
+from northcrest_assistant import desk_intake, permissions
+from northcrest_assistant.intent import quote_is_unrequested
 from northcrest_assistant.prompt_fill import fill_arguments, last_user_text
 from northcrest_assistant.tools import ToolRunner
 from northcrest_assistant.write_tools import Rejected, WriteTool, as_json
@@ -71,17 +72,20 @@ class ToolLoop:
         audit: Callable[[dict], None] | None = None,
         role: str = "owner",
         earlier: Callable[[str], dict | None] | None = None,
+        invoice_confirmed: bool = False,
     ) -> None:
         self._earlier = earlier
         self._runner = runner
         self._tokens = tokens
         self._audit = audit
         self._role = role
+        self._invoice_confirmed = invoice_confirmed
         self._writers = {tool.spec.name: tool for tool in writers}
         self._made: dict[str, int] = {}
         self._seen: dict[str, int] = {}
         self._cached: dict[str, str] = {}
         self.ran: list[dict] = []
+        self.pending_confirm: dict | None = None
         self._user_text = ""
 
     def run(self, messages: list[dict]) -> Iterator[str | dict]:
@@ -121,6 +125,12 @@ class ToolLoop:
             return "failed", json.dumps({"error": no, "explain": no})
         if self._made.get(name, 0) >= tool.limit:
             return "failed", json.dumps({"error": "That was already saved in this turn."})
+        if name == "create_quote" and quote_is_unrequested(self._user_text):
+            reason = "The owner asked for a follow-up task, not a quote. Do not draft a quote."
+            self._log(name, arguments, "rejected", {}, reason, blocked=True)
+            return "failed", json.dumps({"error": reason, "explain": reason})
+        if name == "create_invoice" and not self._invoice_confirmed:
+            return self._hold_invoice(arguments)
         again = self._repeat(name, arguments)
         if again is not None:
             return "done", as_json(again)
@@ -135,6 +145,27 @@ class ToolLoop:
         self._made[name] = self._made.get(name, 0) + 1
         self._log(name, arguments, "completed", result, "")
         return "done", as_json(result)
+
+    def _hold_invoice(self, arguments: dict) -> tuple[str, str]:
+        """Validate the draft, then wait for Yes. Nothing is written yet."""
+        fields, reason = desk_intake.clean_invoice(arguments)
+        if reason:
+            self._log("create_invoice", arguments, "failed", {}, reason)
+            return "failed", json.dumps({"error": reason})
+        customer = ""
+        raw_customer = fields.get("customer") or {}
+        if isinstance(raw_customer, dict):
+            customer = str(raw_customer.get("name") or "")
+        pending = {
+            "pending_confirmation": True,
+            "saved": False,
+            "customer": customer,
+            "total": str(fields.get("total") or ""),
+            "note": "The draft invoice is waiting for a Yes. It is not saved yet.",
+        }
+        self.pending_confirm = {"tool": "create_invoice", "arguments": arguments, "fields": fields, **pending}
+        self._log("create_invoice", arguments, "awaiting_approval", pending, "")
+        return "done", as_json(pending)
 
     def _repeat(self, name: str, arguments: dict) -> dict | None:
         """If the very same save went through moments ago, say so instead of saving it twice."""

@@ -5,11 +5,11 @@ import json
 import re
 from datetime import datetime, timedelta, timezone
 
+from northcrest_assistant.email_check import normalize_email, valid_email
 from northcrest_assistant.plain_text import NO_PLEASE_RULE
 
 KINDS = ("add_contact", "create_meeting", "create_task", "send_email")
 MAX_PER_TURN = 6
-_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 # A cheap gate. Plain questions skip the extra model call entirely.
 _INTENT = re.compile(
     r"\b(add|create|schedule|book|set up|remind|email|e-mail|send|put|make|log|save|new contact|new task)\b",
@@ -123,8 +123,8 @@ def _instant(value, now: datetime) -> datetime | None:
 
 def _contact(args: dict) -> dict | None:
     name = _text(args.get("full_name"), 160)
-    email = _text(args.get("email"), 200)
-    if not name or (email and not _EMAIL.match(email)):
+    email = normalize_email(args.get("email"))[:200]
+    if not name or (email and not valid_email(email)):
         return None
     return {"full_name": name, "email": email, "phone": _text(args.get("phone"), 40)}
 
@@ -156,10 +156,10 @@ def _task(args: dict, now: datetime) -> dict | None:
 
 
 def _mail(args: dict) -> dict | None:
-    to = _text(args.get("to"), 200)
+    to = normalize_email(args.get("to"))[:200]
     subject = _text(args.get("subject"), 200)
     body = _text(args.get("body"), 4000)
-    if not subject or not body or (to and not _EMAIL.match(to)):
+    if not subject or not body or (to and not valid_email(to)):
         return None
     return {"to": to, "subject": subject, "body": body}
 

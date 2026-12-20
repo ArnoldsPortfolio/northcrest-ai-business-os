@@ -7,19 +7,38 @@ _OPENERS = re.compile(
     re.I,
 )
 _CLOSERS = re.compile(
-    r"\s*(let me know how you want to proceed(?: next)?\.?|please provide any additional details[^.]*\.?)\s*$",
+    r"\s*(let me know how you(?:'d| would)? like to proceed(?: next)?\.?"
+    r"|let me know how you want to proceed(?: next)?\.?"
+    r"|let me know if[^.?!]*[.?!]?"
+    r"|please provide any additional details[^.]*\.?"
+    r"|feel free to[^.]*\.?"
+    r"|if you need anything else[^.]*\.?)\s*$",
     re.I,
 )
-_MONEY_HEADER = re.compile(r"revenue|amount|total|balance|price|goal|owed|sales|cost|value", re.I)
+_MONEY_HEADER = re.compile(r"revenue|amount|total|balance|price|goal|owed|sales|cost|spend|expense|mrr|ad spend", re.I)
+_COUNT_METRIC = re.compile(
+    r"\b(leads?|invoices?|tasks?|jobs?|callbacks?|appointments?|inventory|quotes?|customers?|reviews?|count|open)\b",
+    re.I,
+)
 _BARE_NUMBER = re.compile(r"^-?\d+(?:\.\d+)?$")
 _TABLE_ROW = re.compile(r"^\|(.+)\|$")
 
 
 def polish_reply(text: str) -> str:
     cleaned = _OPENERS.sub("", (text or "").strip())
-    cleaned = _CLOSERS.sub("", cleaned).strip()
+    cleaned = _strip_closers(cleaned)
     cleaned = format_currency(cleaned)
     return cleaned or (text or "").strip()
+
+
+def _strip_closers(text: str) -> str:
+    cleaned = text
+    for _ in range(3):
+        nxt = _CLOSERS.sub("", cleaned).strip()
+        if nxt == cleaned:
+            break
+        cleaned = nxt
+    return cleaned
 
 
 def format_currency(text: str) -> str:
@@ -51,12 +70,23 @@ def _cells(line: str) -> list[str] | None:
     return [cell.strip() for cell in match.group(1).split("|")]
 
 
+def is_money_cell(header: str, metric: str) -> bool:
+    """True only for genuine money rows. Counts stay plain integers."""
+    label = (header or "").strip()
+    name = (metric or "").strip()
+    if _COUNT_METRIC.search(name) and not _MONEY_HEADER.search(name):
+        return False
+    if re.fullmatch(r"value", label, re.I):
+        return bool(_MONEY_HEADER.search(name))
+    return bool(_MONEY_HEADER.search(label) or _MONEY_HEADER.search(name))
+
+
 def _format_row(header: list[str], row: list[str]) -> str:
     cells = []
+    metric = row[0] if row else ""
     for index, cell in enumerate(row):
         label = header[index] if index < len(header) else ""
-        metric = row[0] if row else ""
-        money_col = bool(_MONEY_HEADER.search(label) or _MONEY_HEADER.search(metric))
+        money_col = is_money_cell(label, metric)
         cells.append(_as_money(cell) if money_col and _BARE_NUMBER.match(cell) else cell)
     return "| " + " | ".join(cells) + " |"
 

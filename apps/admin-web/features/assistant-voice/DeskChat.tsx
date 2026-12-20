@@ -14,7 +14,7 @@ import { WhatCanYouDo } from "@/features/assistant/components/WhatCanYouDo";
 import { useAssistantRuntime } from "@/features/assistant/runtime";
 import { visibleMessages } from "@/features/assistant/view-models";
 import { useSession } from "@/features/shell/session-context";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 
 /** The side-panel chat. Same conversation, composer and scrolling as the main chat, in a column. */
 export function DeskChat({ onMic: _onMic }: { onMic: () => void }) {
@@ -25,6 +25,7 @@ export function DeskChat({ onMic: _onMic }: { onMic: () => void }) {
   const messages = visibleMessages(thread.detail?.messages ?? []);
   const asked = messages.filter((message) => message.role === "owner").map((message) => message.body);
   const scroller = useRef<HTMLDivElement>(null);
+  const [otherCue, setOtherCue] = useState(0);
   const follow = useFollowScroll(`${messages.length}-${thread.live.length}-${thread.sending}-${thread.actions.length}`, scroller);
   const waitingApproval = thread.actions.some((item) => item.status === "proposed");
 
@@ -56,6 +57,9 @@ export function DeskChat({ onMic: _onMic }: { onMic: () => void }) {
           tools={thread.tools}
           toolsFor={thread.toolsFor}
           onEdit={(id, text) => void thread.editMessage(id, text)}
+          onConfirmYes={() => ask("Yes")}
+          onConfirmNo={() => ask("No")}
+          onConfirmOther={() => setOtherCue((count) => count + 1)}
         />
         <ActionCards
           narrow
@@ -93,6 +97,8 @@ export function DeskChat({ onMic: _onMic }: { onMic: () => void }) {
         readBars={runtime.readBars}
         reducedMotion={runtime.reducedMotion}
         fieldId="panel-ask"
+        placeholder={otherCue > 0 ? "Type what you want instead…" : undefined}
+        focusNonce={otherCue}
       />
     </div>
   );

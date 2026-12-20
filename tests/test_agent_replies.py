@@ -49,7 +49,7 @@ def test_one_play_stores_one_reply() -> None:
 
     threads = Threads()
     turn = LiveTurn(threads, None, lambda _thread_id: [])
-    body = "".join(turn.play("t", "What calls did you handle?", "text", [], "", "", "This is Alex."))
+    body = "".join(part for part in turn.play("t", "What calls did you handle?", "text", [], "", "", "This is Alex.") if isinstance(part, str))
     assert body == "This is Alex."
     assert [row["role"] for row in threads.rows] == ["owner", "assistant"]
 
