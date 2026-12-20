@@ -1220,3 +1220,15 @@ When the owner asks the assistant to add a contact, create a task, book a meetin
 ## Meta ads sit at the top of the Marketing tab
 
 The Meta ads dashboard (charts, totals, campaign table, connect button) is the first section of the Marketing tab, above Forms and Email, and also shows in demo mode. Marketing stays owner-only in the menu.
+
+## Agents list
+
+The agents list (menu, hub and status strip) is: Personal Assistant, Marketing, Sales, Finance, Operations. The Receptionist is off the list. Marketing, Finance and Operations are placeholders ("Coming soon", no chat, not connected to anything). The phone receptionist behind SignalWire is unchanged.
+
+## Agent approvals and the Meta ads dashboard shell
+
+Approvals moved out of the work menu to the bottom of the Agents list, labelled "Agent approvals" (same page, `/approvals`). The Meta ads section on Marketing always draws: while loading, on a load error (the reason is shown) and before connecting it shows an empty dashboard of dashes and chart slots, so it is clear where the numbers will appear.
+
+## Finance tab replaces Invoices, Vendors and Insights in the menu
+
+The menu item "Finance" opens `/invoices` (page title Finance); Vendors is now a tab on that page (`features/vendors/VendorsPanel.tsx`, `/vendors` still works). The Insights item is gone from the menu because the Personal Assistant covers it; the `/insights` page and its API stay for now.

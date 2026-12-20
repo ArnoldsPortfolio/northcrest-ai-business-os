@@ -5,7 +5,6 @@ import {
   Contact,
   Handshake,
   LayoutDashboard,
-  Lightbulb,
   type LucideIcon,
   Mail,
   Megaphone,
@@ -14,7 +13,6 @@ import {
   Settings,
   ShieldCheck,
   Sparkles,
-  Truck,
   UsersRound,
 } from "lucide-react";
 
@@ -31,20 +29,20 @@ export const DESK_NAV: NavItem[] = [
 
 export const WORK_NAV: NavItem[] = [
   { href: "/mail", label: "Email", icon: Mail },
-  { href: "/approvals", label: "Approvals", icon: ShieldCheck },
   { href: "/sales", label: "Sales", icon: Handshake },
   { href: "/customers", label: "Customers", icon: Contact },
   { href: "/marketing", label: "Marketing", icon: Megaphone },
   { href: "/applications", label: "Applications", icon: ClipboardList },
   { href: "/dispatch", label: "Calendar", icon: CalendarRange },
-  { href: "/invoices", label: "Invoices", icon: Receipt },
-  { href: "/vendors", label: "Vendors", icon: Truck },
-  { href: "/insights", label: "Insights", icon: Lightbulb },
+  { href: "/invoices", label: "Finance", icon: Receipt },
   { href: "/onboarding", label: "Onboarding", icon: Sparkles },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
-export const ALL_NAV: NavItem[] = [...DESK_NAV, ...WORK_NAV];
+/** Sits at the very bottom of the Agents list, not in the work menu. */
+export const AGENT_APPROVALS: NavItem = { href: "/approvals", label: "Agent approvals", icon: ShieldCheck };
+
+export const ALL_NAV: NavItem[] = [...DESK_NAV, ...WORK_NAV, AGENT_APPROVALS];
 
 export function navForRole(role: string): { desk: NavItem[]; work: NavItem[] } {
   const hideMoney = role === "admin" || role === "technician";

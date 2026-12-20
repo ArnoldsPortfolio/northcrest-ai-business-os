@@ -83,7 +83,15 @@ export function MetaAdsPanel({ canManage = true }: { canManage?: boolean }) {
     }
   }
 
-  if (!status) return null;
+  if (!status) {
+    return (
+      <section aria-label="Meta ads" className="space-y-3">
+        <h2 className="text-lg font-bold text-ink">Meta ads</h2>
+        <p className="text-sm text-muted">{note || "Loading Meta ads..."}</p>
+        <EmptyDashboard />
+      </section>
+    );
+  }
   const currency = report?.currency ?? status.account?.currency ?? "";
   return (
     <section aria-label="Meta ads" className="space-y-3">
@@ -111,6 +119,7 @@ export function MetaAdsPanel({ canManage = true }: { canManage?: boolean }) {
           <p className="text-xs text-muted">
             Asks Meta only for permission to read ad results (ads_read). [Placeholder: counsel to review this consent wording]
           </p>
+          <EmptyDashboard />
         </div>
       ) : null}
 
@@ -198,6 +207,33 @@ export function MetaAdsPanel({ canManage = true }: { canManage?: boolean }) {
         </>
       ) : null}
     </section>
+  );
+}
+
+const EMPTY_TILES = ["Spend", "Clicks", "Click rate", "Leads (Meta)", "Cost per lead"];
+const EMPTY_CHARTS = ["Spend", "Leads", "Clicks", "Impressions"];
+
+/** The dashboard's shape before any ad results exist, so it is clear where the numbers and charts will appear. */
+function EmptyDashboard() {
+  return (
+    <div className="space-y-2 opacity-60" aria-label="Meta ads dashboard preview">
+      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+        {EMPTY_TILES.map((label) => (
+          <div key={label} className="rounded-2xl border border-dashed border-ink/25 px-3 py-2">
+            <dt className="text-xs text-muted">{label}</dt>
+            <dd className="text-base font-bold text-ink">—</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {EMPTY_CHARTS.map((label) => (
+          <div key={label} className="rounded-2xl border border-dashed border-ink/25 px-3 py-6 text-center">
+            <p className="text-sm font-medium text-ink">{label} per day</p>
+            <p className="text-xs text-muted">Shows here once Meta results are pulled.</p>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
