@@ -3,7 +3,12 @@
 import re
 
 _OPENERS = re.compile(
-    r"^(here is the snapshot for you:|here's the snapshot for you:|here is the snapshot:)\s*",
+    r"^(here is the snapshot for you:|here's the snapshot for you:|here is the snapshot:|"
+    r"here's your quick snapshot:|here is your quick snapshot:|here's your snapshot:|here is your snapshot:)\s*",
+    re.I,
+)
+_RECAP = re.compile(
+    r"^(you have|there are|open leads|revenue is|the snapshot shows).{0,80}$",
     re.I,
 )
 _CLOSERS = re.compile(
@@ -27,8 +32,18 @@ _TABLE_ROW = re.compile(r"^\|(.+)\|$")
 def polish_reply(text: str) -> str:
     cleaned = _OPENERS.sub("", (text or "").strip())
     cleaned = _strip_closers(cleaned)
+    cleaned = _drop_table_recap(cleaned)
     cleaned = format_currency(cleaned)
     return cleaned or (text or "").strip()
+
+
+def _drop_table_recap(text: str) -> str:
+    """Keep the snapshot table. Drop a one-line prose recap that only repeats it."""
+    lines = [line for line in text.splitlines()]
+    if not any(line.strip().startswith("|") for line in lines):
+        return text
+    kept = [line for line in lines if not (line.strip() and not line.strip().startswith("|") and _RECAP.match(line.strip()))]
+    return "\n".join(kept).strip()
 
 
 def _strip_closers(text: str) -> str:

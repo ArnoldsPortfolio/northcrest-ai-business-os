@@ -127,6 +127,9 @@ class ToolCatalog:
                 },
             ),
             *tuple(ToolSpec(name, f"Read {kind} for this tenant.", _EMPTY) for name, kind in _LISTS.items()),
+            ToolSpec("list_inbox", "Unread inbox messages and threads waiting on the owner.", _EMPTY),
+            ToolSpec("list_customers", "Customers on the Customers page: imported people, won leads, jobs, and sent invoices.", _EMPTY),
+            ToolSpec("list_callbacks", "People who need a callback, from open escalations and follow-ups.", _EMPTY),
             *tuple(ToolSpec(name, PLACEHOLDER_REASON, _EMPTY) for name in sorted(PLACEHOLDER_TOOLS)),
         )
 
@@ -160,8 +163,24 @@ class ToolRunner:
             "sales_summary": lambda: self._sales(arguments),
             "upcoming_schedule": lambda: self._upcoming(arguments),
             "revenue_snapshot": lambda: self._snapshot(arguments),
+            "list_inbox": lambda: {"messages": self._optional("list_inbox", [])},
+            "list_customers": lambda: {"customers": self._optional("list_customers", [])},
+            "list_callbacks": lambda: {"callbacks": self._callbacks()},
         }.get(name)
         return handler() if handler else {"error": "unknown_tool"}
+
+    def _optional(self, method: str, default: list) -> list:
+        reader = getattr(self._fleet, method, None)
+        if not callable(reader):
+            return default
+        return list(reader(20) or [])
+
+    def _callbacks(self) -> list:
+        reader = getattr(self._fleet, "list_callbacks", None)
+        if callable(reader):
+            return list(reader(20) or [])
+        rows = self._fleet.list_records("escalations", 20)
+        return [row for row in rows if str(row.get("status") or "open") == "open"]
 
     def _events(self, arguments: dict) -> dict:
         since = self._clock.now() - timedelta(days=7)

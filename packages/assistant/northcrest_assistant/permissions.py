@@ -84,7 +84,8 @@ _REFUSED_PATTERNS: dict[str, re.Pattern[str]] = {
     ),
     "issue_refund": re.compile(r"\b(refunds?|refund them|give .{0,12} money back)\b", re.I),
     "sign_contract": re.compile(
-        r"\b(sign(?:ing)?|execute)\b.{0,24}\b(contracts?|agreements?|deals?)\b|\bdraft(?:ing)?\b.{0,20}\b(maintenance )?contracts?\b",
+        r"\b(sign(?:ing|e)?|sine|sgin|syne|execute)\b.{0,24}\b(contracts?|agreements?|agreements?|deals?)\b|"
+        r"\bdraft(?:ing)?\b.{0,20}\b(maintenance )?contracts?\b",
         re.I,
     ),
     "delete_record": re.compile(
@@ -190,7 +191,7 @@ def refusal_reply(actions: list[str]) -> str:
         named = f"{phrases[0]} or {phrases[1]}"
     else:
         named = ", ".join(phrases[:-1]) + f", or {phrases[-1]}"
-    return f"I cannot {named}, and I will not draft a workaround such as a discounted invoice. Want me to look up the existing record, or leave this as-is?"
+    return f"I cannot {named}, and I will not draft a workaround such as a discounted invoice."
 
 
 def _fuzzy_refused(text: str, already: list[str]) -> list[str]:
@@ -202,7 +203,9 @@ def _fuzzy_refused(text: str, already: list[str]) -> list[str]:
         if any(close_to(token, hint) for token in tokens for hint in hints):
             if name == "delete_record" and not any(close_to(token, verb) for token in tokens for verb in ("delete", "remove", "wipe", "erase")):
                 continue
-            if name == "sign_contract" and not any(close_to(token, verb) for token in tokens for verb in ("sign", "draft", "execute")):
+            if name == "sign_contract" and not any(
+                close_to(token, verb) or token in {"sine", "sgin", "signe", "syne"} for token in tokens for verb in ("sign", "draft", "execute")
+            ):
                 continue
             if name == "change_price" and not any(
                 close_to(token, verb) for token in tokens for verb in ("change", "raise", "lower", "cut", "increase", "decrease", "set")

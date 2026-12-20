@@ -208,6 +208,50 @@ class PostgresFleetRead:
             out.append({"kind": item["kind"], "title": item["title"], "when": when, "where": item["location"], "zone": zone.key})
         return out
 
+    def list_inbox(self, limit: int = 20) -> list[dict]:
+        """Unread mail threads and inbound texts. Bodies stay short. Emails stay out of the prompt."""
+        mail = self._rows(
+            """
+            SELECT t.id, t.subject, t.contact_name, t.needs_reply, t.last_message_at
+            FROM mail_threads t
+            WHERE t.needs_reply OR t.status IN ('open', 'waiting')
+            ORDER BY t.last_message_at DESC
+            LIMIT %(limit)s
+            """,
+            {"limit": self._limit(limit)},
+        )
+        texts = self._rows(
+            """
+            SELECT m.id, c.full_name AS contact_name, left(m.body, 140) AS preview, m.created_at
+            FROM messages m
+            LEFT JOIN conversations v ON v.id = m.conversation_id
+            LEFT JOIN contacts c ON c.id = v.contact_id
+            WHERE m.direction = 'inbound' AND m.deleted_at IS NULL AND NOT m.blocked
+            ORDER BY m.created_at DESC
+            LIMIT %(limit)s
+            """,
+            {"limit": self._limit(limit)},
+        )
+        return [{"kind": "mail", **row} for row in mail] + [{"kind": "text", **row} for row in texts]
+
+    def list_customers(self, limit: int = 20) -> list[dict]:
+        from northcrest_db.sales_store import SalesStore
+
+        rows = SalesStore(self._conn).customers()[: self._limit(limit)]
+        return [{"id": row.get("id"), "name": row.get("full_name"), "jobs": row.get("job_count")} for row in rows]
+
+    def list_callbacks(self, limit: int = 20) -> list[dict]:
+        return self._rows(
+            """
+            SELECT id, summary, reason, priority, status, due_at
+            FROM escalation_tasks
+            WHERE deleted_at IS NULL AND status = 'open'
+            ORDER BY priority, created_at DESC
+            LIMIT %(limit)s
+            """,
+            {"limit": self._limit(limit)},
+        )
+
     def revenue_snapshot(self, start: datetime, end: datetime) -> dict:
         from northcrest_db.home_store import PostgresHome, percent_of_goal
 

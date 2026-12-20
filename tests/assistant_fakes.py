@@ -176,6 +176,16 @@ class FixedFleet:
         _ = (start, end, limit)
         return {"revenue": "0", "payments": 0, "top_sellers": []}
 
+    def list_inbox(self, limit: int = 20) -> list[dict]:
+        return list(self.snapshot.get("inbox") or [])[:limit]
+
+    def list_customers(self, limit: int = 20) -> list[dict]:
+        return list(self.snapshot.get("customers") or [])[:limit]
+
+    def list_callbacks(self, limit: int = 20) -> list[dict]:
+        rows = [row for row in self.snapshot.get("escalations") or [] if str(row.get("status") or "open") == "open"]
+        return rows[:limit]
+
 
 def waiting_quote_fleet() -> FixedFleet:
     return FixedFleet(

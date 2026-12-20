@@ -103,16 +103,26 @@ def grounded(items: list[dict], reply: str, tool_results: list[dict] | None = No
         text = f"{title} {reason}"
         if suggestion_blocked(title, reason):
             continue
-        if empty_calendar and re.search(r"\b(list|show|check).{0,20}(appointments?|calendar|schedule)\b", title, re.I):
-            continue
-        if _SAVED_CLAIM.search(text) and "create_lead" not in ran and "add_contact" not in ran:
-            continue
-        if _INVALID_EMAIL.search(text) and "invalid" not in blob and "does not look right" not in blob:
-            continue
-        if "elena brooks" in text.lower() and "elena brooks" not in reply.lower() and "elena brooks" not in blob:
+        if _drop_suggestion(title, text, reply, ran, blob, empty_calendar):
             continue
         kept.append({**item, "reason": reason[:_REASON_MAX]})
     return kept
+
+
+def _drop_suggestion(title: str, text: str, reply: str, ran: set[str], blob: str, empty_calendar: bool) -> bool:
+    if suggestion_blocked(title, text):
+        return True
+    if empty_calendar and re.search(r"\b(list|show|check).{0,20}(appointments?|calendar|schedule)\b", title, re.I):
+        return True
+    if re.search(r"\bcallbacks?\b", title, re.I) and (
+        "list_callbacks" in ran or "callback" in reply.lower() or re.search(r"\b(invoice|payment|balance)\b", reply, re.I)
+    ):
+        return True
+    if _SAVED_CLAIM.search(text) and "create_lead" not in ran and "add_contact" not in ran:
+        return True
+    if _INVALID_EMAIL.search(text) and "invalid" not in blob and "does not look right" not in blob:
+        return True
+    return "elena brooks" in text.lower() and "elena brooks" not in reply.lower() and "elena brooks" not in blob
 
 
 def _clean_item(item: object, seen: set[str]) -> dict[str, str] | None:
