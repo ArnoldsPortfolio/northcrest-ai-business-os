@@ -134,6 +134,7 @@ Set these as Railway variables (or in a local `.env`). Never paste keys into cha
 | Meta lead ads | Meta app id/secret, verify token and page token (see Settings → Setup for exact names) |
 | Gmail (Email screen) | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `CONNECTOR_SECRET`, `PUBLIC_BASE_URL` |
 | Outlook (Email screen) | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `CONNECTOR_SECRET`, `PUBLIC_BASE_URL` |
+| Meta ads results (Marketing) | `META_APP_ID`, `META_APP_SECRET`, `CONNECTOR_SECRET`, `PUBLIC_BASE_URL` |
 | HubSpot | `HUBSPOT_CLIENT_ID`, `HUBSPOT_CLIENT_SECRET`, `WEB_BASE_URL`, `PUBLIC_BASE_URL` (redirect is `/v1/connections/hubspot/callback`) |
 | Connections | `CONNECTOR_SECRET` (encrypts stored tokens) |
 | Salesforce, Jobber | `SALESFORCE_CLIENT_ID`, `SALESFORCE_CLIENT_SECRET`, `JOBBER_CLIENT_ID`, `JOBBER_CLIENT_SECRET`, `PUBLIC_BASE_URL` (redirects `/v1/connections/salesforce/callback` and `/v1/connections/jobber/callback`) |

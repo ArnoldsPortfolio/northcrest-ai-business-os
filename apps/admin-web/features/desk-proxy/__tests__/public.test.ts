@@ -53,6 +53,20 @@ describe("public desk proxy allowlist", () => {
     );
   });
 
+  it("forwards the Meta ads sign-in return and nothing else under /v1/ads", () => {
+    expect(allow.target("http://127.0.0.1:8000", ["v1", "ads", "meta", "callback"], "?code=abc&state=xyz")).toBe(
+      "http://127.0.0.1:8000/v1/ads/meta/callback?code=abc&state=xyz",
+    );
+    for (const path of [
+      ["v1", "ads", "meta", "start"],
+      ["v1", "ads", "meta", "report"],
+      ["v1", "ads", "meta", "sync"],
+      ["v1", "ads", "other", "callback"],
+    ]) {
+      expect(allow.target("http://127.0.0.1:8000", path, "")).toBeNull();
+    }
+  });
+
   it("refuses staff API paths and anything outside the public roots", () => {
     const blocked = [
       ["v1", "leads"],

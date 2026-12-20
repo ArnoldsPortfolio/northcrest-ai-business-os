@@ -52,6 +52,7 @@ from northcrest_api.intake_routes import router as intake_router
 from northcrest_api.job_routes import router as job_router
 from northcrest_api.mail_routes import router as mail_router
 from northcrest_api.marketing_routes import router as marketing_router
+from northcrest_api.meta_ads_routes import router as meta_ads_router
 from northcrest_api.onboarding_routes import router as onboarding_router
 from northcrest_api.outlook_routes import router as outlook_router
 from northcrest_api.payment_routes import router as payment_router
@@ -105,6 +106,7 @@ app.include_router(payment_router)
 app.include_router(voice_router)
 app.include_router(home_router)
 app.include_router(marketing_router)
+app.include_router(meta_ads_router)
 app.include_router(device_router)
 app.include_router(team_router)
 app.include_router(job_router)
