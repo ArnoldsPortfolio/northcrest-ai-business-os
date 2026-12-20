@@ -66,6 +66,9 @@ export function SignInScreen({
               {pending ? "Signing in…" : "Sign in"}
             </button>
           </form>
+          <a href="/forgot-password" className="mt-4 block text-center text-sm underline">
+            Forgot password?
+          </a>
           <a href="/get-started" className="mt-6 block text-center text-sm underline">
             New company? Get started
           </a>
