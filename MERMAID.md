@@ -53,16 +53,21 @@ Confirmed: the API imports the brain, the Personal Assistant Agent, repositories
 
 ```mermaid
 flowchart TD
-  login["POST /v1/session/login"] --> auth["apps/api/northcrest_api/auth.py issue_token"]
+  login["POST /v1/session/login"] --> limit["apps/api/northcrest_api/rate_limit.py"]
+  limit --> auth["apps/api/northcrest_api/auth.py issue_token"]
   auth --> fn["app_authenticate SQL"]
-  fn --> cookie["nc_session cookie"]
-  dash["GET /v1/dashboard"] --> me["read_token"]
-  me --> tx["packages/db/northcrest_db/session.py tenant_connection"]
+  fn --> cookie["nc_session cookie, Secure on HTTPS or production"]
+  forgot["POST /v1/auth/forgot-password"] --> reset["apps/api/northcrest_api/password_reset.py"]
+  reset --> hash["password_reset_tokens token_hash"]
+  finish["POST /v1/auth/reset-password"] --> bump["users.session_version"]
+  dash["GET /v1/dashboard"] --> me["read_session"]
+  me --> live["app_session_user session_version"]
+  live --> tx["packages/db/northcrest_db/session.py tenant_connection"]
   tx --> desk["DeskRepository"]
   desk --> pg[("Postgres RLS")]
 ```
 
-Confirmed by `tests/test_api.py` and `tests/test_postgres.py`.
+Confirmed by `tests/test_api.py`, `tests/test_postgres.py`, `tests/test_session_cookie.py`, `tests/test_auth_rate_limit.py`, `tests/test_password_reset.py`, and `tests/test_tenant_isolation.py`.
 
 ## Runtime: first-run setup
 

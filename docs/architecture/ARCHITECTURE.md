@@ -778,7 +778,9 @@ Every table below except the pure platform functions carries `tenant_id`, a fore
 | Table | Holds |
 |---|---|
 | `tenants` | Name, timezone, vertical pack, config JSON, go-live flag |
-| `users` | Staff identity, role, password hash |
+| `users` | Staff identity, role, password hash, session_version. Revision 0052 |
+| `password_reset_tokens` | Hashed single-use reset tokens with expiry. Revision 0052. Forced RLS |
+| `auth_rate_windows` | Login and password-reset counters keyed by IP and email. Revision 0052. No tenant id; reached only through SECURITY DEFINER functions |
 | `phone_numbers` | Dialed numbers that resolve a tenant |
 | `channel_keys` | Form keys and webhook key ids, secret hash |
 | `business_hours` | Weekly open hours |
@@ -877,7 +879,8 @@ Consent sits in front of Telephony, SMS, and Email. The mock records a blocked s
 
 [ADR 0005](../adr/0005-tenant-from-trusted-session.md) and [ADR 0010](../adr/0010-staff-sessions-and-roles.md).
 
-- Staff passwords are hashed. Sessions are httpOnly cookies. The staff desk proxy keeps the cookie first-party and refuses any path other than `/health` and `/v1/*`. Public form, pay, unsubscribe, webhook, mail OAuth callback, connector OAuth callback, and bank-feed callback paths on the desk host are forwarded separately and do not open the staff API.
+- Staff passwords are hashed. Sessions are httpOnly cookies. The cookie is `Secure` when `NORTHCREST_ENV=production` or the request is HTTPS, including `X-Forwarded-Proto: https` behind the desk or Railway proxy. Local plain HTTP keeps `Secure` off. Logout clears the cookie with the same flags. Failed sign-in, forgot-password, and reset-password requests are rate limited and answer `429` with `Retry-After`. The staff desk proxy keeps the cookie first-party, forwards `X-Forwarded-For` and `X-Forwarded-Proto`, and refuses any path other than `/health` and `/v1/*`. Public form, pay, unsubscribe, webhook, mail OAuth callback, connector OAuth callback, and bank-feed callback paths on the desk host are forwarded separately and do not open the staff API.
+- Forgot password (`POST /v1/auth/forgot-password`, desk `/forgot-password`) always returns the same sentence whether or not the email is on file. A random token is emailed when SMTP is set; only its SHA-256 hash is stored (`password_reset_tokens`, migration 0052) with a 45-minute expiry and single use. `POST /v1/auth/reset-password` (desk `/reset-password`) checks the password rules, writes a new scrypt hash, marks the token used, invalidates other open reset tokens for that user, and bumps `users.session_version` so existing cookies stop working. `/get-started` stays an admin-reviewed application. There is no self-serve signup.
 - `GET /health` on the API and `GET /api/health` on the desk return `{ok, version}`. They do not name the host, the database, or a provider.
 - `/docs`, `/redoc`, and `/openapi.json` are unmounted unless `ENABLE_API_DOCS` is true and `NORTHCREST_ENV` is `local`, `dev`, or `development`. The setting defaults to false. When docs are off, `docs_url`, `redoc_url`, and `openapi_url` are `None`.
 - Roles are owner, admin, dispatcher, technician, and platform admin. The API checks the role on every route through `StaffPolicy` in `packages/team`. Unknown roles are denied. See [ADR 0030](../adr/0030-team-member-access.md). The platform admin is the only role that can enable or disable F2–F23 for a tenant, including a tenant other than the one on the session. That account is seeded as `admin@test.com` on the North Crest tenant. Its password is `PLATFORM_ADMIN_PASSWORD` and is not written in the repository. The desk cannot grant the role, and the sign-in fields stay empty.
@@ -1199,6 +1202,10 @@ Same pattern as Gmail, using Microsoft sign-in and Microsoft Graph. `northcrest_
 ### Email dashboard: IMAP and SMTP mailboxes (migration 0050)
 
 For providers without a sign-in flow, an owner enters the address, an app password and the provider's IMAP and SMTP servers (`POST /v1/mail/imap/connect`). The server signs in to both before saving anything; a wrong password is a plain 400 and nothing is stored. `mail_accounts.server_settings` holds the non-secret settings; `mail_accounts.password` holds the password sealed with `CONNECTOR_SECRET`, never returned by any route and cleared on disconnect. `northcrest_adapters/imap.py` allows only encrypted ports (993 SSL or 143 STARTTLS to read; 465 SSL or 587 STARTTLS to send) and refuses server names that resolve to private, loopback or link-local addresses, so the form cannot probe the internal network. Reading fetches the inbox and the sent folder (found by the `\Sent` flag, else common names) from the last 30 days, 50 newest each, with `BODY.PEEK` so nothing is marked as read. IMAP has no conversation id, so messages are grouped by the first id in their `References` header (stable as a conversation grows). A reply is sent over SMTP with `In-Reply-To` and `References` starting at that first id; its `Message-ID` is stored as the message's external id, so the copy the provider saves in the sent folder is recognised on the next sync and not stored twice. `mailbox.py` now dispatches Gmail, Outlook and IMAP, so sync, disconnect, reply and the background refresh work for all three. IMAP connect and status stay on `/api/backend`; they are not public desk paths. Not done: a live mailbox (tested with fake servers and a fake `imaplib` only), providers that only allow OAuth, attachment download, IMAP IDLE push, and a mailbox whose server saves no sent copy (the reply is still recorded here).
+
+### Auth hardening (migration 0052)
+
+Session cookies set `Secure` in production or on HTTPS. Login and password-reset routes are rate limited in Postgres (`auth_rate_windows`). Forgot password stores only a SHA-256 token hash, emails the link when SMTP is set, and never says whether the email exists. A successful reset bumps `users.session_version` so old cookies fail. `/get-started` is unchanged.
 
 ### Meta ads results on Marketing (migration 0051)
 
