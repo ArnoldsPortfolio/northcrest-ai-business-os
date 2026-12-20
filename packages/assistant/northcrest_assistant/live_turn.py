@@ -6,7 +6,9 @@ from typing import Protocol
 
 from northcrest_harness.gates import InputGate
 
+from northcrest_assistant.permissions import refusal_reply, refused_in
 from northcrest_assistant.plain_text import STYLE_RULE, strip_dividers_stream
+from northcrest_assistant.reply_polish import polish_reply
 from northcrest_assistant.schemas import NewMessage
 from northcrest_assistant.suggestions import followups
 
@@ -62,34 +64,46 @@ class LiveTurn:
     ) -> Iterator[str | dict]:
         cleaned = self._gate.admit(text)
         self.owner_saved = self._threads.append_message(NewMessage(thread_id, "owner", modality, cleaned))  # type: ignore[arg-type]
+        blocked = refused_in(cleaned)
+        if blocked:
+            body = refusal_reply(blocked)
+            yield body
+            self.saved = self._threads.append_message(NewMessage(thread_id, "assistant", modality, body, model="harness"))  # type: ignore[arg-type]
+            self.suggestions = self._next_steps(thread_id, history, cleaned, body)
+            return
         parts: list[str] = []
         for delta in self._deltas(history, cleaned, note, system, offline):
             if isinstance(delta, str):
                 parts.append(delta)
             yield delta
-        body = "".join(parts) or MISSING_MODEL
+        body = polish_reply("".join(parts) or MISSING_MODEL)
         self.saved = self._threads.append_message(NewMessage(thread_id, "assistant", modality, body, model="harness"))  # type: ignore[arg-type]
         self.suggestions = self._next_steps(thread_id, history, cleaned, body)
 
     def _next_steps(self, thread_id: str, history: list[dict[str, str]], text: str, reply: str) -> list:
         """Steps written from the conversation. If the model gives none, the desk steps ranked by topic stand in."""
         desk = self._suggestions_for(thread_id)
+        ran = list(getattr(self._loop, "ran", []) or [])
         if self._tokens is None or reply in (MISSING_MODEL, FAILED_MODEL):
-            return desk
+            return followups.grounded(desk, reply, ran)
         previous = getattr(self._tokens, "kind", None)
         if previous is not None:
             self._tokens.kind = "followups"  # type: ignore[union-attr]
         try:
-            raw = "".join(self._tokens.stream(followups.build_messages(history, text, reply)))
+            ran = list(getattr(self._loop, "ran", []) or [])
+            raw = "".join(self._tokens.stream(followups.build_messages(history, text, reply, ran)))
         except Exception:
             logger.exception("follow-up suggestions failed")
-            return desk
+            return followups.grounded(desk, reply, ran)
         finally:
             if previous is not None:
                 self._tokens.kind = previous  # type: ignore[union-attr]
         asked = [item["content"] for item in history if item.get("role") == "user"] + [text]
-        own = followups.present(followups.parse(raw, asked), thread_id)
-        return own or desk
+        ran = list(getattr(self._loop, "ran", []) or [])
+        own = followups.grounded(followups.present(followups.parse(raw, asked), thread_id), reply, ran)
+        if own:
+            return own
+        return followups.grounded(desk, reply, ran)
 
     def _deltas(self, history: list[dict[str, str]], text: str, note: str = "", system: str = "", offline: str = "") -> Iterator[str | dict]:
         if self._tokens is None:
