@@ -5,8 +5,12 @@ import { useResource } from "@/lib/use-resource";
 import { useState } from "react";
 import { type HomeOverview, agoLabel, barWidth, goalLine, moneyText, parseGoal, sourceLabel, whenLabel } from "./overview";
 
-export function HomeCards({ owner }: { owner: boolean }) {
-  const overview = useResource(() => api<HomeOverview>("/v1/home/overview"), `home-overview-${owner}`, 20_000);
+export function HomeCards({ owner, enabled = true }: { owner: boolean; enabled?: boolean }) {
+  const overview = useResource<HomeOverview | null>(
+    () => (enabled ? api<HomeOverview>("/v1/home/overview") : Promise.resolve(null)),
+    `home-overview-${owner}-${enabled}`,
+    20_000,
+  );
   if (overview.status !== "ready" || !overview.data) return null;
   const now = new Date();
   const { month, upcoming, lead_feed: feed } = overview.data;

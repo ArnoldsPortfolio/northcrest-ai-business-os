@@ -17,7 +17,7 @@ from northcrest_assistant.context import ContextBuilder
 from northcrest_assistant.errors import AssistantForbidden, AssistantNotFound, AssistantRejected
 from northcrest_assistant.graph import AssistantGraph
 from northcrest_assistant.live_turn import VOICE_UNAVAILABLE, LiveTurn, TokenSource
-from northcrest_assistant.permissions import CONFIRM_FIRST
+from northcrest_assistant.permissions import CONFIRM_FIRST, can_save, role_note
 from northcrest_assistant.personality import prompt_note
 from northcrest_assistant.ports import SuggestionStorePort, ThreadStorePort
 from northcrest_assistant.schemas import NewThread, ThreadRecord
@@ -215,11 +215,10 @@ class AssistantService:
         self._pending_draft = outbound_draft(cleaned)
         self._last_actions = []
         proposal = self._start_proposal(role, user_id, history, cleaned)
-        owner = role == "owner"
         begin = getattr(self._tokens, "begin_turn", None)
         if begin is not None:
             begin(thread_id)
-        turn = LiveTurn(self._threads, self._tokens, self._propose, self._tool_loop(owner, user_id, thread_id, spec.key))
+        turn = LiveTurn(self._threads, self._tokens, self._propose, self._tool_loop(role, user_id, thread_id, spec.key))
         try:
             yield from turn.play(
                 thread_id,
@@ -227,7 +226,7 @@ class AssistantService:
                 modality,
                 history,
                 "",
-                self._live_system(spec) + self._write_rules(owner, user_id),
+                self._live_system(spec) + self._write_rules(role, user_id),
                 offline,
             )
         except HarnessBlocked as exc:
@@ -237,11 +236,12 @@ class AssistantService:
         self._last_actions = self._finish_proposal(proposal, thread_id, user_id)
         self._last_live = turn
 
-    def _write_tools(self, owner: bool, user_id: str) -> list:
-        """The save tools this owner can use. Only the owner role saves from chat, and only on the live path."""
-        if not owner or self._fleet is None or not hasattr(self._tokens, "stream_with_tools"):
+    def _write_tools(self, role: str, user_id: str) -> list:
+        """Save tools this role may use from chat, matching the same StaffPolicy limits as the rest of the desk."""
+        if self._fleet is None or not hasattr(self._tokens, "stream_with_tools"):
             return []
-        return build_write_tools(self._lead_writer, self._calendar_writer, self._desk_writer, user_id, self._mail, self._home)
+        tools = build_write_tools(self._lead_writer, self._calendar_writer, self._desk_writer, user_id, self._mail, self._home)
+        return [tool for tool in tools if can_save(tool.spec.name, role)]
 
     def _audit_sink(self, thread_id: str, agent_key: str, user_id: str):
         log = self._action_log
@@ -249,20 +249,19 @@ class AssistantService:
             return None
         return lambda entry: log.record({**entry, "thread_id": thread_id, "agent_key": agent_key, "actor": user_id})
 
-    def _tool_loop(self, owner: bool = False, user_id: str = "", thread_id: str = "", agent_key: str = ""):
+    def _tool_loop(self, role: str = "owner", user_id: str = "", thread_id: str = "", agent_key: str = ""):
         if self._fleet is None or not hasattr(self._tokens, "stream_with_tools"):
             return None
         audit = self._audit_sink(thread_id, agent_key, user_id)
-        role = "owner" if owner else "member"
         earlier = (lambda key: self._action_log.completed_since(key, REPEAT_MINUTES)) if self._action_log is not None else None
-        return ToolLoop(ToolRunner(self._fleet, SystemClock()), self._tokens, self._write_tools(owner, user_id), audit, role, earlier)  # type: ignore[arg-type]
+        return ToolLoop(ToolRunner(self._fleet, SystemClock()), self._tokens, self._write_tools(role, user_id), audit, role, earlier)  # type: ignore[arg-type]
 
-    def _write_rules(self, owner: bool, user_id: str) -> str:
-        """The chat rules for the save tools this owner can use, plus the clock the calendar needs."""
-        tools = self._write_tools(owner, user_id)
+    def _write_rules(self, role: str, user_id: str) -> str:
+        """The chat rules for the save tools this role can use, plus the clock the calendar needs."""
+        tools = self._write_tools(role, user_id)
         writer = self._calendar_writer or self._desk_writer
         zone_line = calendar_intake.now_line(writer.zone()) if tools and writer is not None else ""
-        return rules_for(tools, zone_line)
+        return rules_for(tools, zone_line) + role_note(role)
 
     def _start_proposal(self, role: str, user_id: str, history: list[dict[str, str]], text: str):
         """Ask the model for actions while the reply streams, so the owner waits for neither."""

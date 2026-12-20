@@ -7,3 +7,7 @@ export function canSeeMoney(role: string): boolean {
 export function canReadLeads(role: string): boolean {
   return role === "owner" || role === "admin" || role === "dispatcher" || role === "platform_admin";
 }
+
+export function canReadHomeOverview(role: string): boolean {
+  return canReadLeads(role);
+}

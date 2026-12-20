@@ -51,3 +51,28 @@ def test_dispatcher_gets_no_money_and_cannot_set_the_goal() -> None:
 
 def test_technician_is_refused() -> None:
     assert _login("riley.brooks@summitpeak.example").get("/v1/home/overview").status_code == 403
+
+
+def test_admin_sees_overview_without_money() -> None:
+    import os
+
+    import psycopg
+    from northcrest_db.passwords import hash_password
+
+    email = "morgan.ellis.admin@summitpeak.example"
+    with psycopg.connect(os.environ["DATABASE_URL_MIGRATE"]) as conn:
+        tenant = conn.execute("SELECT id FROM tenants WHERE slug = 'summit-peak'").fetchone()
+        conn.execute("SELECT set_config('app.tenant_id', %s, true)", (str(tenant[0]),))
+        exists = conn.execute("SELECT 1 FROM users WHERE email = %s", (email,)).fetchone()
+        if exists is None:
+            conn.execute(
+                "INSERT INTO users (tenant_id, email, full_name, role, password_hash) VALUES (%s, %s, %s, 'admin', %s)",
+                (tenant[0], email, "Morgan Ellis", hash_password("summit-peak-demo")),
+            )
+        conn.commit()
+    admin = _login(email)
+    picture = admin.get("/v1/home/overview")
+    assert picture.status_code == 200
+    month = picture.json()["month"]
+    assert month["revenue"] is None and month["goal"] is None
+    assert admin.put("/v1/home/revenue-goal", json={"amount": 10}).status_code == 403
