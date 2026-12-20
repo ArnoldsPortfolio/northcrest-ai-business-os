@@ -64,6 +64,9 @@ export class ReplyPlayer {
   }
 
   private speakInBrowser(text: string): void {
+    if (this.fallback.canSpeak && !this.fallback.canSpeak()) {
+      this.lastProblem = `${this.lastProblem} This browser cannot read replies aloud either, so you will hear nothing.`.trim();
+    }
     this.activity?.speaking(0);
     this.fallback.speak(text, () => this.activity?.idle());
   }
