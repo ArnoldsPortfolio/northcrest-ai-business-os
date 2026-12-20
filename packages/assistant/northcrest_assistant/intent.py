@@ -53,5 +53,20 @@ def is_no(text: str) -> bool:
 
 
 def asks_confirm(text: str) -> bool:
+    """True only for a binary Yes/No confirmation. Open-ended and A-or-B questions stay false."""
     blob = text or ""
-    return bool(_CONFIRM_ASK.search(blob) or (re.search(r"\bconfirm\b", blob, re.I) and "?" in blob))
+    if _choice_or_open(blob):
+        return False
+    if _CONFIRM_ASK.search(blob) or (re.search(r"\bconfirm\b", blob, re.I) and "?" in blob):
+        return True
+    if re.search(r"\bsave it now\?", blob, re.I):
+        return True
+    return bool(re.search(r"\bcreate\b.{0,80}\binvoice\b.+\?", blob, re.I))
+
+
+def _choice_or_open(text: str) -> bool:
+    if re.search(r"\byes or no\b", text, re.I):
+        return False
+    if re.search(r"\bor\b.+\?", text, re.I):
+        return True
+    return bool(re.search(r"\b(who|what|which|where|when|how)\b.+\?", text, re.I))

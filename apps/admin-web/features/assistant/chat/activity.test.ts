@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { currentStep, turnSteps } from "./activity";
+import { cleanStepLabel, currentStep, finishedSteps, turnSteps } from "./activity";
 
 const idle = { sending: false, hasText: false, waitingApproval: false, failed: false };
 
@@ -42,5 +42,12 @@ describe("turnSteps with real lookups", () => {
   it("adds no lookups when there are none", () => {
     const steps = turnSteps({ sending: true, hasText: false, waitingApproval: false, failed: false });
     expect(steps.map((step) => step.id)).toEqual(["received", "thinking", "writing"]);
+  });
+
+  it("replaces raw reasoning sentences with a clean step label", () => {
+    expect(cleanStepLabel("I will add Marcus Vance and then draft the quote.")).toBe("Working through the request");
+    const steps = finishedSteps([{ id: "plan-0", label: "I will add Marcus now and then draft", state: "done" }]);
+    expect(steps.some((step) => step.label.includes("I will add"))).toBe(false);
+    expect(steps.some((step) => step.label === "Working through the request")).toBe(true);
   });
 });

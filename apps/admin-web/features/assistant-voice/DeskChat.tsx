@@ -71,7 +71,13 @@ export function DeskChat({ onMic: _onMic }: { onMic: () => void }) {
         />
         {!thread.sending && messages.length > 0 && !waitingApproval ? (
           <SuggestionTiles
-            tiles={keepTiles(tilesFromSuggestions(thread.suggestions, 4, asked), agentChips("personal-assistant"), asked)}
+            tiles={keepTiles(
+              tilesFromSuggestions(thread.suggestions, 4, asked),
+              agentChips("personal-assistant"),
+              asked,
+              4,
+              asked.at(-1) ?? "",
+            )}
             disabled={thread.sending}
             onChoose={ask}
           />

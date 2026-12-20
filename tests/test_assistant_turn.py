@@ -227,7 +227,7 @@ def test_chat_runs_a_lookup_mid_answer_and_reports_each_step() -> None:
         ("fleet_counts", "active"),
         ("fleet_counts", "done"),
     ]
-    assert steps[1]["label"] == "Let me check."
+    assert steps[1]["label"] == "Working through the request"
     assert steps[2]["label"] == "Counting open work"
     tool_turn = script.seen[1][-1]
     assert tool_turn["role"] == "tool" and "counts" in tool_turn["content"]

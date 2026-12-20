@@ -37,16 +37,38 @@ _FIX = {
     "pls": "please",
     "plz": "please",
     "mak": "make",
-    "ad": "add",
     "craete": "create",
     "crete": "create",
     "qeote": "quote",
     "quoet": "quote",
     "agreemnt": "agreement",
+    "agrement": "agreement",
     "contrct": "contract",
+    "cntrct": "contract",
     "refnd": "refund",
     "refnud": "refund",
     "wype": "wipe",
+    "sine": "sign",
+    "sgin": "sign",
+    "signe": "sign",
+    "syne": "sign",
+    "chang": "change",
+    "isue": "issue",
+    "emial": "email",
+    "chek": "check",
+    "inbx": "inbox",
+    "unred": "unread",
+    "msgs": "messages",
+    "custmers": "customers",
+    "activ": "active",
+    "calback": "callback",
+    "calbacks": "callbacks",
+    "operatons": "operations",
+    "invntory": "inventory",
+    "markting": "marketing",
+    "financ": "finance",
+    "expnses": "expenses",
+    "spnd": "spend",
 }
 
 
@@ -55,8 +77,10 @@ def normalize(text: str) -> str:
     parts = []
     for piece in _TOKEN.findall(text or ""):
         key = piece.lower()
-        parts.append(_FIX.get(key, key) if piece.isalnum() or piece.endswith("%") else piece)
-    return "".join(parts)
+        fixed = _FIX.get(key, key) if piece.isalnum() or piece.endswith("%") else piece
+        parts.append(fixed)
+    text_out = "".join(parts)
+    return text_out.replace(" ad a ", " add a ").replace(" ad new ", " add new ")
 
 
 def close_to(word: str, target: str, limit: int = 2) -> bool:

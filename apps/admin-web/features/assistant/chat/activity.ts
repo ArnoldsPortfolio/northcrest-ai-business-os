@@ -30,13 +30,28 @@ export function turnSteps(signals: TurnSignals): ActivityStep[] {
   ];
 }
 
+const CLEAN_LABEL = /^[A-Z][A-Za-z0-9 ,'-]{0,46}$/;
+
+/** Drop raw model sentences so every step stays a short structured label. */
+export function cleanStepLabel(label: string): string {
+  const text = (label || "").trim();
+  if (!text || text.length > 48 || /[.!?]/.test(text) || /\b(i will|i'll|let me)\b/i.test(text) || !CLEAN_LABEL.test(text)) {
+    return "Working through the request";
+  }
+  return text;
+}
+
 /** Steps kept beside a finished reply so Show steps stays available after the turn ends. */
 export function finishedSteps(tools: ActivityStep[]): ActivityStep[] {
   const ran = tools.length > 0 ? tools : [{ id: "reason", label: "Working through the request", state: "done" as const }];
   return [
     { id: "received", label: "Message received", state: "done" },
     { id: "thinking", label: "Thinking", state: "done" },
-    ...ran.map((step) => ({ ...step, state: step.state === "active" ? ("done" as const) : step.state })),
+    ...ran.map((step) => ({
+      ...step,
+      label: cleanStepLabel(step.label),
+      state: step.state === "active" ? ("done" as const) : step.state,
+    })),
     { id: "writing", label: "Writing the reply", state: "done" },
   ];
 }

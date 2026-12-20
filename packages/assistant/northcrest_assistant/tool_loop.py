@@ -8,6 +8,7 @@ from typing import Protocol
 from northcrest_assistant import desk_intake, permissions
 from northcrest_assistant.intent import quote_is_unrequested
 from northcrest_assistant.prompt_fill import fill_arguments, last_user_text
+from northcrest_assistant.request_plan import planned_arguments, requested_reads, requested_writes
 from northcrest_assistant.tools import ToolRunner
 from northcrest_assistant.write_tools import Rejected, WriteTool, as_json
 
@@ -31,6 +32,12 @@ READ_ONLY = (
     "list_jobs",
     "list_reviews",
     "list_payments",
+    "list_inbox",
+    "list_customers",
+    "list_callbacks",
+    "operations_inventory",
+    "marketing_ads",
+    "finance_expenses",
 )
 LABELS = {
     "fleet_counts": "Counting open work",
@@ -50,11 +57,16 @@ LABELS = {
     "list_jobs": "Checking jobs",
     "list_reviews": "Checking reviews",
     "list_payments": "Checking payments",
+    "list_inbox": "Checking inbox",
+    "list_customers": "Checking customers",
+    "list_callbacks": "Checking callbacks",
+    "operations_inventory": "Checking inventory",
+    "marketing_ads": "Checking ad spend",
+    "finance_expenses": "Checking expenses",
 }
 MAX_ROUNDS = 7
 MAX_IDENTICAL = 1
 _RESULT_LIMIT = 6000
-_PLAN_LIMIT = 140
 
 
 class ToolStreamSource(Protocol):
@@ -87,11 +99,14 @@ class ToolLoop:
         self.ran: list[dict] = []
         self.pending_confirm: dict | None = None
         self._user_text = ""
+        self._by_name: dict[str, int] = {}
 
     def run(self, messages: list[dict]) -> Iterator[str | dict]:
         tools = self._tools()
         convo = list(messages)
         self._user_text = last_user_text(convo)
+        yield from self._ensure(convo, requested_reads(self._user_text), reads=True)
+        yield from self._ensure(convo, requested_writes(self._user_text), reads=False)
         for round_no in range(MAX_ROUNDS):
             calls: list[dict] = []
             planned: list[str] = []
@@ -104,13 +119,50 @@ class ToolLoop:
             if not calls:
                 yield from planned
                 return
-            note = "".join(planned).strip()
-            if note:
-                yield {"id": f"plan-{round_no}", "tool": "plan", "label": note[:_PLAN_LIMIT], "state": "done"}
+            if "".join(planned).strip():
+                yield {"id": f"plan-{round_no}", "tool": "plan", "label": "Working through the request", "state": "done"}
             convo.append({"role": "assistant", "content": None, "tool_calls": [_wire(call) for call in calls]})
             for call in calls:
                 result = yield from self._one(call)
                 convo.append({"role": "tool", "tool_call_id": call["id"], "content": result})
+        yield from self._ensure(convo, requested_writes(self._user_text), reads=False)
+
+    def _ensure(self, convo: list[dict], names: list[str], reads: bool) -> Iterator[dict]:
+        missing = [name for name in names if self._needs(name, reads)]
+        if not missing:
+            return
+        calls = []
+        for name in missing:
+            arguments = {} if reads else planned_arguments(name, self._user_text)
+            if not reads and not self._ready(name, arguments):
+                continue
+            calls.append({"id": f"need-{name}", "name": name, "arguments": json.dumps(arguments)})
+        if not calls:
+            return
+        convo.append({"role": "assistant", "content": None, "tool_calls": [_wire(call) for call in calls]})
+        for call in calls:
+            result = yield from self._one(call)
+            convo.append({"role": "tool", "tool_call_id": call["id"], "content": result})
+
+    def _needs(self, name: str, reads: bool) -> bool:
+        if self._by_name.get(name, 0):
+            return False
+        if reads:
+            return name in READ_ONLY
+        return name in self._writers
+
+    def _ready(self, name: str, arguments: dict) -> bool:
+        if name == "create_lead":
+            return bool(str(arguments.get("name") or "").strip())
+        if name == "create_task":
+            return bool(str(arguments.get("title") or "").strip())
+        if name == "schedule_meeting":
+            return bool(str(arguments.get("title") or "").strip() and str(arguments.get("starts_at") or "").strip())
+        if name == "create_invoice":
+            return bool(str(arguments.get("customer") or "").strip() and arguments.get("total") not in (None, ""))
+        if name == "create_quote":
+            return bool(str(arguments.get("title") or arguments.get("customer") or "").strip())
+        return True
 
     def _tools(self) -> list[dict]:
         specs = [*self._runner.definitions(READ_ONLY), *(tool.spec for tool in self._writers.values())]
@@ -156,10 +208,15 @@ class ToolLoop:
         raw_customer = fields.get("customer") or {}
         if isinstance(raw_customer, dict):
             customer = str(raw_customer.get("name") or "")
+        email = ""
+        if isinstance(raw_customer, dict):
+            email = str(raw_customer.get("email") or arguments.get("email") or "")
         pending = {
             "pending_confirmation": True,
             "saved": False,
             "customer": customer,
+            "email": email,
+            "description": str(arguments.get("description") or ""),
             "total": str(fields.get("total") or ""),
             "note": "The draft invoice is waiting for a Yes. It is not saved yet.",
         }
@@ -205,27 +262,47 @@ class ToolLoop:
         name = str(call["name"])
         writer = self._writers.get(name)
         label = writer.label if writer else LABELS.get(name, "Looking something up")
-        yield {"id": call["id"], "tool": name, "label": label, "state": "active"}
         key = name
         try:
             arguments = json.loads(call.get("arguments") or "{}")
             arguments = arguments if isinstance(arguments, dict) else {}
             arguments = fill_arguments(name, arguments, self._user_text)
-            key = _call_key(name, arguments)
+            if name in {"schedule_meeting", "create_task"}:
+                planned = planned_arguments(name, self._user_text)
+                for field in ("starts_at", "due_at", "title", "duration_minutes"):
+                    if not arguments.get(field) and planned.get(field):
+                        arguments[field] = planned[field]
+            key = name if name in READ_ONLY or name == "create_quote" else _call_key(name, arguments)
+        except Exception:
+            arguments = {}
+        repeat = self._repeat_call(name, key)
+        if not repeat:
+            yield {"id": call["id"], "tool": name, "label": label, "state": "active"}
+        try:
             state, text = self._execute(name, writer, arguments, key)
         except Exception:
             logger.exception("chat tool failed: %s", name)
             state, text = "failed", json.dumps({"error": "That did not work."})
         self._cached[key] = text
-        self.ran.append({"tool": name, "state": state, "result": text})
-        yield {"id": call["id"], "tool": name, "label": label, "state": state}
+        self._cached[name] = text
+        if not repeat:
+            self.ran.append({"tool": name, "state": state, "result": text})
+            yield {"id": call["id"], "tool": name, "label": label, "state": state}
         return text
 
+    def _repeat_call(self, name: str, key: str) -> bool:
+        if name in READ_ONLY or name == "create_quote":
+            return self._by_name.get(name, 0) >= 1
+        return self._seen.get(key, 0) >= MAX_IDENTICAL
+
     def _execute(self, name: str, writer: WriteTool | None, arguments: dict, key: str) -> tuple[str, str]:
-        if self._seen.get(key, 0) >= MAX_IDENTICAL:
-            cached = self._cached.get(key) or json.dumps({"note": "Already checked this turn. Use the earlier result."})
+        cap = 1 if name in READ_ONLY or name in {"create_quote", "create_invoice", "create_lead"} else MAX_IDENTICAL
+        seen = self._by_name.get(name, 0) if name in READ_ONLY or name == "create_quote" else self._seen.get(key, 0)
+        if seen >= cap:
+            cached = self._cached.get(key) or self._cached.get(name) or json.dumps({"note": "Already checked this turn. Use the earlier result."})
             return "done", cached
         self._seen[key] = self._seen.get(key, 0) + 1
+        self._by_name[name] = self._by_name.get(name, 0) + 1
         if writer is not None:
             return self._write(writer, arguments)
         if name in READ_ONLY:

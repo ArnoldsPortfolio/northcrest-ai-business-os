@@ -6,10 +6,12 @@ from typing import Protocol
 
 from northcrest_harness.gates import InputGate
 
-from northcrest_assistant.confirm import honest_pending
+from northcrest_assistant.confirm import honest_saves, pending_reply
+from northcrest_assistant.intent import wants_invoice
 from northcrest_assistant.permissions import refusal_reply, refused_in
 from northcrest_assistant.plain_text import STYLE_RULE, strip_dividers_stream
 from northcrest_assistant.reply_polish import polish_reply
+from northcrest_assistant.request_plan import has_sibling_save, requested_writes
 from northcrest_assistant.schemas import NewMessage
 from northcrest_assistant.suggestions import followups
 
@@ -66,25 +68,49 @@ class LiveTurn:
         cleaned = self._gate.admit(text)
         self.owner_saved = self._threads.append_message(NewMessage(thread_id, "owner", modality, cleaned))  # type: ignore[arg-type]
         blocked = refused_in(cleaned)
+        sibling = has_sibling_save(cleaned)
         if blocked:
             yield {"id": "guardrail", "tool": "guardrail", "label": "Checking what can be done", "state": "done"}
-            body = refusal_reply(blocked)
-            yield body
-            self.saved = self._threads.append_message(NewMessage(thread_id, "assistant", modality, body, model="harness"))  # type: ignore[arg-type]
-            self.suggestions = self._next_steps(thread_id, history, cleaned, body)
-            return
+            if not sibling:
+                body = refusal_reply(blocked)
+                yield body
+                self.saved = self._threads.append_message(NewMessage(thread_id, "assistant", modality, body, model="harness"))  # type: ignore[arg-type]
+                self.suggestions = self._next_steps(thread_id, history, cleaned, body)
+                return
         yield {"id": "reason", "tool": "reason", "label": "Working through the request", "state": "done"}
+        hold_text = bool(blocked) or wants_invoice(cleaned)
         parts: list[str] = []
         for delta in self._deltas(history, cleaned, note, system, offline):
             if isinstance(delta, str):
                 parts.append(delta)
-            yield delta
-        body = polish_reply("".join(parts) or MISSING_MODEL)
-        pending = getattr(self._loop, "pending_confirm", None) if self._loop is not None else None
-        if pending:
-            body = honest_pending(body, str(pending.get("customer") or ""), pending.get("total") or "")
+                if not hold_text:
+                    yield delta
+            else:
+                yield delta
+        body = self._final_body(cleaned, "".join(parts), blocked)
+        if hold_text:
+            yield body
         self.saved = self._threads.append_message(NewMessage(thread_id, "assistant", modality, body, model="harness"))  # type: ignore[arg-type]
         self.suggestions = self._next_steps(thread_id, history, cleaned, body)
+
+    def _final_body(self, cleaned: str, raw: str, blocked: list[str]) -> str:
+        body = polish_reply(raw or MISSING_MODEL)
+        ran = list(getattr(self._loop, "ran", []) or [])
+        body = honest_saves(body, ran, requested_writes(cleaned))
+        pending = getattr(self._loop, "pending_confirm", None) if self._loop is not None else None
+        if pending:
+            body = pending_reply(
+                str(pending.get("customer") or ""),
+                pending.get("total") or "",
+                str(pending.get("email") or ""),
+                str(pending.get("description") or ""),
+            )
+            reads = _read_note(ran)
+            if reads:
+                body = f"{reads} {body}".strip()
+        if blocked:
+            body = f"{refusal_reply(blocked)} {_saved_note(ran)}".strip()
+        return body
 
     def _next_steps(self, thread_id: str, history: list[dict[str, str]], text: str, reply: str) -> list:
         """Steps written from the conversation. If the model gives none, the desk steps ranked by topic stand in."""
@@ -128,3 +154,26 @@ class LiveTurn:
         except Exception:
             logger.exception("assistant model stream failed")
             yield FAILED_MODEL
+
+
+def _saved_note(ran: list[dict]) -> str:
+    labels = {"create_lead": "lead", "create_task": "task", "schedule_meeting": "meeting"}
+    saved = [labels[str(row.get("tool"))] for row in ran if row.get("state") == "done" and str(row.get("tool")) in labels]
+    if not saved:
+        return ""
+    return "Saved the " + ", ".join(saved) + "."
+
+
+def _read_note(ran: list[dict]) -> str:
+    names = {
+        "list_invoices": "open invoices",
+        "list_payments": "recent payments",
+        "list_inbox": "inbox",
+        "list_customers": "customers",
+        "list_jobs": "jobs",
+        "list_callbacks": "callbacks",
+    }
+    found = [names[str(row.get("tool"))] for row in ran if row.get("state") == "done" and str(row.get("tool")) in names]
+    if not found:
+        return ""
+    return "Checked " + ", ".join(found) + "."

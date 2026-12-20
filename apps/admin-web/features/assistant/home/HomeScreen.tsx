@@ -136,7 +136,13 @@ export function HomeScreen() {
               />
               {!thread.sending && messages.length > 0 && !thread.actions.some((item) => item.status === "proposed") ? (
                 <SuggestionTiles
-                  tiles={keepTiles(tilesFromSuggestions(thread.suggestions, 4, ownerBodies), agentChips("personal-assistant"), ownerBodies)}
+                  tiles={keepTiles(
+                    tilesFromSuggestions(thread.suggestions, 4, ownerBodies),
+                    agentChips("personal-assistant"),
+                    ownerBodies,
+                    4,
+                    ownerBodies.at(-1) ?? "",
+                  )}
                   disabled={thread.sending}
                   onChoose={ask}
                 />

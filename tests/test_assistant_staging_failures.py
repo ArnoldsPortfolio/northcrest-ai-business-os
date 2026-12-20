@@ -117,7 +117,8 @@ def test_repeated_identical_reads_run_once_and_planning_stays_out_of_the_reply()
     texts = [item for item in items if isinstance(item, str)]
     plans = [item for item in items if isinstance(item, dict) and item.get("tool") == "plan"]
     assert texts == ["The calendar is empty."]
-    assert plans and "I'll proceed now." in plans[0]["label"]
+    assert plans and plans[0]["label"] == "Working through the request"
+    assert "I'll proceed now." not in "".join(str(item.get("label") or "") for item in items if isinstance(item, dict))
     assert fleet.reads == 1
 
 
