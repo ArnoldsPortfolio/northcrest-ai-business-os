@@ -9,6 +9,13 @@ const PUBLIC_ROOTS = new Set(["f", "pay", "unsubscribe", "webhooks"]);
  */
 const MAIL_OAUTH_PROVIDERS = new Set(["gmail", "outlook"]);
 
+/**
+ * CRM and books OAuth returns land on PUBLIC_BASE_URL. Only the exact callback
+ * for a known provider is public. Start, export, sync, and disconnect stay on
+ * `/api/backend`. The API binds the company from the signed 10-minute `state`.
+ */
+const CONNECTION_OAUTH_PROVIDERS = new Set(["hubspot", "salesforce", "jobber", "quickbooks"]);
+
 /** Public pages and webhooks that live on PUBLIC_BASE_URL. Staff /v1 routes stay on /api/backend. */
 export class PublicDeskProxyAllowlist {
   target(apiUrl: string, segments: readonly string[], search: string): string | null {
@@ -21,7 +28,9 @@ export class PublicDeskProxyAllowlist {
   private allows(segments: readonly string[]): boolean {
     if (segments[0] !== "v1") return false;
     if (this.isPublicRoot(segments)) return true;
-    return this.isMailOAuthCallback(segments);
+    if (this.isMailOAuthCallback(segments)) return true;
+    if (this.isConnectionOAuthCallback(segments)) return true;
+    return this.isBankFeedCallback(segments);
   }
 
   private isPublicRoot(segments: readonly string[]): boolean {
@@ -30,6 +39,16 @@ export class PublicDeskProxyAllowlist {
 
   private isMailOAuthCallback(segments: readonly string[]): boolean {
     return segments.length === 4 && segments[1] === "mail" && MAIL_OAUTH_PROVIDERS.has(segments[2]) && segments[3] === "callback";
+  }
+
+  private isConnectionOAuthCallback(segments: readonly string[]): boolean {
+    return (
+      segments.length === 4 && segments[1] === "connections" && CONNECTION_OAUTH_PROVIDERS.has(segments[2]) && segments[3] === "callback"
+    );
+  }
+
+  private isBankFeedCallback(segments: readonly string[]): boolean {
+    return segments.length === 3 && segments[1] === "bank-feed" && segments[2] === "callback";
   }
 }
 
