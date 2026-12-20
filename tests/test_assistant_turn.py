@@ -220,9 +220,10 @@ def test_chat_runs_a_lookup_mid_answer_and_reports_each_step() -> None:
     items = list(service.iter_live("owner", "user-1", opened["id"], "How busy are we?", "text"))
     text = "".join(item for item in items if isinstance(item, str))
     steps = [item for item in items if isinstance(item, dict)]
-    assert text == "Let me check. You have open work."
-    assert [(step["tool"], step["state"]) for step in steps] == [("fleet_counts", "active"), ("fleet_counts", "done")]
-    assert steps[0]["label"] == "Counting open work"
+    assert text == "You have open work."
+    assert [(step["tool"], step["state"]) for step in steps] == [("plan", "done"), ("fleet_counts", "active"), ("fleet_counts", "done")]
+    assert steps[0]["label"] == "Let me check."
+    assert steps[1]["label"] == "Counting open work"
     tool_turn = script.seen[1][-1]
     assert tool_turn["role"] == "tool" and "counts" in tool_turn["content"]
     assert threads.messages[-1]["body"] == text
