@@ -1204,3 +1204,7 @@ For providers without a sign-in flow, an owner enters the address, an app passwo
 
 On an agent call the microphone keeps listening for as long as you like. What you say goes into the message box (the same as dictation) and nothing is sent, and the assistant does nothing, until you press Send or Enter. The old auto-send after a 2.2 second pause (`UtteranceBuffer`) is removed. While the assistant is speaking the microphone pauses so it does not hear itself, then reopens. The line under the mic strip (`listen/call-note.ts`) says how sending works and, when the browser voice is reading replies instead of Hailey, says why (for example `ELEVENLABS_API_KEY` is not set, or the ElevenLabs call failed), including when the browser has no speech at all. The side panel chat now shows that line and the thinking and speaking status too; before, only Home did. Not verified against a live ElevenLabs key.
 
+### Assistant suggestions as slim stacked rows
+
+Suggestion tiles (Home, the side panel and the full-page chat) are now slim pill rows stacked one above the other, one line for the title and one small line for the reason, each truncated rather than wrapped. They replace the two-across square tiles; the old `narrow` option is gone because every width uses the same single column. The chat column's suggestion chips use the same stacked layout.
+

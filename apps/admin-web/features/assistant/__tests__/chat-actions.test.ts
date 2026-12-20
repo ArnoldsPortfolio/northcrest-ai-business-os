@@ -108,7 +108,9 @@ describe("suggestion tiles", () => {
     ]);
     const html = renderToStaticMarkup(createElement(SuggestionTiles, { tiles, disabled: false, onChoose: () => undefined }));
     expect(html).toContain('aria-label="Suggestions"');
-    expect(html).toContain("min-h-28");
+    expect(html).toContain("rounded-full");
+    expect(html).toContain("flex-col gap-2");
+    expect(html).not.toContain("aspect-square");
     expect(html).toContain("Water heater replacement is waiting.");
   });
 

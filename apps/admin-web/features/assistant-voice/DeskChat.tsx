@@ -69,7 +69,6 @@ export function DeskChat({ onMic: _onMic }: { onMic: () => void }) {
           <SuggestionTiles
             tiles={keepTiles(tilesFromSuggestions(thread.suggestions, 4, asked), agentChips("personal-assistant"), asked)}
             disabled={thread.sending}
-            narrow
             onChoose={ask}
           />
         ) : null}
