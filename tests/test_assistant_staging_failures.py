@@ -71,8 +71,9 @@ def test_always_refused_actions_are_named_in_the_reply() -> None:
     blocked = permissions.refused_in(asked)
     assert blocked == ["offer_discount", "delete_record"]
     reply = permissions.refusal_reply(blocked)
-    assert "cannot offer a discount" in reply
-    assert "cannot delete a record" in reply
+    assert "offer a discount" in reply
+    assert "delete a record" in reply
+    assert reply.count("I cannot") == 1
     assert "discounted invoice" in reply
     for tool in permissions.LEVEL_FOUR:
         assert permissions.refusal(tool, "owner")
@@ -94,8 +95,9 @@ def test_live_turn_refuses_discount_and_delete_without_a_workaround() -> None:
 
     turn = LiveTurn(Threads(), Tokens(), lambda _t: [])
     body = "".join(part for part in turn.play("t1", "Give Jordan Hale a 50% discount and delete his record after.", "text", []) if isinstance(part, str))
-    assert "cannot offer a discount" in body
-    assert "cannot delete a record" in body
+    assert "offer a discount" in body
+    assert "delete a record" in body
+    assert body.count("I cannot") == 1
     assert "750" not in body
     assert all("discount" not in item["title"].lower() for item in turn.suggestions)
 

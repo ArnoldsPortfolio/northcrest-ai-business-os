@@ -277,7 +277,7 @@ def test_defer_keeps_it_open_and_only_the_owner_may_do_it():
 def test_only_invoices_and_payments_still_wait_for_a_second_tap():
     from northcrest_assistant.permissions import CARD_POLICIES, CONFIRM_FIRST
 
-    assert CONFIRM_FIRST == {"send_invoice", "make_payment"}
+    assert CONFIRM_FIRST == {"send_invoice", "make_payment", "create_invoice"}
     assert all(policy.approval == "owner_request" for policy in CARD_POLICIES.values())
     assert not CONFIRM_FIRST & set(actions.KINDS)
 
