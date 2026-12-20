@@ -1,6 +1,7 @@
 "use client";
 
 import { PageHeader } from "@/components/page-header";
+import { useSession } from "@/features/shell/session-context";
 import { api } from "@/lib/api";
 import { usePorts } from "@/lib/ports";
 import { Suspense, useCallback, useEffect, useState } from "react";
@@ -23,6 +24,7 @@ const BUTTON = "rounded-xl bg-accent px-4 py-2 text-sm font-bold text-white disa
 /** Lead forms that feed Sales, and simple email campaigns to people who agreed to hear from you. */
 export function MarketingScreen() {
   const { mock } = usePorts();
+  const { session } = useSession();
   const [forms, setForms] = useState<FormDto[] | null>(mock ? SAMPLE_FORMS : null);
   const [data, setData] = useState<MarketingDto | null>(mock ? SAMPLE_MARKETING : null);
   const [error, setError] = useState("");
@@ -35,7 +37,7 @@ export function MarketingScreen() {
         setForms(f.items);
         setData(m);
       })
-      .catch(() => setError("Marketing is for the owner."));
+      .catch(() => setError("Forms and email are for the owner."));
   }, [mock]);
   useEffect(() => {
     load();
@@ -55,20 +57,18 @@ export function MarketingScreen() {
 
   return (
     <div className="space-y-8">
-      <PageHeader title="Marketing" hint="Forms that turn visitors into leads, and email to people who said yes." />
+      <PageHeader title="Marketing" hint="Meta ads results, forms that turn visitors into leads, and email to people who said yes." />
       {error ? <p className="text-sm text-muted">{error}</p> : null}
       {note ? (
         <p role="alert" className="rounded-xl border border-ink/25 px-3 py-2 text-sm font-medium text-ink">
           {note}
         </p>
       ) : null}
+      <Suspense fallback={null}>
+        <MetaAdsPanel canManage={session.role === "owner"} />
+      </Suspense>
       {forms ? <FormsSection forms={forms} call={call} /> : null}
       {data ? <EmailSection data={data} call={call} /> : null}
-      {mock ? null : (
-        <Suspense fallback={null}>
-          <MetaAdsPanel />
-        </Suspense>
-      )}
     </div>
   );
 }
