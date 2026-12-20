@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 import { RichText } from "../chat/rich-text";
-import { splitBody } from "../message-table";
+import { formatMoneyCell, splitBody } from "../message-table";
 import type { AssistantMessage } from "../types";
 
 /** Plain text stays as written. A Markdown table becomes a real table. */
@@ -29,17 +29,18 @@ export function MessageBody({ body }: { body: string }) {
               <tbody>
                 {part.rows.map((row, rowIndex) => (
                   <tr key={`${rowIndex}-${row[0]}`} className="border-b border-ink/10 last:border-0">
-                    {row.map((cell, column) =>
-                      column === 0 ? (
-                        <th key={`${column}-${cell}`} scope="row" className="px-2 py-1.5 font-medium">
-                          {cell}
+                    {row.map((cell, column) => {
+                      const shown = formatMoneyCell(part.header[column] ?? "", row[0] ?? "", cell);
+                      return column === 0 ? (
+                        <th key={`${column}-${shown}`} scope="row" className="px-2 py-1.5 font-medium">
+                          {shown}
                         </th>
                       ) : (
-                        <td key={`${column}-${cell}`} className="px-2 py-1.5">
-                          {cell}
+                        <td key={`${column}-${shown}`} className="px-2 py-1.5">
+                          {shown}
                         </td>
-                      ),
-                    )}
+                      );
+                    })}
                   </tr>
                 ))}
               </tbody>

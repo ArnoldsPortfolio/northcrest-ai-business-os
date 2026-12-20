@@ -122,7 +122,7 @@ describe("suggestion tiles", () => {
 
   it("turns starter prompts into tiles and renders nothing when empty", () => {
     expect(tilesFromPrompts(["What can you do?"])).toEqual([
-      { id: "What can you do?", title: "What can you do?", send: "What can you do?" },
+      { id: "What can you do?", title: "What can you do?", send: "What can you do?", detail: "A next step you can tap to keep going." },
     ]);
     expect(renderToStaticMarkup(createElement(SuggestionTiles, { tiles: [], disabled: false, onChoose: () => undefined }))).toBe("");
   });

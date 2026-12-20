@@ -6,16 +6,22 @@ import { ThinkingIndicator } from "./ThinkingIndicator";
 import { type ActivityStep, currentStep } from "./activity";
 
 /** A compact line for the step that is running now, with a small list of every step on request.
- *  Screen readers hear only when the step changes, never each streamed word. */
-export function AgentActivity({ steps }: { steps: ActivityStep[] }) {
+ *  Screen readers hear only when the step changes, never each streamed word.
+ *  After the reply finishes, `persist` keeps the collapsible log on screen. */
+export function AgentActivity({ steps, persist = false }: { steps: ActivityStep[]; persist?: boolean }) {
   const [open, setOpen] = useState(false);
   const now = currentStep(steps);
   if (steps.length === 0 || !now) return null;
+  const finished = persist || steps.every((step) => step.state === "done" || step.state === "failed");
   return (
-    <div className="text-sm">
+    <div className="text-sm text-muted">
       <div className="flex items-center gap-2">
         <output aria-live="polite" className="contents">
-          {now.state === "failed" ? (
+          {finished ? (
+            <span className="inline-flex items-center gap-2 text-muted">
+              <Check size={14} aria-hidden /> Steps
+            </span>
+          ) : now.state === "failed" ? (
             <span className="inline-flex items-center gap-2 text-muted">
               <CircleAlert size={14} aria-hidden /> {now.label} was interrupted
             </span>
@@ -27,7 +33,7 @@ export function AgentActivity({ steps }: { steps: ActivityStep[] }) {
             <ThinkingIndicator label={now.label} />
           )}
         </output>
-        {steps.length > 1 ? (
+        {steps.length > 1 || persist ? (
           <button
             type="button"
             aria-expanded={open}
@@ -46,7 +52,7 @@ export function AgentActivity({ steps }: { steps: ActivityStep[] }) {
       {open ? (
         <ol className="mt-2 space-y-1 border-l border-ink/10 pl-3">
           {steps.map((step) => (
-            <li key={step.id} className={`flex items-center gap-2 ${step.state === "pending" ? "text-muted" : "text-muted"}`}>
+            <li key={step.id} className="flex items-center gap-2 text-muted">
               {step.state === "done" ? (
                 <Check size={13} aria-hidden />
               ) : step.state === "failed" ? (
@@ -54,7 +60,7 @@ export function AgentActivity({ steps }: { steps: ActivityStep[] }) {
               ) : (
                 <span className="h-[13px] w-[13px]" />
               )}
-              <span className={step.state === "active" ? "text-ink" : ""}>{step.label}</span>
+              <span className={step.state === "active" ? "text-ink" : "text-muted"}>{step.label}</span>
             </li>
           ))}
         </ol>

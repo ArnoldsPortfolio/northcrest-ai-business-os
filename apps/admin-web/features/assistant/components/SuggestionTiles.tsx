@@ -12,16 +12,31 @@ export function tilesFromSuggestions(suggestions: Suggestion[], limit = 4, alrea
     .map((suggestion) => ({
       id: suggestion.id || suggestion.dedupeKey,
       title: suggestion.title,
-      detail: suggestion.reason || undefined,
+      detail: suggestion.reason?.trim() || FALLBACK_DETAIL,
       send: choiceText(suggestion) ?? suggestion.title,
     }))
-    .filter((tile) => !started.has(tile.send))
+    .filter((tile) => !started.has(tile.send) && !BLOCKED.test(`${tile.title} ${tile.detail ?? ""}`))
     .slice(0, limit);
 }
 
-/** Starter prompts are plain strings. They become tiles with no detail line. */
+const PROMPT_DETAIL: Record<string, string> = {
+  "List who needs a callback": "See who is waiting on a call from you.",
+  "Draft a quote": "Start a draft quote from the details you already have.",
+  "Summarize my day": "A short recap of today's jobs, leads, and follow-ups.",
+};
+
+const FALLBACK_DETAIL = "A next step you can tap to keep going.";
+const BLOCKED =
+  /\b(discount\w*|% off|refund\w*|change (the )?price|sign (the )?contract|delete (the |his |her )?(record|contact|lead|customer))\b/i;
+
+/** Starter prompts are plain strings. Each tile still gets a non-empty subtitle. */
 export function tilesFromPrompts(prompts: readonly string[]): SuggestionTile[] {
-  return prompts.map((prompt) => ({ id: prompt, title: prompt, send: prompt }));
+  return prompts.map((prompt) => ({
+    id: prompt,
+    title: prompt,
+    detail: PROMPT_DETAIL[prompt] ?? FALLBACK_DETAIL,
+    send: prompt,
+  }));
 }
 
 /** Keeps tiles on screen: real suggestions first, then starter prompts not yet asked, up to `limit`. */

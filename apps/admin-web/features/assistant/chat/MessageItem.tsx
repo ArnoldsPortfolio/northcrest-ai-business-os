@@ -4,10 +4,10 @@ import { RotateCcw } from "lucide-react";
 import { memo } from "react";
 import { MessageBubble } from "../components/MessageBubble";
 import type { AssistantMessage } from "../types";
+import { AgentActivity } from "./AgentActivity";
 import { MessageActions } from "./MessageActions";
 import { MessageEdit } from "./MessageEdit";
-import { ToolChips } from "./ToolChips";
-import type { ActivityStep } from "./activity";
+import { type ActivityStep, finishedSteps } from "./activity";
 
 type Props = {
   message: AssistantMessage;
@@ -27,7 +27,7 @@ export const MessageItem = memo(function MessageItem({ message, mark, isLastAnsw
   const editable = message.role === "owner" && !message.id.startsWith("local-");
   return (
     <div className="group">
-      {answer && tools ? <ToolChips steps={tools} /> : null}
+      {answer && tools && tools.length > 0 ? <AgentActivity steps={finishedSteps(tools)} persist /> : null}
       <MessageBubble message={message} />
       {editable ? <MessageEdit body={message.body} busy={busy} onSave={(text) => onEdit(message.id, text)} /> : null}
       {answer && mark ? (
