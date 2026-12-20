@@ -46,6 +46,38 @@ describe("desk proxy binary passthrough", () => {
     expect(asBytes(sent as ArrayBuffer)).toEqual([...AUDIO]);
   });
 
+  it("forwards proxy identity headers and Retry-After", async () => {
+    let sent: Headers | undefined;
+    const fetchImpl: ProxyFetch = async (_url, init) => {
+      sent = init.headers;
+      return {
+        status: 429,
+        headers: {
+          get: (name) => (name === "content-type" ? "application/json" : name === "retry-after" ? "42" : null),
+        },
+        async arrayBuffer() {
+          return copyBytes(new TextEncoder().encode('{"detail":"Too many attempts. Try again later."}'));
+        },
+      };
+    };
+    const request: IncomingProxy = {
+      method: "POST",
+      url: "http://127.0.0.1:8000/v1/session/login",
+      header: (name) => {
+        if (name === "content-type") return "application/json";
+        if (name === "x-forwarded-for") return "203.0.113.10";
+        if (name === "x-forwarded-proto") return "https";
+        return null;
+      },
+      arrayBuffer: async () => copyBytes(new TextEncoder().encode("{}")),
+    };
+    const response = await handleDeskProxy(request, fetchImpl);
+    expect(sent?.get("x-forwarded-for")).toBe("203.0.113.10");
+    expect(sent?.get("x-forwarded-proto")).toBe("https");
+    expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toBe("42");
+  });
+
   it("keeps a json body and does not read a get body", async () => {
     const payload = copyBytes(new TextEncoder().encode('{"ok":true}'));
     let method = "";

@@ -4,6 +4,13 @@ import type { NextRequest } from "next/server";
 
 const apiUrl = process.env.API_URL || "http://127.0.0.1:8000";
 
+function forwardedHeader(request: NextRequest, name: string): string | null {
+  const current = request.headers.get(name);
+  if (current) return current;
+  if (name === "x-forwarded-proto") return request.nextUrl?.protocol?.replace(":", "") ?? null;
+  return null;
+}
+
 async function proxy(request: NextRequest, path: string[]) {
   const target = deskProxyTarget(apiUrl, path, request.nextUrl.search);
   if (!target) return proxyNotFound();
@@ -11,7 +18,7 @@ async function proxy(request: NextRequest, path: string[]) {
     {
       method: request.method,
       url: target,
-      header: (name) => request.headers.get(name),
+      header: (name) => forwardedHeader(request, name),
       arrayBuffer: () => request.arrayBuffer(),
     },
     (url, init) => fetch(url, init),

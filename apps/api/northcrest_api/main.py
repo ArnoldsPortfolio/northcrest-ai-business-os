@@ -32,7 +32,8 @@ from northcrest_api.account_routes import router as account_router
 from northcrest_api.application_routes import router as application_router
 from northcrest_api.assistant_routes import router as assistant_router
 from northcrest_api.assistant_wiring import build_governance
-from northcrest_api.auth import issue_token, load_settings, read_token
+from northcrest_api.auth import clear_session_cookie, issue_token, load_settings, read_session, set_session_cookie
+from northcrest_api.auth_routes import router as auth_router
 from northcrest_api.bank_feed_routes import router as bank_feed_router
 from northcrest_api.billing_routes import router as billing_router
 from northcrest_api.connection_routes import router as connection_router
@@ -57,6 +58,8 @@ from northcrest_api.onboarding_routes import router as onboarding_router
 from northcrest_api.outlook_routes import router as outlook_router
 from northcrest_api.payment_routes import router as payment_router
 from northcrest_api.platform_routes import router as platform_router
+from northcrest_api.rate_limit import clear as clear_rate_limit
+from northcrest_api.rate_limit import normalize_email, record_failure, reject_if_blocked
 from northcrest_api.sales_routes import router as sales_router
 from northcrest_api.serialize import jsonable
 from northcrest_api.spend_routes import router as spend_router
@@ -81,6 +84,7 @@ app = FastAPI(
     lifespan=_lifespan,
 )
 app.include_router(account_router)
+app.include_router(auth_router)
 app.include_router(assistant_router)
 app.include_router(billing_router)
 app.include_router(dispatch_router)
@@ -139,10 +143,13 @@ def settings():
 
 def current_user(request: Request):
     token = request.cookies.get("nc_session", "")
-    trusted = read_token(token, settings().session_secret)
-    if trusted is None:
+    session = read_session(token, settings().session_secret)
+    if session is None:
         raise HTTPException(status_code=401, detail="Sign in required")
-    return _live_user(trusted.user_id)
+    trusted, version = _live_user(session.trusted.user_id)
+    if version != session.session_version:
+        raise HTTPException(status_code=401, detail="Sign in required")
+    return trusted
 
 
 def _live_user(user_id: str):
@@ -150,12 +157,13 @@ def _live_user(user_id: str):
         row = conn.execute("SELECT * FROM app_session_user(%s::uuid)", (user_id,)).fetchone()
     if row is None:
         raise HTTPException(status_code=401, detail="Sign in required")
-    return bind_staff(
+    trusted = bind_staff(
         tenant_id=str(row["tenant_id"]),
         user_id=str(row["user_id"]),
         role=str(row["role"]),
         full_name=str(row["full_name"] or ""),
     )
+    return trusted, int(row.get("session_version") or 1)
 
 
 def _require(role: str, action: Action) -> None:
@@ -171,25 +179,29 @@ def health() -> dict:
 
 
 @app.post("/v1/session/login")
-def login(body: LoginBody, response: Response) -> dict:
+def login(body: LoginBody, request: Request, response: Response) -> dict:
+    email = normalize_email(body.email)
+    reject_if_blocked(request, "login", email or "missing")
     with psycopg.connect(settings().database_url, row_factory=dict_row) as conn:
         row = conn.execute("SELECT * FROM app_authenticate(%s)", (body.email,)).fetchone()
     if row is None or not verify_password(body.password, row["password_hash"]):
+        record_failure(request, "login", email or "missing")
         raise HTTPException(status_code=401, detail="Unknown email or password")
+    clear_rate_limit(request, "login", email or "missing")
     trusted = bind_staff(
         tenant_id=str(row["tenant_id"]),
         user_id=str(row["user_id"]),
         role=row["role"],
         full_name=row["full_name"],
     )
-    token = issue_token(trusted, settings().session_secret)
-    response.set_cookie("nc_session", token, httponly=True, samesite="lax", path="/")
+    token = issue_token(trusted, settings().session_secret, session_version=int(row.get("session_version") or 1))
+    set_session_cookie(response, request, token)
     return {"full_name": trusted.full_name, "role": trusted.role}
 
 
 @app.post("/v1/session/logout")
-def logout(response: Response) -> dict:
-    response.delete_cookie("nc_session", path="/")
+def logout(request: Request, response: Response) -> dict:
+    clear_session_cookie(response, request)
     return {"ok": True}
 
 
