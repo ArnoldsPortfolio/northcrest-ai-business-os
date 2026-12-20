@@ -114,7 +114,7 @@ A web desk (and an iPhone shell) for the owner and office staff of a service com
 
 **API route families** (`/v1/...`): auth, team, assistant, agents, sales (contacts, leads, pipeline), dispatch and meetings, invoices and finance, `webhooks/leads`, `webhooks/meta`, `webhooks/signalwire` (sms, status, voice), `webhooks/stripe`, `pay/{token}`, `voice/*`, `bank-feed/*`, `imports/*` (detect, preview, dry-run, commit, history, undo), `connections/*`, `setup/status`, `devices/*`, `texting/*`. `/docs` is off unless `ENABLE_API_DOCS` is true on a local or dev environment.
 
-**Security**: hashed passwords, httpOnly session cookies, staff desk proxy allows only `/health` and `/v1/*` under `/api/backend`, public `/v1/f`, `/v1/pay`, `/v1/unsubscribe`, `/v1/webhooks`, and mail OAuth callback paths (`/v1/mail/gmail/callback`, `/v1/mail/outlook/callback`) are forwarded to the API with signature headers kept, secrets only in environment variables, connector tokens encrypted at rest, OAuth state HMAC-signed with a 10-minute life.
+**Security**: hashed passwords, httpOnly session cookies, staff desk proxy allows only `/health` and `/v1/*` under `/api/backend`, public `/v1/f`, `/v1/pay`, `/v1/unsubscribe`, `/v1/webhooks`, mail OAuth callback paths (`/v1/mail/gmail/callback`, `/v1/mail/outlook/callback`), connector OAuth callback paths (`/v1/connections/hubspot/callback`, `/v1/connections/salesforce/callback`, `/v1/connections/jobber/callback`, `/v1/connections/quickbooks/callback`), and `/v1/bank-feed/callback` are forwarded to the API with signature headers kept, secrets only in environment variables, connector tokens encrypted at rest, OAuth state HMAC-signed with a 10-minute life.
 
 **Tests (last full run)**: 695 pytest, 290 Vitest. CI runs image build, Vitest, and pytest with Postgres.
 
@@ -134,11 +134,11 @@ Set these as Railway variables (or in a local `.env`). Never paste keys into cha
 | Meta lead ads | Meta app id/secret, verify token and page token (see Settings → Setup for exact names) |
 | Gmail (Email screen) | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `CONNECTOR_SECRET`, `PUBLIC_BASE_URL` |
 | Outlook (Email screen) | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `CONNECTOR_SECRET`, `PUBLIC_BASE_URL` |
-| HubSpot | `HUBSPOT_CLIENT_ID`, `HUBSPOT_CLIENT_SECRET`, `WEB_BASE_URL` |
+| HubSpot | `HUBSPOT_CLIENT_ID`, `HUBSPOT_CLIENT_SECRET`, `WEB_BASE_URL`, `PUBLIC_BASE_URL` (redirect is `/v1/connections/hubspot/callback`) |
 | Connections | `CONNECTOR_SECRET` (encrypts stored tokens) |
-| Salesforce, Jobber | `SALESFORCE_CLIENT_ID`, `SALESFORCE_CLIENT_SECRET`, `JOBBER_CLIENT_ID`, `JOBBER_CLIENT_SECRET` |
-| QuickBooks | `QUICKBOOKS_CLIENT_ID`, `QUICKBOOKS_CLIENT_SECRET`, `QUICKBOOKS_ENV` (`sandbox` while testing) |
-| Bank feed | `PLAID_CLIENT_ID`, `PLAID_SECRET`, `PLAID_ENV` (`sandbox` or `production`) |
+| Salesforce, Jobber | `SALESFORCE_CLIENT_ID`, `SALESFORCE_CLIENT_SECRET`, `JOBBER_CLIENT_ID`, `JOBBER_CLIENT_SECRET`, `PUBLIC_BASE_URL` (redirects `/v1/connections/salesforce/callback` and `/v1/connections/jobber/callback`) |
+| QuickBooks | `QUICKBOOKS_CLIENT_ID`, `QUICKBOOKS_CLIENT_SECRET`, `QUICKBOOKS_ENV` (`sandbox` while testing), `PUBLIC_BASE_URL` (redirect is `/v1/connections/quickbooks/callback`) |
+| Bank feed | `PLAID_CLIENT_ID`, `PLAID_SECRET`, `PLAID_ENV` (`sandbox` or `production`), `PUBLIC_BASE_URL` (redirect is `/v1/bank-feed/callback`) |
 | Push (Apple) | `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_BUNDLE_ID`, `APNS_KEY_P8`, `APNS_ENV` (`sandbox` for Xcode builds) |
 | iPhone shell | `CAP_SERVER_URL` (URL the app loads) |
 

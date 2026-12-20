@@ -35,6 +35,24 @@ describe("public desk proxy allowlist", () => {
     );
   });
 
+  it("forwards connector OAuth callbacks with the query string", () => {
+    expect(allow.target("http://127.0.0.1:8000", ["v1", "connections", "hubspot", "callback"], "?code=abc&state=xyz")).toBe(
+      "http://127.0.0.1:8000/v1/connections/hubspot/callback?code=abc&state=xyz",
+    );
+    expect(allow.target("http://127.0.0.1:8000", ["v1", "connections", "salesforce", "callback"], "?code=abc&state=xyz")).toBe(
+      "http://127.0.0.1:8000/v1/connections/salesforce/callback?code=abc&state=xyz",
+    );
+    expect(allow.target("http://127.0.0.1:8000", ["v1", "connections", "jobber", "callback"], "?code=abc&state=xyz")).toBe(
+      "http://127.0.0.1:8000/v1/connections/jobber/callback?code=abc&state=xyz",
+    );
+    expect(allow.target("http://127.0.0.1:8000", ["v1", "connections", "quickbooks", "callback"], "?code=abc&realmId=555&state=xyz")).toBe(
+      "http://127.0.0.1:8000/v1/connections/quickbooks/callback?code=abc&realmId=555&state=xyz",
+    );
+    expect(allow.target("http://127.0.0.1:8000", ["v1", "bank-feed", "callback"], "?state=xyz")).toBe(
+      "http://127.0.0.1:8000/v1/bank-feed/callback?state=xyz",
+    );
+  });
+
   it("refuses staff API paths and anything outside the public roots", () => {
     const blocked = [
       ["v1", "leads"],
@@ -56,7 +74,22 @@ describe("public desk proxy allowlist", () => {
       ["v1", "mail", "imap", "callback"],
       ["v1", "mail", "imap", "connect"],
       ["v1", "mail", "imap", "status"],
-      ["v1", "connections", "hubspot", "callback"],
+      ["v1", "connections"],
+      ["v1", "connections", "hubspot"],
+      ["v1", "connections", "hubspot", "start"],
+      ["v1", "connections", "hubspot", "export"],
+      ["v1", "connections", "hubspot", "disconnect"],
+      ["v1", "connections", "hubspot", "callback", "extra"],
+      ["v1", "connections", "salesforce", "start"],
+      ["v1", "connections", "jobber", "export"],
+      ["v1", "connections", "quickbooks", "sync"],
+      ["v1", "connections", "unknown", "callback"],
+      ["v1", "bank-feed"],
+      ["v1", "bank-feed", "status"],
+      ["v1", "bank-feed", "link"],
+      ["v1", "bank-feed", "sync"],
+      ["v1", "bank-feed", "disconnect"],
+      ["v1", "bank-feed", "callback", "extra"],
       [],
     ];
     for (const path of blocked) {
@@ -129,6 +162,78 @@ describe("public desk proxy route", () => {
     expect(response.headers.get("location")).toBe("https://desk.example.test/mail?outlook=connected");
     expect(String(fetchImpl.mock.calls[0]?.[0]).endsWith("/v1/mail/outlook/callback?code=good&state=signed")).toBe(true);
     vi.unstubAllGlobals();
+  });
+
+  it("returns 404 for staff connection and bank-feed paths and does not call upstream", async () => {
+    const fetchImpl = vi.fn();
+    vi.stubGlobal("fetch", fetchImpl);
+    for (const path of [
+      ["connections"],
+      ["connections", "hubspot", "start"],
+      ["connections", "hubspot", "export"],
+      ["connections", "salesforce", "disconnect"],
+      ["connections", "quickbooks", "sync"],
+      ["connections", "unknown", "callback"],
+      ["bank-feed", "status"],
+      ["bank-feed", "link"],
+      ["bank-feed", "sync"],
+      ["bank-feed", "disconnect"],
+    ]) {
+      const response = await GET(request() as never, { params: Promise.resolve({ path }) });
+      expect(response.status).toBe(404);
+    }
+    expect(fetchImpl).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it("forwards connector OAuth callbacks with the query string and the API redirect", async () => {
+    const cases = [
+      {
+        path: ["connections", "hubspot", "callback"],
+        search: "?code=good&state=signed",
+        location: "https://desk.example.test/import?connected=hubspot",
+        upstream: "/v1/connections/hubspot/callback?code=good&state=signed",
+      },
+      {
+        path: ["connections", "salesforce", "callback"],
+        search: "?code=good&state=signed",
+        location: "https://desk.example.test/import?connected=salesforce",
+        upstream: "/v1/connections/salesforce/callback?code=good&state=signed",
+      },
+      {
+        path: ["connections", "jobber", "callback"],
+        search: "?code=good&state=signed",
+        location: "https://desk.example.test/import?connected=jobber",
+        upstream: "/v1/connections/jobber/callback?code=good&state=signed",
+      },
+      {
+        path: ["connections", "quickbooks", "callback"],
+        search: "?code=good&realmId=555&state=signed",
+        location: "https://desk.example.test/settings/setup?connected=quickbooks",
+        upstream: "/v1/connections/quickbooks/callback?code=good&realmId=555&state=signed",
+      },
+      {
+        path: ["bank-feed", "callback"],
+        search: "?state=signed",
+        location: "https://desk.example.test/settings/setup?bank=connected",
+        upstream: "/v1/bank-feed/callback?state=signed",
+      },
+    ];
+    for (const item of cases) {
+      const fetchImpl = vi.fn(async (_url: string) => ({
+        status: 303,
+        headers: {
+          get: (name: string) => (name === "location" ? item.location : name === "content-type" ? "text/plain" : null),
+        },
+        arrayBuffer: async () => new ArrayBuffer(0),
+      }));
+      vi.stubGlobal("fetch", fetchImpl);
+      const response = await GET(request(item.search) as never, { params: Promise.resolve({ path: item.path }) });
+      expect(response.status).toBe(303);
+      expect(response.headers.get("location")).toBe(item.location);
+      expect(String(fetchImpl.mock.calls[0]?.[0]).endsWith(item.upstream)).toBe(true);
+      vi.unstubAllGlobals();
+    }
   });
 
   it("forwards a public form path", async () => {

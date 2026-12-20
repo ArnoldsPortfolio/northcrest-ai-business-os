@@ -354,7 +354,7 @@ flowchart TD
 | `apps/admin-web/features/assistant/voice/` | Player, gain ramps, browser fallback, voice port |
 | `apps/admin-web/features/desk-proxy/forward.ts` | Desk proxy body as bytes |
 | `apps/admin-web/features/desk-proxy/allowlist.ts` | Desk proxy allowlist: `/health` and `/v1/*` |
-| `apps/admin-web/features/desk-proxy/public.ts` | Public desk proxy: forms, pay, unsubscribe, webhooks, mail OAuth callbacks |
+| `apps/admin-web/features/desk-proxy/public.ts` | Public desk proxy: forms, pay, unsubscribe, webhooks, mail OAuth callbacks, connector OAuth callbacks, bank-feed callback |
 | `apps/admin-web/app/v1/[...path]/route.ts` | Public `/v1/*` forwarder on the desk host |
 | `packages/adapters/northcrest_adapters/invite_mail.py` | Invite outbox plus SMTP when configured |
 | `apps/admin-web/app/api/health/route.ts` | Desk healthcheck. No session |
@@ -502,7 +502,7 @@ flowchart TD
   gate --> blocked["404 for any path other than /health or /v1/*"]
   gate --> forward["apps/admin-web/features/desk-proxy/forward.ts"]
   public["PUBLIC_BASE_URL /v1/*"] --> publicGate["apps/admin-web/features/desk-proxy/public.ts"]
-  publicGate --> publicBlocked["404 unless form, pay, unsubscribe, webhook, or mail OAuth callback"]
+  publicGate --> publicBlocked["404 unless form, pay, unsubscribe, webhook, mail OAuth callback, connector OAuth callback, or bank-feed callback"]
   publicGate --> publicRoute["apps/admin-web/app/v1/[...path]/route.ts"]
   publicRoute --> forward
   boot["apps/api/northcrest_api/main.py"] --> policy["apps/api/northcrest_api/docs_policy.py"]
@@ -510,7 +510,7 @@ flowchart TD
   policy --> shown["/docs, /redoc, /openapi.json when ENABLE_API_DOCS is true and NORTHCREST_ENV is local, dev, or development"]
 ```
 
-`GET /health` and `GET /api/health` return `{ok, version}`. Confirmed by `tests/test_public_surface.py` and `apps/admin-web/features/desk-health/__tests__/status.test.ts`. The proxy returns 404 for `/docs`, `/redoc`, and `/openapi.json` without calling the API. Confirmed by `apps/admin-web/features/desk-proxy/__tests__/allowlist.test.ts`. Public form, pay, unsubscribe and webhook paths keep `X-SignalWire-Signature` and the raw body. Mail OAuth callbacks `/v1/mail/gmail/callback` and `/v1/mail/outlook/callback` are forwarded with the query string; staff mail paths stay 404. Confirmed by `apps/admin-web/features/desk-proxy/__tests__/public.test.ts`. Docs stay unmounted unless `ENABLE_API_DOCS` is true and `NORTHCREST_ENV` is `local`, `dev`, or `development`.
+`GET /health` and `GET /api/health` return `{ok, version}`. Confirmed by `tests/test_public_surface.py` and `apps/admin-web/features/desk-health/__tests__/status.test.ts`. The proxy returns 404 for `/docs`, `/redoc`, and `/openapi.json` without calling the API. Confirmed by `apps/admin-web/features/desk-proxy/__tests__/allowlist.test.ts`. Public form, pay, unsubscribe and webhook paths keep `X-SignalWire-Signature` and the raw body. Mail OAuth callbacks `/v1/mail/gmail/callback` and `/v1/mail/outlook/callback`, connector OAuth callbacks `/v1/connections/{hubspot,salesforce,jobber,quickbooks}/callback`, and `/v1/bank-feed/callback` are forwarded with the query string; staff mail, connection, and bank-feed paths stay 404. Confirmed by `apps/admin-web/features/desk-proxy/__tests__/public.test.ts`. Docs stay unmounted unless `ENABLE_API_DOCS` is true and `NORTHCREST_ENV` is `local`, `dev`, or `development`.
 
 ## Runtime: invite a team member
 
