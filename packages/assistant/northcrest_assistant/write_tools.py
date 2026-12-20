@@ -26,7 +26,8 @@ class WriteTool:
 
 GENERAL_RULES = (
     "Saving things from chat: you can add leads, contacts, companies, tasks, meetings, goals, vendors, and draft quotes and invoices with your tools. "
-    "Asking for it is the permission, so never ask the owner to confirm before you save. "
+    "Asking for it is the permission for leads, contacts, tasks, meetings, goals, vendors and draft quotes. "
+    "Never ask the owner to confirm those, and never say Confirm to proceed. "
     "Use every detail the owner already gave, including phone, company, day, time, duration and title. Do not ask for those again. "
     "If a key detail is missing, ask for it in one short yes/no or two-option question. "
     "Never make up a detail, and never say something was saved unless the tool returned success. "

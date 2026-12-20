@@ -6,6 +6,7 @@ from typing import Protocol
 
 from northcrest_harness.gates import InputGate
 
+from northcrest_assistant.confirm import honest_pending
 from northcrest_assistant.permissions import refusal_reply, refused_in
 from northcrest_assistant.plain_text import STYLE_RULE, strip_dividers_stream
 from northcrest_assistant.reply_polish import polish_reply
@@ -66,17 +67,22 @@ class LiveTurn:
         self.owner_saved = self._threads.append_message(NewMessage(thread_id, "owner", modality, cleaned))  # type: ignore[arg-type]
         blocked = refused_in(cleaned)
         if blocked:
+            yield {"id": "guardrail", "tool": "guardrail", "label": "Checking what can be done", "state": "done"}
             body = refusal_reply(blocked)
             yield body
             self.saved = self._threads.append_message(NewMessage(thread_id, "assistant", modality, body, model="harness"))  # type: ignore[arg-type]
             self.suggestions = self._next_steps(thread_id, history, cleaned, body)
             return
+        yield {"id": "reason", "tool": "reason", "label": "Working through the request", "state": "done"}
         parts: list[str] = []
         for delta in self._deltas(history, cleaned, note, system, offline):
             if isinstance(delta, str):
                 parts.append(delta)
             yield delta
         body = polish_reply("".join(parts) or MISSING_MODEL)
+        pending = getattr(self._loop, "pending_confirm", None) if self._loop is not None else None
+        if pending:
+            body = honest_pending(body, str(pending.get("customer") or ""), pending.get("total") or "")
         self.saved = self._threads.append_message(NewMessage(thread_id, "assistant", modality, body, model="harness"))  # type: ignore[arg-type]
         self.suggestions = self._next_steps(thread_id, history, cleaned, body)
 
