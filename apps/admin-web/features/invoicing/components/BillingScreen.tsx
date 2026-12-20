@@ -5,6 +5,7 @@ import { ErrorState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { VendorsPanel } from "@/features/vendors/VendorsPanel";
 import { usePorts } from "@/lib/ports";
 import { useResource } from "@/lib/use-resource";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -61,6 +62,7 @@ const SECTIONS: { id: Section; label: string }[] = [
   { id: "review", label: "Review" },
   { id: "automations", label: "Automations" },
   { id: "controls", label: "Controls" },
+  { id: "vendors", label: "Vendors" },
 ];
 
 const FINANCE_SECTIONS: Section[] = ["insights", "forecast", "close", "expenses", "profit", "bank", "tax"];
@@ -178,8 +180,8 @@ export function BillingScreen() {
   return (
     <div>
       <PageHeader
-        title="Invoices"
-        hint="Money coming in, money going out, and what needs you today."
+        title="Finance"
+        hint="Invoices, vendors, money coming in, money going out, and what needs you today."
         actions={
           <div className="flex gap-2">
             <Button type="button" size="sm" onClick={() => setCreating(true)}>
@@ -375,6 +377,7 @@ export function BillingScreen() {
         )
       ) : null}
 
+      {section === "vendors" ? <VendorsPanel /> : null}
       {section === "controls" ? (
         automations.data && audit.data ? (
           <ControlsView automations={automations.data} audit={audit.data} onOpen={open} onOpenExpense={setExpenseId} />

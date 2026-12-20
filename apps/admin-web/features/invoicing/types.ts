@@ -309,6 +309,7 @@ export type Section =
   | "close"
   | "review"
   | "automations"
-  | "controls";
+  | "controls"
+  | "vendors";
 export type ReceivableFilter = "all" | "open" | ReceivableState | "due_soon" | "attention";
 export type PayableFilter = "all" | "open" | PayableState | "due_soon" | "attention";

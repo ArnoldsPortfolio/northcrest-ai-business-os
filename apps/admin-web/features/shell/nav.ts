@@ -5,7 +5,6 @@ import {
   Contact,
   Handshake,
   LayoutDashboard,
-  Lightbulb,
   type LucideIcon,
   Mail,
   Megaphone,
@@ -14,7 +13,6 @@ import {
   Settings,
   ShieldCheck,
   Sparkles,
-  Truck,
   UsersRound,
 } from "lucide-react";
 
@@ -36,9 +34,7 @@ export const WORK_NAV: NavItem[] = [
   { href: "/marketing", label: "Marketing", icon: Megaphone },
   { href: "/applications", label: "Applications", icon: ClipboardList },
   { href: "/dispatch", label: "Calendar", icon: CalendarRange },
-  { href: "/invoices", label: "Invoices", icon: Receipt },
-  { href: "/vendors", label: "Vendors", icon: Truck },
-  { href: "/insights", label: "Insights", icon: Lightbulb },
+  { href: "/invoices", label: "Finance", icon: Receipt },
   { href: "/onboarding", label: "Onboarding", icon: Sparkles },
   { href: "/settings", label: "Settings", icon: Settings },
 ];

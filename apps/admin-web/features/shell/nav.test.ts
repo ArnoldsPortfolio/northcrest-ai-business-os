@@ -21,7 +21,8 @@ describe("desk nav", () => {
     expect(WORK_NAV.find((item) => item.label === "Calendar")?.href).toBe("/dispatch");
     expect(WORK_NAV.some((item) => item.label === "Approvals")).toBe(false);
     expect(AGENT_APPROVALS).toMatchObject({ href: "/approvals", label: "Agent approvals" });
-    expect(WORK_NAV.map((item) => item.href)).toEqual(expect.arrayContaining(["/vendors", "/insights"]));
+    expect(WORK_NAV.map((item) => item.href)).toEqual(expect.arrayContaining(["/invoices"]));
+    expect(WORK_NAV.some((item) => item.href === "/insights" || item.href === "/vendors")).toBe(false);
     const labels = [...DESK_NAV, ...WORK_NAV].map((item) => item.label);
     for (const label of ["Fleets", "Engineers", "Workflows", "Reviews", "Pipeline", "Dispatch", "Assistant"]) {
       expect(labels).not.toContain(label);

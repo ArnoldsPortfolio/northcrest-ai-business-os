@@ -1228,3 +1228,7 @@ The agents list (menu, hub and status strip) is: Personal Assistant, Marketing, 
 ## Agent approvals and the Meta ads dashboard shell
 
 Approvals moved out of the work menu to the bottom of the Agents list, labelled "Agent approvals" (same page, `/approvals`). The Meta ads section on Marketing always draws: while loading, on a load error (the reason is shown) and before connecting it shows an empty dashboard of dashes and chart slots, so it is clear where the numbers will appear.
+
+## Finance tab replaces Invoices, Vendors and Insights in the menu
+
+The menu item "Finance" opens `/invoices` (page title Finance); Vendors is now a tab on that page (`features/vendors/VendorsPanel.tsx`, `/vendors` still works). The Insights item is gone from the menu because the Personal Assistant covers it; the `/insights` page and its API stay for now.
