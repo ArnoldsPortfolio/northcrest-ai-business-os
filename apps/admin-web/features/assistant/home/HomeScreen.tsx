@@ -25,7 +25,7 @@ import { useRef, useState } from "react";
 import { HomeCards } from "./HomeCards";
 import { HomeHeader } from "./HomeHeader";
 import { HomeHero } from "./HomeHero";
-import { canReadLeads, canSeeMoney } from "./access";
+import { canReadHomeOverview, canReadLeads, canSeeMoney } from "./access";
 import { quickTarget, showAssistantThread } from "./actions";
 import { greetingLine } from "./greeting";
 
@@ -164,7 +164,7 @@ export function HomeScreen() {
           ) : null}
           {!thread.loading && !opened ? (
             <div className="mt-4">
-              <HomeCards owner={money} />
+              <HomeCards owner={money} enabled={canReadHomeOverview(session.role)} />
               <div className="mt-4">
                 <GuidedTour />
               </div>

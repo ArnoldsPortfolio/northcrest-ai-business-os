@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { MessageBubble } from "../components/MessageBubble";
-import { splitBody, spokenText } from "../message-table";
+import { formatMoneyCell, splitBody, spokenText } from "../message-table";
 
 const reply =
   "Here is today.\n\n| Metric | Value | Status |\n| --- | --- | --- |\n| Open leads | 2 | Up |\n| Quotes waiting | 1 | Review |\n\nQuotes need you.";
@@ -34,5 +34,10 @@ describe("metrics tables", () => {
     expect(html).toContain("Open leads");
     expect(html).not.toContain("| ---");
     expect(spokenText(reply)).toBe("Here is today. Open leads: 2, Up. Quotes waiting: 1, Review. Quotes need you.");
+  });
+
+  it("formats a bare money zero as $0", () => {
+    expect(formatMoneyCell("Value", "Revenue", "0")).toBe("$0");
+    expect(formatMoneyCell("Value", "Open leads", "2")).toBe("2");
   });
 });

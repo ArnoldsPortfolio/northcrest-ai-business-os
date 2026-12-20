@@ -45,6 +45,22 @@ export function splitBody(body: string): BodyPart[] {
   return parts;
 }
 
+const MONEY_HEADER = /revenue|amount|total|balance|price|goal|owed|sales|cost|value/i;
+const BARE_NUMBER = /^-?\d+(?:\.\d+)?$/;
+
+/** Bare money figures become dollars, so a table never shows a lone 0 for revenue. */
+export function formatMoneyCell(header: string, metric: string, cell: string): string {
+  if (!BARE_NUMBER.test(cell)) return cell;
+  const headerIsValue = /^value$/i.test(header.trim());
+  const money = headerIsValue ? MONEY_HEADER.test(metric) : MONEY_HEADER.test(header) || MONEY_HEADER.test(metric);
+  if (!money) return cell;
+  const value = Number(cell);
+  if (!Number.isFinite(value)) return cell;
+  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: value % 1 === 0 ? 0 : 2 }).format(
+    value,
+  );
+}
+
 /** A table read aloud becomes one sentence per row, not a run of pipe symbols. */
 export function spokenText(body: string): string {
   return splitBody(body)

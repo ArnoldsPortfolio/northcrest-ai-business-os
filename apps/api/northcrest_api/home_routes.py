@@ -21,7 +21,7 @@ def _user(request: Request, owner_only: bool = False):
     from northcrest_api.main import current_user, settings
 
     user = current_user(request)
-    allowed = ("owner",) if owner_only else ("owner", "dispatcher")
+    allowed = ("owner",) if owner_only else ("owner", "admin", "dispatcher", "platform_admin")
     if user.role not in allowed:
         raise HTTPException(status_code=403, detail="Not allowed for this role")
     return user, settings().database_url
@@ -34,6 +34,8 @@ def overview(request: Request) -> dict:
         picture = PostgresHome(conn).overview(datetime.now(timezone.utc))
     if user.role != "owner":
         picture["month"] = {"revenue": None, "sales": None, "new_leads": picture["month"]["new_leads"], "goal": None, "percent_of_goal": None}
+    if user.role not in ("owner", "admin", "dispatcher", "platform_admin"):
+        picture["lead_feed"] = []
     return jsonable(picture)
 
 

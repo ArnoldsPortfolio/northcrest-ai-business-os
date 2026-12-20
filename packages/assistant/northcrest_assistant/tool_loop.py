@@ -6,6 +6,7 @@ from collections.abc import Callable, Iterator, Sequence
 from typing import Protocol
 
 from northcrest_assistant import permissions
+from northcrest_assistant.prompt_fill import fill_arguments, last_user_text
 from northcrest_assistant.tools import ToolRunner
 from northcrest_assistant.write_tools import Rejected, WriteTool, as_json
 
@@ -50,7 +51,9 @@ LABELS = {
     "list_payments": "Checking payments",
 }
 MAX_ROUNDS = 7
+MAX_IDENTICAL = 1
 _RESULT_LIMIT = 6000
+_PLAN_LIMIT = 140
 
 
 class ToolStreamSource(Protocol):
@@ -76,20 +79,30 @@ class ToolLoop:
         self._role = role
         self._writers = {tool.spec.name: tool for tool in writers}
         self._made: dict[str, int] = {}
+        self._seen: dict[str, int] = {}
+        self._cached: dict[str, str] = {}
+        self.ran: list[dict] = []
+        self._user_text = ""
 
     def run(self, messages: list[dict]) -> Iterator[str | dict]:
         tools = self._tools()
         convo = list(messages)
+        self._user_text = last_user_text(convo)
         for round_no in range(MAX_ROUNDS):
             calls: list[dict] = []
+            planned: list[str] = []
             offered = tools if round_no < MAX_ROUNDS - 1 else []
             for kind, value in self._tokens.stream_with_tools(convo, offered):
                 if kind == "text":
-                    yield str(value)
+                    planned.append(str(value))
                 elif kind == "calls":
                     calls = list(value)  # type: ignore[call-overload]
             if not calls:
+                yield from planned
                 return
+            note = "".join(planned).strip()
+            if note:
+                yield {"id": f"plan-{round_no}", "tool": "plan", "label": note[:_PLAN_LIMIT], "state": "done"}
             convo.append({"role": "assistant", "content": None, "tool_calls": [_wire(call) for call in calls]})
             for call in calls:
                 result = yield from self._one(call)
@@ -105,7 +118,7 @@ class ToolLoop:
         no = permissions.refusal(name, self._role)
         if no:
             self._log(name, arguments, "rejected", {}, no, blocked=True)
-            return "failed", json.dumps({"error": no})
+            return "failed", json.dumps({"error": no, "explain": no})
         if self._made.get(name, 0) >= tool.limit:
             return "failed", json.dumps({"error": "That was already saved in this turn."})
         again = self._repeat(name, arguments)
@@ -162,21 +175,39 @@ class ToolLoop:
         writer = self._writers.get(name)
         label = writer.label if writer else LABELS.get(name, "Looking something up")
         yield {"id": call["id"], "tool": name, "label": label, "state": "active"}
+        key = name
         try:
             arguments = json.loads(call.get("arguments") or "{}")
             arguments = arguments if isinstance(arguments, dict) else {}
-            if writer is not None:
-                state, text = self._write(writer, arguments)
-            elif name in READ_ONLY:
-                output = self._runner.run(name, arguments)
-                state, text = "done", json.dumps(output, default=str)[:_RESULT_LIMIT]
-            else:
-                raise ValueError("tool is not allowed in chat")
+            arguments = fill_arguments(name, arguments, self._user_text)
+            key = _call_key(name, arguments)
+            state, text = self._execute(name, writer, arguments, key)
         except Exception:
             logger.exception("chat tool failed: %s", name)
             state, text = "failed", json.dumps({"error": "That did not work."})
+        self._cached[key] = text
+        self.ran.append({"tool": name, "state": state, "result": text})
         yield {"id": call["id"], "tool": name, "label": label, "state": state}
         return text
+
+    def _execute(self, name: str, writer: WriteTool | None, arguments: dict, key: str) -> tuple[str, str]:
+        if self._seen.get(key, 0) >= MAX_IDENTICAL:
+            cached = self._cached.get(key) or json.dumps({"note": "Already checked this turn. Use the earlier result."})
+            return "done", cached
+        self._seen[key] = self._seen.get(key, 0) + 1
+        if writer is not None:
+            return self._write(writer, arguments)
+        if name in READ_ONLY:
+            output = self._runner.run(name, arguments)
+            return "done", json.dumps(output, default=str)[:_RESULT_LIMIT]
+        reason = permissions.refusal(name, self._role)
+        if reason:
+            return "failed", json.dumps({"error": reason, "explain": reason})
+        raise ValueError("tool is not allowed in chat")
+
+
+def _call_key(name: str, arguments: dict) -> str:
+    return json.dumps({"tool": name, "args": arguments}, sort_keys=True, default=str)
 
 
 def _wire(call: dict) -> dict:
