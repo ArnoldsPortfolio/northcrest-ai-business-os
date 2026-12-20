@@ -17,7 +17,7 @@ from northcrest_api.serialize import jsonable
 
 router = APIRouter(prefix="/v1/ads/meta", tags=["ads"])
 
-READERS = {"owner", "dispatcher"}
+READERS = {"owner", "dispatcher", "platform_admin"}
 
 
 class ChooseBody(BaseModel):

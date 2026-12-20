@@ -23,10 +23,11 @@ describe("marketing helpers", () => {
     expect(campaignLine({ ...draft, status: "sending", sent_count: 100 })).toMatch(/More people/);
     expect(sendLabel({ ...draft, status: "sending" })).toBe("Send next batch");
   });
-  it("shows Marketing to the owner only", () => {
+  it("shows Marketing to the owner, dispatcher and platform admin, not to technicians", () => {
     const has = (role: string) => navForRole(role).work.some((item) => item.href === "/marketing");
     expect(has("owner")).toBe(true);
-    expect(has("dispatcher")).toBe(false);
+    expect(has("dispatcher")).toBe(true);
+    expect(has("platform_admin")).toBe(true);
     expect(has("technician")).toBe(false);
   });
 });

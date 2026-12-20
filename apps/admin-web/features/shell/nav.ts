@@ -50,7 +50,7 @@ export function navForRole(role: string): { desk: NavItem[]; work: NavItem[] } {
   const hideMoney = role === "admin" || role === "technician";
   const hidden = new Set<string>([
     ...(hideMoney ? ["/invoices"] : []),
-    ...(role === "owner" ? [] : ["/marketing"]),
+    ...(["owner", "dispatcher", "platform_admin"].includes(role) ? [] : ["/marketing"]),
     ...(role === "platform_admin" ? [] : ["/applications"]),
   ]);
   const work = WORK_NAV.filter((item) => !hidden.has(item.href));

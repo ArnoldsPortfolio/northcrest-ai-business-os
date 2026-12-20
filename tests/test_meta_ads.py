@@ -134,6 +134,12 @@ def test_not_set_up_and_roles(meta, monkeypatch) -> None:
     assert _login(DISPATCHER).get("/v1/ads/meta/status").status_code == 200
     assert _login(DISPATCHER).post("/v1/ads/meta/start").status_code == 403
     assert _login(TECH).get("/v1/ads/meta/status").status_code == 403
+    from northcrest_db.platform_admin import PlatformAdminAccount
+
+    admin = TestClient(app)
+    admin.post("/v1/session/login", json={"email": PlatformAdminAccount.EMAIL, "password": StaffLogin().password_for(PlatformAdminAccount.EMAIL)})
+    assert admin.get("/v1/ads/meta/status").status_code == 200
+    assert admin.post("/v1/ads/meta/start").status_code == 403
     assert _login(TECH).get("/v1/ads/meta/report").status_code == 403
     monkeypatch.delenv("META_APP_ID")
     assert owner.get("/v1/ads/meta/status").json()["configured"] is False
