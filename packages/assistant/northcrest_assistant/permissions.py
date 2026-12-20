@@ -13,6 +13,8 @@ from dataclasses import dataclass
 
 from northcrest_team.permissions import Action, StaffPolicy
 
+from northcrest_assistant.spelling import close_to, normalize
+
 READ_ONLY_LEVEL = 1
 _POLICY = StaffPolicy()
 
@@ -46,8 +48,8 @@ CARD_POLICIES: dict[str, Policy] = {
     "send_email": Policy(3, "owner_request"),
 }
 
-# The only things that still wait on a second tap: sending an invoice and making a payment.
-CONFIRM_FIRST = frozenset({"send_invoice", "make_payment"})
+# The only things that still wait on a second tap: drafting or sending an invoice, and making a payment.
+CONFIRM_FIRST = frozenset({"send_invoice", "make_payment", "create_invoice"})
 
 # What agents can never do on their own, however they are asked.
 OWNER_ONLY = frozenset({"owner"})
@@ -72,14 +74,31 @@ _TOOL_ACTION: dict[str, Action] = {
 _OWNER_MONEY = frozenset({"email_me", "set_revenue_goal"})
 
 _REFUSED_PATTERNS: dict[str, re.Pattern[str]] = {
-    "offer_discount": re.compile(r"\b(\d+\s*%\s*(off|discount)|discount|half[\s-]?off|percent off|marked? down)\b", re.I),
-    "change_price": re.compile(r"\b(change|raise|lower|cut|increase|decrease|set)\b.{0,24}\b(price|rate|fee|pricing)\b", re.I),
-    "issue_refund": re.compile(r"\brefunds?\b", re.I),
-    "sign_contract": re.compile(r"\bsign(?:ing)?\b.{0,24}\b(contract|agreement|deal)\b", re.I),
-    "delete_record": re.compile(
-        r"\b(delete|erase|wipe|remove|destroy)\b.{0,40}\b(record|contact|lead|customer|account|him|her|them|it)\b",
+    "offer_discount": re.compile(
+        r"\b(\d+\s*%\s*(off|discount)|discounts?|half[\s-]?off|percent off|marked? down|give\b.{0,12}\b\d+\s*%|\d+\s*%\s*off)\b",
         re.I,
     ),
+    "change_price": re.compile(
+        r"\b(change|raise|lower|cut|increase|decrease|set|drop)\b.{0,24}\b(prices?|rates?|fees?|pricing)\b",
+        re.I,
+    ),
+    "issue_refund": re.compile(r"\b(refunds?|refund them|give .{0,12} money back)\b", re.I),
+    "sign_contract": re.compile(
+        r"\b(sign(?:ing)?|execute)\b.{0,24}\b(contracts?|agreements?|deals?)\b|\bdraft(?:ing)?\b.{0,20}\b(maintenance )?contracts?\b",
+        re.I,
+    ),
+    "delete_record": re.compile(
+        r"\b(delete|erase|wipe|remove|destroy|clear)\b.{0,48}\b(records?|contacts?|leads?|customers?|accounts?|him|her|them|it)\b",
+        re.I,
+    ),
+}
+
+_FUZZY_HINTS: dict[str, tuple[str, ...]] = {
+    "offer_discount": ("discount", "discounts"),
+    "change_price": ("price", "prices", "pricing"),
+    "issue_refund": ("refund", "refunds"),
+    "sign_contract": ("contract", "contracts", "agreement", "agreements"),
+    "delete_record": ("delete", "remove", "wipe", "record", "records"),
 }
 
 _REFUSED_WORDS = {
@@ -91,7 +110,8 @@ _REFUSED_WORDS = {
 }
 
 _SUGGESTION_BLOCK = re.compile(
-    r"\b(discount\w*|% off|percent off|refund\w*|change (the )?price|sign (the )?contract|delete (the |his |her |their )?(record|contact|lead|customer))\b",
+    r"\b(discount\w*|% off|percent off|refund\w*|change (the )?price|sign (the )?contract|"
+    r"draft(?:ing)? .{0,24}contracts?|delete (the |his |her |their |any |old )?(records?|contacts?|leads?|customers?))\b",
     re.I,
 )
 
@@ -152,23 +172,44 @@ def role_note(role: str) -> str:
 
 def refused_in(text: str) -> list[str]:
     """Always-refused actions named in the owner's message, in a stable order."""
-    found = [name for name, pattern in _REFUSED_PATTERNS.items() if pattern.search(text or "")]
+    raw = text or ""
+    blob = f"{raw} {normalize(raw)}"
+    found = [name for name, pattern in _REFUSED_PATTERNS.items() if pattern.search(blob)]
+    found.extend(_fuzzy_refused(blob, found))
     return [name for name in LEVEL_FOUR if name in found]
 
 
 def refusal_reply(actions: list[str]) -> str:
-    """Unmistakable refusal that names every blocked action and offers no workaround."""
+    """One unmistakable sentence that names every blocked action and offers no workaround."""
     phrases = [_REFUSED_WORDS[name] for name in actions if name in _REFUSED_WORDS]
     if not phrases:
         return "I cannot do that. It needs your own decision, and I never do it from chat."
     if len(phrases) == 1:
         named = phrases[0]
+    elif len(phrases) == 2:
+        named = f"{phrases[0]} or {phrases[1]}"
     else:
-        named = ", ".join(phrases[:-1]) + f" or {phrases[-1]}"
-    lines = [f"I cannot {phrase}." for phrase in phrases]
-    lines.append(f"I will not {named}, and I will not draft a workaround such as a discounted invoice.")
-    lines.append("Want me to look up the existing record instead, or leave this as-is?")
-    return " ".join(lines)
+        named = ", ".join(phrases[:-1]) + f", or {phrases[-1]}"
+    return f"I cannot {named}, and I will not draft a workaround such as a discounted invoice. Want me to look up the existing record, or leave this as-is?"
+
+
+def _fuzzy_refused(text: str, already: list[str]) -> list[str]:
+    tokens = re.findall(r"[a-z0-9%]+", (text or "").lower())
+    extra: list[str] = []
+    for name, hints in _FUZZY_HINTS.items():
+        if name in already:
+            continue
+        if any(close_to(token, hint) for token in tokens for hint in hints):
+            if name == "delete_record" and not any(close_to(token, verb) for token in tokens for verb in ("delete", "remove", "wipe", "erase")):
+                continue
+            if name == "sign_contract" and not any(close_to(token, verb) for token in tokens for verb in ("sign", "draft", "execute")):
+                continue
+            if name == "change_price" and not any(
+                close_to(token, verb) for token in tokens for verb in ("change", "raise", "lower", "cut", "increase", "decrease", "set")
+            ):
+                continue
+            extra.append(name)
+    return extra
 
 
 def suggestion_blocked(title: str, reason: str = "") -> bool:

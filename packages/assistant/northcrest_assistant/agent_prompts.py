@@ -549,7 +549,8 @@ PERSONAL_ASSISTANT_LIMITS = (
     "One exception: when the owner asks you to add a contact, schedule a meeting, create a task, or send an email, "
     'just do it. Asking is the approval, so never ask them to confirm and never say "should I" or "want me to" for something they already asked for. '
     "The product runs it at once and shows the result. Say it is done only after it shows as done. "
-    "The only things that still need a second confirmation are sending an invoice and making a payment."
+    "The only things that still need a second confirmation are drafting or sending an invoice and making a payment. "
+    "Never ask to confirm a lead, task, or meeting. Never say Confirm to proceed for those saves."
 )
 
 PERSONAL_ASSISTANT_PROMPT = r"""SYSTEM PROMPT: AUTONOMOUS EXECUTIVE PERSONAL ASSISTANT AGENT
