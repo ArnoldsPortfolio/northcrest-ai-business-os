@@ -34,6 +34,7 @@ export function MessageComposer({
   voiceNote,
   onDictate,
   mode = "call",
+  focusNonce = 0,
 }: {
   draft: string;
   sending: boolean;
@@ -58,11 +59,16 @@ export function MessageComposer({
   /** When given, a mic button dictates into the box and the round button starts a voice conversation. */
   onDictate?: () => void;
   mode?: "off" | "dictate" | "call";
+  /** Bumped when the owner taps Other, so the box takes focus for a custom reply. */
+  focusNonce?: number;
 }) {
   const field = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     field.current?.focus();
   }, []);
+  useEffect(() => {
+    if (focusNonce > 0) field.current?.focus();
+  }, [focusNonce]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: refit whenever the text changes
   useLayoutEffect(() => {
     const box = field.current;

@@ -141,10 +141,11 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
           },
         },
       );
-      if (toolsRef.current.length > 0) {
-        const ran = toolsRef.current.map((item) => ({ ...item, state: item.state === "active" ? ("done" as const) : item.state }));
-        setToolsFor((known) => ({ ...known, [turn.reply.id]: ran }));
-      }
+      const ran =
+        toolsRef.current.length > 0
+          ? toolsRef.current.map((item) => ({ ...item, state: item.state === "active" ? ("done" as const) : item.state }))
+          : [{ id: "reason", label: "Working through the request", state: "done" as const }];
+      setToolsFor((known) => ({ ...known, [turn.reply.id]: ran }));
       speakReply(playbackRef.current, turn.reply.body);
       const nextStatus = await port.status();
       setDetail(

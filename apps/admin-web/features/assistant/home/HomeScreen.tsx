@@ -40,6 +40,7 @@ export function HomeScreen() {
   const messages = visibleMessages(thread.detail?.messages ?? []);
   const orbState = orbStateFrom(phase === "listening", speaker.speaking);
   const [sendDraft, setSendDraft] = useState<{ channel: string; body: string } | null>(null);
+  const [otherCue, setOtherCue] = useState(0);
   const ownerBodies = messages.filter((message) => message.role === "owner").map((message) => message.body);
   const opened = showAssistantThread(messages.length, false, thread.sending);
   const scroller = useRef<HTMLDivElement>(null);
@@ -122,6 +123,9 @@ export function HomeScreen() {
                 tools={thread.tools}
                 toolsFor={thread.toolsFor}
                 onEdit={(id, text) => void thread.editMessage(id, text)}
+                onConfirmYes={() => ask("Yes")}
+                onConfirmNo={() => ask("No")}
+                onConfirmOther={() => setOtherCue((count) => count + 1)}
               />
               <ActionCards
                 actions={thread.actions}
@@ -196,6 +200,8 @@ export function HomeScreen() {
         reducedMotion={runtime.reducedMotion}
         callStatus={runtime.callStatus}
         voiceNote={runtime.voiceNote}
+        placeholder={otherCue > 0 ? "Type what you want instead…" : undefined}
+        focusNonce={otherCue}
       />
     </div>
   );
