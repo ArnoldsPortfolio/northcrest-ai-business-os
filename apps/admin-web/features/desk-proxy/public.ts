@@ -16,6 +16,9 @@ const MAIL_OAUTH_PROVIDERS = new Set(["gmail", "outlook"]);
  */
 const CONNECTION_OAUTH_PROVIDERS = new Set(["hubspot", "salesforce", "jobber", "quickbooks"]);
 
+/** Meta ads sign-in returns to PUBLIC_BASE_URL. Only `/v1/ads/meta/callback` is public; the rest stays on `/api/backend`. */
+const ADS_OAUTH_PROVIDERS = new Set(["meta"]);
+
 /** Public pages and webhooks that live on PUBLIC_BASE_URL. Staff /v1 routes stay on /api/backend. */
 export class PublicDeskProxyAllowlist {
   target(apiUrl: string, segments: readonly string[], search: string): string | null {
@@ -30,6 +33,7 @@ export class PublicDeskProxyAllowlist {
     if (this.isPublicRoot(segments)) return true;
     if (this.isMailOAuthCallback(segments)) return true;
     if (this.isConnectionOAuthCallback(segments)) return true;
+    if (this.isAdsOAuthCallback(segments)) return true;
     return this.isBankFeedCallback(segments);
   }
 
@@ -45,6 +49,10 @@ export class PublicDeskProxyAllowlist {
     return (
       segments.length === 4 && segments[1] === "connections" && CONNECTION_OAUTH_PROVIDERS.has(segments[2]) && segments[3] === "callback"
     );
+  }
+
+  private isAdsOAuthCallback(segments: readonly string[]): boolean {
+    return segments.length === 4 && segments[1] === "ads" && ADS_OAUTH_PROVIDERS.has(segments[2]) && segments[3] === "callback";
   }
 
   private isBankFeedCallback(segments: readonly string[]): boolean {

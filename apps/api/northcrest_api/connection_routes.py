@@ -171,6 +171,7 @@ def setup_status(request: Request) -> dict:
     gmail = _env(["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "CONNECTOR_SECRET", "PUBLIC_BASE_URL"])
     outlook = _env(["MICROSOFT_CLIENT_ID", "MICROSOFT_CLIENT_SECRET", "CONNECTOR_SECRET", "PUBLIC_BASE_URL"])
     imap = _env(["CONNECTOR_SECRET"])
+    meta_ads = _env(["META_APP_ID", "META_APP_SECRET", "CONNECTOR_SECRET", "PUBLIC_BASE_URL"])
     push = _env(["APNS_KEY_ID", "APNS_TEAM_ID", "APNS_KEY_P8", "APNS_BUNDLE_ID", "APNS_ENV"], ("APNS_ENV",))
     items = [
         {
@@ -283,6 +284,22 @@ def setup_status(request: Request) -> dict:
                 "At your mail provider, create an app password for this app. Do not use the main account password.",
                 "On the Email screen, choose Connect another mailbox. Enter the address, the app password, and the provider's IMAP and SMTP servers.",
                 "Only encrypted ports are allowed: 993 or 143 for receiving, 465 or 587 for sending.",
+            ],
+        },
+        {
+            "id": "meta_ads",
+            "name": "Meta ads results (Marketing)",
+            "purpose": "Show spend, clicks and leads per Meta campaign on the Marketing screen, and fill in ad spend for cost per lead.",
+            "env": meta_ads,
+            "ready": _ready(meta_ads),
+            "urls": [{"label": "Valid OAuth redirect address for the Meta app", "value": f"{base}/v1/ads/meta/callback"}],
+            "steps": [
+                "In Meta for Developers, use the same app as lead ads or create one, and add the Facebook Login product.",
+                "Add the redirect address below under Facebook Login, Valid OAuth Redirect URIs.",
+                "Request the ads_read permission. Meta needs app review, and business verification for ad accounts you do not own.",
+                "Add the app ID and app secret to Railway as META_APP_ID and META_APP_SECRET, plus CONNECTOR_SECRET.",
+                "On Marketing, choose Connect Meta ads, then the ad account. Until the app is approved only people with a role on the app can connect.",
+                "The sign-in lasts about 60 days. After that, connect again.",
             ],
         },
     ]

@@ -3,7 +3,8 @@
 import { PageHeader } from "@/components/page-header";
 import { api } from "@/lib/api";
 import { usePorts } from "@/lib/ports";
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { MetaAdsPanel } from "./MetaAdsPanel";
 import {
   type CampaignDto,
   type FormDto,
@@ -63,6 +64,11 @@ export function MarketingScreen() {
       ) : null}
       {forms ? <FormsSection forms={forms} call={call} /> : null}
       {data ? <EmailSection data={data} call={call} /> : null}
+      {mock ? null : (
+        <Suspense fallback={null}>
+          <MetaAdsPanel />
+        </Suspense>
+      )}
     </div>
   );
 }
