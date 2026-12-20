@@ -69,7 +69,6 @@ export function DeskChat({ onMic: _onMic }: { onMic: () => void }) {
           <SuggestionTiles
             tiles={keepTiles(tilesFromSuggestions(thread.suggestions, 4, asked), agentChips("personal-assistant"), asked)}
             disabled={thread.sending}
-            narrow
             onChoose={ask}
           />
         ) : null}
@@ -89,6 +88,8 @@ export function DeskChat({ onMic: _onMic }: { onMic: () => void }) {
         onListen={runtime.toggleListen}
         onDictate={runtime.toggleDictate}
         mode={runtime.mode}
+        callStatus={runtime.callStatus}
+        voiceNote={runtime.voiceNote}
         readBars={runtime.readBars}
         reducedMotion={runtime.reducedMotion}
         fieldId="panel-ask"

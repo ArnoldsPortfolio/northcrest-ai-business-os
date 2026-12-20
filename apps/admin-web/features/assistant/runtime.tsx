@@ -8,11 +8,11 @@ import { canUseAssistant } from "./access";
 import { ListenGesturePrompt } from "./components/ListenGesturePrompt";
 import { useAssistantThread } from "./hooks/use-assistant-thread";
 import { useReplySpeaker } from "./hooks/use-reply-speaker";
+import { callNote } from "./listen/call-note";
 import { ListenSession } from "./listen/listen-session";
 import { AnalyserMicMeter } from "./listen/mic-meter";
 import { type ListenPhase, isListenShortcut } from "./listen/opening";
 import { BrowserSpeechInput } from "./listen/speech-input";
-import { UtteranceBuffer } from "./listen/utterance-buffer";
 
 type ThreadState = ReturnType<typeof useAssistantThread>;
 type SpeakerState = ReturnType<typeof useReplySpeaker>;
@@ -36,6 +36,8 @@ export type AssistantRuntimeValue = {
   readLevel: () => number;
   /** Agent call: what the assistant is doing while the microphone stays open. */
   callStatus: "listening" | "thinking" | "speaking";
+  /** The line under the mic strip: how sending works, and why the voice is not Hailey's when it is not. */
+  voiceNote: string | undefined;
 };
 
 const AssistantRuntimeContext = createContext<AssistantRuntimeValue | null>(null);
@@ -66,8 +68,6 @@ export function AssistantRuntime({ children }: { children: React.ReactNode }) {
   const allowed = canUseAssistant(session.role);
   const speaker = useReplySpeaker(voice);
   const thread = useAssistantThread(assistant, allowed, speaker.playback);
-  const sendVoiceRef = useRef(thread.sendVoice);
-  sendVoiceRef.current = thread.sendVoice;
   const [panelOpen, setPanelOpen] = useState(false);
   const [phase, setPhase] = useState<ListenPhase>("off");
   const [mode, setMode] = useState<"off" | "dictate" | "call">("off");
@@ -81,25 +81,13 @@ export function AssistantRuntime({ children }: { children: React.ReactNode }) {
   const phaseRef = useRef<ListenPhase>("off");
   phaseRef.current = phase;
   const listenRef = useRef<ListenSession | null>(null);
-  const bufferRef = useRef<UtteranceBuffer | null>(null);
-  if (bufferRef.current === null) {
-    // Agent call: words are held until you have been quiet for a moment, then go as one message.
-    bufferRef.current = new UtteranceBuffer((text) => {
-      void sendVoiceRef.current(text);
-      setPanelOpen(true);
-    });
-  }
   if (listenRef.current === null) {
     listenRef.current = new ListenSession(
       new AnalyserMicMeter(),
       new BrowserSpeechInput(),
       (text) => {
-        if (modeRef.current === "dictate") {
-          // Dictation fills the message box. You press Enter to send.
-          setDraftRef.current(`${draftRef.current} ${text}`.trim());
-          return;
-        }
-        bufferRef.current?.add(text);
+        // Dictation and calls both fill the message box. Nothing is sent, and the assistant does nothing, until you press Send.
+        setDraftRef.current(`${draftRef.current} ${text}`.trim());
       },
       (next) => setPhase(next),
     );
@@ -130,11 +118,9 @@ export function AssistantRuntime({ children }: { children: React.ReactNode }) {
       if (!live) return;
       if (phaseRef.current === "listening" && modeRef.current !== wanted) {
         // Already listening in the other way: switch without closing the microphone.
-        bufferRef.current?.cancel();
         choose(wanted);
         return;
       }
-      bufferRef.current?.flush();
       void live.toggle().then((next) => {
         applyPhase(next);
         choose(next === "listening" ? wanted : "off");
@@ -163,7 +149,6 @@ export function AssistantRuntime({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!deskOwnsVoice) return;
-    bufferRef.current?.cancel();
     listenRef.current?.stop();
     setPhase("off");
     choose("off");
@@ -196,7 +181,6 @@ export function AssistantRuntime({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     return () => {
-      bufferRef.current?.cancel();
       listenRef.current?.stop();
     };
   }, []);
@@ -233,6 +217,7 @@ export function AssistantRuntime({ children }: { children: React.ReactNode }) {
     allowListen,
     readBars,
     readLevel,
+    voiceNote: callNote(mode, speaker.engine, speaker.problem),
     callStatus: speaker.speaking ? "speaking" : thread.sending ? "thinking" : "listening",
   };
 
