@@ -23,7 +23,19 @@ const PROMPT_DETAIL: Record<string, string> = {
   "List who needs a callback": "See who is waiting on a call from you.",
   "Draft a quote": "Start a draft quote from the details you already have.",
   "Summarize my day": "A short recap of today's jobs, leads, and follow-ups.",
+  "Show today's jobs": "See which jobs are still open today.",
+  "List open invoices": "See which invoices still have a balance.",
+  "Check unread messages": "See what is waiting in the inbox.",
 };
+
+const GOAL_FALLBACKS = [
+  "Summarize my day",
+  "Show today's jobs",
+  "List open invoices",
+  "Check unread messages",
+  "List who needs a callback",
+  "Draft a quote",
+] as const;
 
 const FALLBACK_DETAIL = "A next step you can tap to keep going.";
 const BLOCKED =
@@ -45,12 +57,26 @@ export function keepTiles(
   prompts: readonly string[],
   alreadySent: readonly string[] = [],
   limit = 4,
+  goal = "",
 ): SuggestionTile[] {
   if (tiles.length >= limit) return tiles.slice(0, limit);
   const asked = new Set(alreadySent.map((body) => body.trim()));
   const used = new Set(tiles.map((tile) => tile.title));
-  const extra = tilesFromPrompts(prompts).filter((tile) => !asked.has(tile.send.trim()) && !used.has(tile.title));
+  const blob = `${goal} ${alreadySent.join(" ")} ${tiles.map((tile) => tile.title).join(" ")}`.toLowerCase();
+  const pool = [...prompts, ...GOAL_FALLBACKS];
+  const extra = tilesFromPrompts(pool).filter((tile) => {
+    if (asked.has(tile.send.trim()) || used.has(tile.title)) return false;
+    return aligned(tile.title, blob);
+  });
   return [...tiles, ...extra].slice(0, limit);
+}
+
+function aligned(title: string, blob: string): boolean {
+  const lower = title.toLowerCase();
+  if (lower.includes("callback") && /\b(callback|invoice|payment|balance)\b/.test(blob)) return false;
+  if (lower.includes("quote") && /\b(invoice|payment)\b/.test(blob)) return false;
+  if (blob.includes(lower)) return false;
+  return true;
 }
 
 /** Slim rows stacked on top of each other: one line for the title, one small line for why. */

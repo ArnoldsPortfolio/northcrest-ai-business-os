@@ -40,4 +40,30 @@ describe("suggestion tiles", () => {
     expect(tiles.map((tile) => tile.title)).toEqual(["Add a follow-up task"]);
     expect(tiles[0]?.detail).toBeTruthy();
   });
+
+  it("does not pad row 4 with a callback prompt after billing or a callback sweep", () => {
+    const billing = keepTiles(
+      [
+        { id: "1", title: "List open invoices", detail: "See unpaid balances.", send: "List open invoices" },
+        { id: "2", title: "Show recent payments", detail: "See money that came in.", send: "Show recent payments" },
+        { id: "3", title: "Summarize unpaid balances", detail: "A short money recap.", send: "Summarize unpaid balances" },
+      ],
+      ["List who needs a callback", "Draft a quote", "Summarize my day"],
+      ["Draft an invoice for Elena Brooks and show open invoices"],
+      4,
+      "Draft an invoice for Elena Brooks and show open invoices",
+    );
+    expect(billing.map((tile) => tile.title)).not.toContain("List who needs a callback");
+    expect(billing.every((tile) => Boolean(tile.detail))).toBe(true);
+
+    const sweep = keepTiles(
+      [{ id: "1", title: "Show today's jobs", detail: "See open jobs.", send: "Show today's jobs" }],
+      ["List who needs a callback", "Draft a quote", "Summarize my day"],
+      ["check inbox, customers, jobs, and who needs a callback"],
+      4,
+      "check inbox, customers, jobs, and who needs a callback",
+    );
+    expect(sweep.map((tile) => tile.title)).not.toContain("List who needs a callback");
+    expect(sweep.every((tile) => Boolean(tile.detail))).toBe(true);
+  });
 });

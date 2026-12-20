@@ -22,6 +22,9 @@ describe("confirm choices", () => {
   it("treats a confirm question as a gated ask", () => {
     expect(asksConfirm("The draft invoice is ready. Save it now? Yes or no.")).toBe(true);
     expect(asksConfirm("Confirm to proceed?")).toBe(true);
+    expect(asksConfirm("Create a $1,500 draft invoice for Elena Brooks (elena@desertairhvac.com) for AC unit maintenance?")).toBe(true);
     expect(asksConfirm("Jordan Hale is on the Sales page.")).toBe(false);
+    expect(asksConfirm("Who is Elena Brooks's customer name exactly, and what is the amount?")).toBe(false);
+    expect(asksConfirm("Want me to look up the existing record, or leave this as-is?")).toBe(false);
   });
 });
