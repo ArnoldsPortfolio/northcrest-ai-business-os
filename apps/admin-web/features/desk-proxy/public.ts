@@ -1,6 +1,6 @@
 import { cleanProxySegments, proxyNotFound, proxyTargetUrl } from "./allowlist";
 
-const PUBLIC_ROOTS = new Set(["f", "pay", "unsubscribe", "webhooks"]);
+const PUBLIC_ROOTS = new Set(["f", "pay", "unsubscribe", "webhooks", "sms-policy"]);
 
 /**
  * Mail OAuth returns land on PUBLIC_BASE_URL. Only `/v1/mail/{provider}/callback`

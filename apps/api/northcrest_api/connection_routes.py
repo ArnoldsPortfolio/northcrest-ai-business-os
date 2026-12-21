@@ -189,7 +189,7 @@ def setup_status(request: Request) -> dict:
                 "Register your business and campaign for carrier approval (A2P 10DLC), or verify a toll-free number.",
                 "Add the project ID, API token, space name and signing key to Railway as the variables listed here.",
                 "Paste the two web addresses below into the number's messaging settings in SignalWire.",
-                "In Settings, Texting, enter the sending number and turn on the automatic texts you want.",
+                "In Settings, Phone & SMS, get a number or enter an existing sending number, then turn on the automatic texts you want.",
             ],
         },
         {
@@ -206,7 +206,7 @@ def setup_status(request: Request) -> dict:
                 "Use the same SignalWire number as texting (a number with voice turned on).",
                 "In SignalWire, open the number, and under Voice set the incoming call webhook (POST) to the first address below.",
                 "Set the call status callback to the second address below.",
-                "In Settings, Phone receptionist, enter the number calls should transfer to, set your open hours, and turn it on.",
+                "In Settings, Phone & SMS, open Phone receptionist, enter the number calls should transfer to, set your open hours, and turn it on.",
                 "Call the number from your own phone and check that the lead appears in Sales.",
             ],
         },
