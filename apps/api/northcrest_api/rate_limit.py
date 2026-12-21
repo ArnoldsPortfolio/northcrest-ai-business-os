@@ -1,4 +1,4 @@
-"""Login and password-reset rate limits. Postgres is the shared store; memory is the test fallback."""
+"""Login, password-reset, and signup rate limits. Postgres is the shared store; memory is the test fallback."""
 
 from __future__ import annotations
 
@@ -61,6 +61,8 @@ def _limit_keys(request: Request, bucket: str, identifier: str) -> list[str]:
     keys = [f"{bucket}:{client_ip(request)}:{identifier}"]
     if bucket == "login":
         keys.append(f"{bucket}:email:{identifier}")
+    if bucket == "signup":
+        keys.append(f"{bucket}:ip:{client_ip(request)}")
     return keys
 
 
@@ -76,6 +78,8 @@ def _limits(bucket: str) -> tuple[int, int]:
         return int(os.environ.get("AUTH_LOGIN_RATE_LIMIT", "8") or "8"), window
     if bucket == "forgot":
         return int(os.environ.get("AUTH_FORGOT_RATE_LIMIT", "5") or "5"), window
+    if bucket == "signup":
+        return int(os.environ.get("AUTH_SIGNUP_RATE_LIMIT", "5") or "5"), window
     if bucket == "feedback":
         return int(os.environ.get("FEEDBACK_RATE_LIMIT", "8") or "8"), window
     return int(os.environ.get("AUTH_RESET_RATE_LIMIT", "10") or "10"), window

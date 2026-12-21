@@ -67,6 +67,7 @@ class AssistantService:
         action_log=None,
         mail=None,
         home=None,
+        pilot=None,
     ) -> None:
         self._graph = graph
         self._threads = threads
@@ -93,6 +94,7 @@ class AssistantService:
         self._action_log = action_log
         self._mail = mail
         self._home = home
+        self._pilot = pilot
         self._last_actions: list[dict] = []
         self._last_confirm: dict | None = None
         self._invoice_confirmed = False
@@ -180,6 +182,7 @@ class AssistantService:
 
     def send(self, role: str, user_id: str, thread_id: str, text: str, modality: str, session_tenant_id: str = "") -> dict:
         self._require(role)
+        self._require_pilot()
         row = self._require_thread(user_id, thread_id)
         spec = self._known(row.agent_key)
         self._require_enabled(spec)
@@ -202,6 +205,7 @@ class AssistantService:
 
     def iter_live(self, role: str, user_id: str, thread_id: str, text: str, modality: str, edit_message_id: str | None = None) -> Iterator[str | dict]:
         self._require(role)
+        self._require_pilot()
         row = self._require_thread(user_id, thread_id)
         spec = self._known(row.agent_key)
         self._require_enabled(spec)
@@ -500,6 +504,11 @@ class AssistantService:
         if detail is None:
             return
         raise AssistantForbidden(detail)
+
+    def _require_pilot(self) -> None:
+        if self._pilot is None:
+            return
+        self._pilot.require_tokens()
 
     def _require_thread(self, user_id: str, thread_id: str) -> ThreadRecord:
         row = self._threads.get_thread(thread_id, user_id)

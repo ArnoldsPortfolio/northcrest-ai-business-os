@@ -166,7 +166,7 @@ export class ApiAssistantAdapter implements AssistantPort {
       body: JSON.stringify({ text, modality, edit_message_id: options.editMessageId }),
     });
     if (!response.ok || !response.body) {
-      throw new Error("The message was not sent.");
+      throw new Error(await streamFailure(response));
     }
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
@@ -206,6 +206,17 @@ export function mapStatus(body: StatusDto): AssistantStatus {
     openSuggestionCount: body.open_suggestion_count,
     assistantName: body.assistant_name,
   };
+}
+
+async function streamFailure(response: Response): Promise<string> {
+  const raw = await response.text();
+  try {
+    const parsed = JSON.parse(raw) as { detail?: unknown };
+    if (typeof parsed.detail === "string" && parsed.detail) return parsed.detail;
+  } catch {
+    // not JSON
+  }
+  return "The message was not sent.";
 }
 
 export function mapThread(body: ThreadDto): ThreadSummary {

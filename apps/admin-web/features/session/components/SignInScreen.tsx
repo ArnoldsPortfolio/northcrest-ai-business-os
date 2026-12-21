@@ -69,8 +69,11 @@ export function SignInScreen({
           <a href="/forgot-password" className="mt-4 block text-center text-sm underline">
             Forgot password?
           </a>
-          <a href="/get-started" className="mt-6 block text-center text-sm underline">
-            New company? Get started
+          <a href="/signup" className="mt-6 block text-center text-sm underline">
+            New company? Create account
+          </a>
+          <a href="/get-started" className="mt-3 block text-center text-sm underline">
+            Prefer we set it up? Get started
           </a>
           <p className="mt-10 text-sm text-muted">North Crest keeps each company's work separate.</p>
         </div>

@@ -7,6 +7,7 @@ import psycopg
 from fastapi import APIRouter, HTTPException, Request, Response
 from northcrest_adapters.email_smtp import SmtpMailer
 from northcrest_adapters.invite_mail import DeskInviteMail
+from northcrest_core.pilot import PilotCapExceeded
 from northcrest_db.session import tenant_connection
 from northcrest_db.team_store import InviteClaimStore, TeamStore
 from northcrest_team.errors import TeamConflict, TeamForbidden, TeamNotFound, TeamRejected
@@ -131,6 +132,8 @@ def _company(request: Request, action) -> dict:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except CheckViolation as exc:
         raise HTTPException(status_code=409, detail="This company needs at least one owner.") from exc
+    except PilotCapExceeded as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
     return jsonable(result)
 
 

@@ -17,6 +17,8 @@ from northcrest_assistant.errors import (
     VoiceUnavailable,
     VoiceUpstreamError,
 )
+from northcrest_core.pilot import PilotCapExceeded
+from northcrest_db.pilot_usage import PilotUsage, capped_mailer
 from northcrest_db.session import tenant_connection
 from northcrest_tenancy.binding import reject_body_tenant
 from pydantic import BaseModel
@@ -167,6 +169,11 @@ def stream_message(thread_id: str, body: MessageBody, request: Request) -> Strea
     user, database_url = _session(request)
     _guard(user.role)
     reject_body_tenant(body.model_dump(), user)
+    try:
+        with tenant_connection(database_url, user.tenant_id) as conn:
+            PilotUsage(conn).require_tokens()
+    except PilotCapExceeded as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
     return StreamingResponse(
         _events(database_url, user, checked, body.text, body.modality, body.edit_message_id),
         media_type="text/event-stream",
@@ -222,10 +229,14 @@ def confirm_outbound(body: OutboundBody, request: Request) -> dict:
     try:
         with tenant_connection(database_url, user.tenant_id) as conn:
             result = OwnerSend(ConsentRepository(conn), MessageRepository(conn)).confirm(user.role, body.channel, body.address, body.body, body.confirm)
+            if result.get("sent"):
+                _claim_outbound(conn, body.channel, True)
     except AssistantForbidden as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     except AssistantRejected as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except PilotCapExceeded as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
     return result
 
 
@@ -284,13 +295,16 @@ def _act(request: Request, action_id: str, action) -> dict:
     try:
         with tenant_connection(database_url, user.tenant_id) as conn:
             outbound = OwnerSend(ConsentRepository(conn), MessageRepository(conn))
-            return jsonable(action(ActionService(PostgresActionStore(conn), outbound, SmtpMailer.from_env(), PostgresActionLog(conn)), user))
+            mailer = capped_mailer(SmtpMailer.from_env(), conn)
+            return jsonable(action(ActionService(PostgresActionStore(conn), outbound, mailer, PostgresActionLog(conn)), user))
     except AssistantNotFound as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except AssistantForbidden as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     except AssistantRejected as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except PilotCapExceeded as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
 
 
 @router.get("/voice")
@@ -325,7 +339,7 @@ def _events(database_url: str, user, thread_id: str, text: str, modality: str, e
             for item in service.iter_live(user.role, user.user_id, thread_id, text, modality, edit_message_id):
                 yield _sse({"delta": item} if isinstance(item, str) else {"activity": item})
             yield _sse({"done": True, **service.live_payload()})
-    except (AssistantNotFound, AssistantForbidden, AssistantRejected) as exc:
+    except (AssistantNotFound, AssistantForbidden, AssistantRejected, PilotCapExceeded) as exc:
         yield _sse({"error": str(exc)})
 
 
@@ -347,6 +361,8 @@ def _call(request: Request, body: dict | None, action) -> dict:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     except AssistantRejected as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except PilotCapExceeded as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
     payload = jsonable(result)
     if not isinstance(payload, dict):
         raise HTTPException(status_code=500, detail="The Personal Assistant Agent returned an unexpected response")
@@ -402,6 +418,17 @@ def _thread_id(value: str) -> str:
         return str(UUID(value))
     except ValueError:
         raise HTTPException(status_code=404, detail="Thread not found") from None
+
+
+def _claim_outbound(conn, channel: str, confirmed: bool) -> None:
+    if not confirmed:
+        return
+    usage = PilotUsage(conn)
+    if channel == "email":
+        usage.claim_email()
+        return
+    if channel == "sms":
+        usage.claim_sms()
 
 
 def _speech_http(exc: Exception) -> HTTPException:

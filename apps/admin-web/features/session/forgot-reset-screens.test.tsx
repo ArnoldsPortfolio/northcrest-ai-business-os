@@ -21,8 +21,10 @@ describe("forgot and reset password screens", () => {
     );
     expect(html).toContain("Forgot password?");
     expect(html).toContain("/forgot-password");
+    expect(html).toContain("/signup");
+    expect(html).toContain("New company? Create account");
     expect(html).toContain("/get-started");
-    expect(html).toContain("New company? Get started");
+    expect(html).toContain("Prefer we set it up? Get started");
   });
 
   it("asks for an email and then shows the generic confirmation", () => {

@@ -41,5 +41,8 @@ def disconnect(conn: Connection, account_id: str) -> None:
 
 
 def send_reply(conn: Connection, thread: dict, body: str, base_url: str) -> str:
+    from northcrest_db.pilot_usage import PilotUsage
+
+    PilotUsage(conn).claim_email()
     provider = str(thread["account_provider"])
     return _pick(provider)[1].send_reply(conn, thread, body, config(provider, base_url))

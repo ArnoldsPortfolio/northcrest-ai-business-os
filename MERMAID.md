@@ -57,6 +57,12 @@ flowchart TD
   limit --> auth["apps/api/northcrest_api/auth.py issue_token"]
   auth --> fn["app_authenticate SQL"]
   fn --> cookie["nc_session cookie, Secure on HTTPS or production"]
+  signupPage["apps/admin-web/app/signup/page.tsx"] --> signupPost["POST /v1/auth/signup"]
+  signupPost --> signupLimit["apps/api/northcrest_api/rate_limit.py signup IP+email and IP caps"]
+  signupLimit --> signupCheck["apps/api/northcrest_api/signup.py SignupFields"]
+  signupCheck --> signupFn["app_self_signup SQL"]
+  signupFn --> signupStore["packages/db/northcrest_db/signup_store.py"]
+  signupStore --> cookie
   forgot["POST /v1/auth/forgot-password"] --> reset["apps/api/northcrest_api/password_reset.py"]
   reset --> hash["password_reset_tokens token_hash"]
   finish["POST /v1/auth/reset-password"] --> bump["users.session_version"]
@@ -67,7 +73,20 @@ flowchart TD
   desk --> pg[("Postgres RLS")]
 ```
 
-Confirmed by `tests/test_api.py`, `tests/test_postgres.py`, `tests/test_session_cookie.py`, `tests/test_auth_rate_limit.py`, `tests/test_password_reset.py`, and `tests/test_tenant_isolation.py`.
+Confirmed by `tests/test_api.py`, `tests/test_postgres.py`, `tests/test_session_cookie.py`, `tests/test_auth_rate_limit.py`, `tests/test_password_reset.py`, `tests/test_self_signup.py`, `tests/test_pilot_caps.py`, and `tests/test_tenant_isolation.py`.
+
+## Runtime: pilot caps
+
+```mermaid
+flowchart TD
+  chat["POST /v1/assistant/threads/{id}/messages or /stream"] --> tokens["packages/db/northcrest_db/pilot_usage.py require_tokens"]
+  tokens --> usage["model_usage totals"]
+  tokens --> quotas["tenant_quotas override or PILOT_* env"]
+  mail["campaign, invite, mailbox reply, chat email"] --> emailCap["PilotUsage.claim_email"]
+  sms["POST /v1/texting/threads/{id}/send"] --> smsCap["PilotUsage.claim_sms"]
+  admin["GET/PUT /v1/platform/quotas"] --> store["packages/db/northcrest_db/quota_store.py"]
+  store --> quotas
+```
 
 ## Runtime: desk feedback
 

@@ -8,6 +8,7 @@ from datetime import datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from northcrest_core.consent import ConsentGate, QuietHours
+from northcrest_core.pilot import PilotCapExceeded
 from northcrest_core.sms import SmsSendError
 
 from northcrest_sales.access import SalesAccess
@@ -65,13 +66,14 @@ def _clock(value: object, label: str) -> time:
 
 
 class TextingService:
-    def __init__(self, store, provider, now=None, base_url: str = "", notify=None) -> None:
+    def __init__(self, store, provider, now=None, base_url: str = "", notify=None, pilot=None) -> None:
         self._store = store
         self._notify = notify or (lambda title, body, href: None)
         self._provider = provider
         self._access = SalesAccess()
         self._now = now or (lambda: datetime.now(timezone.utc))
         self._base = base_url.rstrip("/")
+        self._pilot = pilot
 
     # access ---------------------------------------------------------------------------------
 
@@ -188,6 +190,8 @@ class TextingService:
         if not phone:
             raise SalesRejected("This person has no phone number on file")
         lead = self._store.lead_for_contact(contact_id)
+        if self._pilot is not None:
+            self._pilot.require_sms()
         result = self._queue(contact_id, lead["id"] if lead else None, phone, text, None, user_id)
         if result["status"] == "blocked":
             why = "They told us to stop texting." if result["reason"] == "suppressed" else "No texting consent is recorded for this person."
@@ -243,6 +247,12 @@ class TextingService:
 
     def _deliver(self, row: dict) -> str:
         settings, _ = self._setup()
+        if self._pilot is not None:
+            try:
+                self._pilot.claim_sms()
+            except PilotCapExceeded as exc:
+                self._store.update_sms(row["id"], {"status": "failed", "error": str(exc)[:300], "provider": self._provider.name})
+                return "failed"
         try:
             sent = self._provider.send(row["phone"], row["body"], settings["from_number"])
         except SmsSendError as exc:

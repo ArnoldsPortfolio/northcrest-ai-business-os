@@ -15,6 +15,7 @@ import psycopg
 from fastapi import APIRouter, Body, HTTPException, Request, Response
 from northcrest_adapters.meta_graph import MetaConfig, MetaError, fetch_lead, parse_leadgen, valid_meta_signature
 from northcrest_adapters.signalwire_sms import MockSms, SignalWireSms, valid_signalwire_signature
+from northcrest_core.pilot import PilotCapExceeded
 from northcrest_db.intake_store import (
     IntakeStore,
     resolve_lead_key,
@@ -54,7 +55,9 @@ def _dsn() -> str:
 def _services(conn, request: Request | None = None) -> tuple[IntakeService, TextingService]:
     store = IntakeStore(conn)
     notify = _notifier(conn)
-    return IntakeService(store, notify), TextingService(store, sms_provider(), base_url=_base_url(request), notify=notify)
+    from northcrest_db.pilot_usage import PilotUsage
+
+    return IntakeService(store, notify), TextingService(store, sms_provider(), base_url=_base_url(request), notify=notify, pilot=PilotUsage(conn))
 
 
 def _notifier(conn):
@@ -81,6 +84,8 @@ def _guard(call):
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     except SalesRejected as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except PilotCapExceeded as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
 
 
 def _run(request: Request, action) -> dict:

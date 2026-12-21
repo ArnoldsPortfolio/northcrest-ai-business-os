@@ -21,7 +21,9 @@ describe("owner-facing copy", () => {
       readAll(path.join(root, "components")),
       readFileSync(path.join(root, "sample.ts"), "utf8"),
       readFileSync(path.join(admin, "features/session/components/SignInScreen.tsx"), "utf8"),
+      readFileSync(path.join(admin, "features/session/components/SignUpScreen.tsx"), "utf8"),
       readFileSync(path.join(admin, "app/login/page.tsx"), "utf8"),
+      readFileSync(path.join(admin, "app/signup/page.tsx"), "utf8"),
       readFileSync(path.join(admin, "app/(desk)/onboarding/page.tsx"), "utf8"),
     ].join("\n");
     expect(source).not.toMatch(JARGON);

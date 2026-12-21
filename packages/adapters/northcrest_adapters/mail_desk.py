@@ -20,4 +20,7 @@ class PostgresMailDesk:
     def send(self, to: str, subject: str, body: str) -> None:
         if self._mailer is None:
             raise RuntimeError("email is not set up")
+        from northcrest_db.pilot_usage import PilotUsage
+
+        PilotUsage(self._conn).claim_email()
         self._mailer.send(to, subject, body)

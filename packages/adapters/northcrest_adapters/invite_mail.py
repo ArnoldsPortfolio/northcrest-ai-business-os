@@ -13,6 +13,7 @@ log = logging.getLogger(__name__)
 
 class DeskInviteMail:
     def __init__(self, conn: Connection, mailer: SmtpMailer | None, base_url: str) -> None:
+        self._conn = conn
         self._outbox = OutboxInviteMail(conn)
         self._mailer = mailer
         self._base = base_url.rstrip("/")
@@ -21,8 +22,14 @@ class DeskInviteMail:
         self._outbox.send_invite(letter)
         if self._mailer is None:
             return
+        from northcrest_core.pilot import PilotCapExceeded
+        from northcrest_db.pilot_usage import PilotUsage
+
         try:
+            PilotUsage(self._conn).claim_email()
             self._mailer.send(letter.email, f"Join {letter.company_name}", self._body(letter))
+        except PilotCapExceeded:
+            raise
         except Exception:
             log.exception("invite email failed")
 
