@@ -40,6 +40,7 @@ from northcrest_assistant.voices import (
     voice_name,
 )
 from northcrest_db.home_store import PostgresHome
+from northcrest_db.pilot_usage import PilotUsage, capped_mailer
 from northcrest_db.usage_store import PostgresModelUsage
 from northcrest_governance.documents import FileDocumentCatalog
 from northcrest_governance.service import GovernanceService
@@ -208,6 +209,7 @@ def build_assistant(conn: Connection, binding: ModelBinding | None = None) -> As
         action_log=PostgresActionLog(conn),
         mail=PostgresMailDesk(conn),
         home=PostgresHome(conn),
+        pilot=PilotUsage(conn),
     )
 
 
@@ -236,4 +238,5 @@ def _action_runner(conn):
     from northcrest_db.consent_records import ConsentRepository
     from northcrest_db.repositories import MessageRepository
 
-    return ActionService(PostgresActionStore(conn), OwnerSend(ConsentRepository(conn), MessageRepository(conn)), SmtpMailer.from_env(), PostgresActionLog(conn))
+    mailer = capped_mailer(SmtpMailer.from_env(), conn)
+    return ActionService(PostgresActionStore(conn), OwnerSend(ConsentRepository(conn), MessageRepository(conn)), mailer, PostgresActionLog(conn))

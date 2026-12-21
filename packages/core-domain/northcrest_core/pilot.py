@@ -1,0 +1,62 @@
+"""Pilot usage caps. Zero disables a cap. A tenant override wins over the env default."""
+
+import os
+
+DAILY_TOKEN_MESSAGE = "This company's pilot daily AI usage limit was reached. Try again tomorrow."
+MONTHLY_TOKEN_MESSAGE = "This company's pilot monthly AI usage limit was reached. Try again next month."
+MONTHLY_EMAIL_MESSAGE = "This company's pilot monthly email limit was reached."
+MONTHLY_SMS_MESSAGE = "This company's pilot monthly SMS limit was reached."
+
+_DEFAULTS = {
+    "daily_token_limit": ("PILOT_DAILY_TOKEN_LIMIT", 100_000),
+    "monthly_token_limit": ("PILOT_MONTHLY_TOKEN_LIMIT", 1_000_000),
+    "monthly_email_limit": ("PILOT_MONTHLY_EMAIL_LIMIT", 100),
+    "monthly_sms_limit": ("PILOT_MONTHLY_SMS_LIMIT", 50),
+}
+
+
+class PilotCapExceeded(Exception):
+    """The company has used its pilot allowance for this period."""
+
+    def __init__(self, detail: str) -> None:
+        super().__init__(detail)
+
+
+class PilotLimits:
+    def __init__(self, overrides: dict | None = None) -> None:
+        self._overrides = overrides or {}
+
+    def daily_tokens(self) -> int:
+        return self._resolved("daily_token_limit")
+
+    def monthly_tokens(self) -> int:
+        return self._resolved("monthly_token_limit")
+
+    def monthly_email(self) -> int:
+        return self._resolved("monthly_email_limit")
+
+    def monthly_sms(self) -> int:
+        return self._resolved("monthly_sms_limit")
+
+    def snapshot(self) -> dict:
+        return {
+            "daily_token_limit": self.daily_tokens(),
+            "monthly_token_limit": self.monthly_tokens(),
+            "monthly_email_limit": self.monthly_email(),
+            "monthly_sms_limit": self.monthly_sms(),
+        }
+
+    def _resolved(self, key: str) -> int:
+        override = self._overrides.get(key)
+        if override is not None:
+            return max(0, int(override))
+        name, default = _DEFAULTS[key]
+        return _env_limit(name, default)
+
+
+def _env_limit(name: str, default: int) -> int:
+    raw = os.environ.get(name, str(default)).strip()
+    try:
+        return max(0, int(raw or default))
+    except ValueError:
+        return default

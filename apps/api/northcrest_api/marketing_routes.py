@@ -8,7 +8,9 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from northcrest_adapters.email_smtp import SmtpMailer
 from northcrest_adapters.lead_writer import PostgresLeadWriter
+from northcrest_core.pilot import PilotCapExceeded
 from northcrest_db.marketing_store import FormsStore, MarketingStore
+from northcrest_db.pilot_usage import capped_mailer
 from northcrest_db.session import tenant_connection
 from northcrest_sales import marketing
 from psycopg.rows import dict_row
@@ -258,17 +260,19 @@ def send_test(campaign_id: str, request: Request) -> dict:
         cfg = store.settings()
         row = conn.execute("SELECT email FROM users WHERE id = %(id)s", {"id": user.user_id}).fetchone()
         token = _test_unsubscribe_token(store, str(row["email"])) if row is not None else ""
-    if campaign is None or row is None:
-        raise HTTPException(status_code=404, detail="Not found")
-    text = marketing.render_email(
-        campaign["body"], "", cfg["company"], cfg["mailing_address"] or "(add your mailing address)", f"{_base_url(request)}/v1/unsubscribe/{token}"
-    )
-    try:
-        mailer.send(str(row["email"]), f"[Test] {campaign['subject']}", text)
-    except Exception as exc:
-        log.exception("test campaign send failed")
-        raise HTTPException(status_code=502, detail="The test email did not go through.") from exc
-    return {"sent_to": str(row["email"])}
+        if campaign is None or row is None:
+            raise HTTPException(status_code=404, detail="Not found")
+        text = marketing.render_email(
+            campaign["body"], "", cfg["company"], cfg["mailing_address"] or "(add your mailing address)", f"{_base_url(request)}/v1/unsubscribe/{token}"
+        )
+        try:
+            capped_mailer(mailer, conn).send(str(row["email"]), f"[Test] {campaign['subject']}", text)
+        except PilotCapExceeded as exc:
+            raise HTTPException(status_code=429, detail=str(exc)) from exc
+        except Exception as exc:
+            log.exception("test campaign send failed")
+            raise HTTPException(status_code=502, detail="The test email did not go through.") from exc
+        return {"sent_to": str(row["email"])}
 
 
 @router.post("/v1/marketing/campaigns/{campaign_id}/send")
@@ -278,6 +282,7 @@ def send_campaign(campaign_id: str, request: Request) -> dict:
     mailer = _mailer()
     base = _base_url(request)
     sent = failed = 0
+    capped_hit = None
     with tenant_connection(_dsn(), user.tenant_id) as conn:
         store = MarketingStore(conn)
         cfg = store.settings()
@@ -289,20 +294,26 @@ def send_campaign(campaign_id: str, request: Request) -> dict:
         if campaign["status"] == "sent":
             raise HTTPException(status_code=409, detail="This campaign already went to everyone on the list.")
         batch = store.waiting(campaign["id"], marketing.MAX_BATCH)
+        capped = capped_mailer(mailer, conn)
         for person in batch:
             text = marketing.render_email(
                 campaign["body"], person["full_name"], cfg["company"], cfg["mailing_address"], f"{base}/v1/unsubscribe/{person['token']}"
             )
             try:
-                mailer.send(person["email"], campaign["subject"], text)
+                capped.send(person["email"], campaign["subject"], text)
                 store.record_send(campaign["id"], person["id"], True)
                 sent += 1
+            except PilotCapExceeded as exc:
+                capped_hit = exc
+                break
             except Exception:
                 log.exception("campaign send failed")
                 store.record_send(campaign["id"], person["id"], False)
                 failed += 1
         remaining = bool(store.waiting(campaign["id"], 1))
         store.finish_batch(campaign["id"], sent, failed, remaining)
+    if capped_hit is not None:
+        raise HTTPException(status_code=429, detail=str(capped_hit))
     return {"sent": sent, "failed": failed, "more_waiting": remaining}
 
 

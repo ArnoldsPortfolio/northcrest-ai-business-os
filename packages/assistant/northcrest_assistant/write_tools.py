@@ -175,7 +175,9 @@ def _email_me(mail, user_id: str, args: dict) -> dict:
         return {"sent": False, "reason": "There is no email address on the owner's account."}
     try:
         mail.send(to, fields["subject"], fields["body"])
-    except Exception:
+    except Exception as exc:
+        if exc.__class__.__name__ == "PilotCapExceeded":
+            return {"sent": False, "reason": str(exc)}
         return {"sent": False, "reason": "The email did not go through. Try again in a moment."}
     return {"sent": True, "to": to, "subject": fields["subject"]}
 

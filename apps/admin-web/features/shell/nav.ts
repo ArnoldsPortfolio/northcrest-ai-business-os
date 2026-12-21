@@ -3,6 +3,7 @@ import {
   CalendarRange,
   ClipboardList,
   Contact,
+  Gauge,
   Handshake,
   LayoutDashboard,
   type LucideIcon,
@@ -34,6 +35,7 @@ export const WORK_NAV: NavItem[] = [
   { href: "/customers", label: "Customers", icon: Contact },
   { href: "/marketing", label: "Marketing", icon: Megaphone },
   { href: "/applications", label: "Applications", icon: ClipboardList },
+  { href: "/quotas", label: "Quotas", icon: Gauge },
   { href: "/dispatch", label: "Calendar", icon: CalendarRange },
   { href: "/invoices", label: "Finance", icon: Receipt },
   { href: "/onboarding", label: "Onboarding", icon: Sparkles },
@@ -51,7 +53,7 @@ export function navForRole(role: string): { desk: NavItem[]; work: NavItem[] } {
   const hidden = new Set<string>([
     ...(hideMoney ? ["/invoices"] : []),
     ...(["owner", "dispatcher", "platform_admin"].includes(role) ? [] : ["/marketing"]),
-    ...(role === "platform_admin" ? [] : ["/applications"]),
+    ...(role === "platform_admin" ? [] : ["/applications", "/quotas"]),
   ]);
   const work = WORK_NAV.filter((item) => !hidden.has(item.href));
   return { desk: DESK_NAV, work };

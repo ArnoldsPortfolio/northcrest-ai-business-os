@@ -18,7 +18,7 @@ import {
 const FIELD = "min-h-11 w-full rounded-xl border border-line bg-[var(--card)] px-3 text-base";
 const LABEL = "block space-y-1.5 text-sm font-medium";
 
-/** The public page where a new company tells us what we need to set up their system. Nothing is created until we review it. */
+/** The public page where a new company can create an account now, or send details for us to set up. */
 export function GetStartedScreen() {
   const [fields, setFields] = useState<ApplicationFields>(blankApplication);
   const [error, setError] = useState("");
@@ -53,6 +53,9 @@ export function GetStartedScreen() {
           We will read what you sent and email {fields.email.trim()} to set up your system. Nothing is charged and no account is created
           until we talk.
         </p>
+        <Link href="/signup" className="text-sm underline">
+          Create an account now
+        </Link>
         <Link href="/login" className="text-sm underline">
           Already have an account? Sign in
         </Link>
@@ -65,7 +68,16 @@ export function GetStartedScreen() {
       <header className="space-y-2">
         <h1 className="display text-4xl">Get started</h1>
         <p className="text-base text-muted">
-          Tell us about your company. We use this to set up your system, then we email you. It takes about two minutes.
+          Create your account now and open your workspace, or tell us about your company and we will set it up.
+        </p>
+        <p>
+          <Link href="/signup" className="text-sm underline">
+            Create account
+          </Link>
+          {" · "}
+          <Link href="/login" className="text-sm underline">
+            Sign in
+          </Link>
         </p>
       </header>
       <form onSubmit={(event) => void submit(event)} className="space-y-5" noValidate>
@@ -187,6 +199,9 @@ export function GetStartedScreen() {
           {pending ? "Sending…" : "Send"}
         </button>
         <p className="text-xs text-muted">We only use this to set up your system and contact you about it.</p>
+        <Link href="/signup" className="block text-center text-sm underline">
+          Create account instead
+        </Link>
         <Link href="/login" className="block text-center text-sm underline">
           Already have an account? Sign in
         </Link>

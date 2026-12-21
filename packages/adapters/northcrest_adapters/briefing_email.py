@@ -70,7 +70,11 @@ def send_unsent(conn: Connection, mailer, now: datetime) -> int:
         if not to:
             break
         try:
+            from northcrest_db.pilot_usage import PilotUsage
+
+            usage = PilotUsage(conn)
             for address in to:
+                usage.claim_email()
                 mailer.send(address, subject(str(briefing["kind"])), message(briefing))
         except Exception:
             logger.exception("briefing email failed")

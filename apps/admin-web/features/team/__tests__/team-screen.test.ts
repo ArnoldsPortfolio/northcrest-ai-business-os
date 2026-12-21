@@ -71,6 +71,8 @@ describe("team screen", () => {
     expect(navForRole("technician").work.some((item) => item.href === "/invoices")).toBe(false);
     expect(navForRole("owner").work.some((item) => item.href === "/applications")).toBe(false);
     expect(navForRole("platform_admin").work.some((item) => item.href === "/applications")).toBe(true);
+    expect(navForRole("owner").work.some((item) => item.href === "/quotas")).toBe(false);
+    expect(navForRole("platform_admin").work.some((item) => item.href === "/quotas")).toBe(true);
     expect(navForRole("owner").work.some((item) => item.href === "/invoices")).toBe(true);
   });
 

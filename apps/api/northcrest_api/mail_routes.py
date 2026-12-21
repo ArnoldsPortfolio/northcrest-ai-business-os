@@ -5,6 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from northcrest_adapters.gmail import GmailError
+from northcrest_core.pilot import PilotCapExceeded
 from northcrest_db.mail_analytics import MailAnalytics
 from northcrest_db.mail_category import suggested_reply
 from northcrest_db.mail_extras import MailExtras
@@ -368,6 +369,8 @@ def _run(request: Request, action) -> dict:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except MailRejected as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except PilotCapExceeded as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
     except GmailError as exc:
         raise HTTPException(status_code=409 if exc.reconnect else 502, detail=str(exc)) from exc
     payload = jsonable(result)

@@ -3,6 +3,7 @@
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request
+from northcrest_db.quota_store import QuotaRejected, TenantQuotaStore
 from northcrest_workflows.errors import WorkflowForbidden, WorkflowNotFound, WorkflowRejected
 from northcrest_workflows.service import grant_module, platform_admin
 from pydantic import BaseModel
@@ -14,6 +15,13 @@ router = APIRouter(prefix="/v1/platform", tags=["platform"])
 
 class ModuleBody(BaseModel):
     enabled: bool
+
+
+class QuotaBody(BaseModel):
+    daily_token_limit: int | None = None
+    monthly_token_limit: int | None = None
+    monthly_email_limit: int | None = None
+    monthly_sms_limit: int | None = None
 
 
 @router.put("/workflow-modules/{tenant_id}/{module_key}", summary="Enable or disable one module for a tenant")
@@ -30,6 +38,32 @@ def set_module(tenant_id: str, module_key: str, body: ModuleBody, request: Reque
     except WorkflowRejected as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return jsonable(result)
+
+
+@router.get("/quotas")
+def list_quotas(request: Request) -> dict:
+    store = _quota_store(request)
+    return jsonable({"companies": store.listing()})
+
+
+@router.put("/quotas/{tenant_id}")
+def save_quota(tenant_id: str, body: QuotaBody, request: Request) -> dict:
+    store = _quota_store(request)
+    try:
+        return jsonable(store.save(_uuid(tenant_id), body.model_dump()))
+    except LookupError:
+        raise HTTPException(status_code=404, detail="Not found") from None
+    except QuotaRejected as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+def _quota_store(request: Request) -> TenantQuotaStore:
+    user, settings = _session(request)
+    try:
+        platform_admin(user.role)
+    except WorkflowForbidden as exc:
+        raise HTTPException(status_code=403, detail="Only the platform admin can change company quotas") from exc
+    return TenantQuotaStore(settings.platform_url)
 
 
 def _session(request: Request):

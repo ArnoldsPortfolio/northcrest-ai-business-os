@@ -3,6 +3,8 @@
 import logging
 from datetime import datetime, timezone
 
+from northcrest_core.pilot import PilotCapExceeded
+
 from northcrest_assistant.actions import clean, details, meeting_end, payload_hash, summary
 from northcrest_assistant.errors import AssistantForbidden, AssistantNotFound, AssistantRejected
 from northcrest_assistant.permissions import CARD_POLICIES
@@ -54,6 +56,8 @@ class ActionService:
             status = "done"
         except AssistantRejected as exc:
             note, status = str(exc), "failed"
+        except PilotCapExceeded:
+            raise
         except Exception:
             logger.exception("assistant action failed kind=%s", row["kind"])
             note, status = "That did not go through. Nothing was changed.", "failed"
