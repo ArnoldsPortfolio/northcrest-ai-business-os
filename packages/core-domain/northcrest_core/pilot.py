@@ -1,6 +1,8 @@
-"""Pilot usage caps. Zero disables a cap. A tenant override wins over the env default."""
+"""Usage caps. Zero disables a cap. A tenant override wins over the plan default."""
 
 import os
+
+from northcrest_core.entitlements import DEFAULT_TIER, PlanCatalog
 
 DAILY_TOKEN_MESSAGE = "This company's pilot daily AI usage limit was reached. Try again tomorrow."
 MONTHLY_TOKEN_MESSAGE = "This company's pilot monthly AI usage limit was reached. Try again next month."
@@ -16,15 +18,16 @@ _DEFAULTS = {
 
 
 class PilotCapExceeded(Exception):
-    """The company has used its pilot allowance for this period."""
+    """The company has used its allowance for this period."""
 
     def __init__(self, detail: str) -> None:
         super().__init__(detail)
 
 
 class PilotLimits:
-    def __init__(self, overrides: dict | None = None) -> None:
+    def __init__(self, overrides: dict | None = None, plan_tier: str = DEFAULT_TIER) -> None:
         self._overrides = overrides or {}
+        self._plan_tier = plan_tier or DEFAULT_TIER
 
     def daily_tokens(self) -> int:
         return self._resolved("daily_token_limit")
@@ -50,6 +53,12 @@ class PilotLimits:
         override = self._overrides.get(key)
         if override is not None:
             return max(0, int(override))
+        return self._plan_default(key)
+
+    def _plan_default(self, key: str) -> int:
+        plan = PlanCatalog().plan(self._plan_tier)
+        if plan.limits is not None:
+            return int(plan.limits[key])
         name, default = _DEFAULTS[key]
         return _env_limit(name, default)
 

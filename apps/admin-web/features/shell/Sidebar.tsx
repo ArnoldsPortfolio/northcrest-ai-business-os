@@ -13,7 +13,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Fragment, useEffect, useState } from "react";
 import { onDeskNav } from "./desk-nav";
-import { AGENT_APPROVALS, DESK_NAV, HOME_HREF, type NavItem, isActive, navForRole } from "./nav";
+import { AGENT_APPROVALS, HOME_HREF, type NavItem, isActive, navForRole } from "./nav";
 import { readAgentsOpen, readCollapsed, writeAgentsOpen, writeCollapsed } from "./sidebar-preference";
 
 const NARROW = "(max-width: 767px)";
@@ -207,8 +207,9 @@ export function Sidebar() {
   const pathname = usePathname();
   const voice = useVoiceHost();
   const { session } = useSession();
-  const canTalk = canUseAssistant(session.role);
-  const workNav = navForRole(session.role).work;
+  const canTalk = canUseAssistant(session.role) && session.features.assistant !== false;
+  const nav = navForRole(session.role, session.features);
+  const workNav = nav.work;
   const [collapsed, setCollapsed] = useState(true);
   const [ready, setReady] = useState(false);
   const [phoneOpen, setPhoneOpen] = useState(false);
@@ -311,7 +312,7 @@ export function Sidebar() {
         <nav aria-label="Primary" className="min-h-0 flex-1 overflow-y-auto">
           <NavGroup
             title="Desk"
-            items={DESK_NAV}
+            items={nav.desk}
             pathname={pathname}
             phoneOpen={phoneOpen}
             collapsed={collapsed}
