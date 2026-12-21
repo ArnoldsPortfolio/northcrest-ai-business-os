@@ -493,6 +493,15 @@ function route(path: string): unknown | undefined {
   if (clean === "/v1/insights/vendors") return { items: vendors };
   if (clean === "/v1/feedback") return { items: [], scope: "company" };
   if (clean === "/v1/admin/observability") return observabilityFixture;
+  if (clean === "/v1/subscription")
+    return {
+      plan_tier: "tier_3",
+      subscription_status: "active",
+      stripe_customer: true,
+      can_checkout: false,
+      stripe_configured: false,
+      prices_configured: { tier_1: false, tier_2: false, tier_3: false },
+    };
   if (clean === "/v1/automation/settings")
     return {
       timezone: "America/Los_Angeles",
@@ -526,6 +535,7 @@ function mutate(path: string, init: RequestInit): unknown | undefined {
   }
   if (path === "/v1/simulator/leads") return { tier: "A", score: 82 };
   if (path === "/v1/automation/settings") return { message: "Automation schedule saved", ...body };
+  if (path === "/v1/subscription/checkout" || path === "/v1/subscription/portal") return { url: "https://billing.stripe.test/session" };
   if (path === "/v1/team/channels") return { id: "ch-new", slug: "night-crew", name: String(body.name ?? "Night crew"), kind: "custom" };
   if (/^\/v1\/team\/threads\/(channel|customer|job)\/[^/]+\/messages$/.test(path)) {
     return {
