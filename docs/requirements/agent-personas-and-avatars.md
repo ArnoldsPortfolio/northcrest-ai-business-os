@@ -11,7 +11,7 @@ Every North Crest OS agent has two things:
 1. A personality profile that shapes how it talks and behaves.
 2. Its own avatar.
 
-This covers the Voice Receptionist, the Personal Assistant Agent, the Sales Follow-up Agent, and any agent added later. The tenant owner tunes each personality. A dispatcher, a technician, and a platform admin do not.
+This covers the Personal Assistant Agent, the Sales Follow-up Agent, and any agent added later. The phone receptionist is configured in Settings and is not a desk personality or orb. The tenant owner tunes each desk personality. A dispatcher, a technician, and a platform admin do not.
 
 ## Personality
 
@@ -53,7 +53,9 @@ Empty config means the product default below. Reset puts that one agent back on 
 
 Sample lines use fictional people. A live dollar amount, a time, and a slot still come from the tool result. The sales sample is sent only when the send port has a grant for that channel.
 
-#### Voice Receptionist
+#### Voice Receptionist (removed from the desk)
+
+This profile is not offered as a desk chat. The phone receptionist stays on `VoiceService` and Settings → Phone receptionist. The old default is recorded below so a later change does not invent it again.
 
 Role summary: warm, efficient front desk.
 
@@ -130,11 +132,10 @@ Accents and symbols, same date:
 
 | Agent | Accent | Symbol |
 |---|---|---|
-| Voice Receptionist | Soft amber and gold | Headset or phone |
 | Personal Assistant Agent | Cool blue | Compass or star |
 | Sales Follow-up Agent | Coral and orange | Target or arrow |
 
-The desk draws these from static files named `receptionist-orb.svg`, `assistant-orb.svg`, and `sales-orb.svg`. The files are hand-drawn vectors, not a photo.
+The desk draws these from static files named `assistant-orb.svg` and `sales-orb.svg`. The files are hand-drawn vectors, not a photo. The Voice Receptionist orb is not on the desk.
 
 Depth, same date. The orb is not a flat circle. It has an inner highlight, a bright spot at the top left, a soft outer halo in the accent color, and a soft shadow under the orb, shifted down, so it reads as sitting above the frosted glass. The shadow is a gradient. At most one blur is allowed. A stack of filters is not.
 
@@ -158,7 +159,7 @@ C. Monogram glass badges. An italic serif initial (R, A, S) on a frosted disc wi
 
 Arnold cancelled the node canvas on this date. It was too complex for owners. It is out of the product plan. The code is still in the tree. This change does not delete it. A later pass removes it. The list is under Deprecated components.
 
-The agent orbs are the main UI for agents. The three orbs are the Voice Receptionist, the Personal Assistant Agent, and the Sales Follow-up Agent. Tapping an orb opens a simple panel for that agent. The owner sets the tone there. The panel offers three presets — warmer, more formal, more casual — or a short descriptor. The choice is stored on that agent's personality profile. Warmer raises energy and warmth. More formal raises formality. More casual lowers formality. The short descriptor is the role summary. The panel cannot turn off consent, safety, or the imported-contact rule.
+The agent orbs are the main UI for agents. The desk orbs are the Personal Assistant Agent and the Sales Follow-up Agent. There is no Voice Receptionist orb. Tapping an orb opens a simple panel for that agent. The owner sets the tone there. The panel offers three presets — warmer, more formal, more casual — or a short descriptor. The choice is stored on that agent's personality profile. Warmer raises energy and warmth. More formal raises formality. More casual lowers formality. The short descriptor is the role summary. The panel cannot turn off consent, safety, or the imported-contact rule.
 
 Activity monitoring is a compact status strip and a short feed. The strip shows which agent is running and the action it is on now. The feed lists recent agent actions. There is no graph.
 

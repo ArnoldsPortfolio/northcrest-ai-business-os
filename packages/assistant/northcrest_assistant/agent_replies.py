@@ -22,8 +22,6 @@ def system_for(spec: AgentSpec, personality: str) -> str:
 
 def offline_reply(spec: AgentSpec, user_text: str, fleet: dict) -> str:
     asked = (user_text or "").strip()
-    if spec.key == "cs-voice-receptionist":
-        return _receptionist(asked, fleet)
     if spec.key == "sales-lead-follow-up":
         return _sales(asked, fleet)
     if spec.key == PERSONAL_KEY:
@@ -65,23 +63,6 @@ def merge_draft(proposed: dict | None, reply: str) -> dict | None:
     return {"channel": channel, "body": found["body"]}
 
 
-def _receptionist(asked: str, fleet: dict) -> str:
-    lines = ["This is Alex, the Voice Receptionist."]
-    if _role_play(asked):
-        lines.append("Thanks for calling. How can I help today? I will not place a real call from this chat.")
-    appointments = fleet.get("appointments") or []
-    activity = [row for row in fleet.get("activity") or [] if _front_desk(row)]
-    if not appointments and not activity:
-        lines.append("No calls or messages are stored on this desk yet.")
-    else:
-        lines.append(f"Appointments on file: {len(appointments)}. Recent front-desk notes: {len(activity)}.")
-        for row in activity[:3]:
-            lines.append(str(row.get("summary") or row.get("actor_name") or "A note"))
-    if outbound_draft(asked):
-        lines.append("I can draft a message. It does not go out until you confirm, and only with consent on that channel.")
-    return " ".join(lines)
-
-
 def _sales(asked: str, fleet: dict) -> str:
     leads = fleet.get("leads") or []
     quotes = fleet.get("quotes") or []
@@ -103,13 +84,3 @@ def _default(spec: AgentSpec, asked: str, fleet: dict) -> str:
     if asked:
         return f"{line} You asked: {asked[:160]}"
     return line
-
-
-def _role_play(text: str) -> bool:
-    lowered = text.lower()
-    return "role-play" in lowered or "role play" in lowered or "caller" in lowered
-
-
-def _front_desk(row: dict) -> bool:
-    blob = f"{row.get('actor_name') or ''} {row.get('summary') or ''}".lower()
-    return any(word in blob for word in ("call", "message", "sms", "receptionist", "follow-up"))

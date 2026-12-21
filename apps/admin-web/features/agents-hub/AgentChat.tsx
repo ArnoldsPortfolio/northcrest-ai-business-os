@@ -21,18 +21,14 @@ import type { AssistantMessage } from "@/features/assistant/types";
 import { oneReply, visibleMessages } from "@/features/assistant/view-models";
 import { useSession } from "@/features/shell/session-context";
 import { usePorts } from "@/lib/ports";
-import { ChevronLeft, Settings } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ReceptionistSettings } from "./ReceptionistSettings";
 import { SendConfirm } from "./SendConfirm";
 import { hubAgent } from "./agents";
 import { agentChips } from "./chips";
 import { type OutboundDraft, draftFromReply } from "./drafts";
 import { type DepartmentGate, canEnableDepartment, readDepartmentGate } from "./open-chat";
-import type { Personality, TonePreset } from "./types";
-
-const RECEPTIONIST = "cs-voice-receptionist";
 
 function isDepartment(gate: DepartmentGate | "open" | "loading" | null): gate is DepartmentGate {
   return typeof gate === "object" && gate !== null;
@@ -40,18 +36,14 @@ function isDepartment(gate: DepartmentGate | "open" | "loading" | null): gate is
 
 export function AgentChat({ agentKey }: { agentKey: string }) {
   const { session } = useSession();
-  const { assistant, voice, hub } = usePorts();
+  const { assistant, voice } = usePorts();
   const allowed = canUseAssistant(session.role);
   const known = hubAgent(agentKey);
   const orb = orbForAgentKey(agentKey) ?? "assistant";
-  const receptionist = agentKey === RECEPTIONIST;
   const [label, setLabel] = useState(known?.title ?? "");
   const [gate, setGate] = useState<DepartmentGate | null | "open" | "loading">("loading");
   const [phase, setPhase] = useState<ListenPhase>("off");
-  const [settings, setSettings] = useState(false);
-  const [profile, setProfile] = useState<Personality | null>(null);
   const [toneError, setToneError] = useState("");
-  const [tonePending, setTonePending] = useState(false);
   const [sendDraft, setSendDraft] = useState<OutboundDraft | null>(null);
   const [otherCue, setOtherCue] = useState(0);
   const [enabling, setEnabling] = useState(false);
@@ -103,34 +95,6 @@ export function AgentChat({ agentKey }: { agentKey: string }) {
     };
   }, [agentKey, allowed, assistant]);
 
-  useEffect(() => {
-    if (!settings) return;
-    let cancelled = false;
-    hub
-      .personality(agentKey)
-      .then((next) => {
-        if (!cancelled) setProfile(next);
-      })
-      .catch(() => {
-        if (!cancelled) setToneError("This personality could not be loaded.");
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [settings, agentKey, hub]);
-
-  async function save(choice: { preset: TonePreset } | { roleSummary: string }) {
-    setToneError("");
-    setTonePending(true);
-    try {
-      setProfile(await hub.savePersonality(agentKey, choice));
-    } catch {
-      setToneError("That tone was not saved.");
-    } finally {
-      setTonePending(false);
-    }
-  }
-
   async function turnOn(department: DepartmentGate) {
     setEnabling(true);
     setToneError("");
@@ -168,7 +132,6 @@ export function AgentChat({ agentKey }: { agentKey: string }) {
 
   const orbState = orbStateFrom(phase === "listening", speaker.speaking);
   const title = label || known?.title || "Desk agent";
-  const agent = known ?? { key: agentKey, orb, title, blurb: "Desk agent." };
   const off = isDepartment(gate) && !gate.enabled;
   const status = off ? "Turned off" : "On the desk";
   const liveDraft = thread.outboundDraft ?? null;
@@ -193,31 +156,8 @@ export function AgentChat({ agentKey }: { agentKey: string }) {
           <h1 className="sr-only">{title}</h1>
           <p className="text-sm text-muted">{status}</p>
         </div>
-        <div className="flex justify-end">
-          {receptionist ? (
-            <button
-              type="button"
-              className="flex items-center gap-1 rounded-full border border-ink/15 px-3 py-1 text-sm"
-              onClick={() => setSettings(true)}
-            >
-              <Settings size={16} aria-hidden /> Settings
-            </button>
-          ) : null}
-        </div>
+        <div />
       </header>
-      {receptionist ? (
-        <ReceptionistSettings
-          open={settings}
-          agent={agent}
-          profile={profile}
-          canEdit={session.role === "owner"}
-          pending={tonePending}
-          error={toneError}
-          onPreset={(preset) => void save({ preset })}
-          onDescribe={(roleSummary) => void save({ roleSummary })}
-          onClose={() => setSettings(false)}
-        />
-      ) : null}
       <div className="mt-4 flex-1 space-y-3">
         {gate === "loading" || thread.loading ? <p className="text-sm text-muted">Opening this chat.</p> : null}
         {isDepartment(gate) && !gate.enabled ? (

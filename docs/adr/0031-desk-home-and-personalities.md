@@ -15,6 +15,10 @@ Arnold approved the Juice Lab travel-chat reference as the desk home, and cancel
 - A personality row is per tenant and agent key. An empty row means the product default. Warmer raises warmth. More formal and more casual move formality. A short descriptor is the role summary. Only an owner can write. The saved note is quoted into the assistant prompt after the constitution and does not override consent or safety.
 - The desk shell uses the dark graphite glass tokens. Motion is transform and opacity, and it stops when the person asks for reduced motion.
 
+## Amendment
+
+The Voice Receptionist desk orb and chat persona (`cs-voice-receptionist`) are not on the owner desk. The owner talks to the Personal Assistant inside the desk. Sales Follow-up remains a desk agent. The phone receptionist (`VoiceService`, voice routes, voice settings, call logs, and Settings → Phone receptionist) is unchanged and is not a desk chat.
+
 ## Options considered
 
 - Keep Command Center as the page after login. The approved home is the assistant chat.

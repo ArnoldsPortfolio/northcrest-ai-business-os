@@ -5,7 +5,7 @@ import { ErrorState } from "@/components/states";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AgentsDesk } from "@/features/agents-desk/AgentsDesk";
-import { chatHref } from "@/features/agents-hub/chips";
+import { chatHref, hiddenChat } from "@/features/agents-hub/chips";
 import { canUseAssistant } from "@/features/assistant/access";
 import { AgentDrawer } from "@/features/metrics/components/AgentDrawer";
 import { AgentTable } from "@/features/metrics/components/AgentTable";
@@ -19,7 +19,6 @@ const CATALOG_KEYS = new Set([
   "personal-assistant",
   "customer-service",
   "cs-follow-up",
-  "cs-voice-receptionist",
   "cs-reviews",
   "marketing",
   "mkt-content",
@@ -44,12 +43,13 @@ function AgentsView() {
   const router = useRouter();
   const { session } = useSession();
   const query = params.get("agent");
-  const hubKeys = new Set(["personal-assistant", "cs-voice-receptionist", "sales-lead-follow-up"]);
+  const hubKeys = new Set(["personal-assistant", "sales-lead-follow-up"]);
+  const retired = Boolean(query && hiddenChat(query));
   const deskKey = query && CATALOG_KEYS.has(query) && !hubKeys.has(query) ? query : null;
-  const goesHome = canUseAssistant(session.role) && !query;
+  const goesHome = canUseAssistant(session.role) && (!query || retired);
   useEffect(() => {
     if (!canUseAssistant(session.role)) return;
-    if (!query) {
+    if (!query || hiddenChat(query)) {
       router.replace("/");
       return;
     }
