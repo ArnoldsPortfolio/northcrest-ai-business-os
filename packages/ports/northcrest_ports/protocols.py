@@ -27,6 +27,22 @@ class SmsPort(Protocol):
     def send(self, command: SendMessage) -> dict: ...
 
 
+class NumberProvisioningPort(Protocol):
+    live: bool
+
+    def search(self, number_type: str, area_code: str) -> list[dict]: ...
+
+    def purchase(self, phone_number: str, webhooks: dict[str, str]) -> dict: ...
+
+
+class ComplianceRegistrationPort(Protocol):
+    live: bool
+
+    def submit(self, payload: dict) -> dict: ...
+
+    def refresh(self, brand_id: str, campaign_id: str, number_sid: str, number_type: str) -> dict: ...
+
+
 class ConsentPort(Protocol):
     def allows(self, channel: str, phone: str) -> dict: ...
 

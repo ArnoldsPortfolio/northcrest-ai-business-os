@@ -24,6 +24,9 @@ describe("public desk proxy allowlist", () => {
     expect(allow.target("http://127.0.0.1:8000", ["v1", "webhooks", "signalwire", "sms"], "")).toBe(
       "http://127.0.0.1:8000/v1/webhooks/signalwire/sms",
     );
+    expect(allow.target("http://127.0.0.1:8000", ["v1", "sms-policy", "summit-peak-ab12cd"], "")).toBe(
+      "http://127.0.0.1:8000/v1/sms-policy/summit-peak-ab12cd",
+    );
   });
 
   it("forwards mail OAuth callbacks with the query string", () => {

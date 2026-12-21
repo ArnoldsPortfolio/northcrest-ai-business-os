@@ -53,7 +53,7 @@ const ALL: Array<TourStep & { roles?: string[] }> = [
     id: "phone",
     title: "Phone receptionist",
     text: "Turn on the receptionist so missed calls turn into leads. Urgent calls ring you.",
-    href: "/settings/voice",
+    href: "/settings/phone-sms",
     cta: "Open phone settings",
     roles: ["owner"],
   },

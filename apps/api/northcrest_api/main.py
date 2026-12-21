@@ -68,6 +68,7 @@ from northcrest_api.rate_limit import clear as clear_rate_limit
 from northcrest_api.rate_limit import normalize_email, record_failure, reject_if_blocked
 from northcrest_api.sales_routes import router as sales_router
 from northcrest_api.serialize import jsonable
+from northcrest_api.sms_onboarding_routes import router as sms_onboarding_router
 from northcrest_api.spend_routes import router as spend_router
 from northcrest_api.team_channel_routes import router as team_channel_router
 from northcrest_api.team_routes import router as team_router
@@ -111,6 +112,7 @@ app.include_router(spend_router)
 app.include_router(insights_router)
 app.include_router(import_router)
 app.include_router(intake_router)
+app.include_router(sms_onboarding_router)
 app.include_router(bank_feed_router)
 app.include_router(connection_router)
 app.include_router(connector_router)

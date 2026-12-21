@@ -398,6 +398,41 @@ const textingStatus = {
   fields: ["first_name", "company"],
 };
 
+const smsOnboarding = {
+  number_type: null,
+  preferred_area_code: "",
+  provisioned_phone_number: "",
+  legal_business_name: "",
+  ein_last4: "",
+  business_address: "",
+  website_url: "",
+  contact_name: "",
+  contact_email: "",
+  contact_phone: "",
+  opt_in_slug: "",
+  hosted_policy_url: "",
+  registration_status: "not_started",
+  registration_label: "Not started",
+  rejection_reason: "",
+  live_provisioning: false,
+  provisioner_live: false,
+  webhooks: {
+    sms_url: "https://example.test/v1/webhooks/signalwire/sms",
+    voice_url: "https://example.test/v1/webhooks/signalwire/voice",
+    status_url: "https://example.test/v1/webhooks/signalwire/status",
+  },
+};
+
+const smsAvailable = {
+  items: [
+    { phone_number: "+18335550101", friendly_name: "(833) 555-0101", number_type: "toll_free", region: "" },
+    { phone_number: "+18335550102", friendly_name: "(833) 555-0102", number_type: "toll_free", region: "" },
+  ],
+  live: false,
+  number_type: "toll_free",
+  area_code: "",
+};
+
 const setupStatus = {
   items: [
     {
@@ -481,6 +516,8 @@ function route(path: string): unknown | undefined {
     return { provider: "mock", live: false, devices: 0, note: "No push provider is connected yet, so notifications are only recorded." };
   if (clean === "/v1/texting/status") return textingStatus;
   if (clean === "/v1/texting/threads") return { items: [] };
+  if (clean === "/v1/settings/texting/onboarding") return smsOnboarding;
+  if (clean === "/v1/settings/texting/numbers/available") return smsAvailable;
   if (clean === "/v1/invoices") return { items: invoices };
   if (clean === "/v1/dashboard") return { leads: inboxLeads };
   if (clean === "/v1/team") return team;

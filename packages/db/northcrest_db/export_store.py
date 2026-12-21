@@ -24,10 +24,11 @@ EXPORT_TABLES = (
     "marketing_subscribers",
     "email_campaigns",
     "product_feedback",
+    "tenant_sms_onboarding",
 )
 
 # Columns that are internal or work like a password: never exported.
-_HIDDEN = re.compile(r"(^tenant_id$|^search_vector$|token|secret|embedding|_hash$|^password)")
+_HIDDEN = re.compile(r"(^tenant_id$|^search_vector$|token|secret|embedding|_hash$|^password|ein_sealed)")
 
 
 def safe_cell(value) -> str:
