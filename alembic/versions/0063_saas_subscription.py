@@ -1,13 +1,13 @@
 """Subscription status on the company plan, and a ledger of Stripe event ids.
 
-Revision ID: 0062_saas_subscription
-Revises: 0061_observability_logs
+Revision ID: 0063_saas_subscription
+Revises: 0062_tenant_sms_onboarding
 """
 
 from alembic import op
 
-revision = "0062_saas_subscription"
-down_revision = "0061_observability_logs"
+revision = "0063_saas_subscription"
+down_revision = "0062_tenant_sms_onboarding"
 branch_labels = None
 depends_on = None
 

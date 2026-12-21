@@ -614,7 +614,33 @@ flowchart TD
   policy --> shown["/docs, /redoc, /openapi.json when ENABLE_API_DOCS is true and NORTHCREST_ENV is local, dev, or development"]
 ```
 
-`GET /health` and `GET /api/health` return `{ok, version}`. Confirmed by `tests/test_public_surface.py` and `apps/admin-web/features/desk-health/__tests__/status.test.ts`. The proxy returns 404 for `/docs`, `/redoc`, and `/openapi.json` without calling the API. Confirmed by `apps/admin-web/features/desk-proxy/__tests__/allowlist.test.ts`. Public form, pay, unsubscribe and webhook paths keep `X-SignalWire-Signature` and the raw body. Mail OAuth callbacks `/v1/mail/gmail/callback` and `/v1/mail/outlook/callback`, connector OAuth callbacks `/v1/connections/{hubspot,salesforce,jobber,quickbooks}/callback`, and `/v1/bank-feed/callback` are forwarded with the query string; staff mail, connection, and bank-feed paths stay 404. Confirmed by `apps/admin-web/features/desk-proxy/__tests__/public.test.ts`. Docs stay unmounted unless `ENABLE_API_DOCS` is true and `NORTHCREST_ENV` is `local`, `dev`, or `development`.
+`GET /health` and `GET /api/health` return `{ok, version}`. Confirmed by `tests/test_public_surface.py` and `apps/admin-web/features/desk-health/__tests__/status.test.ts`. The proxy returns 404 for `/docs`, `/redoc`, and `/openapi.json` without calling the API. Confirmed by `apps/admin-web/features/desk-proxy/__tests__/allowlist.test.ts`. Public form, pay, unsubscribe, SMS policy, and webhook paths keep `X-SignalWire-Signature` and the raw body. Mail OAuth callbacks `/v1/mail/gmail/callback` and `/v1/mail/outlook/callback`, connector OAuth callbacks `/v1/connections/{hubspot,salesforce,jobber,quickbooks}/callback`, and `/v1/bank-feed/callback` are forwarded with the query string; staff mail, connection, and bank-feed paths stay 404. Confirmed by `apps/admin-web/features/desk-proxy/__tests__/public.test.ts`. Docs stay unmounted unless `ENABLE_API_DOCS` is true and `NORTHCREST_ENV` is `local`, `dev`, or `development`.
+
+## Runtime: self-serve texting number
+
+```mermaid
+flowchart TD
+  settings["apps/admin-web/app/(desk)/settings/phone-sms/page.tsx"] --> hub["features/phone-sms/PhoneSmsHub.tsx"]
+  hub --> wizard["features/phone-sms/NumberOnboarding.tsx"]
+  wizard --> available["GET /v1/settings/texting/numbers/available"]
+  wizard --> submit["POST /v1/settings/texting/onboarding"]
+  available --> routes["apps/api/northcrest_api/sms_onboarding_routes.py"]
+  submit --> routes
+  routes --> session["current_user session cookie"]
+  session --> svc["packages/sales/northcrest_sales/sms_onboarding.py SmsOnboardingService"]
+  svc --> factory["packages/adapters/northcrest_adapters/sms_provisioning_factory.py"]
+  factory --> dry["DryRunNumberProvisioning when SIGNALWIRE_LIVE_PROVISIONING is off"]
+  factory --> live["SignalWireNumberProvisioning when the flag is 1"]
+  svc --> store["packages/db/northcrest_db/sms_onboarding_store.py"]
+  store --> table[("tenant_sms_onboarding RLS")]
+  store --> texting[("texting_settings.from_number")]
+  public["GET /v1/sms-policy/{slug}"] --> resolve["app_resolve_sms_policy"]
+  deskPublic["apps/admin-web/app/sms-policy/[slug]/page.tsx"] --> public
+  admin["PUT /v1/platform/sms-onboarding/{tenant_id}"] --> platform["PlatformSmsOnboardingStore"]
+  platform --> table
+```
+
+Confirmed by `tests/test_sms_onboarding.py` and `apps/admin-web/features/phone-sms/phone-sms-ui.test.tsx`. The company comes from the session. The public policy lookup returns no EIN. Dry-run provisioning is the default.
 
 ## Runtime: invite a team member
 

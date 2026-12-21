@@ -65,24 +65,14 @@ export default function SettingsPage() {
         </span>
       </Link>
       <Link
-        href="/settings/texting"
+        href="/settings/phone-sms"
         className="glass-tile flex items-center justify-between gap-3 rounded-3xl p-5 transition-transform duration-200 hover:-translate-y-0.5"
       >
         <span>
-          <span className="block text-base font-medium text-ink">Texting</span>
-          <span className="block text-sm text-muted">Automatic and manual texts to leads, quiet hours and opt-outs.</span>
-        </span>
-        <span aria-hidden className="text-muted">
-          →
-        </span>
-      </Link>
-      <Link
-        href="/settings/voice"
-        className="glass-tile flex items-center justify-between gap-3 rounded-3xl p-5 transition-transform duration-200 hover:-translate-y-0.5"
-      >
-        <span>
-          <span className="block text-base font-medium text-ink">Phone receptionist</span>
-          <span className="block text-sm text-muted">Answers calls, saves callers as leads, connects a live person.</span>
+          <span className="block text-base font-medium text-ink">Phone & SMS</span>
+          <span className="block text-sm text-muted">
+            Get a local or toll-free number, file carrier registration, and keep texting and the receptionist in one place.
+          </span>
         </span>
         <span aria-hidden className="text-muted">
           →
