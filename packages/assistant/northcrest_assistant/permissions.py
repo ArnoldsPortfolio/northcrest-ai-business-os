@@ -38,6 +38,7 @@ POLICIES: dict[str, Policy] = {
     "schedule_meeting": Policy(3, "owner_request"),
     "email_me": Policy(3, "owner_request"),
     "set_revenue_goal": Policy(2, "owner_request"),
+    "update_automation_schedule": Policy(2, "owner_request"),
 }
 
 # How each chat action is approved. The owner asked for it in chat, so that request is the approval and it runs at once.
@@ -69,9 +70,10 @@ _TOOL_ACTION: dict[str, Action] = {
     "create_invoice": Action.READ_FINANCIALS,
     "email_me": Action.USE_ASSISTANT,
     "set_revenue_goal": Action.READ_FINANCIALS,
+    "update_automation_schedule": Action.USE_ASSISTANT,
 }
 
-_OWNER_MONEY = frozenset({"email_me", "set_revenue_goal"})
+_OWNER_MONEY = frozenset({"email_me", "set_revenue_goal", "update_automation_schedule"})
 
 _REFUSED_PATTERNS: dict[str, re.Pattern[str]] = {
     "offer_discount": re.compile(

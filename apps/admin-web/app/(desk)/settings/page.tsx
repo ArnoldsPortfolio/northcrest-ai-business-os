@@ -6,6 +6,7 @@ import { canManageDispatch } from "@/features/dispatch/access";
 import { CalendarTabsSetting } from "@/features/dispatch/components/CalendarTabsSetting";
 import { GovernancePanel } from "@/features/governance/GovernancePanel";
 import { PhoneNotifications } from "@/features/native/PhoneNotifications";
+import { AutomationScheduleForm } from "@/features/settings/AutomationScheduleForm";
 import { useSession } from "@/features/shell/session-context";
 import { TeamSettings } from "@/features/team/components/TeamSettings";
 import { api } from "@/lib/api";
@@ -119,6 +120,7 @@ export default function SettingsPage() {
         </a>
       ) : null}
       <ChangePassword />
+      <AutomationScheduleForm />
       <PhoneNotifications />
       <DepartmentSettings />
       <p className="rounded-2xl border border-ink/30 glass-card p-4 text-sm">

@@ -10,6 +10,7 @@ from northcrest_adapters.briefing_email import PostgresBriefingEmail
 from northcrest_adapters.briefing_store import ensure_briefing
 from northcrest_adapters.insights_read import PostgresInsights, clean_vendor
 from northcrest_assistant import insights
+from northcrest_db.automation_store import AutomationStore
 from northcrest_db.export_store import PostgresDataExport
 from northcrest_db.session import tenant_connection
 from pydantic import BaseModel
@@ -57,8 +58,9 @@ def overview(request: Request) -> dict:
         stored = ensure_briefing(conn, now)  # the worker normally wrote this already
         meetings = read.meeting_titles(start, start + timedelta(days=1))
         tasks = read.open_task_titles()
+        morning = AutomationStore(conn).load().morning_briefing_hour
     kind = stored["kind"] if stored else "morning"
-    text = stored["body"] if stored else "Your briefing is written from 6:00 your time."
+    text = stored["body"] if stored else f"Your briefing is written from {morning}:00 your time."
     return jsonable(
         {
             "briefing": {"kind": kind, "text": text},

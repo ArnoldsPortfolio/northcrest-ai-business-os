@@ -48,6 +48,7 @@ A web desk (and an iPhone shell) for the owner and office staff of a service com
 - **Customers CRM** (`/customers`): imported contacts, plus people you have done business with (a won lead, a sent invoice, or a job), with jobs, invoiced, balance owed, and last activity. Search by name, email, or phone. The assistant customer count uses this same list.
 - **Lead intake**: signed webhook `POST /v1/webhooks/leads` (per-source key shown once, stored hashed, rotate or switch off); **Meta lead ads** (`GET/POST /v1/webhooks/meta`, verify token, signature check, Graph fetch); dedupe by external id or fingerprint; every arrival logged. Configure at Settings → Lead intake.
 - **Texting**: consent never assumed (needs "agreed" plus the consent wording); STOP wins when latest, START re-grants; quiet hours (default 20:00–08:00 tenant time); two automations, off by default; SignalWire adapter with signature check; HELP reply only from owner-typed text. Settings → Texting.
+- **Automation schedule and reminders** (Settings): the owner sets the company time zone, morning and evening briefing hours, appointment reminder offsets (default 24 hours and 2 hours), and the send window for automatic customer texts (default 9:00 AM–7:00 PM local). The worker sends due reminders with no model call, never twice for the same visit and offset, and never past the monthly SMS cap. The owner can also change the same rules in chat.
 - **Import wizard** at `/import`, three steps: pick the source, drop files or paste, check and import. Reads xlsx (multi-sheet), csv/tsv/semicolon/pipe; guesses columns; maps CRM stage words to the five stages; shows a dry run; commits; **undo for 7 days**. Imports never grant text consent.
 - **CRM connections**: one-click connect for HubSpot, Salesforce, and Jobber (OAuth, tokens sealed with `CONNECTOR_SECRET`); each pull becomes a CSV that goes through the same wizard checks, dry run, and undo.
 - **Setup checklist** (Settings → Setup): "Connect your accounts", with a Books and bank panel, shows which env var names are set or missing (never values) and the webhook URLs to paste into SignalWire, Meta, HubSpot, and Apple.
@@ -99,7 +100,7 @@ A web desk (and an iPhone shell) for the owner and office staff of a service com
 | `apps/worker` | Background jobs, outbox |
 | `apps/mobile` | Capacitor iOS shell |
 | `packages/*` | Domain code: `adapters`, `agents`, `assistant`, `contracts`, `core-domain`, `db`, `dispatch`, `governance`, `harness`, `imports`, `invoicing`, `observability`, `onboarding`, `ports`, `sales`, `spend`, `team`, `tenancy`, `verticals`, `workflows` |
-| `alembic/versions` | migrations, head `0057_self_signup_modules` |
+| `alembic/versions` | migrations, head `0058_automation_schedule` |
 | `docs/` | Architecture, ADRs, agent playbooks, plans |
 
 **Architecture**: ports and adapters. Every outside service (SMS, email, calendar, payments, push, models, voice) is a port with a mock and a real adapter, so the app runs end to end with no accounts.
@@ -115,11 +116,11 @@ A web desk (and an iPhone shell) for the owner and office staff of a service com
 | technician | own assigned jobs only |
 | platform admin | create tenants; no inbox browsing |
 
-**API route families** (`/v1/...`): auth, team, assistant, agents, sales (contacts, leads, pipeline), dispatch and meetings, invoices and finance, `feedback`, `webhooks/leads`, `webhooks/meta`, `webhooks/signalwire` (sms, status, voice), `webhooks/stripe`, `pay/{token}`, `voice/*`, `bank-feed/*`, `imports/*` (detect, preview, dry-run, commit, history, undo), `connections/*`, `setup/status`, `devices/*`, `texting/*`. `/docs` is off unless `ENABLE_API_DOCS` is true on a local or dev environment.
+**API route families** (`/v1/...`): auth, team, assistant, agents, sales (contacts, leads, pipeline), dispatch and meetings, invoices and finance, `feedback`, `webhooks/leads`, `webhooks/meta`, `webhooks/signalwire` (sms, status, voice), `webhooks/stripe`, `pay/{token}`, `voice/*`, `bank-feed/*`, `imports/*` (detect, preview, dry-run, commit, history, undo), `connections/*`, `setup/status`, `devices/*`, `texting/*`, `automation/settings`. `/docs` is off unless `ENABLE_API_DOCS` is true on a local or dev environment.
 
 **Security**: hashed passwords, httpOnly session cookies (`Secure` in production or on HTTPS), login, password-reset, signup, and desk feedback rate limits (login also caps failures per email when the client IP rotates), a forgot-password flow that does not reveal whether the email exists, staff desk proxy allows only `/health` and `/v1/*` under `/api/backend`, public `/v1/f`, `/v1/pay`, `/v1/unsubscribe`, `/v1/webhooks`, mail OAuth callback paths (`/v1/mail/gmail/callback`, `/v1/mail/outlook/callback`), connector OAuth callback paths (`/v1/connections/hubspot/callback`, `/v1/connections/salesforce/callback`, `/v1/connections/jobber/callback`, `/v1/connections/quickbooks/callback`), and `/v1/bank-feed/callback` are forwarded to the API with signature headers kept, secrets only in environment variables, connector tokens encrypted at rest, OAuth state HMAC-signed with a 10-minute life.
 
-**Tests (last full run)**: 914 pytest, 433 Vitest. CI runs image build, Vitest, and pytest with Postgres.
+**Tests (last full run)**: 946 pytest, 445 Vitest. CI runs image build, Vitest, and pytest with Postgres.
 
 ## Environment variables
 

@@ -67,6 +67,7 @@ class AssistantService:
         action_log=None,
         mail=None,
         home=None,
+        automation=None,
         pilot=None,
     ) -> None:
         self._graph = graph
@@ -94,6 +95,7 @@ class AssistantService:
         self._action_log = action_log
         self._mail = mail
         self._home = home
+        self._automation = automation
         self._pilot = pilot
         self._last_actions: list[dict] = []
         self._last_confirm: dict | None = None
@@ -300,7 +302,7 @@ class AssistantService:
         """Save tools this role may use from chat, matching the same StaffPolicy limits as the rest of the desk."""
         if self._fleet is None or not hasattr(self._tokens, "stream_with_tools"):
             return []
-        tools = build_write_tools(self._lead_writer, self._calendar_writer, self._desk_writer, user_id, self._mail, self._home)
+        tools = build_write_tools(self._lead_writer, self._calendar_writer, self._desk_writer, user_id, self._mail, self._home, self._automation)
         return [tool for tool in tools if can_save(tool.spec.name, role)]
 
     def _audit_sink(self, thread_id: str, agent_key: str, user_id: str):

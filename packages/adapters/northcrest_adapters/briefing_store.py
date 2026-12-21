@@ -4,6 +4,7 @@ import json
 from datetime import date, datetime, timedelta
 
 from northcrest_assistant import briefing_schedule, insights
+from northcrest_db.automation_store import AutomationStore
 from psycopg import Connection
 
 from northcrest_adapters.insights_read import PostgresInsights
@@ -39,10 +40,11 @@ class PostgresBriefings:
 
 
 def ensure_briefing(conn: Connection, now: datetime, zone: str | None = None) -> dict | None:
-    """Return today's due briefing, writing it first if nobody has yet. None before 6:00 local time."""
+    """Return today's due briefing, writing it first if nobody has yet. None before the company's morning hour."""
     store = PostgresBriefings(conn)
-    zone = zone or store.zone()
-    slot = briefing_schedule.due(now, zone)
+    settings = AutomationStore(conn).load()
+    zone = settings.timezone or zone or store.zone()
+    slot = briefing_schedule.due(now, zone, settings.morning_briefing_hour, settings.evening_briefing_hour, settings.briefings_enabled)
     if slot is None:
         return None
     kind, for_date = slot
