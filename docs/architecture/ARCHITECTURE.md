@@ -106,7 +106,7 @@ C4Container
     Person(staff, "Staff", "Owner, dispatcher, technician, or platform admin")
 
     System_Boundary(os, "North Crest AI Business OS") {
-        Container(web, "Staff desk", "Next.js on Vercel", "Dashboard, inbox, pipeline, dispatch, money, reviews, agents, Personal Assistant Agent, onboarding, settings")
+        Container(web, "Staff desk", "Next.js on Vercel", "Dashboard, inbox, pipeline, dispatch, money, reviews, agents, Personal Assistant Agent, onboarding, settings, public pricing")
         Container(voice, "Voice gateway", "TypeScript on Railway", "Chat-supervisor realtime session. Speaks and listens. Delegates decisions. No database")
         Container(api, "API and brain", "Python FastAPI and LangGraph on Railway", "Sessions, webhooks, supervisor, flows F1 to F23, ports, platform observability")
         Container(worker, "Worker", "Python on Railway", "Outbox delivery, briefings, appointment reminders, webhook checks, chases, dead-letter")
@@ -135,6 +135,8 @@ C4Container
 ```
 
 The voice gateway is its own process because it is TypeScript and because it is forbidden to hold a database URL. The API and the worker share Python packages. They are two processes so a slow reminder run does not block a phone turn. Teammate SMS fallback uses the SignalWire adapter inside the API. Inbound texts, including a field tech's reply, hit `POST /v1/webhooks/signalwire/sms` on the API.
+
+A visitor opens `/pricing` with no session. The page is static. Its buttons link to `/signup` and `/get-started`. It does not call the API and it does not sit inside the desk shell, so an anonymous visit is not sent to sign-in.
 
 There is no Redis. Queues are tables. See [ADR 0007](../adr/0007-postgres-outbox-no-redis.md).
 
@@ -678,6 +680,7 @@ app/(desk)/reviews         redirect to /assistant
 app/(desk)/onboarding
 app/(desk)/settings
 app/(desk)/feedback        Tell us what you think
+app/pricing                public plans, no session and no desk shell
 ```
 
 The browser talks to the Next.js app. Server-side route handlers proxy to the Python API so the session cookie stays on one origin. The proxy forwards request and response bodies as bytes (`features/desk-proxy/forward.ts`) so an assistant audio clip is not read as text. It only forwards `/health` and `/v1/*` (`features/desk-proxy/allowlist.ts`). Any other path, including `/docs`, returns 404 and is not sent upstream. The desk does not contain scoring, pricing, or consent rules. If a screen needs a decision, it calls the API. `GET /api/health` is the desk healthcheck. It returns 200 with `{ok, version}` and does not read the session.
@@ -702,6 +705,7 @@ Seed data and mock adapters use fictional companies and people only.
 | Screen | Who | What they do |
 |---|---|---|
 | Login | All staff | Email and password on a branded North Crest page. Errors are plain sentences. The page does not show addresses, environment names, or ids. The company comes from the user, not a dropdown of other companies. |
+| Pricing (`/pricing`) | Public, no session | Flat monthly plans: Starter $129, Growth $249, Pro $449, Enterprise from $899. Unlimited seats, month to month on the published prices, one-click export, and one legal entity with one A2P 10DLC brand. Create account goes to `/signup`. Enterprise and setup go to `/get-started`. The page does not take a card. A new account still starts on `pilot` until a paid tier is set. The route is outside `app/(desk)`, so `SessionProvider` does not mount. |
 | Home (`/`) | Every signed-in desk role | The page after sign-in, and the Personal Assistant chat. Header shows the orb, the name, the status, and Tone. The ask bar is focused. Greeting, glance tiles (leads today, quotes out, owed), quick actions, and chips are the empty state and collapse as soon as a message is sent. A returning owner sees the latest thread. `/assistant` and `/agents/assistant/chat` redirect here. Owed stays hidden for roles that cannot see money. The chat itself is shown to owner, admin, dispatcher, technician, and platform admin. A live key uses ASSISTANT_MODEL. The placeholder name gpt-6-luna is sent to OpenAI as gpt-4.1-mini. Command Center stays in the nav. |
 | Inbox | Dispatcher, owner | Live threads for calls and texts. Buttons to simulate an inbound call or SMS against the mock. A thread shows the customer side, the agent side, and a marker when the brain was asked to decide. |
 | Pipeline | Dispatcher, owner | Kanban of jobs and quotes: new, qualified, quoted, awaiting approval, scheduled, in progress, paid, lost. Moving a card calls the API. |

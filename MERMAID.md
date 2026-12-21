@@ -75,6 +75,19 @@ flowchart TD
 
 Confirmed by `tests/test_api.py`, `tests/test_postgres.py`, `tests/test_session_cookie.py`, `tests/test_auth_rate_limit.py`, `tests/test_password_reset.py`, `tests/test_self_signup.py`, `tests/test_pilot_caps.py`, and `tests/test_tenant_isolation.py`.
 
+## Runtime: public pricing
+
+```mermaid
+flowchart TD
+  pricing["GET /pricing apps/admin-web/app/pricing/page.tsx"] --> screen["features/pricing/components/PricingScreen.tsx"]
+  screen --> offer["features/pricing/offer.ts"]
+  screen --> signup["/signup"]
+  screen --> started["/get-started"]
+  screen --> login["/login"]
+```
+
+Confirmed: the route sits outside `app/(desk)`, so `SessionProvider` does not mount and an anonymous visitor is not sent to `/login`. The page does not call the API. Buttons are links to the existing create-account and get-started flows. Desk plan storage stays `pilot`, `tier_1`, `tier_2`, and `tier_3` in `packages/core-domain/northcrest_core/entitlements.py`.
+
 ## Runtime: pilot caps
 
 ```mermaid

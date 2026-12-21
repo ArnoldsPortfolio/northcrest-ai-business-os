@@ -32,6 +32,7 @@ describe("create account screens", () => {
     expect(html).toContain("Create account");
     expect(html).toContain("/get-started");
     expect(html).toContain("/forgot-password");
+    expect(html).toContain("/pricing");
   });
 
   it("asks for name, company, email, and password", () => {
@@ -51,6 +52,7 @@ describe("create account screens", () => {
     expect(html).toContain("Password");
     expect(html).toContain("/login");
     expect(html).toContain("/forgot-password");
+    expect(html).toContain("/pricing");
   });
 
   it("offers create account and sign in on get-started", () => {
@@ -58,6 +60,7 @@ describe("create account screens", () => {
     expect(html).toContain("/signup");
     expect(html).toContain("Create account");
     expect(html).toContain("/login");
+    expect(html).toContain("/pricing");
   });
 });
 
