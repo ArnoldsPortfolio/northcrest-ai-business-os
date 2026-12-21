@@ -1,5 +1,5 @@
 import type { SessionPort } from "../ports";
-import type { SessionInfo } from "../types";
+import { ALL_FEATURES_ON, type SessionInfo } from "../types";
 
 const TENANTS = [
   { id: "tenant-summit-peak", name: "Summit Peak HVAC & Plumbing" },
@@ -10,7 +10,14 @@ export const mockSessionState = { activeTenantId: TENANTS[0].id };
 
 export class MockSessionAdapter implements SessionPort {
   async getSession(): Promise<SessionInfo> {
-    return { userName: "Jordan Hale", role: "owner", tenants: TENANTS, activeTenantId: mockSessionState.activeTenantId };
+    return {
+      userName: "Jordan Hale",
+      role: "owner",
+      tenants: TENANTS,
+      activeTenantId: mockSessionState.activeTenantId,
+      planTier: "tier_3",
+      features: ALL_FEATURES_ON,
+    };
   }
 
   async selectTenant(tenantId: string): Promise<SessionInfo> {

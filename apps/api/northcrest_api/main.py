@@ -6,6 +6,7 @@ from uuid import uuid4
 
 import psycopg
 from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import JSONResponse
 from northcrest_adapters.factory import build_runtime
 from northcrest_agents.catalog import F1
 from northcrest_agents.studio import studio_payload
@@ -41,6 +42,7 @@ from northcrest_api.connector_routes import router as connector_router
 from northcrest_api.device_routes import router as device_router
 from northcrest_api.dispatch_routes import router as dispatch_router
 from northcrest_api.docs_policy import ApiDocsPolicy
+from northcrest_api.feature_guard import FeatureGuard
 from northcrest_api.feedback_routes import router as feedback_router
 from northcrest_api.gmail_routes import router as gmail_router
 from northcrest_api.governance_routes import router as governance_router
@@ -116,6 +118,16 @@ app.include_router(device_router)
 app.include_router(feedback_router)
 app.include_router(team_router)
 app.include_router(job_router)
+
+
+@app.middleware("http")
+async def gate_plan_features(request: Request, call_next):
+    blocked = FeatureGuard().refusal(request)
+    if blocked:
+        return JSONResponse({"detail": blocked}, status_code=403)
+    return await call_next(request)
+
+
 _POLICY = StaffPolicy()
 _JOBS = JobStatus()
 SETTINGS = None
@@ -210,7 +222,17 @@ def logout(request: Request, response: Response) -> dict:
 @app.get("/v1/me")
 def me(request: Request) -> dict:
     user = current_user(request)
-    return {"full_name": user.full_name, "role": user.role, "tenant_id": user.tenant_id}
+    from northcrest_db.entitlement_store import TenantEntitlementStore
+
+    with tenant_connection(settings().database_url, user.tenant_id) as conn:
+        resolved = TenantEntitlementStore(conn).current()
+    return {
+        "full_name": user.full_name,
+        "role": user.role,
+        "tenant_id": user.tenant_id,
+        "plan_tier": resolved.plan_tier,
+        "features": resolved.features(),
+    }
 
 
 @app.get("/v1/dashboard")

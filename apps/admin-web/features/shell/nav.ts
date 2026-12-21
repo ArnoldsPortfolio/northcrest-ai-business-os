@@ -1,3 +1,4 @@
+import type { FeatureFlags } from "@/features/session/types";
 import {
   Bot,
   CalendarRange,
@@ -48,15 +49,52 @@ export const AGENT_APPROVALS: NavItem = { href: "/approvals", label: "Agent appr
 
 export const ALL_NAV: NavItem[] = [...DESK_NAV, ...WORK_NAV, AGENT_APPROVALS];
 
-export function navForRole(role: string): { desk: NavItem[]; work: NavItem[] } {
+const HREF_FEATURE: Record<string, keyof FeatureFlags> = {
+  "/": "assistant",
+  "/dashboard": "command_center",
+  "/agents": "agents",
+  "/teammates": "teammates",
+  "/mail": "email",
+  "/sales": "sales",
+  "/customers": "customers",
+  "/marketing": "marketing",
+  "/dispatch": "calendar",
+  "/invoices": "finance",
+  "/feedback": "feedback",
+  "/approvals": "agents",
+};
+
+export function navForRole(role: string, features?: FeatureFlags): { desk: NavItem[]; work: NavItem[] } {
   const hideMoney = role === "admin" || role === "technician";
   const hidden = new Set<string>([
     ...(hideMoney ? ["/invoices"] : []),
     ...(["owner", "dispatcher", "platform_admin"].includes(role) ? [] : ["/marketing"]),
     ...(role === "platform_admin" ? [] : ["/applications", "/quotas"]),
   ]);
-  const work = WORK_NAV.filter((item) => !hidden.has(item.href));
-  return { desk: DESK_NAV, work };
+  const desk = DESK_NAV.filter((item) => allowedByPlan(item.href, features));
+  const work = WORK_NAV.filter((item) => !hidden.has(item.href) && allowedByPlan(item.href, features));
+  return { desk, work };
+}
+
+export function allowedByPlan(href: string, features?: FeatureFlags): boolean {
+  if (!features) return true;
+  const key = HREF_FEATURE[href];
+  if (!key) return true;
+  return features[key] !== false;
+}
+
+export function featureForPage(pathname: string): keyof FeatureFlags | null {
+  if (pathname === "/") return "assistant";
+  const match = Object.keys(HREF_FEATURE)
+    .filter((href) => href !== "/")
+    .sort((a, b) => b.length - a.length)
+    .find((href) => pathname === href || pathname.startsWith(`${href}/`));
+  if (match) return HREF_FEATURE[match];
+  if (pathname === "/import" || pathname.startsWith("/import/")) return "customers";
+  if (pathname === "/inbox" || pathname.startsWith("/inbox/")) return "email";
+  if (pathname === "/vendors" || pathname.startsWith("/vendors/")) return "finance";
+  if (pathname === "/assistant" || pathname.startsWith("/assistant/")) return "assistant";
+  return null;
 }
 
 export function isActive(pathname: string, href: string): boolean {
@@ -73,7 +111,8 @@ export function isFullBleed(pathname: string): boolean {
 /** The few places a thumb reaches most. Everything else sits behind More, which opens the full menu. */
 const MOBILE_HREFS = [HOME_HREF, "/mail", "/sales", "/dispatch"];
 
-export function mobileNavItems(role: string): NavItem[] {
-  const allowed = [...DESK_NAV, ...navForRole(role).work];
+export function mobileNavItems(role: string, features?: FeatureFlags): NavItem[] {
+  const nav = navForRole(role, features);
+  const allowed = [...nav.desk, ...nav.work];
   return MOBILE_HREFS.map((href) => allowed.find((item) => item.href === href)).filter((item): item is NavItem => Boolean(item));
 }

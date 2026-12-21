@@ -6,6 +6,7 @@ import { AssistantHost } from "@/features/assistant/components/AssistantHost";
 import { AssistantRuntime } from "@/features/assistant/runtime";
 import { PushRegistrar } from "@/features/native/PushRegistrar";
 import { CommandPalette, usePaletteState } from "@/features/shell/CommandPalette";
+import { FeatureGate } from "@/features/shell/FeatureGate";
 import { MobileNav } from "@/features/shell/MobileNav";
 import { Sidebar } from "@/features/shell/Sidebar";
 import { TopBar } from "@/features/shell/TopBar";
@@ -25,7 +26,9 @@ function ShellFrame({ children }: { children: React.ReactNode }) {
         <Sidebar />
         <div className="flex min-w-0 flex-1 flex-col">
           {home ? null : <TopBar onOpenPalette={() => palette.setOpen(true)} />}
-          <main className={cn("min-w-0 flex-1", home ? "px-4 pb-3 pt-3" : "p-3 sm:p-4 md:p-6", "max-md:pb-24")}>{children}</main>
+          <main className={cn("min-w-0 flex-1", home ? "px-4 pb-3 pt-3" : "p-3 sm:p-4 md:p-6", "max-md:pb-24")}>
+            <FeatureGate>{children}</FeatureGate>
+          </main>
         </div>
         <MobileNav />
         <PushRegistrar />

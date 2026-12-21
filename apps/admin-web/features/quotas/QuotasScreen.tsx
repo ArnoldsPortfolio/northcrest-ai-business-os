@@ -10,10 +10,27 @@ type Limits = {
   monthly_sms_limit: number | null;
 };
 
+type FeatureKey =
+  | "assistant"
+  | "command_center"
+  | "email"
+  | "calendar"
+  | "sales"
+  | "customers"
+  | "feedback"
+  | "finance"
+  | "marketing"
+  | "agents"
+  | "teammates"
+  | "prototype_features";
+
 type CompanyQuota = {
   tenant_id: string;
   name: string;
   slug: string;
+  plan_tier: string;
+  feature_overrides: Partial<Record<FeatureKey, boolean>>;
+  features: Record<FeatureKey, boolean>;
   overrides: Limits;
   effective: {
     daily_token_limit: number;
@@ -30,8 +47,28 @@ const LABELS: { key: keyof Limits; label: string }[] = [
   { key: "monthly_email_limit", label: "Monthly emails" },
   { key: "monthly_sms_limit", label: "Monthly texts" },
 ];
+const FEATURES: { key: FeatureKey; label: string }[] = [
+  { key: "assistant", label: "Assistant" },
+  { key: "command_center", label: "Command Center" },
+  { key: "email", label: "Email" },
+  { key: "calendar", label: "Calendar" },
+  { key: "sales", label: "Sales" },
+  { key: "customers", label: "Customers" },
+  { key: "feedback", label: "Feedback" },
+  { key: "finance", label: "Finance" },
+  { key: "marketing", label: "Marketing" },
+  { key: "agents", label: "Agents" },
+  { key: "teammates", label: "Teammates" },
+  { key: "prototype_features", label: "Prototype features" },
+];
+const TIERS = [
+  { value: "pilot", label: "Pilot" },
+  { value: "tier_1", label: "Tier 1" },
+  { value: "tier_2", label: "Tier 2" },
+  { value: "tier_3", label: "Tier 3" },
+];
 
-/** Platform admin: raise or lower one company's pilot caps without a redeploy. Empty means the default. */
+/** Platform admin: change one company's plan, feature flags, and caps without a redeploy. */
 export function QuotasScreen() {
   const [rows, setRows] = useState<CompanyQuota[] | null>(null);
   const [error, setError] = useState("");
@@ -52,7 +89,9 @@ export function QuotasScreen() {
   return (
     <div className="max-w-3xl space-y-4">
       <h1 className="display text-4xl">Company quotas</h1>
-      <p className="text-sm text-muted">Leave a box empty to use the default. Zero means no cap for that company.</p>
+      <p className="text-sm text-muted">
+        Set the plan, turn a feature on or off for one company, and leave a limit box empty to use the plan default. Zero means no cap.
+      </p>
       {error ? <p className="text-sm text-muted">{error}</p> : null}
       <ul className="space-y-3">
         {(rows ?? []).map((row) => (
@@ -65,6 +104,8 @@ export function QuotasScreen() {
 
 function QuotaCard({ row, onSaved }: { row: CompanyQuota; onSaved: () => void }) {
   const [fields, setFields] = useState<Record<keyof Limits, string>>(asFields(row.overrides));
+  const [plan, setPlan] = useState(row.plan_tier || "pilot");
+  const [flags, setFlags] = useState<Record<FeatureKey, string>>(asFlags(row.feature_overrides));
   const [pending, setPending] = useState(false);
   const [note, setNote] = useState("");
 
@@ -72,7 +113,10 @@ function QuotaCard({ row, onSaved }: { row: CompanyQuota; onSaved: () => void })
     setPending(true);
     setNote("");
     try {
-      await api(`/v1/platform/quotas/${row.tenant_id}`, { method: "PUT", body: JSON.stringify(asPayload(fields)) });
+      await api(`/v1/platform/quotas/${row.tenant_id}`, {
+        method: "PUT",
+        body: JSON.stringify({ ...asPayload(fields), plan_tier: plan, feature_overrides: asFlagPayload(flags) }),
+      });
       onSaved();
       setNote("Saved.");
     } catch {
@@ -87,10 +131,20 @@ function QuotaCard({ row, onSaved }: { row: CompanyQuota; onSaved: () => void })
       <div>
         <p className="font-medium">{row.name}</p>
         <p className="text-sm text-muted">
-          In force now: {row.effective.daily_token_limit} tokens a day, {row.effective.monthly_token_limit} a month,{" "}
-          {row.effective.monthly_email_limit} emails, {row.effective.monthly_sms_limit} texts.
+          Plan {planLabel(row.plan_tier)}. In force now: {row.effective.daily_token_limit} tokens a day, {row.effective.monthly_token_limit}{" "}
+          a month, {row.effective.monthly_email_limit} emails, {row.effective.monthly_sms_limit} texts.
         </p>
       </div>
+      <label className="block text-sm">
+        Plan
+        <select className={`${FIELD} mt-1`} value={plan} onChange={(event) => setPlan(event.target.value)}>
+          {TIERS.map((tier) => (
+            <option key={tier.value} value={tier.value}>
+              {tier.label}
+            </option>
+          ))}
+        </select>
+      </label>
       <div className="grid gap-3 sm:grid-cols-2">
         {LABELS.map((item) => (
           <label key={item.key} className="block text-sm">
@@ -101,6 +155,22 @@ function QuotaCard({ row, onSaved }: { row: CompanyQuota; onSaved: () => void })
               value={fields[item.key]}
               onChange={(event) => setFields((current) => ({ ...current, [item.key]: event.target.value }))}
             />
+          </label>
+        ))}
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {FEATURES.map((item) => (
+          <label key={item.key} className="block text-sm">
+            {item.label}
+            <select
+              className={`${FIELD} mt-1`}
+              value={flags[item.key]}
+              onChange={(event) => setFlags((current) => ({ ...current, [item.key]: event.target.value }))}
+            >
+              <option value="">Plan default ({row.features[item.key] ? "on" : "off"})</option>
+              <option value="on">On</option>
+              <option value="off">Off</option>
+            </select>
           </label>
         ))}
       </div>
@@ -135,8 +205,30 @@ function asPayload(fields: Record<keyof Limits, string>): Limits {
   };
 }
 
+function asFlags(overrides: Partial<Record<FeatureKey, boolean>>): Record<FeatureKey, string> {
+  const next = {} as Record<FeatureKey, string>;
+  for (const item of FEATURES) {
+    const value = overrides[item.key];
+    next[item.key] = value == null ? "" : value ? "on" : "off";
+  }
+  return next;
+}
+
+function asFlagPayload(flags: Record<FeatureKey, string>): Partial<Record<FeatureKey, boolean | null>> {
+  const payload: Partial<Record<FeatureKey, boolean | null>> = {};
+  for (const item of FEATURES) {
+    const value = flags[item.key];
+    payload[item.key] = value === "on" ? true : value === "off" ? false : null;
+  }
+  return payload;
+}
+
 function parseLimit(value: string): number | null {
   const trimmed = value.trim();
   if (!trimmed) return null;
   return Number(trimmed);
+}
+
+function planLabel(tier: string): string {
+  return TIERS.find((item) => item.value === tier)?.label ?? "Pilot";
 }

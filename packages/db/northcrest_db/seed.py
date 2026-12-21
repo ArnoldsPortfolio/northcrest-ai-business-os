@@ -151,7 +151,17 @@ def _insert_tenant(conn: psycopg.Connection, slug: str, name: str, config: dict)
         """,
         (slug, name, json.dumps(config), slug == "summit-peak"),
     ).fetchone()
-    return str(row["id"])
+    tenant_id = str(row["id"])
+    plan = "tier_3" if slug in ("summit-peak", "red-mesa", "north-crest") else "pilot"
+    conn.execute(
+        """
+        INSERT INTO tenant_entitlements (tenant_id, plan_tier)
+        VALUES (%s, %s)
+        ON CONFLICT (tenant_id) DO UPDATE SET plan_tier = EXCLUDED.plan_tier, updated_at = now()
+        """,
+        (tenant_id, plan),
+    )
+    return tenant_id
 
 
 def _user(conn, tenant_id: str, email: str, name: str, role: str, password: str) -> str:

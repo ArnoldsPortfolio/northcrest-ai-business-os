@@ -8,6 +8,7 @@ import { Command } from "cmdk";
 import { Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import { allowedByPlan, featureForPage } from "./nav";
 import { buildEntries } from "./palette-entries";
 import { useSession } from "./session-context";
 
@@ -24,10 +25,12 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
         .catch(() => setAgents([]));
   }, [open, metrics]);
   const entries = useMemo(() => {
-    const built = buildEntries(agents);
-    if (canUseAssistant(session.role)) return built;
+    const built = buildEntries(agents).filter(
+      (entry) => allowedByPlan(entry.href, session.features) && pageAllowed(entry.href, session.features),
+    );
+    if (canUseAssistant(session.role) && session.features.assistant !== false) return built;
     return built.filter((entry) => entry.href !== "/assistant");
-  }, [agents, session.role]);
+  }, [agents, session.role, session.features]);
   const groups = useMemo(() => [...new Set(entries.map((entry) => entry.group))], [entries]);
 
   function go(href: string) {
@@ -100,4 +103,10 @@ export function usePaletteState() {
   const [open, setOpen] = useState(false);
   useCommandShortcut(() => setOpen((value) => !value));
   return { open, setOpen };
+}
+
+function pageAllowed(href: string, features: { [key: string]: boolean }): boolean {
+  const feature = featureForPage(href);
+  if (!feature) return true;
+  return features[feature] !== false;
 }

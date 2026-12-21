@@ -1,4 +1,4 @@
-"""Read token totals and claim outbound email or SMS against the company pilot caps."""
+"""Read token totals and claim outbound email or SMS against the company usage caps."""
 
 from northcrest_core.pilot import (
     DAILY_TOKEN_MESSAGE,
@@ -9,6 +9,8 @@ from northcrest_core.pilot import (
     PilotLimits,
 )
 from psycopg import Connection
+
+from northcrest_db.entitlement_store import TenantEntitlementStore
 
 
 class PilotUsage:
@@ -40,25 +42,8 @@ class PilotUsage:
     def _resolved(self) -> PilotLimits:
         if self._limits is not None:
             return self._limits
-        return PilotLimits(self._overrides())
-
-    def _overrides(self) -> dict:
-        row = self._conn.execute(
-            """
-            SELECT daily_token_limit, monthly_token_limit, monthly_email_limit, monthly_sms_limit
-            FROM tenant_quotas WHERE tenant_id = app_tenant()
-            """
-        ).fetchone()
-        if row is None:
-            return {}
-        if isinstance(row, dict):
-            return dict(row)
-        return {
-            "daily_token_limit": row[0],
-            "monthly_token_limit": row[1],
-            "monthly_email_limit": row[2],
-            "monthly_sms_limit": row[3],
-        }
+        entitlements = TenantEntitlementStore(self._conn).current()
+        return PilotLimits(entitlements.quota_overrides, entitlements.plan_tier)
 
     def _tokens_since(self, period: str) -> int:
         row = self._conn.execute(
