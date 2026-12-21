@@ -9,6 +9,7 @@ import {
   Mail,
   Megaphone,
   MessageSquare,
+  MessageSquarePlus,
   Receipt,
   Settings,
   ShieldCheck,
@@ -36,6 +37,7 @@ export const WORK_NAV: NavItem[] = [
   { href: "/dispatch", label: "Calendar", icon: CalendarRange },
   { href: "/invoices", label: "Finance", icon: Receipt },
   { href: "/onboarding", label: "Onboarding", icon: Sparkles },
+  { href: "/feedback", label: "Feedback", icon: MessageSquarePlus },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
