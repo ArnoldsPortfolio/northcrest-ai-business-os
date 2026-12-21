@@ -38,7 +38,6 @@ def test_catalog_lists_every_department_and_sub_agent() -> None:
     for key in (
         "customer-service",
         "cs-follow-up",
-        "cs-voice-receptionist",
         "cs-reviews",
         "marketing",
         "mkt-content",
@@ -58,6 +57,9 @@ def test_catalog_lists_every_department_and_sub_agent() -> None:
         "fin-expenses",
     ):
         assert key in keys
+    assert "cs-voice-receptionist" not in keys
+    published = [child["key"] for department in catalog.public(frozenset())["departments"] for child in department["subagents"]]
+    assert "cs-voice-receptionist" not in published
     sales = catalog.get("sales-quotes")
     assert sales.department == "sales"
     assert sales.parent_key == "sales"
