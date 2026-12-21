@@ -95,9 +95,11 @@ class TeamChannelStore:
         rows = self._conn.execute(
             """
             SELECT m.id, m.author_user_id, u.full_name AS author_name, m.body,
-                   m.mentioned_user_ids, m.source, m.sms_log, m.created_at
+                   m.mentioned_user_ids, m.source, m.sms_log, m.created_at,
+                   a.updated_at AS avatar_updated_at
             FROM team_messages m
             JOIN users u ON u.id = m.author_user_id
+            LEFT JOIN user_avatars a ON a.user_id = u.id AND a.deleted_at IS NULL
             WHERE m.thread_id = %(thread_id)s
             ORDER BY m.created_at ASC
             LIMIT 200
@@ -133,9 +135,11 @@ class TeamChannelStore:
             """
             SELECT u.id, u.full_name, u.email, u.role,
                    COALESCE(s.phone, '') AS phone,
-                   COALESCE(s.sms_fallback_enabled, false) AS sms_fallback_enabled
+                   COALESCE(s.sms_fallback_enabled, false) AS sms_fallback_enabled,
+                   a.updated_at AS avatar_updated_at
             FROM users u
             LEFT JOIN team_member_settings s ON s.user_id = u.id
+            LEFT JOIN user_avatars a ON a.user_id = u.id AND a.deleted_at IS NULL
             WHERE u.deleted_at IS NULL AND u.role <> 'platform_admin'
             ORDER BY u.full_name
             """

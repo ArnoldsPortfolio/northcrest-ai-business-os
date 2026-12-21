@@ -13,6 +13,7 @@ export type TeamPerson = {
   department: string;
   phone: string;
   sms_fallback_enabled: boolean;
+  avatar_url?: string | null;
 };
 
 export type TeamSmsOutcome = {
@@ -31,6 +32,7 @@ export type TeamMessage = {
   source: string;
   sms: TeamSmsOutcome[];
   created_at: string;
+  avatar_url?: string | null;
 };
 
 export type MentionChoice = { token: string; label: string };

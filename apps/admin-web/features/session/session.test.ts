@@ -16,6 +16,7 @@ describe("session tenants", () => {
     expect(session.activeTenantId).toBe("t-1");
     expect(session.planTier).toBe("pilot");
     expect(session.features.assistant).toBe(true);
+    expect(session.avatarUrl).toBeNull();
   });
 
   it("refuses to select a tenant that is not in the session", async () => {
@@ -24,6 +25,15 @@ describe("session tenants", () => {
     );
     await expect(new ApiSessionAdapter().selectTenant("someone-else")).rejects.toThrow("Not a tenant");
     await expect(new MockSessionAdapter().selectTenant("someone-else")).rejects.toThrow("Not a tenant");
+  });
+
+  it("keeps the personal photo url from the profile payload", async () => {
+    vi.mocked(api).mockImplementation(async (path: string) =>
+      path === "/v1/me"
+        ? { full_name: "Jordan Hale", role: "owner", tenant_id: "t-1", avatar_url: "/v1/account/avatar?v=4" }
+        : { name: "Summit Peak HVAC & Plumbing" },
+    );
+    expect((await new ApiSessionAdapter().getSession()).avatarUrl).toBe("/v1/account/avatar?v=4");
   });
 
   it("falls back to a generic name when settings cannot load", async () => {

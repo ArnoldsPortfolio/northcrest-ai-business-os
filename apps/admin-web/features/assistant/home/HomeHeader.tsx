@@ -2,6 +2,7 @@
 
 import { AgentOrb } from "@/components/agent-orb/AgentOrb";
 import type { OrbState } from "@/components/agent-orb/orb";
+import { UserAvatar } from "@/components/user-avatar/UserAvatar";
 import { requestDeskNav } from "@/features/shell/desk-nav";
 import { useSession } from "@/features/shell/session-context";
 import * as Menu from "@radix-ui/react-dropdown-menu";
@@ -9,11 +10,6 @@ import { LogOut, Menu as MenuIcon } from "lucide-react";
 
 export function HomeHeader({ state, status, extra }: { state: OrbState; status: string; extra?: React.ReactNode }) {
   const { session, signOut } = useSession();
-  const initials = session.userName
-    .split(" ")
-    .map((part) => part[0])
-    .slice(0, 2)
-    .join("");
 
   return (
     <header className="grid grid-cols-[1fr_auto_1fr] items-start gap-3 pb-4">
@@ -38,9 +34,9 @@ export function HomeHeader({ state, status, extra }: { state: OrbState; status: 
         <Menu.Root>
           <Menu.Trigger
             aria-label={`Account menu for ${session.userName}`}
-            className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-ink/20 text-xs font-semibold text-ink"
+            className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-full border border-ink/20 text-xs font-semibold text-ink"
           >
-            {initials}
+            <UserAvatar name={session.userName} avatarUrl={session.avatarUrl} />
           </Menu.Trigger>
           <Menu.Portal>
             <Menu.Content align="end" sideOffset={8} className="glass z-50 min-w-[180px] rounded-2xl glass-card p-1.5">

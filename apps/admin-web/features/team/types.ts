@@ -5,6 +5,7 @@ export type TeamMemberRow = {
   role: string;
   roleLabel: string;
   lastOwner: boolean;
+  avatarUrl?: string | null;
 };
 
 export type PendingInviteRow = {
@@ -15,7 +16,15 @@ export type PendingInviteRow = {
 };
 
 export type DirectoryDto = {
-  members: { id: string; full_name: string; email: string; role: string; role_label: string; last_owner: boolean }[];
+  members: {
+    id: string;
+    full_name: string;
+    email: string;
+    role: string;
+    role_label: string;
+    last_owner: boolean;
+    avatar_url?: string | null;
+  }[];
   invites: { id: string; email: string; role_label: string; expires_at: string }[];
 };
 
@@ -28,6 +37,7 @@ export function toDirectory(dto: DirectoryDto): { members: TeamMemberRow[]; invi
       role: row.role,
       roleLabel: row.role_label,
       lastOwner: row.last_owner,
+      avatarUrl: row.avatar_url ?? null,
     })),
     invites: dto.invites.map((row) => ({
       id: row.id,

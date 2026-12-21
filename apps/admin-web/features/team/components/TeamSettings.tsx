@@ -20,10 +20,12 @@ export function TeamSettings() {
       .catch(() => setError("Could not load the team."));
   }, []);
 
+  // avatarUrl is not read in the body. A new photo should reload this list on the same page.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reload when this person's photo changes
   useEffect(() => {
     if (!canManageTeam(session.role)) return;
     load();
-  }, [load, session.role]);
+  }, [load, session.role, session.avatarUrl]);
 
   if (!canManageTeam(session.role)) return null;
   if (!directory) return error ? <p className="text-sm">{error}</p> : null;

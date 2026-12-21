@@ -1,5 +1,6 @@
 "use client";
 
+import { UserAvatar } from "@/components/user-avatar/UserAvatar";
 import { ASSIGNABLE_ROLES, roleChoices } from "@/features/team/access";
 import type { PendingInviteRow, TeamMemberRow } from "@/features/team/types";
 import { useState } from "react";
@@ -120,8 +121,15 @@ function MemberRow({
 }) {
   return (
     <li data-member={member.email} className="rounded-2xl border border-line p-3 text-sm">
-      <p className="font-medium">{member.fullName}</p>
-      <p className="text-muted">{member.email}</p>
+      <div className="flex items-center gap-3">
+        <span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-full border border-ink/20 text-xs font-semibold">
+          <UserAvatar name={member.fullName} avatarUrl={member.avatarUrl} />
+        </span>
+        <div>
+          <p className="font-medium">{member.fullName}</p>
+          <p className="text-muted">{member.email}</p>
+        </div>
+      </div>
       <label className="mt-2 block">
         Role
         <select
