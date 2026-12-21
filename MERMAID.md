@@ -69,6 +69,26 @@ flowchart TD
 
 Confirmed by `tests/test_api.py`, `tests/test_postgres.py`, `tests/test_session_cookie.py`, `tests/test_auth_rate_limit.py`, `tests/test_password_reset.py`, and `tests/test_tenant_isolation.py`.
 
+## Runtime: desk feedback
+
+```mermaid
+flowchart TD
+  page["apps/admin-web/app/(desk)/feedback/page.tsx"] --> screen["apps/admin-web/features/feedback/FeedbackScreen.tsx"]
+  screen --> post["POST /v1/feedback"]
+  screen --> get["GET /v1/feedback"]
+  post --> routes["apps/api/northcrest_api/feedback_routes.py"]
+  get --> routes
+  routes --> session["current_user session cookie"]
+  post --> limit["apps/api/northcrest_api/rate_limit.py enforce feedback"]
+  routes --> draft["packages/core-domain/northcrest_core/feedback.py FeedbackDraft"]
+  routes --> store["packages/db/northcrest_db/feedback_store.py FeedbackStore"]
+  store --> table[("product_feedback RLS")]
+  post --> mail["packages/adapters/northcrest_adapters/feedback_mail.py"]
+  mail --> smtp["SmtpMailer when EMAIL_* and APPLICATION_ALERT_EMAIL are set"]
+```
+
+Confirmed by `tests/test_feedback.py` and `apps/admin-web/features/feedback/__tests__/view.test.ts`. The tenant and user come from the session. A company id in the body is ignored.
+
 ## Runtime: first-run setup
 
 ```mermaid

@@ -41,6 +41,7 @@ from northcrest_api.connector_routes import router as connector_router
 from northcrest_api.device_routes import router as device_router
 from northcrest_api.dispatch_routes import router as dispatch_router
 from northcrest_api.docs_policy import ApiDocsPolicy
+from northcrest_api.feedback_routes import router as feedback_router
 from northcrest_api.gmail_routes import router as gmail_router
 from northcrest_api.governance_routes import router as governance_router
 from northcrest_api.harness_routes import router as harness_router
@@ -112,6 +113,7 @@ app.include_router(home_router)
 app.include_router(marketing_router)
 app.include_router(meta_ads_router)
 app.include_router(device_router)
+app.include_router(feedback_router)
 app.include_router(team_router)
 app.include_router(job_router)
 _POLICY = StaffPolicy()

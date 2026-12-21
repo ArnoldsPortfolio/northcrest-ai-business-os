@@ -28,7 +28,7 @@ Set these on the API service, per environment (staging and production are differ
 | `SEED_DEMO_DATA` | Leave unset on real deployments. Only `1` creates the fictional demo companies and people. |
 | `PURGE_DEMO_ON_START` | Set to `1` for one deploy to remove demo companies already in the database (needs `COMPANY_NAME`, `OWNER_EMAIL`, `OWNER_PASSWORD` set first; take a backup). Unset it afterwards. |
 | `COMPANY_NAME`, `OWNER_EMAIL`, `OWNER_PASSWORD` | When all three are set, start creates your real company and its first owner (once). Optional: `OWNER_FULL_NAME`, `COMPANY_TIMEZONE`. The owner sees first-run setup on first sign-in. Keep `OWNER_PASSWORD` in Railway only. |
-| `APPLICATION_ALERT_EMAIL` | Your address. When email is set up, this address gets a message each time someone submits the get-started form. Leave empty for no alerts. |
+| `APPLICATION_ALERT_EMAIL` | Your address. When email is set up, this address gets a message each time someone submits the get-started form or desk feedback. Leave empty for no alerts. |
 | `ENABLE_API_DOCS` | Leave unset or `false`. Docs stay off on staging and production even if this is true, because `NORTHCREST_ENV` is not local. |
 
 ### Removing the demo companies from an existing database

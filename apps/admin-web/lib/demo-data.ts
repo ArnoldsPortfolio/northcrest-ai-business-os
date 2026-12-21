@@ -392,6 +392,7 @@ function route(path: string): unknown | undefined {
   if (clean === "/v1/insights/details") return insightsDetails;
   if (clean === "/v1/insights/briefing-email") return { enabled: false };
   if (clean === "/v1/insights/vendors") return { items: vendors };
+  if (clean === "/v1/feedback") return { items: [], scope: "company" };
   return undefined;
 }
 
@@ -413,6 +414,18 @@ function mutate(path: string, init: RequestInit): unknown | undefined {
     return {};
   }
   if (path === "/v1/simulator/leads") return { tier: "A", score: 82 };
+  if (path === "/v1/feedback") {
+    return {
+      item: {
+        id: "fb-demo",
+        user_id: "u-owner",
+        rating: body.rating ?? null,
+        category: body.category ?? "general",
+        message: String(body.message ?? ""),
+        created_at: new Date().toISOString(),
+      },
+    };
+  }
   return {};
 }
 
