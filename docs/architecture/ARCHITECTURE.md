@@ -108,8 +108,8 @@ C4Container
     System_Boundary(os, "North Crest AI Business OS") {
         Container(web, "Staff desk", "Next.js on Vercel", "Dashboard, inbox, pipeline, dispatch, money, reviews, agents, Personal Assistant Agent, onboarding, settings")
         Container(voice, "Voice gateway", "TypeScript on Railway", "Chat-supervisor realtime session. Speaks and listens. Delegates decisions. No database")
-        Container(api, "API and brain", "Python FastAPI and LangGraph on Railway", "Sessions, webhooks, supervisor, flows F1 to F23, ports")
-        Container(worker, "Worker", "Python on Railway", "Outbox delivery, briefings, appointment reminders, chases, dead-letter")
+        Container(api, "API and brain", "Python FastAPI and LangGraph on Railway", "Sessions, webhooks, supervisor, flows F1 to F23, ports, platform observability")
+        Container(worker, "Worker", "Python on Railway", "Outbox delivery, briefings, appointment reminders, webhook checks, chases, dead-letter")
         ContainerDb(db, "Primary database", "Neon Postgres", "Tenants, journey data, outbox, events, checkpoints, row-level security")
     }
 
@@ -714,6 +714,7 @@ Seed data and mock adapters use fictional companies and people only.
 | Onboarding | Owner | First-run setup for a company that has not finished or skipped it, then a checklist with a done or pending state and a button to the screen that finishes each step. Internal checks stay on that list for a platform admin only. See [ADR 0029](../adr/0029-client-first-run.md). |
 | Settings | Owner | Hours, service area, quiet hours, catalog, approval threshold, margin floor, rate limits, vertical pack, consent and disclosure placeholders, users. Automation Schedule & Reminders saves the company time zone, briefing hours, appointment reminder offsets, and the 9:00 AM–7:00 PM send window. The dispatch calendar tab list, order, and default tab are saved here for the whole company. A dispatcher may save that layout too. |
 | Feedback (`/feedback`) | Every signed-in desk role | “Tell us what you think.” Optional 1–5 score, optional category, required note. The person sees their earlier notes. The owner sees notes from the whole company. |
+| Observability (`/observability`) | Platform admin | Deploy health, signup funnel and tier usage, SMS and reminder counts, and filterable structured logs. Company staff receive 403. |
 | Agent metrics | Owner | Status, tasks, success and error rates, latency, cost, tokens, handoffs, escalations, last activity. Mocked behind the metrics read model until real telemetry is wired. |
 | Fleet activity | Owner, dispatcher | The old fleet and engineer pages redirect to Agents. The same `agent_activity` rows feed the Agents hub. |
 | Personal Assistant Agent | Owner, dispatcher | Home, and a chat sheet on the other desk pages. Replies use this tenant's fleet counts and money. Listen starts and stops the microphone. The assistant orb shows listening while recording and a glow while a reply plays. Settings has "Auto-activate assistant when the app opens", off by default. Technicians and platform admins do not see it. |
@@ -1038,6 +1039,8 @@ This design copies no third-party source. When the build starts, MIT, Apache-2.0
 | [0030](../adr/0030-team-member-access.md) | Fixed Owner, Admin, and Technician roles on the user row. Invites are single-use outbox mail. |
 | [0033](../adr/0033-plan-entitlements.md) | Plan tiers, feature flags, and Stripe subscription sync |
 | [0034](../adr/0034-automation-schedule-and-send-window.md) | Per-company briefing hours, reminder offsets, and a 9:00–19:00 send window |
+| [0035](../adr/0035-team-channels-and-sms-fallback.md) | Department channels, job threads, and teammate SMS fallback |
+| [0036](../adr/0036-platform-observability.md) | Platform-admin observability dashboard, structured logs, and retention |
 
 ## 21. Agent governing documents
 
@@ -1098,6 +1101,14 @@ Migration `0060_team_channels` adds `team_channels`, `team_threads`, `team_messa
 `PUT /v1/team/members/{id}/sms-fallback` stores a mobile number and `sms_fallback_enabled`. When a desk message mentions someone who has that flag and a number, `TeamSmsFallback` sends one short text through the existing SignalWire adapter (`MockSms` until the keys are set). It does not send when the texting from-number is empty, when the tenant's quiet hours contain the local time, or when `PilotUsage.claim_sms` hits the monthly cap. The reason is stored on `team_messages.sms_log` and written to the API log without the message body. A successful send upserts `team_sms_thread_routes` for that phone.
 
 `POST /v1/webhooks/signalwire/sms` still checks the SignalWire signature and resolves the company from the dialed number. If the sender's phone has a route, `TeamInboundSms` appends the reply on that thread with `source` `sms` and returns before lead intake, so the reply is not a new customer or an `sms_messages` row. Routes sit under `/v1/team`, so the existing `teammates` feature flag gates them. The desk shows the channels on Teammates and the same thread on a customer row and a job card. A reply that arrived by text is badged "via SMS". A two-way Slack or Teams bridge is a later change. See [ADR 0035](../adr/0035-team-channels-and-sms-fallback.md).
+
+## Platform observability (migration 0061)
+
+The platform admin opens `/observability` on the desk. `GET /v1/admin/observability` uses the same `platform_admin` guard as `/quotas`, so a company owner receives 403. The payload has four blocks: health and deploy status, signup funnel and tier usage, SMS and appointment reminders, and structured logs.
+
+`observability_events` stores API errors (`level`, `service`, `source`, `message`, `status_code`) and worker runs (`duration_ms`, `status`, `summary`). Forced RLS: the app and worker roles may insert, and only `northcrest_platform` may read. Messages are redacted before insert. Rows older than `OBSERVABILITY_RETENTION_DAYS` (default 21, clamped to 14–30) are deleted by `prune_observability_events`. The API middleware records HTTP 500s. The worker records reminder runs, briefing runs, and a webhook configuration check that stores env var names only.
+
+Railway deploy status is fetched from the public GraphQL API when `RAILWAY_API_TOKEN` is set. With no token the field is `not_configured` and the rest of the payload still returns. The desk refreshes every 30 seconds while the tab is visible, pauses when `document.visibilityState` is `hidden`, and has a Refresh now button. See [ADR 0036](../adr/0036-platform-observability.md).
 
 ## Look and feel (Apple-style theme)
 

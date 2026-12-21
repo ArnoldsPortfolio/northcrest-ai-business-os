@@ -22,6 +22,7 @@ describe("plan feature nav", () => {
   it("keeps platform admin pages even on a lower plan", () => {
     const nav = navForRole("platform_admin", pilot);
     expect(nav.work.some((item) => item.href === "/quotas")).toBe(true);
+    expect(nav.work.some((item) => item.href === "/observability")).toBe(true);
     expect(nav.work.some((item) => item.href === "/applications")).toBe(true);
     expect(nav.desk.some((item) => item.href === "/agents")).toBe(false);
   });

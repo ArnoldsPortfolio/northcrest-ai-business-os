@@ -434,6 +434,42 @@ function homeOverview(): unknown {
   };
 }
 
+const observabilityFixture = {
+  health: {
+    version: "dev",
+    commit: "dev",
+    environment: "local",
+    uptime_seconds: 12,
+    railway: { status: "not_configured" },
+  },
+  funnel: {
+    tenants_by_tier: { pilot: 1, tier_1: 0, tier_2: 0, tier_3: 1 },
+    recent_signups: [{ name: "Summit Peak Home Services", slug: "summit-peak", plan_tier: "tier_3", created_at: "2026-12-01T00:00:00Z" }],
+    usage: {
+      tokens_today: 0,
+      tokens_month: 0,
+      emails_month: 0,
+      sms_month: 0,
+      companies: [],
+    },
+  },
+  sms: {
+    inbound: 0,
+    outbound: 0,
+    delivered: 0,
+    blocked: 0,
+    failed: 0,
+    reminders_sent: 0,
+    reminders_failed: 0,
+    quiet_hours_deferred: 0,
+    reminder_holds: 0,
+    feedback_count: 0,
+    feedback_average: null,
+  },
+  errors: { count_24h: 0, count_7d: 0, recent: [], runs: [] },
+  retention_days: 21,
+};
+
 function route(path: string): unknown | undefined {
   const clean = path.split("?")[0].replace(/^\/+/, "/");
   if (clean === "/v1/sales") return board();
@@ -456,6 +492,7 @@ function route(path: string): unknown | undefined {
   if (clean === "/v1/insights/briefing-email") return { enabled: false };
   if (clean === "/v1/insights/vendors") return { items: vendors };
   if (clean === "/v1/feedback") return { items: [], scope: "company" };
+  if (clean === "/v1/admin/observability") return observabilityFixture;
   if (clean === "/v1/automation/settings")
     return {
       timezone: "America/Los_Angeles",
