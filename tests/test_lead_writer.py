@@ -36,6 +36,53 @@ def _wipe(name: str) -> None:
         conn.execute("DELETE FROM contacts WHERE full_name = %s", (name,))
 
 
+def test_create_lead_saves_name_email_and_phone() -> None:
+    tenant = _tenant()
+    name = "Lead Writer Chen"
+    _wipe(name)
+    fields = {
+        **_lead_fields(name),
+        "email": "riley.chen@example.test",
+        "phone": "702-555-0144",
+    }
+    try:
+        with tenant_connection(DSN, tenant) as conn:
+            saved = PostgresLeadWriter(conn).create(fields)
+        with psycopg.connect(MIGRATE) as conn:
+            row = conn.execute(
+                "SELECT full_name, email, phone FROM contacts WHERE id = %s",
+                (saved["contact_id"],),
+            ).fetchone()
+        assert row == (name, "riley.chen@example.test", "702-555-0144")
+    finally:
+        _wipe(name)
+
+
+def test_create_lead_fills_blank_email_and_phone_on_a_reused_contact() -> None:
+    tenant = _tenant()
+    name = "Lead Writer Blank"
+    _wipe(name)
+    with psycopg.connect(MIGRATE, autocommit=True) as conn:
+        contact = conn.execute(
+            "INSERT INTO contacts (tenant_id, full_name) VALUES (%s, %s) RETURNING id",
+            (tenant, name),
+        ).fetchone()[0]
+    fields = {
+        **_lead_fields(name),
+        "email": "blank.writer@example.test",
+        "phone": "702-555-0166",
+    }
+    try:
+        with tenant_connection(DSN, tenant) as conn:
+            saved = PostgresLeadWriter(conn).create(fields)
+        assert saved["contact_id"] == str(contact)
+        with psycopg.connect(MIGRATE) as conn:
+            row = conn.execute("SELECT email, phone FROM contacts WHERE id = %s", (contact,)).fetchone()
+        assert row == ("blank.writer@example.test", "702-555-0166")
+    finally:
+        _wipe(name)
+
+
 def test_create_lead_reuses_a_unique_existing_name() -> None:
     tenant = _tenant()
     name = "Lead Writer Sam"

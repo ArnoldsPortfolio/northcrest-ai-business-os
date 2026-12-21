@@ -67,6 +67,7 @@ describe("desk proxy binary passthrough", () => {
         if (name === "content-type") return "application/json";
         if (name === "x-forwarded-for") return "203.0.113.10";
         if (name === "x-forwarded-proto") return "https";
+        if (name === "x-real-ip") return "203.0.113.10";
         return null;
       },
       arrayBuffer: async () => copyBytes(new TextEncoder().encode("{}")),
@@ -74,6 +75,7 @@ describe("desk proxy binary passthrough", () => {
     const response = await handleDeskProxy(request, fetchImpl);
     expect(sent?.get("x-forwarded-for")).toBe("203.0.113.10");
     expect(sent?.get("x-forwarded-proto")).toBe("https");
+    expect(sent?.get("x-real-ip")).toBe("203.0.113.10");
     expect(response.status).toBe(429);
     expect(response.headers.get("retry-after")).toBe("42");
   });

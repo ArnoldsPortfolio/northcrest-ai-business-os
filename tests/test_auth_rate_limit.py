@@ -64,6 +64,59 @@ def test_login_limit_resets_after_the_window(monkeypatch) -> None:
     assert opened.status_code == 200, opened.text
 
 
+def test_failed_logins_for_one_email_are_limited_across_rotating_ips(monkeypatch) -> None:
+    _clear()
+    monkeypatch.setenv("AUTH_LOGIN_RATE_LIMIT", "8")
+    monkeypatch.setenv("TRUST_PROXY_HEADERS", "1")
+    client = TestClient(app)
+    for index in range(8):
+        headers = {"X-Real-IP": f"203.0.113.{index + 1}", "X-Forwarded-For": f"198.51.100.{index + 1}"}
+        failed = client.post("/v1/session/login", json={"email": EMAIL, "password": "wrong-password"}, headers=headers)
+        assert failed.status_code == 401
+    blocked = client.post(
+        "/v1/session/login",
+        json={"email": EMAIL, "password": "wrong-password"},
+        headers={"X-Real-IP": "203.0.113.99", "X-Forwarded-For": "198.51.100.99"},
+    )
+    assert blocked.status_code == 429
+    assert blocked.headers.get("retry-after")
+    assert blocked.json() == {"detail": "Too many attempts. Try again later."}
+
+
+def test_spoofed_forwarded_for_does_not_reset_the_login_bucket(monkeypatch) -> None:
+    _clear()
+    monkeypatch.setenv("AUTH_LOGIN_RATE_LIMIT", "3")
+    client = TestClient(app)
+    for index in range(3):
+        headers = {"X-Forwarded-For": f"198.51.100.{index + 1}", "X-Real-IP": f"203.0.113.{index + 1}"}
+        failed = client.post("/v1/session/login", json={"email": EMAIL, "password": "wrong-password"}, headers=headers)
+        assert failed.status_code == 401
+    blocked = client.post(
+        "/v1/session/login",
+        json={"email": EMAIL, "password": "wrong-password"},
+        headers={"X-Forwarded-For": "198.51.100.50", "X-Real-IP": "203.0.113.50"},
+    )
+    assert blocked.status_code == 429
+    assert blocked.headers.get("retry-after")
+
+
+def test_trusted_proxy_ignores_spoofed_forwarded_for_when_real_ip_is_stable(monkeypatch) -> None:
+    _clear()
+    monkeypatch.setenv("AUTH_LOGIN_RATE_LIMIT", "3")
+    monkeypatch.setenv("TRUST_PROXY_HEADERS", "1")
+    client = TestClient(app)
+    for index in range(3):
+        headers = {"X-Real-IP": "203.0.113.10", "X-Forwarded-For": f"198.51.100.{index + 1}"}
+        failed = client.post("/v1/session/login", json={"email": EMAIL, "password": "wrong-password"}, headers=headers)
+        assert failed.status_code == 401
+    blocked = client.post(
+        "/v1/session/login",
+        json={"email": EMAIL, "password": "wrong-password"},
+        headers={"X-Real-IP": "203.0.113.10", "X-Forwarded-For": "198.51.100.50"},
+    )
+    assert blocked.status_code == 429
+
+
 def test_forgot_password_is_rate_limited(monkeypatch) -> None:
     _clear()
     monkeypatch.setenv("AUTH_FORGOT_RATE_LIMIT", "2")

@@ -30,7 +30,8 @@ class ContextBuilder:
         return f"{policy}\n\n{body}"
 
     def owner_message(self, text: str) -> str:
-        return redact_prompt(text).strip()
+        """Keep the owner's words, including phone and email, so chat can save a lead."""
+        return (text or "").strip()
 
 
 def _with_note(head: str, personality: str) -> str:
