@@ -68,6 +68,15 @@ def _clean(monkeypatch):
     FakeMailer.sent = []
     monkeypatch.setattr(marketing_routes.SmtpMailer, "from_env", classmethod(lambda cls: FakeMailer()))
     monkeypatch.setenv("OPENAI_API_KEY", "")
+    with psycopg.connect(MIGRATE, autocommit=True) as conn:
+        conn.execute(
+            """
+            UPDATE tenant_entitlements
+            SET plan_tier = 'pilot', feature_overrides = '{"marketing": true}'::jsonb
+            WHERE tenant_id IN (SELECT tenant_id FROM users WHERE email IN (%s, %s))
+            """,
+            (SUMMIT, RED),
+        )
     yield
     with psycopg.connect(MIGRATE, autocommit=True) as conn:
         conn.execute("DELETE FROM model_usage")
@@ -81,6 +90,14 @@ def _clean(monkeypatch):
         conn.execute("DELETE FROM consent_records WHERE phone LIKE '+1303555018%'")
         conn.execute("DELETE FROM leads WHERE contact_id IN (SELECT id FROM contacts WHERE full_name LIKE 'Pilot cap%')")
         conn.execute("DELETE FROM contacts WHERE full_name LIKE 'Pilot cap%'")
+        conn.execute(
+            """
+            UPDATE tenant_entitlements
+            SET plan_tier = 'tier_3', feature_overrides = '{}'::jsonb
+            WHERE tenant_id IN (SELECT tenant_id FROM users WHERE email IN (%s, %s))
+            """,
+            (SUMMIT, RED),
+        )
         conn.execute("UPDATE texting_settings SET from_number = '', quiet_start = '20:00', quiet_end = '08:00'")
 
 

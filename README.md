@@ -39,6 +39,7 @@ A web desk (and an iPhone shell) for the owner and office staff of a service com
 - **Download my data** (Settings, owner only): one ZIP of CSV files with contacts, leads, quotes, jobs, invoices, payments and more. Passwords, tokens and deleted records are left out, and each download is written to the action ledger.
 - **Create account** (public `/signup`, linked from sign-in and get-started): a new company enters its name, the owner's name, email, and password. The account is created at once, the owner is signed in, and they land in their own workspace. Signup is rate limited.
 - **Pilot caps**: each company is capped at 100,000 AI tokens a day, 1,000,000 a month, 100 outbound emails a month, and 50 outbound texts a month. Hitting a cap returns a plain 429. Password-reset mail is not counted. The platform admin can override one company's caps at Quotas without a redeploy. Empty override uses the default. Zero means no cap for that company.
+- **Plans and feature flags**: a new signup starts on `pilot`. Paid tiers are `tier_1`, `tier_2`, and `tier_3`. Each tier turns desk modules on or off and sets default caps. A per-company override wins. The desk hides modules the plan does not include, and the API returns 403 if those routes are called directly. Stripe subscription webhooks can move a company between tiers when the price ids are set. The platform admin can change any company's plan and flags at Quotas.
 - **Get started** (public `/get-started`, linked from sign-in): a new company can still tell us its name, contact, industry, team size, what it wants help with and what it uses today. It is saved as an application, spam-limited, and reviewed by the platform admin at Applications. The page also links to instant create-account.
 - **Feedback** (`/feedback`, sidebar): any signed-in person can send “Tell us what you think.” with an optional score and category. The owner sees notes from the company. Submissions are rate limited. When alert email is set, we get a copy; mail failure never drops the note.
 - **Guided tour**: a "Take a quick tour" button on Home walks through the places each role can open.
@@ -100,7 +101,7 @@ A web desk (and an iPhone shell) for the owner and office staff of a service com
 | `apps/worker` | Background jobs, outbox |
 | `apps/mobile` | Capacitor iOS shell |
 | `packages/*` | Domain code: `adapters`, `agents`, `assistant`, `contracts`, `core-domain`, `db`, `dispatch`, `governance`, `harness`, `imports`, `invoicing`, `observability`, `onboarding`, `ports`, `sales`, `spend`, `team`, `tenancy`, `verticals`, `workflows` |
-| `alembic/versions` | migrations, head `0058_automation_schedule` |
+| `alembic/versions` | migrations, head `0059_automation_schedule` |
 | `docs/` | Architecture, ADRs, agent playbooks, plans |
 
 **Architecture**: ports and adapters. Every outside service (SMS, email, calendar, payments, push, models, voice) is a port with a mock and a real adapter, so the app runs end to end with no accounts.
@@ -120,7 +121,7 @@ A web desk (and an iPhone shell) for the owner and office staff of a service com
 
 **Security**: hashed passwords, httpOnly session cookies (`Secure` in production or on HTTPS), login, password-reset, signup, and desk feedback rate limits (login also caps failures per email when the client IP rotates), a forgot-password flow that does not reveal whether the email exists, staff desk proxy allows only `/health` and `/v1/*` under `/api/backend`, public `/v1/f`, `/v1/pay`, `/v1/unsubscribe`, `/v1/webhooks`, mail OAuth callback paths (`/v1/mail/gmail/callback`, `/v1/mail/outlook/callback`), connector OAuth callback paths (`/v1/connections/hubspot/callback`, `/v1/connections/salesforce/callback`, `/v1/connections/jobber/callback`, `/v1/connections/quickbooks/callback`), and `/v1/bank-feed/callback` are forwarded to the API with signature headers kept, secrets only in environment variables, connector tokens encrypted at rest, OAuth state HMAC-signed with a 10-minute life.
 
-**Tests (last full run)**: 946 pytest, 445 Vitest. CI runs image build, Vitest, and pytest with Postgres.
+**Tests (last full run)**: 952 pytest, 448 Vitest. CI runs image build, Vitest, and pytest with Postgres.
 
 ## Environment variables
 
@@ -135,6 +136,7 @@ Set these as Railway variables (or in a local `.env`). Never paste keys into cha
 | Email | `EMAIL_SMTP_HOST`, `EMAIL_FROM`, `EMAIL_SMTP_PORT`, `EMAIL_SMTP_USER`, `EMAIL_SMTP_PASSWORD`; `APPLICATION_ALERT_EMAIL` (who is emailed when someone applies or sends desk feedback) |
 | Texting and phone (SignalWire) | `SIGNALWIRE_PROJECT_ID`, `SIGNALWIRE_API_TOKEN`, `SIGNALWIRE_SPACE`, `SIGNALWIRE_SIGNING_KEY`, `PUBLIC_BASE_URL` |
 | Card payments | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` |
+| Product plans | `STRIPE_PRICE_TIER_1`, `STRIPE_PRICE_TIER_2`, `STRIPE_PRICE_TIER_3`, `PILOT_FINANCE` |
 | Meta lead ads | Meta app id/secret, verify token and page token (see Settings → Setup for exact names) |
 | Gmail (Email screen) | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `CONNECTOR_SECRET`, `PUBLIC_BASE_URL` |
 | Outlook (Email screen) | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `CONNECTOR_SECRET`, `PUBLIC_BASE_URL` |
@@ -155,7 +157,7 @@ Set these as Railway variables (or in a local `.env`). Never paste keys into cha
 - Lead tiers: A at 70, B at 40 (tenant configurable).
 - Quote link expiry: 14 days.
 - Retry backoff on errors: 2 s, 8 s, 30 s, three tries, then dead-letter.
-- Pilot caps per company: 100,000 AI tokens a day, 1,000,000 a month, 100 emails a month, 50 texts a month. `0` turns a cap off. Platform admin overrides live in Quotas.
+- Pilot caps per company: 100,000 AI tokens a day, 1,000,000 a month, 100 emails a month, 50 texts a month. `0` turns a cap off. Paid tiers raise those caps. Platform admin overrides live in Quotas.
 
 ## Live vs. mocked
 

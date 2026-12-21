@@ -1,9 +1,9 @@
 import { forgetToken } from "@/features/native/push";
 import { api } from "@/lib/api";
 import type { SessionPort } from "../ports";
-import type { SessionInfo } from "../types";
+import { ALL_FEATURES_ON, type FeatureFlags, type SessionInfo } from "../types";
 
-type MeDto = { full_name: string; role: string; tenant_id: string };
+type MeDto = { full_name: string; role: string; tenant_id: string; plan_tier?: string; features?: Partial<FeatureFlags> };
 type SettingsDto = { name?: string };
 
 export class ApiSessionAdapter implements SessionPort {
@@ -15,6 +15,8 @@ export class ApiSessionAdapter implements SessionPort {
       role: me.role,
       tenants: [{ id: me.tenant_id, name: settings.name || "Your company" }],
       activeTenantId: me.tenant_id,
+      planTier: me.plan_tier || "pilot",
+      features: { ...ALL_FEATURES_ON, ...(me.features ?? {}) },
     };
   }
 

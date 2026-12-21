@@ -81,12 +81,33 @@ Confirmed by `tests/test_api.py`, `tests/test_postgres.py`, `tests/test_session_
 flowchart TD
   chat["POST /v1/assistant/threads/{id}/messages or /stream"] --> tokens["packages/db/northcrest_db/pilot_usage.py require_tokens"]
   tokens --> usage["model_usage totals"]
-  tokens --> quotas["tenant_quotas override or PILOT_* env"]
+  tokens --> quotas["tenant_quotas override, else plan tier default"]
   mail["campaign, invite, mailbox reply, chat email"] --> emailCap["PilotUsage.claim_email"]
   sms["POST /v1/texting/threads/{id}/send"] --> smsCap["PilotUsage.claim_sms"]
   admin["GET/PUT /v1/platform/quotas"] --> store["packages/db/northcrest_db/quota_store.py"]
   store --> quotas
 ```
+
+## Runtime: plan entitlements
+
+```mermaid
+flowchart TD
+  me["GET /v1/me"] --> session["current_user session cookie"]
+  session --> read["packages/db/northcrest_db/entitlement_store.py TenantEntitlementStore"]
+  read --> table[("tenant_entitlements RLS")]
+  read --> catalog["packages/core-domain/northcrest_core/entitlements.py PlanCatalog"]
+  gate["staff request to a gated /v1 path"] --> guard["apps/api/northcrest_api/feature_guard.py FeatureGuard"]
+  guard --> catalog
+  guard --> forbid["HTTP 403 when the flag is off"]
+  hook["POST /v1/webhooks/stripe subscription events"] --> verify["valid_stripe_signature"]
+  verify --> map["STRIPE_PRICE_TIER_1/2/3"]
+  map --> write["PlatformEntitlementStore.apply_subscription"]
+  write --> table
+  admin["PUT /v1/platform/quotas/{tenant_id}"] --> write
+  desk["apps/admin-web/features/shell/nav.ts"] --> me
+```
+
+Confirmed by `tests/test_entitlements.py` and `apps/admin-web/features/shell/nav-features.test.ts`. The company comes from the session. A missing entitlements row resolves as `pilot`.
 
 ## Runtime: desk feedback
 
@@ -461,7 +482,7 @@ flowchart TD
 | `packages/db/northcrest_db/automation_store.py` | Reads and writes tenant_automation_settings and appointment_reminders |
 | `apps/api/northcrest_api/automation_routes.py` | Owner GET/PUT /v1/automation/settings. Tenant from the session |
 | `apps/admin-web/features/settings/AutomationScheduleForm.tsx` | Settings form for briefings, reminders, and the send window |
-| `alembic/versions/0058_automation_schedule.py` | tenant_automation_settings, appointment_reminders, automation_tenants() |
+| `alembic/versions/0059_automation_schedule.py` | tenant_automation_settings, appointment_reminders, automation_tenants() |
 | `docs/adr/0019-agent-self-governance.md` | Self-governance decision |
 | `apps/admin-web/components/agent-orb/` | Agent mascot. CSS motion only. SVGs in `public/agents/` |
 | `apps/admin-web/features/assistant/` | Desk port, panel, launcher, `/assistant` page |

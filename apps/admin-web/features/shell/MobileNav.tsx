@@ -12,7 +12,7 @@ import { isActive, mobileNavItems } from "./nav";
 export function MobileNav() {
   const pathname = usePathname();
   const { session } = useSession();
-  const items = mobileNavItems(session.role);
+  const items = mobileNavItems(session.role, session.features);
   return (
     <nav
       aria-label="Quick navigation"

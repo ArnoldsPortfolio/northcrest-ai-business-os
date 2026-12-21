@@ -14,6 +14,8 @@ describe("session tenants", () => {
     const session = await new ApiSessionAdapter().getSession();
     expect(session.tenants).toEqual([{ id: "t-1", name: "Summit Peak HVAC & Plumbing" }]);
     expect(session.activeTenantId).toBe("t-1");
+    expect(session.planTier).toBe("pilot");
+    expect(session.features.assistant).toBe(true);
   });
 
   it("refuses to select a tenant that is not in the session", async () => {

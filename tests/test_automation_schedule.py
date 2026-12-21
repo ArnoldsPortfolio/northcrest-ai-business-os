@@ -220,15 +220,31 @@ def test_reminders_send_once_inside_the_window_and_hold_outside_it() -> None:
 
 def test_sms_cap_stops_a_second_reminder(monkeypatch) -> None:
     monkeypatch.setenv("PILOT_MONTHLY_SMS_LIMIT", "1")
-    first, _ = _booked_visit(hours_ahead=24, name="Reminder test Pat", phone="3035550171", tech_index=0)
-    second, _ = _booked_visit(hours_ahead=24, name="Reminder test Quinn", phone="3035550172", tech_index=1)
-    start = datetime(2028, 6, 16, 17, 0, tzinfo=timezone.utc)  # 10:00 local PDT, window open
-    _set_start(first, start)
-    _set_start(second, start)
-    sender = _Sms()
-    sent = reminders.run_once(WORKER, start - timedelta(hours=24), sender)
-    assert sent == 1
-    assert len(sender.sent) == 1
+    with psycopg.connect(MIGRATE, autocommit=True) as conn:
+        conn.execute(
+            """
+            UPDATE tenant_entitlements SET plan_tier = 'pilot'
+            WHERE tenant_id = (SELECT id FROM tenants WHERE slug = 'summit-peak')
+            """
+        )
+    try:
+        first, _ = _booked_visit(hours_ahead=24, name="Reminder test Pat", phone="3035550171", tech_index=0)
+        second, _ = _booked_visit(hours_ahead=24, name="Reminder test Quinn", phone="3035550172", tech_index=1)
+        start = datetime(2028, 6, 16, 17, 0, tzinfo=timezone.utc)  # 10:00 local PDT, window open
+        _set_start(first, start)
+        _set_start(second, start)
+        sender = _Sms()
+        sent = reminders.run_once(WORKER, start - timedelta(hours=24), sender)
+        assert sent == 1
+        assert len(sender.sent) == 1
+    finally:
+        with psycopg.connect(MIGRATE, autocommit=True) as conn:
+            conn.execute(
+                """
+                UPDATE tenant_entitlements SET plan_tier = 'tier_3'
+                WHERE tenant_id = (SELECT id FROM tenants WHERE slug = 'summit-peak')
+                """
+            )
 
 
 def test_assistant_tool_updates_the_company_rule() -> None:

@@ -1,13 +1,13 @@
 """Per-company automation schedule, reminder offsets, send window, and sent-reminder log
 
-Revision ID: 0058_automation_schedule
-Revises: 0057_self_signup_modules
+Revision ID: 0059_automation_schedule
+Revises: 0058_plan_entitlements
 """
 
 from alembic import op
 
-revision = "0058_automation_schedule"
-down_revision = "0057_self_signup_modules"
+revision = "0059_automation_schedule"
+down_revision = "0058_plan_entitlements"
 branch_labels = None
 depends_on = None
 

@@ -379,7 +379,7 @@ def setup_status(request: Request) -> dict:
             "steps": [
                 "Create a Stripe account and finish activating it with your business details.",
                 "In Stripe, Developers, API keys, copy the secret key and add it to Railway as STRIPE_SECRET_KEY.",
-                "In Stripe, Developers, Webhooks, add the address below and send the event checkout.session.completed.",
+                "Add the webhook address below. Send checkout.session.completed and subscription created, updated, and deleted.",
                 "Copy that webhook's signing secret into Railway as STRIPE_WEBHOOK_SECRET.",
                 "Send an invoice with Online payment on and pay it with Stripe's test card 4242 4242 4242 4242.",
             ],

@@ -8,7 +8,17 @@ from datetime import datetime, timezone
 import psycopg
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
-from northcrest_adapters.stripe_pay import StripeConfig, StripeError, create_checkout, paid_checkout, valid_stripe_signature
+from northcrest_adapters.stripe_pay import (
+    StripeConfig,
+    StripeError,
+    create_checkout,
+    paid_checkout,
+    subscription_change,
+    tier_for_prices,
+    valid_stripe_signature,
+)
+from northcrest_core.entitlements import DEFAULT_TIER
+from northcrest_db.entitlement_store import PlatformEntitlementStore
 from northcrest_db.invoicing_store import InvoicingStore
 from northcrest_db.session import tenant_connection
 from northcrest_invoicing.errors import InvoicingRejected
@@ -99,9 +109,12 @@ async def stripe_webhook(request: Request) -> dict:
     except ValueError:
         raise HTTPException(status_code=400, detail="Bad body") from None
     paid = paid_checkout(event)
-    if paid is None:
+    if paid is not None:
+        return {"ok": True, "result": apply_paid(paid)}
+    change = subscription_change(event)
+    if change is None:
         return {"ok": True}
-    return {"ok": True, "result": apply_paid(paid)}
+    return {"ok": True, "result": apply_subscription(change)}
 
 
 def apply_paid(paid: dict) -> str:
@@ -133,6 +146,30 @@ def apply_paid(paid: dict) -> str:
             store.add_event("customer", paid["invoice_id"], "Payment needs review", str(exc), None, True)
             return "review"
     return "recorded"
+
+
+def apply_subscription(change: dict) -> str:
+    """Set the company's plan from a signed subscription event. Cancel drops it back to pilot."""
+    from northcrest_api.main import settings
+
+    store = PlatformEntitlementStore(settings().platform_url)
+    tenant_id = change["tenant_id"] or store.tenant_for_customer(change["customer_id"])
+    if not tenant_id:
+        log.warning("stripe subscription for an unknown company")
+        return "unknown"
+    try:
+        if change["ended"]:
+            store.apply_subscription(tenant_id, DEFAULT_TIER, change["customer_id"] or None, None)
+            return "pilot"
+        tier = tier_for_prices(change["price_ids"])
+        if tier is None:
+            log.warning("stripe subscription price is not mapped to a plan")
+            return "unmapped"
+        store.apply_subscription(tenant_id, tier, change["customer_id"] or None, change["subscription_id"] or None)
+        return tier
+    except LookupError:
+        log.warning("stripe subscription for a missing company")
+        return "unknown"
 
 
 def stripe_ready() -> bool:

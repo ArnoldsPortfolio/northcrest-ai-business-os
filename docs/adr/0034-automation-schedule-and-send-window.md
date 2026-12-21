@@ -1,4 +1,4 @@
-# ADR 0033: Owner automation schedule and send window
+# ADR 0034: Owner automation schedule and send window
 
 Date: 2026-12-21
 Status: Accepted for this change
