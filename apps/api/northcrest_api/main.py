@@ -58,6 +58,8 @@ from northcrest_api.job_routes import router as job_router
 from northcrest_api.mail_routes import router as mail_router
 from northcrest_api.marketing_routes import router as marketing_router
 from northcrest_api.meta_ads_routes import router as meta_ads_router
+from northcrest_api.observability_capture import ObservabilityCapture
+from northcrest_api.observability_routes import router as observability_router
 from northcrest_api.onboarding_routes import router as onboarding_router
 from northcrest_api.outlook_routes import router as outlook_router
 from northcrest_api.payment_routes import router as payment_router
@@ -102,6 +104,7 @@ app.include_router(workflow_router)
 app.include_router(harness_router)
 app.include_router(onboarding_router)
 app.include_router(platform_router)
+app.include_router(observability_router)
 app.include_router(application_router)
 app.include_router(sales_router)
 app.include_router(spend_router)
@@ -130,6 +133,11 @@ async def gate_plan_features(request: Request, call_next):
     if blocked:
         return JSONResponse({"detail": blocked}, status_code=403)
     return await call_next(request)
+
+
+@app.middleware("http")
+async def capture_observability(request: Request, call_next):
+    return await ObservabilityCapture().handle(request, call_next)
 
 
 _POLICY = StaffPolicy()

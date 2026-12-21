@@ -6,7 +6,7 @@ import time
 import psycopg
 from psycopg.rows import dict_row
 
-from northcrest_worker import briefings, reminders
+from northcrest_worker import briefings, reminders, webhook_checks
 
 BRIEFING_EVERY_SECONDS = 300
 
@@ -33,6 +33,7 @@ def main() -> None:
             last_briefing = time.monotonic()
             briefings.run_once(dsn)
             reminders.run_once(dsn)
+            webhook_checks.run_once(dsn)
         time.sleep(2)
 
 

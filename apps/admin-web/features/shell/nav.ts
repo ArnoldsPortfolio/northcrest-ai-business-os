@@ -1,5 +1,6 @@
 import type { FeatureFlags } from "@/features/session/types";
 import {
+  Activity,
   Bot,
   CalendarRange,
   ClipboardList,
@@ -37,6 +38,7 @@ export const WORK_NAV: NavItem[] = [
   { href: "/marketing", label: "Marketing", icon: Megaphone },
   { href: "/applications", label: "Applications", icon: ClipboardList },
   { href: "/quotas", label: "Quotas", icon: Gauge },
+  { href: "/observability", label: "Observability", icon: Activity },
   { href: "/dispatch", label: "Calendar", icon: CalendarRange },
   { href: "/invoices", label: "Finance", icon: Receipt },
   { href: "/onboarding", label: "Onboarding", icon: Sparkles },
@@ -69,7 +71,7 @@ export function navForRole(role: string, features?: FeatureFlags): { desk: NavIt
   const hidden = new Set<string>([
     ...(hideMoney ? ["/invoices"] : []),
     ...(["owner", "dispatcher", "platform_admin"].includes(role) ? [] : ["/marketing"]),
-    ...(role === "platform_admin" ? [] : ["/applications", "/quotas"]),
+    ...(role === "platform_admin" ? [] : ["/applications", "/quotas", "/observability"]),
   ]);
   const desk = DESK_NAV.filter((item) => allowedByPlan(item.href, features));
   const work = WORK_NAV.filter((item) => !hidden.has(item.href) && allowedByPlan(item.href, features));

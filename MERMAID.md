@@ -490,6 +490,10 @@ flowchart TD
 | `apps/api/northcrest_api/automation_routes.py` | Owner GET/PUT /v1/automation/settings. Tenant from the session |
 | `apps/admin-web/features/settings/AutomationScheduleForm.tsx` | Settings form for briefings, reminders, and the send window |
 | `alembic/versions/0059_automation_schedule.py` | tenant_automation_settings, appointment_reminders, automation_tenants() |
+| `alembic/versions/0061_observability_logs.py` | observability_events, prune_observability_events, platform read policies |
+| `apps/api/northcrest_api/observability_routes.py` | Platform admin GET /v1/admin/observability |
+| `apps/admin-web/features/observability/ObservabilityScreen.tsx` | Platform admin /observability desk page |
+| `apps/worker/northcrest_worker/webhook_checks.py` | Records whether webhook env vars are set |
 | `docs/adr/0019-agent-self-governance.md` | Self-governance decision |
 | `apps/admin-web/components/agent-orb/` | Agent mascot. CSS motion only. SVGs in `public/agents/` |
 | `apps/admin-web/features/assistant/` | Desk port, panel, launcher, `/assistant` page |
@@ -646,6 +650,27 @@ flowchart TD
 ```
 
 Confirmed by `tests/test_team_channels.py`. The webhook checks the signature, then a known teammate phone with a route is written as `source` `sms` and does not create a lead. No Slack or Teams path exists.
+
+## Runtime: platform observability
+
+```mermaid
+flowchart TD
+  desk["apps/admin-web/features/observability/ObservabilityScreen.tsx"] --> get["GET /v1/admin/observability"]
+  get --> routes["apps/api/northcrest_api/observability_routes.py"]
+  routes --> guard["platform_admin"]
+  guard --> snap["packages/observability/northcrest_observability/snapshot.py ObservabilitySnapshot"]
+  snap --> dash["packages/db/northcrest_db/observability_dashboard.py"]
+  snap --> events["packages/db/northcrest_db/observability_store.py"]
+  snap --> railway["packages/observability/northcrest_observability/railway.py"]
+  dash --> tables[("tenants tenant_entitlements model_usage sms_messages appointment_reminders product_feedback")]
+  events --> logs[("observability_events RLS")]
+  apiErr["apps/api/northcrest_api/observability_capture.py"] --> recorder["packages/observability/northcrest_observability/recorder.py"]
+  worker["apps/worker/northcrest_worker/reminders.py briefings.py webhook_checks.py"] --> recorder
+  recorder --> logs
+  prune["prune_observability_events"] --> logs
+```
+
+Confirmed by `tests/test_observability.py` and `apps/admin-web/features/observability/observability.test.ts`. A company owner receives 403. With no `RAILWAY_API_TOKEN`, railway status is `not_configured`.
 
 ## Maintenance
 
