@@ -48,8 +48,8 @@ He approved the record. He will merge it himself. The build follows this list. E
 8. **Habits.** Learning is silent. Owners and dispatchers cannot read the rows. Only the platform admin can. The privacy terms must disclose the learning. A deletion request must erase the rows. Delete stays on the admin side.
    - **May be wrong / trade-offs.** Hidden rows are hard for the owner to challenge. The disclosure is still a placeholder. If it is not on the terms people actually see, learning should not run. Admin-only delete means an erasure request waits on the platform admin.
 
-9. **Owner voice metering.** Use is unlimited inside the paid tier, with a per-tier minute cap. Numbers in code are marked placeholders. At the cap, the owner gets a graceful message.
-   - **May be wrong / trade-offs.** "Unlimited" plus a cap is easy to mis-state. Placeholder caps are not real plan numbers. Minutes are counted only on the path that hits the API.
+9. **Owner voice metering.** Each paid tier has a monthly voice-minute cap. At the cap, the owner gets a graceful message. The approved numbers now live in the plan catalog: `tier_1` 100, `tier_2` 400, `tier_3` 1,000. Phone calls bill carrier duration, and a desk voice turn bills at least one minute.
+   - **May be wrong / trade-offs.** A desk turn that lasts a few seconds still bills one minute. Minutes are counted only on the path that hits the API.
 
 10. **Alerts.** The desk only, for now. No SMS, no email ping, no web push.
     - **May be wrong / trade-offs.** An owner who is not in the desk misses the alert. That is accepted until a later channel is chosen. A ping per run would train them to ignore emergencies, so the desk still caps and digests.
@@ -121,8 +121,9 @@ Smallest money-relevant slice first. Each slice is its own later pull request. N
 The channel, the mailbox consent rule, and the MCP direction are decided above. Still open, and not a reason to block the record:
 
 - Which outside MCP servers to put on the configurable list, when he is ready to name them.
-- The real per-tier voice-minute numbers. The code placeholders are not those numbers.
 - The counsel text that discloses silent habit learning. Until that text exists, the learning slice should not run against real staff.
+
+The per-tier voice-minute numbers were locked after this record: `tier_1` 100, `tier_2` 400, and `tier_3` 1,000, in the plan catalog.
 
 ## Consequences
 

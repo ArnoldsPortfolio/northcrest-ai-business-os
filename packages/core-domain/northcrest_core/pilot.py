@@ -8,12 +8,14 @@ DAILY_TOKEN_MESSAGE = "This company's pilot daily AI usage limit was reached. Tr
 MONTHLY_TOKEN_MESSAGE = "This company's pilot monthly AI usage limit was reached. Try again next month."
 MONTHLY_EMAIL_MESSAGE = "This company's pilot monthly email limit was reached."
 MONTHLY_SMS_MESSAGE = "This company's pilot monthly SMS limit was reached."
+MONTHLY_VOICE_MESSAGE = "You've reached this tier's voice minutes. Voice chat is paused until the next period."
 
 _DEFAULTS = {
     "daily_token_limit": ("PILOT_DAILY_TOKEN_LIMIT", 100_000),
     "monthly_token_limit": ("PILOT_MONTHLY_TOKEN_LIMIT", 1_000_000),
     "monthly_email_limit": ("PILOT_MONTHLY_EMAIL_LIMIT", 100),
     "monthly_sms_limit": ("PILOT_MONTHLY_SMS_LIMIT", 50),
+    "monthly_voice_minute_limit": ("PILOT_MONTHLY_VOICE_MINUTE_LIMIT", 0),
 }
 
 
@@ -41,12 +43,16 @@ class PilotLimits:
     def monthly_sms(self) -> int:
         return self._resolved("monthly_sms_limit")
 
+    def monthly_voice(self) -> int:
+        return self._resolved("monthly_voice_minute_limit")
+
     def snapshot(self) -> dict:
         return {
             "daily_token_limit": self.daily_tokens(),
             "monthly_token_limit": self.monthly_tokens(),
             "monthly_email_limit": self.monthly_email(),
             "monthly_sms_limit": self.monthly_sms(),
+            "monthly_voice_minute_limit": self.monthly_voice(),
         }
 
     def _resolved(self, key: str) -> int:

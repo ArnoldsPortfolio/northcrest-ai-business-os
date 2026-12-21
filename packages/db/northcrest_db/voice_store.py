@@ -45,6 +45,19 @@ class VoiceStore:
     def call(self, sid: str) -> dict | None:
         return self._one("SELECT * FROM call_logs WHERE call_sid = %s", (sid,))
 
+    def advance_duration(self, sid: str, seconds: int, *, abandon_if_started: bool) -> tuple[int, int] | None:
+        """Keep the longer duration and return the seconds before and after this write."""
+        row = self._one("SELECT duration_seconds, outcome FROM call_logs WHERE call_sid = %s FOR UPDATE", (sid,))
+        if row is None:
+            return None
+        previous = int(row.get("duration_seconds") or 0)
+        current = max(previous, max(0, int(seconds or 0)))
+        fields: dict = {"duration_seconds": current}
+        if abandon_if_started and row.get("outcome") == "started":
+            fields["outcome"] = "abandoned"
+        self.update_call(sid, **fields)
+        return previous, current
+
     def update_call(self, sid: str, **fields) -> None:
         if not fields:
             return

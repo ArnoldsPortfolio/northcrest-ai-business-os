@@ -9,7 +9,7 @@ Read this file first. It is the short source of truth: where the project stands,
 - **Built and merged:** assistant chat and voice (several jobs per request, `email_me`, revenue goal), Sales and Customers CRM, import wizard with undo, invoicing and Stripe pay link, phone receptionist, Home cards, lead forms, email campaigns, guided tour, get-started intake form with platform-admin review, instant self-signup, per-company pilot caps, plan tiers and feature flags, owner automation schedules, department channels with teammate SMS fallback.
 - **In this change (not merged):** platform-admin `/observability` dashboard, structured logs, and retention pruning.
 - **Tested with simulated outside calls only:** Stripe, SignalWire (replaced Twilio), QuickBooks, Salesforce, Jobber, Plaid, Meta, HubSpot, APNs, email (SMTP).
-- **Migration head:** `0061_observability_logs`. `tests/test_agent_chat_history.py` asserts the head, so update it with any new migration.
+- **Migration head:** `0062_voice_minute_caps`. `tests/test_agent_chat_history.py` asserts the head, so update it with any new migration.
 - **Next, in order:**
   1. Go-live smoke test on staging (Arnold sets the company and owner variables, takes a backup, runs one deploy with `PURGE_DEMO_ON_START=1`, then unsets it).
   2. Email live with Resend (verified domain, `EMAIL_*` and `PUBLIC_BASE_URL` in Railway).

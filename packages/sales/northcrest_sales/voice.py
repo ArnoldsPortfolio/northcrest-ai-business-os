@@ -10,6 +10,9 @@ from datetime import datetime, time, timezone
 from xml.sax.saxutils import escape
 from zoneinfo import ZoneInfo
 
+from northcrest_core.pilot import PilotCapExceeded
+from northcrest_core.voice_minutes import VoiceMinutes
+
 from northcrest_sales.errors import SalesForbidden, SalesRejected
 
 BASE = "/v1/webhooks/signalwire/voice"
@@ -17,6 +20,7 @@ VOICE = "Polly.Joanna"
 ASK_PERSON = re.compile(r"\b(person|human|representative|operator|somebody|someone|real person|agent|receptionist)\b", re.I)
 MAX_MISSES = 2
 MAX_WORDS = 400
+_VOICE_CAP_LINE = "This line has reached its voice minutes for the month. Try again next month."
 
 
 def _say(text: str) -> str:
@@ -53,11 +57,13 @@ def _clean_speech(text: str) -> str:
 
 
 class VoiceService:
-    def __init__(self, store, intake, notify=None, now=None) -> None:
+    def __init__(self, store, intake, notify=None, now=None, *, minutes=None) -> None:
         self._store = store
         self._intake = intake
         self._notify = notify or (lambda title, body, href: None)
         self._now = now or (lambda: datetime.now(timezone.utc))
+        self._minutes = minutes
+        self._voice_minutes = VoiceMinutes()
 
     # staff ----------------------------------------------------------------------------------------
 
@@ -108,6 +114,8 @@ class VoiceService:
         settings, tenant = self._store.settings(), self._store.tenant()
         if not settings["enabled"]:
             return _response(_say(f"Thanks for calling {tenant['name']}. We cannot take calls on this line right now. Try again later."), "<Hangup/>")
+        if self._over_voice_cap():
+            return _response(_say(f"Thanks for calling {tenant['name']}. {_VOICE_CAP_LINE}"), "<Hangup/>")
         open_now = is_open(self._now(), tenant["timezone"], settings)
         self._store.open_call(sid, clean_number(caller), clean_number(to), not open_now)
         if open_now:
@@ -186,7 +194,19 @@ class VoiceService:
         return _response(_say("Thank you. I have your details and the team will call you back soon. Goodbye."), "<Hangup/>")
 
     def ended(self, sid: str, seconds: int) -> None:
-        call = self._store.call(sid)
-        if call is None:
+        span = self._store.advance_duration(sid, seconds, abandon_if_started=True)
+        if span is None or self._minutes is None:
             return
-        self._store.update_call(sid, duration_seconds=seconds, **({"outcome": "abandoned"} if call["outcome"] == "started" else {}))
+        previous, current = span
+        added = self._voice_minutes.billed(current) - self._voice_minutes.billed(previous)
+        if added > 0:
+            self._minutes.record_voice_minutes(added)
+
+    def _over_voice_cap(self) -> bool:
+        if self._minutes is None:
+            return False
+        try:
+            self._minutes.require_voice()
+        except PilotCapExceeded:
+            return True
+        return False

@@ -33,7 +33,7 @@ class TenantEntitlementStore:
     def _quotas(self) -> dict:
         row = self._conn.execute(
             """
-            SELECT daily_token_limit, monthly_token_limit, monthly_email_limit, monthly_sms_limit
+            SELECT daily_token_limit, monthly_token_limit, monthly_email_limit, monthly_sms_limit, monthly_voice_minute_limit
             FROM tenant_quotas WHERE tenant_id = app_tenant()
             """
         ).fetchone()
@@ -47,6 +47,7 @@ class TenantEntitlementStore:
                 "monthly_token_limit": row[1],
                 "monthly_email_limit": row[2],
                 "monthly_sms_limit": row[3],
+                "monthly_voice_minute_limit": row[4],
             }
         )
 

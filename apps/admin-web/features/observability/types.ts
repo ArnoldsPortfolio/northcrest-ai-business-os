@@ -26,11 +26,13 @@ export type UsageCompany = {
   tokens_month: number;
   emails_month: number;
   sms_month: number;
+  voice_minutes_month: number;
   caps: {
     daily_token_limit: number;
     monthly_token_limit: number;
     monthly_email_limit: number;
     monthly_sms_limit: number;
+    monthly_voice_minute_limit: number;
   };
 };
 
@@ -42,6 +44,7 @@ export type FunnelBlock = {
     tokens_month: number;
     emails_month: number;
     sms_month: number;
+    voice_minutes_month: number;
     companies: UsageCompany[];
   };
 };

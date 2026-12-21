@@ -129,7 +129,13 @@ def test_plan_catalog_defaults_and_pilot_honors_env(monkeypatch) -> None:
     monkeypatch.setenv("PILOT_DAILY_TOKEN_LIMIT", "42")
     assert PilotLimits(plan_tier="pilot").daily_tokens() == 42
     assert PilotLimits(plan_tier="tier_1").daily_tokens() == 250_000
+    assert PilotLimits(plan_tier="tier_3").monthly_tokens() == 20_000_000
+    assert PilotLimits(plan_tier="tier_3").monthly_sms() == 1_500
+    assert PilotLimits(plan_tier="tier_3").monthly_email() == 5_000
+    assert PilotLimits(plan_tier="tier_3").monthly_voice() == 1_000
+    assert PilotLimits(plan_tier="tier_3").daily_tokens() == 1_000_000
     assert PilotLimits({"daily_token_limit": 0}, "tier_1").daily_tokens() == 0
+    assert PilotLimits({"monthly_voice_minute_limit": 0}, "tier_3").monthly_voice() == 0
     assert Entitlements("pilot", {"marketing": True}).allows("marketing")
     assert not Entitlements("tier_3", {"agents": False}).allows("agents")
     assert feature_for_path("/v1/marketing/campaigns") == "marketing"
@@ -214,3 +220,6 @@ def test_only_platform_admin_can_change_a_plan() -> None:
     assert saved.json()["plan_tier"] == "tier_1"
     assert saved.json()["features"]["agents"] is True
     assert saved.json()["effective"]["daily_token_limit"] == 250_000
+    assert row["effective"]["monthly_voice_minute_limit"] == 1_000
+    assert row["effective"]["monthly_sms_limit"] == 1_500
+    assert row["effective"]["monthly_token_limit"] == 20_000_000
