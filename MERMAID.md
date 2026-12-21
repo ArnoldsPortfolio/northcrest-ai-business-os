@@ -361,6 +361,8 @@ Home `/` is the Personal Assistant chat, and it is the page after sign-in. `/ass
 flowchart LR
   compose["docker-compose.yml"] --> api["api"]
   compose --> worker["worker northcrest_worker/main.py"]
+  worker --> briefings["northcrest_worker/briefings.py"]
+  worker --> reminders["northcrest_worker/reminders.py"]
   compose --> voice["apps/voice-gateway/src/server.js"]
   compose --> intake["agent-intake serve.py"]
   compose --> quote["agent-quoting serve.py"]
@@ -473,6 +475,14 @@ flowchart TD
 | `apps/api/northcrest_api/governance_routes.py` | Owner routes under /v1/governance |
 | `apps/admin-web/features/governance/GovernancePanel.tsx` | Owner settings for policy, terms, lessons, quarantine, kill switch |
 | `apps/worker/northcrest_worker/main.py` | Claims outbox rows through claim_pending_outbox |
+| `apps/worker/northcrest_worker/briefings.py` | Writes each company's due briefing from tenant_automation_settings |
+| `apps/worker/northcrest_worker/reminders.py` | Sends due appointment reminder texts inside the company send window |
+| `packages/core-domain/northcrest_core/send_window.py` | Allows an automated send only inside the local window, else the next opening |
+| `packages/core-domain/northcrest_core/automation.py` | Validates timezone, briefing hours, reminder offsets, and the send window |
+| `packages/db/northcrest_db/automation_store.py` | Reads and writes tenant_automation_settings and appointment_reminders |
+| `apps/api/northcrest_api/automation_routes.py` | Owner GET/PUT /v1/automation/settings. Tenant from the session |
+| `apps/admin-web/features/settings/AutomationScheduleForm.tsx` | Settings form for briefings, reminders, and the send window |
+| `alembic/versions/0059_automation_schedule.py` | tenant_automation_settings, appointment_reminders, automation_tenants() |
 | `docs/adr/0019-agent-self-governance.md` | Self-governance decision |
 | `apps/admin-web/components/agent-orb/` | Agent mascot. CSS motion only. SVGs in `public/agents/` |
 | `apps/admin-web/features/assistant/` | Desk port, panel, launcher, `/assistant` page |

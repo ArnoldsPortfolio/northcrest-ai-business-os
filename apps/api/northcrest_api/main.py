@@ -35,6 +35,7 @@ from northcrest_api.assistant_routes import router as assistant_router
 from northcrest_api.assistant_wiring import build_governance
 from northcrest_api.auth import clear_session_cookie, issue_token, load_settings, read_session, set_session_cookie
 from northcrest_api.auth_routes import router as auth_router
+from northcrest_api.automation_routes import router as automation_router
 from northcrest_api.bank_feed_routes import router as bank_feed_router
 from northcrest_api.billing_routes import router as billing_router
 from northcrest_api.connection_routes import router as connection_router
@@ -116,6 +117,7 @@ app.include_router(marketing_router)
 app.include_router(meta_ads_router)
 app.include_router(device_router)
 app.include_router(feedback_router)
+app.include_router(automation_router)
 app.include_router(team_router)
 app.include_router(job_router)
 

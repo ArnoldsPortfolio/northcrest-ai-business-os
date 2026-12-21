@@ -4,7 +4,7 @@ import json
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from northcrest_assistant import calendar_intake, desk_intake, lead_intake, nova_tools
+from northcrest_assistant import automation_tools, calendar_intake, desk_intake, lead_intake, nova_tools
 from northcrest_assistant.schemas import ToolSpec
 
 
@@ -48,7 +48,7 @@ GENERAL_RULES = (
 )
 
 
-def build_write_tools(leads, calendar, desk, user_id: str, mail=None, home=None) -> list[WriteTool]:
+def build_write_tools(leads, calendar, desk, user_id: str, mail=None, home=None, automation=None) -> list[WriteTool]:
     """Only the tools whose writers are present. Each runs one save and returns a result for the model."""
     tools: list[WriteTool] = []
     if leads is not None:
@@ -61,6 +61,8 @@ def build_write_tools(leads, calendar, desk, user_id: str, mail=None, home=None)
         tools.append(WriteTool(nova_tools.EMAIL_SPEC, "Emailing you", 2, lambda args: _email_me(mail, user_id, args)))
     if home is not None:
         tools.append(WriteTool(nova_tools.GOAL_SPEC, "Saving the revenue goal", 2, lambda args: _goal_set(home, args)))
+    if automation is not None:
+        tools.append(WriteTool(automation_tools.SPEC, "Saving the automation schedule", 1, lambda args: _automation(automation, args)))
     return tools
 
 
@@ -76,6 +78,7 @@ CAN_DO = {
     "create_invoice": "save a draft invoice",
     "email_me": "email the owner their schedule, a summary or anything else",
     "set_revenue_goal": "save the monthly revenue goal",
+    "update_automation_schedule": "change briefing times, appointment reminders, and the hours automatic texts may send",
 }
 
 
@@ -106,6 +109,8 @@ def rules_for(tools: list[WriteTool], zone_line: str) -> str:
         parts.append(nova_tools.EMAIL_RULES)
     if nova_tools.GOAL_TOOL in names:
         parts.append(nova_tools.GOAL_RULES)
+    if automation_tools.TOOL in names:
+        parts.append(automation_tools.RULES)
     if names & set(desk_intake.RULES):
         parts.extend(text for name, text in desk_intake.RULES.items() if name in names)
     return "".join(f"\n\n{part}" for part in parts if part)
@@ -180,6 +185,13 @@ def _email_me(mail, user_id: str, args: dict) -> dict:
             return {"sent": False, "reason": str(exc)}
         return {"sent": False, "reason": "The email did not go through. Try again in a moment."}
     return {"sent": True, "to": to, "subject": fields["subject"]}
+
+
+def _automation(store, args: dict) -> dict:
+    result = automation_tools.apply_update(store, args)
+    if not result.get("saved"):
+        raise Rejected(str(result.get("reason") or "The automation schedule could not be saved."))
+    return result
 
 
 def _goal_set(home, args: dict) -> dict:

@@ -39,6 +39,7 @@ from northcrest_assistant.voices import (
     VoiceCatalog,
     voice_name,
 )
+from northcrest_db.automation_writer import PostgresAutomationWriter
 from northcrest_db.home_store import PostgresHome
 from northcrest_db.pilot_usage import PilotUsage, capped_mailer
 from northcrest_db.usage_store import PostgresModelUsage
@@ -209,6 +210,7 @@ def build_assistant(conn: Connection, binding: ModelBinding | None = None) -> As
         action_log=PostgresActionLog(conn),
         mail=PostgresMailDesk(conn),
         home=PostgresHome(conn),
+        automation=PostgresAutomationWriter(conn),
         pilot=PilotUsage(conn),
     )
 

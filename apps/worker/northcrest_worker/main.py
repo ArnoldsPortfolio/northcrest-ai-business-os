@@ -6,7 +6,7 @@ import time
 import psycopg
 from psycopg.rows import dict_row
 
-from northcrest_worker import briefings
+from northcrest_worker import briefings, reminders
 
 BRIEFING_EVERY_SECONDS = 300
 
@@ -32,6 +32,7 @@ def main() -> None:
         if time.monotonic() - last_briefing > BRIEFING_EVERY_SECONDS:
             last_briefing = time.monotonic()
             briefings.run_once(dsn)
+            reminders.run_once(dsn)
         time.sleep(2)
 
 

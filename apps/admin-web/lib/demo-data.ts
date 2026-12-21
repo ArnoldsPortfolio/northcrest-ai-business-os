@@ -393,6 +393,17 @@ function route(path: string): unknown | undefined {
   if (clean === "/v1/insights/briefing-email") return { enabled: false };
   if (clean === "/v1/insights/vendors") return { items: vendors };
   if (clean === "/v1/feedback") return { items: [], scope: "company" };
+  if (clean === "/v1/automation/settings")
+    return {
+      timezone: "America/Los_Angeles",
+      morning_briefing_hour: 6,
+      evening_briefing_hour: 17,
+      briefings_enabled: true,
+      appointment_reminders_enabled: true,
+      appointment_reminder_offsets_hours: [24, 2],
+      send_window_start_hour: 9,
+      send_window_end_hour: 19,
+    };
   return undefined;
 }
 
@@ -414,6 +425,7 @@ function mutate(path: string, init: RequestInit): unknown | undefined {
     return {};
   }
   if (path === "/v1/simulator/leads") return { tier: "A", score: 82 };
+  if (path === "/v1/automation/settings") return { message: "Automation schedule saved", ...body };
   if (path === "/v1/feedback") {
     return {
       item: {

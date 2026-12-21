@@ -109,7 +109,7 @@ C4Container
         Container(web, "Staff desk", "Next.js on Vercel", "Dashboard, inbox, pipeline, dispatch, money, reviews, agents, Personal Assistant Agent, onboarding, settings")
         Container(voice, "Voice gateway", "TypeScript on Railway", "Chat-supervisor realtime session. Speaks and listens. Delegates decisions. No database")
         Container(api, "API and brain", "Python FastAPI and LangGraph on Railway", "Sessions, webhooks, supervisor, flows F1 to F23, ports")
-        Container(worker, "Worker", "Python on Railway", "Outbox delivery, reminders, chases, dead-letter")
+        Container(worker, "Worker", "Python on Railway", "Outbox delivery, briefings, appointment reminders, chases, dead-letter")
         ContainerDb(db, "Primary database", "Neon Postgres", "Tenants, journey data, outbox, events, checkpoints, row-level security")
     }
 
@@ -155,7 +155,7 @@ C4Component
         Component(hooks, "Webhook verification", "Module", "Signature, timestamp, key lookup")
         Component(runner, "Supervisor", "LangGraph", "Re-enters each turn, guards, routes, interrupts")
         Component(flows, "Flow subgraphs F1 to F23", "LangGraph", "One action per node, pure decisions, explicit handoffs")
-        Component(domain, "Core domain", "Module", "Score, price, book, consent, quiet hours, rate limit, loop guard, plan entitlements")
+        Component(domain, "Core domain", "Module", "Score, price, book, consent, quiet hours, send window, rate limit, loop guard, plan entitlements")
         Component(ports, "Ports", "Protocols", "Calendar, SMS, telephony, payments, and the rest")
         Component(adapters, "Mock adapters", "Module", "In-memory or database-backed fakes. Wired here only")
         Component(repos, "Repositories", "Module", "One aggregate each. Tenant from the session setting")
@@ -366,7 +366,9 @@ Permission levels and the action ledger: every save tool has a `Policy` in `nort
 
 Insights (read-only, owner only): `northcrest_assistant/insights.py` holds plain rules over the owner's own records, with no model call. It sorts inbound messages into urgent, complaint, billing, quote, scheduling and general with a draft reply (never sent; message text is treated as untrusted and only displayed), ages open invoices with follow-up drafts, flags leads quiet for 5 days, low private ratings and vendor contracts renewing within 60 days, and ranks these as recommendations that each say why. It also writes the morning or end-of-day briefing text. `PostgresInsights` reads the data, `GET /v1/insights/overview` and `/details` serve it to the Insights page, and `/v1/insights/vendors` lists, adds and ends vendors (table `vendors`, migration 0025). Pages: `/insights` and `/vendors`.
 
-Daily briefings: `northcrest_assistant/briefing_schedule.py` decides which briefing is due in the company's own time zone (morning from 6:00, end of day from 17:00). `ensure_briefing` writes it once per company per day into `briefings` (migration 0026, unique on company, kind and date, so repeats change nothing). The worker (`apps/worker/northcrest_worker/briefings.py`) runs it every 5 minutes for every company through the `briefing_tenants()` function, since the worker role cannot list companies under row security. `GET /v1/insights/overview` reads the stored briefing and writes it itself if the worker has not yet, so the page works even without a worker.
+Daily briefings: `northcrest_assistant/briefing_schedule.py` decides which briefing is due in the company's own time zone. Defaults are morning from 6:00 and end of day from 17:00; the owner can change those hours. `ensure_briefing` reads `tenant_automation_settings` and writes the briefing once per company per day into `briefings` (migration 0026, unique on company, kind and date, so repeats change nothing). The worker (`apps/worker/northcrest_worker/briefings.py`) runs it every 5 minutes for every company through the `briefing_tenants()` function, since the worker role cannot list companies under row security. `GET /v1/insights/overview` reads the stored briefing and writes it itself if the worker has not yet, so the page works even without a worker.
+
+Automation schedule and appointment reminders (migration 0059): each company has one `tenant_automation_settings` row: time zone, briefing hours, reminder offsets (default 24 and 2 hours), and a send window (default 9:00–19:00 local). `northcrest_core/send_window.py` decides whether an automated reminder may send now or must wait until the next window opening. The worker (`apps/worker/northcrest_worker/reminders.py`) evaluates due offsets with no model call, skips a reminder already stored in `appointment_reminders` (unique on company, appointment and offset), checks SMS consent, and claims one send against the company's monthly SMS cap. Owners read and save the schedule at `GET/PUT /v1/automation/settings` and on Settings. The chat tool `update_automation_schedule` writes the same row.
 
 Briefing email: an owner turns it on from the Insights page (`PUT /v1/insights/briefing-email`, table `briefing_email_optin`, migration 0027). After writing briefings the worker sends each fresh unsent one (made within 6 hours) to opted-in owners over `SmtpMailer` (`EMAIL_SMTP_HOST`, `EMAIL_FROM` and friends, set on the worker service). A briefing is marked `emailed_at` only after every send worked, so a failure is retried on the next run; if there are two opted-in owners and the second send fails, the first can get it twice. With no mail set up nothing is sent and nothing is marked.
 
@@ -710,7 +712,7 @@ Seed data and mock adapters use fictional companies and people only.
 | Reviews | Owner | Private ratings, public-link status, and the recovery queue. Low ratings are visually distinct and are not marked public. |
 | Agents | Owner, dispatcher | Three orbs. A tap opens that agent's chat. The Personal Assistant orb opens Home. Receptionist and Sales open `/agents/{key}/chat`, full-bleed on a phone. Reviews has no chat. A department that is off stays off until an owner or admin presses Turn on. Receptionist settings (tone, voice, greeting, after hours) sit behind a Settings button. A send requires the owner to confirm, then the consent check. That writes a message row. It does not place a live SMS, email, or call. A missing grant writes a blocked row. |
 | Onboarding | Owner | First-run setup for a company that has not finished or skipped it, then a checklist with a done or pending state and a button to the screen that finishes each step. Internal checks stay on that list for a platform admin only. See [ADR 0029](../adr/0029-client-first-run.md). |
-| Settings | Owner | Hours, service area, quiet hours, catalog, approval threshold, margin floor, rate limits, vertical pack, consent and disclosure placeholders, users. The dispatch calendar tab list, order, and default tab are saved here for the whole company. A dispatcher may save that layout too. |
+| Settings | Owner | Hours, service area, quiet hours, catalog, approval threshold, margin floor, rate limits, vertical pack, consent and disclosure placeholders, users. Automation Schedule & Reminders saves the company time zone, briefing hours, appointment reminder offsets, and the 9:00 AM–7:00 PM send window. The dispatch calendar tab list, order, and default tab are saved here for the whole company. A dispatcher may save that layout too. |
 | Feedback (`/feedback`) | Every signed-in desk role | “Tell us what you think.” Optional 1–5 score, optional category, required note. The person sees their earlier notes. The owner sees notes from the whole company. |
 | Agent metrics | Owner | Status, tasks, success and error rates, latency, cost, tokens, handoffs, escalations, last activity. Mocked behind the metrics read model until real telemetry is wired. |
 | Fleet activity | Owner, dispatcher | The old fleet and engineer pages redirect to Agents. The same `agent_activity` rows feed the Agents hub. |
@@ -1034,6 +1036,8 @@ This design copies no third-party source. When the build starts, MIT, Apache-2.0
 | [0028](../adr/0028-sales-crm-import-and-spend.md) | Proposed. Sales CRM, operator import, and marketing spend. An imported contact is not contacted until that channel has a recorded grant. |
 | [0029](../adr/0029-client-first-run.md) | Sign-in and setup questions stay. The ending that opens a canvas draft was cancelled on 2026-12-15. |
 | [0030](../adr/0030-team-member-access.md) | Fixed Owner, Admin, and Technician roles on the user row. Invites are single-use outbox mail. |
+| [0033](../adr/0033-plan-entitlements.md) | Plan tiers, feature flags, and Stripe subscription sync |
+| [0034](../adr/0034-automation-schedule-and-send-window.md) | Per-company briefing hours, reminder offsets, and a 9:00–19:00 send window |
 
 ## 21. Agent governing documents
 
