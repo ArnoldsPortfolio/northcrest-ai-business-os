@@ -44,6 +44,7 @@ export const PROXY_REQUEST_HEADERS = [
   "x-hub-signature",
   "x-forwarded-for",
   "x-forwarded-proto",
+  "x-real-ip",
 ] as const;
 
 export function copyProxyHeaders(header: (name: string) => string | null): Headers {

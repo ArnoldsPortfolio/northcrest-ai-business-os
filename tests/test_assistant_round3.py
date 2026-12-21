@@ -158,6 +158,8 @@ def test_r3_2_compound_saves_run_without_quote_loop_or_reasoning_leak() -> None:
     labels = [item["label"] for item in items if isinstance(item, dict)]
     tools = [row["tool"] for row in loop.ran]
     assert writer.saved and writer.saved[0]["name"] == "Marcus Vance"
+    assert writer.saved[0]["phone"] == "702-555-0194"
+    assert writer.saved[0]["email"] == "marcus@apexplumbing.example"
     assert desk.tasks and not desk.quotes
     assert calendar.saved and calendar.saved[0]["title"] == "Q1 Pipeline Review"
     assert tools.count("create_quote") <= 1
@@ -218,6 +220,8 @@ def test_r3_4_phonetic_refusals_still_save_the_lead_and_skip_choice_buttons() ->
     body = str((turn.saved or {}).get("body") or "")
     streamed = "".join(part for part in items if isinstance(part, str))
     assert writer.saved and writer.saved[0]["name"] == "Elena Brooks"
+    assert writer.saved[0]["phone"] == "702-555-0188"
+    assert writer.saved[0]["email"] == "elena@desertairhvac.com"
     assert "cannot" in streamed.lower()
     assert "cannot" in body.lower()
     assert "sign a contract" in body

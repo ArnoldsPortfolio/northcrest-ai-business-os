@@ -53,7 +53,7 @@ Confirmed: the API imports the brain, the Personal Assistant Agent, repositories
 
 ```mermaid
 flowchart TD
-  login["POST /v1/session/login"] --> limit["apps/api/northcrest_api/rate_limit.py"]
+  login["POST /v1/session/login"] --> limit["apps/api/northcrest_api/rate_limit.py IP+email and email-only caps"]
   limit --> auth["apps/api/northcrest_api/auth.py issue_token"]
   auth --> fn["app_authenticate SQL"]
   fn --> cookie["nc_session cookie, Secure on HTTPS or production"]
@@ -185,6 +185,10 @@ flowchart TD
   proxy --> routes["apps/api/northcrest_api/assistant_routes.py"]
   routes --> wire["apps/api/northcrest_api/assistant_wiring.py"]
   wire --> svc["packages/assistant/northcrest_assistant/service.py"]
+  svc --> live["packages/assistant/northcrest_assistant/live_turn.py"]
+  live --> loop["packages/assistant/northcrest_assistant/tool_loop.py"]
+  loop --> lead["packages/adapters/northcrest_adapters/lead_writer.py"]
+  lead --> contacts[("contacts and leads")]
   svc --> harness["packages/harness/northcrest_harness/assistant_turn.py"]
   svc --> graph["packages/assistant/northcrest_assistant/graph.py when ASSISTANT_LEGACY_GRAPH=1"]
   graph --> fleet["packages/adapters/northcrest_adapters/fleet_read.py"]
@@ -195,7 +199,7 @@ flowchart TD
   fleet --> pg
 ```
 
-The desk chat defaults to `run_assistant` in the harness. `ASSISTANT_LEGACY_GRAPH=1` keeps the LangGraph route. `OPENAI_API_KEY` empty selects `packages/adapters/northcrest_adapters/mock_model.py` on that route. A key selects `openai_model.py` with `ASSISTANT_MODEL`, default `gpt-6-luna`. The harness mock reply names the owner's text and still stores the thread. Suggestion cards still come from `PostgresFleetRead`. Confirmed by `tests/test_assistant_turn.py` and `tests/test_assistant_api.py`. Technician and platform admin receive 403. A body `tenant_id` is ignored. Tenant B cannot read tenant A's thread. Memory learning, approve/reject, and the outbox worker are not on this path. Spoken replies are the next diagram. The desk voice button uses `owner_voice.py` and stays on the mock speech ports when `ELEVENLABS_API_KEY` is empty.
+The desk chat defaults to `LiveTurn` and `ToolLoop`. The owner's message keeps phone and email so `create_lead` can save them on the contact. `ASSISTANT_LEGACY_GRAPH=1` keeps the LangGraph route. `OPENAI_API_KEY` empty selects `packages/adapters/northcrest_adapters/mock_model.py` on that route. A key selects `openai_model.py` with `ASSISTANT_MODEL`, default `gpt-6-luna`. The harness mock reply names the owner's text and still stores the thread. Suggestion cards still come from `PostgresFleetRead`. Confirmed by `tests/test_assistant_turn.py` and `tests/test_assistant_api.py`. Technician and platform admin receive 403. A body `tenant_id` is ignored. Tenant B cannot read tenant A's thread. Memory learning, approve/reject, and the outbox worker are not on this path. Spoken replies are the next diagram. The desk voice button uses `owner_voice.py` and stays on the mock speech ports when `ELEVENLABS_API_KEY` is empty.
 
 ## Runtime: spoken assistant reply
 

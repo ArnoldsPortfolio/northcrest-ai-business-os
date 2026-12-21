@@ -86,6 +86,13 @@ def test_phone_numbers_are_redacted_before_they_are_stored() -> None:
     assert "[redacted-phone]" in owner["body"]
 
 
+def test_live_owner_message_keeps_phone_and_email() -> None:
+    from northcrest_assistant.context import ContextBuilder
+
+    text = "Add a new lead named Riley Chen, phone 702-555-0144, email riley.chen@example.test"
+    assert ContextBuilder().owner_message(text) == text
+
+
 class _ScriptedModel:
     def __init__(self) -> None:
         self.requests = []

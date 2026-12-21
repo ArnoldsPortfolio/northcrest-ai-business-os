@@ -15,11 +15,11 @@ TOO_MANY = "Too many attempts. Try again later."
 
 
 def client_ip(request: Request) -> str:
+    """Client IP for rate limits. Trust Railway's X-Real-IP only when proxy trust is on."""
     if _trust_proxy():
-        forwarded = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
-        parsed = _parse_ip(forwarded)
-        if parsed:
-            return parsed
+        real_ip = _parse_ip((request.headers.get("x-real-ip") or "").strip())
+        if real_ip:
+            return real_ip
     host = request.client.host if request.client else ""
     return _parse_ip(host) or "unknown"
 
@@ -29,15 +29,16 @@ def normalize_email(email: str) -> str:
 
 
 def reject_if_blocked(request: Request, bucket: str, identifier: str) -> None:
-    retry_after = _blocked(f"{bucket}:{client_ip(request)}:{identifier}", _limits(bucket)[0])
+    retry_after = _first_block(_limit_keys(request, bucket, identifier), _limits(bucket)[0])
     if retry_after:
         raise HTTPException(status_code=429, detail=TOO_MANY, headers={"Retry-After": str(retry_after)})
 
 
 def record_failure(request: Request, bucket: str, identifier: str) -> None:
-    key = f"{bucket}:{client_ip(request)}:{identifier}"
     limit, window = _limits(bucket)
-    retry_after = _hit(key, limit, window)
+    retry_after = 0
+    for key in _limit_keys(request, bucket, identifier):
+        retry_after = max(retry_after, _hit(key, limit, window))
     if retry_after:
         raise HTTPException(status_code=429, detail=TOO_MANY, headers={"Retry-After": str(retry_after)})
 
@@ -48,15 +49,25 @@ def enforce(request: Request, bucket: str, identifier: str) -> None:
 
 
 def clear(request: Request, bucket: str, identifier: str) -> None:
-    key = f"{bucket}:{client_ip(request)}:{identifier}"
-    if _store() == "memory":
-        _MEMORY.pop(key, None)
-        return
-    _clear_postgres(key)
+    for key in _limit_keys(request, bucket, identifier):
+        _clear_key(key)
 
 
 def reset_memory() -> None:
     _MEMORY.clear()
+
+
+def _limit_keys(request: Request, bucket: str, identifier: str) -> list[str]:
+    keys = [f"{bucket}:{client_ip(request)}:{identifier}"]
+    if bucket == "login":
+        keys.append(f"{bucket}:email:{identifier}")
+    return keys
+
+
+def _first_block(keys: list[str], limit: int) -> int:
+    waits = [_blocked(key, limit) for key in keys]
+    blocked = [wait for wait in waits if wait]
+    return max(blocked) if blocked else 0
 
 
 def _limits(bucket: str) -> tuple[int, int]:
@@ -121,6 +132,13 @@ def _hit_postgres(key: str, limit: int, window: int) -> int:
     if row and not row["allowed"]:
         return int(row["retry_after"] or 1)
     return 0
+
+
+def _clear_key(key: str) -> None:
+    if _store() == "memory":
+        _MEMORY.pop(key, None)
+        return
+    _clear_postgres(key)
 
 
 def _clear_postgres(key: str) -> None:

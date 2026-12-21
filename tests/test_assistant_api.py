@@ -178,6 +178,40 @@ def test_chat_adds_a_lead_to_the_crm_once_the_owner_says_that_is_all(client: Tes
     assert [(r["full_name"], r["phone"], r["stage"], r["source"]) for r in row] == [("Pat Chatlead", "555-010-7788", "new", "assistant")]
 
 
+def test_chat_lead_keeps_phone_and_email_from_the_owner_prompt(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    import json
+
+    from northcrest_assistant.tool_loop import ScriptedToolTokens
+
+    name = "Riley Chatlead"
+    prompt = f"Add a new lead named {name}, phone 702-555-0144, email riley.chatlead@example.test"
+    call = {"id": "c1", "name": "create_lead", "arguments": json.dumps({"name": name})}
+    monkeypatch.setattr(
+        "northcrest_api.assistant_wiring.build_token_stream",
+        lambda: ScriptedToolTokens([(call,), (f"Added {name} to the CRM.",)]),
+    )
+    with psycopg.connect(MIGRATE, autocommit=True) as conn:
+        conn.execute("DELETE FROM leads WHERE contact_id IN (SELECT id FROM contacts WHERE full_name = %s)", (name,))
+        conn.execute("DELETE FROM contacts WHERE full_name = %s", (name,))
+    _login(client, "jordan.hale@summitpeak.example")
+    thread_id = client.post("/v1/assistant/threads", json={"channel": "text"}).json()["id"]
+    try:
+        with client.stream("POST", f"/v1/assistant/threads/{thread_id}/stream", json={"text": prompt, "modality": "text"}) as response:
+            body = "".join(response.iter_text())
+        assert '"state": "done"' in body and "Adding the lead to the CRM" in body
+        with psycopg.connect(MIGRATE, row_factory=dict_row) as conn:
+            row = conn.execute(
+                "SELECT c.full_name, c.email, c.phone FROM leads l JOIN contacts c ON c.id = l.contact_id "
+                "WHERE c.full_name = %s AND l.deleted_at IS NULL AND c.deleted_at IS NULL",
+                (name,),
+            ).fetchone()
+        assert row == {"full_name": name, "email": "riley.chatlead@example.test", "phone": "702-555-0144"}
+    finally:
+        with psycopg.connect(MIGRATE, autocommit=True) as conn:
+            conn.execute("DELETE FROM leads WHERE contact_id IN (SELECT id FROM contacts WHERE full_name = %s)", (name,))
+            conn.execute("DELETE FROM contacts WHERE full_name = %s", (name,))
+
+
 def test_a_meeting_made_in_chat_shows_on_the_calendar_page(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     import json
 
