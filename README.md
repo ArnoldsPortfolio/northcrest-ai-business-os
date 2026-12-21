@@ -49,7 +49,8 @@ A web desk (and an iPhone shell) for the owner and office staff of a service com
 - **Sales CRM** (`/sales`): leads and companies on one screen, plus a pipeline tab with five stages; lead scoring (0–100, tiers A/B).
 - **Customers CRM** (`/customers`): imported contacts, plus people you have done business with (a won lead, a sent invoice, or a job), with jobs, invoiced, balance owed, and last activity. Search by name, email, or phone. The assistant customer count uses this same list.
 - **Lead intake**: signed webhook `POST /v1/webhooks/leads` (per-source key shown once, stored hashed, rotate or switch off); **Meta lead ads** (`GET/POST /v1/webhooks/meta`, verify token, signature check, Graph fetch); dedupe by external id or fingerprint; every arrival logged. Configure at Settings → Lead intake.
-- **Texting**: consent never assumed (needs "agreed" plus the consent wording); STOP wins when latest, START re-grants; quiet hours (default 20:00–08:00 tenant time); two automations, off by default; SignalWire adapter with signature check; HELP reply only from owner-typed text. Settings → Texting.
+- **Texting**: consent never assumed (needs "agreed" plus the consent wording); STOP wins when latest, START re-grants; quiet hours (default 20:00–08:00 tenant time); two automations, off by default; SignalWire adapter with signature check; HELP reply only from owner-typed text. Settings → Phone & SMS.
+- **Phone & SMS** (`/settings/phone-sms`): get a local number (A2P 10DLC) or a toll-free number, pick from available inventory, save the legal business profile (EIN sealed with `CONNECTOR_SECRET`, last four shown), and submit carrier registration. A public `/sms-policy/[slug]` page is created for the hosted opt-in and privacy wording. Existing manual sending-number entry stays on the Texting tab. Paid SignalWire purchases stay off unless `SIGNALWIRE_LIVE_PROVISIONING=1`.
 - **Automation schedule and reminders** (Settings): the owner sets the company time zone, morning and evening briefing hours, appointment reminder offsets (default 24 hours and 2 hours), and the send window for automatic customer texts (default 9:00 AM–7:00 PM local). The worker sends due reminders with no model call, never twice for the same visit and offset, and never past the monthly SMS cap. The owner can also change the same rules in chat.
 - **Import wizard** at `/import`, three steps: pick the source, drop files or paste, check and import. Reads xlsx (multi-sheet), csv/tsv/semicolon/pipe; guesses columns; maps CRM stage words to the five stages; shows a dry run; commits; **undo for 7 days**. Imports never grant text consent.
 - **CRM connections**: one-click connect for HubSpot, Salesforce, and Jobber (OAuth, tokens sealed with `CONNECTOR_SECRET`); each pull becomes a CSV that goes through the same wizard checks, dry run, and undo.
@@ -103,7 +104,7 @@ A web desk (and an iPhone shell) for the owner and office staff of a service com
 | `apps/worker` | Background jobs, outbox |
 | `apps/mobile` | Capacitor iOS shell |
 | `packages/*` | Domain code: `adapters`, `agents`, `assistant`, `contracts`, `core-domain`, `db`, `dispatch`, `governance`, `harness`, `imports`, `invoicing`, `observability`, `onboarding`, `ports`, `sales`, `spend`, `team`, `tenancy`, `verticals`, `workflows` |
-| `alembic/versions` | migrations, head `0061_observability_logs` |
+| `alembic/versions` | migrations, head `0062_tenant_sms_onboarding` |
 | `docs/` | Architecture, ADRs, agent playbooks, plans |
 
 **Architecture**: ports and adapters. Every outside service (SMS, email, calendar, payments, push, models, voice) is a port with a mock and a real adapter, so the app runs end to end with no accounts.
@@ -119,11 +120,11 @@ A web desk (and an iPhone shell) for the owner and office staff of a service com
 | technician | own assigned jobs only |
 | platform admin | create tenants; no inbox browsing |
 
-**API route families** (`/v1/...`): auth, team, assistant, agents, sales (contacts, leads, pipeline), dispatch and meetings, invoices and finance, `feedback`, `admin/observability`, `webhooks/leads`, `webhooks/meta`, `webhooks/signalwire` (sms, status, voice), `webhooks/stripe`, `pay/{token}`, `voice/*`, `bank-feed/*`, `imports/*` (detect, preview, dry-run, commit, history, undo), `connections/*`, `setup/status`, `devices/*`, `texting/*`, `automation/settings`. `/docs` is off unless `ENABLE_API_DOCS` is true on a local or dev environment.
+**API route families** (`/v1/...`): auth, team, assistant, agents, sales (contacts, leads, pipeline), dispatch and meetings, invoices and finance, `feedback`, `admin/observability`, `webhooks/leads`, `webhooks/meta`, `webhooks/signalwire` (sms, status, voice), `webhooks/stripe`, `pay/{token}`, `voice/*`, `bank-feed/*`, `imports/*` (detect, preview, dry-run, commit, history, undo), `connections/*`, `setup/status`, `devices/*`, `texting/*`, `settings/texting/onboarding`, `sms-policy/{slug}`, `automation/settings`. `/docs` is off unless `ENABLE_API_DOCS` is true on a local or dev environment.
 
-**Security**: hashed passwords, httpOnly session cookies (`Secure` in production or on HTTPS), login, password-reset, signup, and desk feedback rate limits (login also caps failures per email when the client IP rotates), a forgot-password flow that does not reveal whether the email exists, staff desk proxy allows only `/health` and `/v1/*` under `/api/backend`, public `/v1/f`, `/v1/pay`, `/v1/unsubscribe`, `/v1/webhooks`, mail OAuth callback paths (`/v1/mail/gmail/callback`, `/v1/mail/outlook/callback`), connector OAuth callback paths (`/v1/connections/hubspot/callback`, `/v1/connections/salesforce/callback`, `/v1/connections/jobber/callback`, `/v1/connections/quickbooks/callback`), and `/v1/bank-feed/callback` are forwarded to the API with signature headers kept, secrets only in environment variables, connector tokens encrypted at rest, OAuth state HMAC-signed with a 10-minute life.
+**Security**: hashed passwords, httpOnly session cookies (`Secure` in production or on HTTPS), login, password-reset, signup, and desk feedback rate limits (login also caps failures per email when the client IP rotates), a forgot-password flow that does not reveal whether the email exists, staff desk proxy allows only `/health` and `/v1/*` under `/api/backend`, public `/v1/f`, `/v1/pay`, `/v1/unsubscribe`, `/v1/webhooks`, `/v1/sms-policy`, mail OAuth callback paths (`/v1/mail/gmail/callback`, `/v1/mail/outlook/callback`), connector OAuth callback paths (`/v1/connections/hubspot/callback`, `/v1/connections/salesforce/callback`, `/v1/connections/jobber/callback`, `/v1/connections/quickbooks/callback`), and `/v1/bank-feed/callback` are forwarded to the API with signature headers kept, secrets only in environment variables, connector tokens encrypted at rest, OAuth state HMAC-signed with a 10-minute life.
 
-**Tests (last full run)**: 952 pytest, 448 Vitest. CI runs image build, Vitest, and pytest with Postgres.
+**Tests (last full run)**: 976 pytest, 456 Vitest. CI runs image build, Vitest, and pytest with Postgres.
 
 ## Environment variables
 
@@ -137,7 +138,7 @@ Set these as Railway variables (or in a local `.env`). Never paste keys into cha
 | Assistant | `OPENAI_API_KEY`, `ASSISTANT_MODEL` |
 | Voice | `ELEVENLABS_API_KEY`, `ELEVENLABS_MODEL_ID`, `ELEVENLABS_VOICE_ID` |
 | Email | `EMAIL_SMTP_HOST`, `EMAIL_FROM`, `EMAIL_SMTP_PORT`, `EMAIL_SMTP_USER`, `EMAIL_SMTP_PASSWORD`; `APPLICATION_ALERT_EMAIL` (who is emailed when someone applies or sends desk feedback) |
-| Texting and phone (SignalWire) | `SIGNALWIRE_PROJECT_ID`, `SIGNALWIRE_API_TOKEN`, `SIGNALWIRE_SPACE`, `SIGNALWIRE_SIGNING_KEY`, `PUBLIC_BASE_URL` |
+| Texting and phone (SignalWire) | `SIGNALWIRE_PROJECT_ID`, `SIGNALWIRE_API_TOKEN`, `SIGNALWIRE_SPACE`, `SIGNALWIRE_SIGNING_KEY`, `PUBLIC_BASE_URL`, `SIGNALWIRE_LIVE_PROVISIONING` (set to `1` only to buy real numbers) |
 | Card payments | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` |
 | Product plans | `STRIPE_PRICE_TIER_1`, `STRIPE_PRICE_TIER_2`, `STRIPE_PRICE_TIER_3`, `PILOT_FINANCE` |
 | Meta lead ads | Meta app id/secret, verify token and page token (see Settings → Setup for exact names) |

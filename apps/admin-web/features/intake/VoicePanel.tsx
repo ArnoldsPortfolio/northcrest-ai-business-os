@@ -85,7 +85,7 @@ function Settings({ info, save }: { info: VoiceStatus; save: (body: unknown) => 
   return (
     <section aria-label="Receptionist settings" className="space-y-3 rounded-3xl border border-line p-4">
       <p className="text-sm text-muted">
-        Number: <span className="text-ink">{info.number || "none yet. Add it in Settings, Texting."}</span>
+        Number: <span className="text-ink">{info.number || "none yet. Add it in Settings, Phone & SMS."}</span>
       </p>
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" checked={form.enabled} onChange={(event) => set({ enabled: event.target.checked })} />
