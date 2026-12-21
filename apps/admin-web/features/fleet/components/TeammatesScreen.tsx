@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/page-header";
 import { EmptyState, ErrorState } from "@/components/states";
 import { Skeleton } from "@/components/ui/skeleton";
 import { relativeTime } from "@/features/shared/time";
+import { DepartmentDesk } from "@/features/team-channels/DepartmentDesk";
 import { usePorts } from "@/lib/ports";
 import { useResource } from "@/lib/use-resource";
 import { summarizeEngineers } from "../view-models";
@@ -19,7 +20,8 @@ export function TeammatesScreen() {
   const now = Date.now();
   return (
     <>
-      <PageHeader title="Teammates" hint="People on your team who changed settings or ran something by hand." />
+      <PageHeader title="Teammates" hint="Department channels, mentions, and the people who changed settings or ran something by hand." />
+      <DepartmentDesk />
       <div className="grid gap-4 lg:grid-cols-[1fr_1.2fr]">
         <section className="glass-tile rounded-3xl p-4">
           <h2 className="mb-3 text-sm font-semibold">Team</h2>

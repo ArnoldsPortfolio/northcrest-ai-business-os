@@ -134,7 +134,7 @@ C4Container
     Rel(api, vendors, "Reads availability and prices through ports")
 ```
 
-The voice gateway is its own process because it is TypeScript and because it is forbidden to hold a database URL. The API and the worker share Python packages. They are two processes so a slow reminder run does not block a phone turn.
+The voice gateway is its own process because it is TypeScript and because it is forbidden to hold a database URL. The API and the worker share Python packages. They are two processes so a slow reminder run does not block a phone turn. Teammate SMS fallback uses the SignalWire adapter inside the API. Inbound texts, including a field tech's reply, hit `POST /v1/webhooks/signalwire/sms` on the API.
 
 There is no Redis. Queues are tables. See [ADR 0007](../adr/0007-postgres-outbox-no-redis.md).
 
@@ -1088,6 +1088,16 @@ Migration 0041 adds `model_usage`: one row per call to the language model with t
 ## Telephony provider: SignalWire
 
 SignalWire replaces Twilio as the texting and voice provider. It speaks the same Twilio-compatible API and TwiML-style call scripts, so the adapter (`signalwire_sms.py`) and the receptionist script changed in name and address only. Texts go to `https://<space>.signalwire.com/api/laml/2010-04-01/Accounts/<project id>/Messages.json` with the project ID and API token (HTTP Basic). The space name is checked to end in `signalwire.com` so keys never go to another host. Public webhooks live under `/v1/webhooks/signalwire/` (`sms`, `status`, `voice`, `voice/turn`, `voice/dial`, `voice/status`) and must carry an `X-SignalWire-Signature` header: HMAC-SHA1 of the public URL plus the sorted form fields, keyed with the project's signing key (`SIGNALWIRE_SIGNING_KEY`). There is no messaging-service setting; the sending number is typed in Settings, Texting. Older notes in this file and in ADR 0003 that name Twilio describe the earlier plan. Not yet exercised against a real SignalWire account.
+
+## Team channels and SMS fallback
+
+Migration `0060_team_channels` adds `team_channels`, `team_threads`, `team_messages`, `team_member_settings`, and `team_sms_thread_routes`. Row-level security is forced on each table. The app role can read and write them. It cannot delete messages. Only the route table allows delete, so a changed mobile number drops the old reply path. The company id is `app_tenant()` from the session.
+
+`GET /v1/team/channels` ensures the four department channels (`sales`, `dispatch`, `field`, `billing`). An owner can add another with `POST /v1/team/channels`. Messages live on a thread whose `entity_type` is `channel`, `customer` (a contact id), or `job`. `MentionParser` resolves `@name`, `@handle` (the email before the @), `@role`, and `@sales`, `@dispatch`, `@field`, `@billing` with no model call. Department follows the role: technician is field, dispatcher is dispatch, admin is sales, owner is billing.
+
+`PUT /v1/team/members/{id}/sms-fallback` stores a mobile number and `sms_fallback_enabled`. When a desk message mentions someone who has that flag and a number, `TeamSmsFallback` sends one short text through the existing SignalWire adapter (`MockSms` until the keys are set). It does not send when the texting from-number is empty, when the tenant's quiet hours contain the local time, or when `PilotUsage.claim_sms` hits the monthly cap. The reason is stored on `team_messages.sms_log` and written to the API log without the message body. A successful send upserts `team_sms_thread_routes` for that phone.
+
+`POST /v1/webhooks/signalwire/sms` still checks the SignalWire signature and resolves the company from the dialed number. If the sender's phone has a route, `TeamInboundSms` appends the reply on that thread with `source` `sms` and returns before lead intake, so the reply is not a new customer or an `sms_messages` row. Routes sit under `/v1/team`, so the existing `teammates` feature flag gates them. The desk shows the channels on Teammates and the same thread on a customer row and a job card. A reply that arrived by text is badged "via SMS". A two-way Slack or Teams bridge is a later change. See [ADR 0035](../adr/0035-team-channels-and-sms-fallback.md).
 
 ## Look and feel (Apple-style theme)
 

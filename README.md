@@ -63,6 +63,7 @@ A web desk (and an iPhone shell) for the owner and office staff of a service com
 - **Email dashboard** (`/mail`, owner and dispatcher): one inbox across accounts with five dashboard cards, a since-your-last-visit summary, search and filters, priority with a written reason (your choice always wins), needs-reply and follow-up tracking, owners, internal notes and history, categories, quick replies, suggested tasks you confirm, snooze, and response analytics with a date range and the conversations behind every number. It runs on sample mail until a real mailbox is connected (mail sync is not built yet), and replies are saved but not emailed.
 - **Jobs and field view**: technicians see only their assigned jobs.
 - **Vendors**, **Reviews** (private rating first, public link for 4–5), **Fleets**, **Engineers/Teammates** (invite by email, single-use link, 7 days). Creating an invite shows the join link on the Team screen and emails it when SMTP is set.
+- **Department channels** on Teammates (`#sales`, `#dispatch`, `#field`, `#billing`, plus channels an owner adds). A customer or job card has the same internal thread. `@mentions` match a teammate's name, email handle, role, or department. A teammate with text fallback on gets a short SMS through SignalWire and can reply into that thread. Quiet hours and the monthly SMS cap still apply. A Slack or Teams bridge is not in this build.
 - **Onboarding** for new companies; **Insights** dashboards; **Governance** modules.
 
 ### Money
@@ -177,7 +178,7 @@ Real SignalWire (texts and calls), Stripe, Meta, HubSpot, Salesforce, Jobber, Qu
 
 ## Not built yet
 
-Face ID unlock, in-app account deletion, App Store assets and privacy policy, a transactional email provider with open and click tracking (email goes over plain SMTP), funnels, digital products, courses, a community area, payroll, Housecall Pro and ServiceTitan connectors (file import works today), refunds from the desk, receipt OCR, sales tax engine, notification preferences by type, Android.
+Face ID unlock, in-app account deletion, App Store assets and privacy policy, a transactional email provider with open and click tracking (email goes over plain SMTP), funnels, digital products, courses, a community area, payroll, Housecall Pro and ServiceTitan connectors (file import works today), refunds from the desk, receipt OCR, sales tax engine, notification preferences by type, Android, a two-way Slack or Teams bridge for department channels.
 
 Outside-account steps Arnold owns: SignalWire account, number (with voice on), and A2P 10DLC registration; Stripe account; QuickBooks, Salesforce, Jobber developer apps; Plaid account; Meta Business, Page, and app review; HubSpot developer app; Apple Developer account, APNs key, final app identifier, and a Mac with Xcode.
 

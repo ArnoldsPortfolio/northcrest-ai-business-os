@@ -67,6 +67,7 @@ from northcrest_api.rate_limit import normalize_email, record_failure, reject_if
 from northcrest_api.sales_routes import router as sales_router
 from northcrest_api.serialize import jsonable
 from northcrest_api.spend_routes import router as spend_router
+from northcrest_api.team_channel_routes import router as team_channel_router
 from northcrest_api.team_routes import router as team_router
 from northcrest_api.voice_routes import router as voice_router
 from northcrest_api.workflow_routes import router as workflow_router
@@ -119,6 +120,7 @@ app.include_router(device_router)
 app.include_router(feedback_router)
 app.include_router(automation_router)
 app.include_router(team_router)
+app.include_router(team_channel_router)
 app.include_router(job_router)
 
 

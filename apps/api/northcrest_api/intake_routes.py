@@ -24,10 +24,12 @@ from northcrest_db.intake_store import (
     resolve_sms_number,
 )
 from northcrest_db.session import tenant_connection
+from northcrest_db.team_channel_store import TeamChannelStore
 from northcrest_sales.errors import SalesForbidden, SalesNotFound, SalesRejected
 from northcrest_sales.intake import digits, meta_fields
 from northcrest_sales.intake_service import IntakeService, hash_key
 from northcrest_sales.texting import TextingService
+from northcrest_team.channels import TeamInboundSms
 from psycopg.rows import dict_row
 
 from northcrest_api.serialize import jsonable
@@ -299,6 +301,8 @@ async def signalwire_incoming(request: Request) -> Response:
     if not found:
         return _twiml(None)
     with tenant_connection(_dsn(), str(found["tenant_id"])) as conn:
+        if TeamInboundSms(TeamChannelStore(conn)).accept(params.get("From", ""), params.get("Body", "")):
+            return _twiml(None)
         _i, texting = _services(conn, request)
         reply = texting.receive(params.get("From", ""), params.get("Body", ""), params.get("MessageSid", ""))
     return _twiml(reply)

@@ -3,6 +3,7 @@
 import { canUpdateJobStatus } from "@/features/jobs/access";
 import { JobStatusChoices } from "@/features/jobs/components/JobStatusChoices";
 import { useSession } from "@/features/shell/session-context";
+import { TeamThreadPanel } from "@/features/team-channels/TeamThreadPanel";
 import { api } from "@/lib/api";
 import { useCallback, useEffect, useState } from "react";
 import { pipelineColumn } from "../labels";
@@ -16,6 +17,8 @@ export function PipelineBoard() {
   const { session } = useSession();
   const [jobs, setJobs] = useState<Job[]>([]);
   const [error, setError] = useState("");
+  const [picked, setPicked] = useState<Job | null>(null);
+  const threads = session.features.teammates !== false;
   const load = useCallback(() => {
     api<{ items: Job[] }>("/v1/jobs")
       .then((data) => setJobs(data.items))
@@ -50,6 +53,11 @@ export function PipelineBoard() {
                 .map((job) => (
                   <article key={job.id} className="glass-tile mb-2 rounded-2xl p-3 text-sm">
                     {job.title}
+                    {threads ? (
+                      <button type="button" className="mt-2 block text-xs text-accent" onClick={() => setPicked(job)}>
+                        Team thread
+                      </button>
+                    ) : null}
                     {canUpdateJobStatus(session.role) ? <JobStatusChoices jobId={job.id} onChoose={choose} /> : null}
                   </article>
                 ))}
@@ -57,6 +65,7 @@ export function PipelineBoard() {
           ))}
         </div>
       </div>
+      {threads && picked ? <TeamThreadPanel entityType="job" entityId={picked.id} title={picked.title} /> : null}
     </div>
   );
 }

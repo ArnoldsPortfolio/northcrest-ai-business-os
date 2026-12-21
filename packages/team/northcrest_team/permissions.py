@@ -23,6 +23,9 @@ class Action(StrEnum):
     EDIT_WORKFLOWS = "workflows.edit"
     READ_FINANCIALS = "financials.read"
     USE_ASSISTANT = "assistant.use"
+    READ_TEAM_THREADS = "team.threads.read"
+    POST_TEAM_MESSAGE = "team.threads.post"
+    CREATE_TEAM_CHANNEL = "team.channels.create"
 
 
 _OFFICE = frozenset(
@@ -36,6 +39,8 @@ _OFFICE = frozenset(
         Action.UPDATE_ANY_JOB,
         Action.READ_WORKFLOWS,
         Action.USE_ASSISTANT,
+        Action.READ_TEAM_THREADS,
+        Action.POST_TEAM_MESSAGE,
     }
 )
 
@@ -43,7 +48,16 @@ _GRANTS: dict[str, frozenset[Action]] = {
     "owner": frozenset(Action),
     "admin": _OFFICE,
     "dispatcher": _OFFICE | frozenset({Action.EDIT_WORKFLOWS, Action.READ_FINANCIALS}),
-    "technician": frozenset({Action.READ_SCHEDULE, Action.VIEW_ASSIGNED_JOBS, Action.UPDATE_JOB_STATUS, Action.USE_ASSISTANT}),
+    "technician": frozenset(
+        {
+            Action.READ_SCHEDULE,
+            Action.VIEW_ASSIGNED_JOBS,
+            Action.UPDATE_JOB_STATUS,
+            Action.USE_ASSISTANT,
+            Action.READ_TEAM_THREADS,
+            Action.POST_TEAM_MESSAGE,
+        }
+    ),
     "platform_admin": frozenset(
         {
             Action.READ_LEADS,
@@ -53,6 +67,8 @@ _GRANTS: dict[str, frozenset[Action]] = {
             Action.EDIT_WORKFLOWS,
             Action.READ_FINANCIALS,
             Action.USE_ASSISTANT,
+            Action.READ_TEAM_THREADS,
+            Action.POST_TEAM_MESSAGE,
         }
     ),
 }
@@ -75,6 +91,9 @@ _MESSAGES = {
     Action.EDIT_WORKFLOWS: "Only an owner or a dispatcher can change workflows.",
     Action.READ_FINANCIALS: "You cannot open money records.",
     Action.USE_ASSISTANT: "The Personal Assistant Agent is not available for this role.",
+    Action.READ_TEAM_THREADS: "You cannot open team threads.",
+    Action.POST_TEAM_MESSAGE: "You cannot post on a team thread.",
+    Action.CREATE_TEAM_CHANNEL: "Only an owner can add a channel.",
 }
 
 
