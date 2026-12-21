@@ -1,6 +1,8 @@
 "use client";
 
 import { PageHeader } from "@/components/page-header";
+import { useSession } from "@/features/shell/session-context";
+import { TeamThreadPanel } from "@/features/team-channels/TeamThreadPanel";
 import { api } from "@/lib/api";
 import { usePorts } from "@/lib/ports";
 import { useEffect, useState } from "react";
@@ -11,9 +13,12 @@ const COLUMNS = ["Customer", "Email", "Phone", "Jobs", "Invoiced", "Balance", "L
 /** The customer CRM: imported people, plus anyone the company has done business with. */
 export function CustomersScreen() {
   const { mock } = usePorts();
+  const { session } = useSession();
   const [rows, setRows] = useState<CustomerDto[] | null>(mock ? SAMPLE_CUSTOMERS : null);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
+  const [picked, setPicked] = useState<CustomerDto | null>(null);
+  const threads = session.features.teammates !== false;
 
   useEffect(() => {
     if (mock) return;
@@ -70,7 +75,14 @@ export function CustomersScreen() {
                 <tbody>
                   {shown.map((customer) => (
                     <tr key={customer.id} className="border-t border-ink/10">
-                      <td className="whitespace-nowrap px-4 py-3 font-medium">{customer.full_name}</td>
+                      <td className="whitespace-nowrap px-4 py-3 font-medium">
+                        {customer.full_name}
+                        {threads ? (
+                          <button type="button" className="ml-2 text-xs text-accent" onClick={() => setPicked(customer)}>
+                            Team thread
+                          </button>
+                        ) : null}
+                      </td>
                       <td className="whitespace-nowrap px-4 py-3">{customer.email || "—"}</td>
                       <td className="whitespace-nowrap px-4 py-3">{customer.phone || "—"}</td>
                       <td className="px-4 py-3">{customer.job_count}</td>
@@ -84,6 +96,7 @@ export function CustomersScreen() {
               {shown.length === 0 ? <p className="p-4 text-sm text-muted">Nobody matches that search.</p> : null}
             </div>
           )}
+          {threads && picked ? <TeamThreadPanel entityType="customer" entityId={picked.id} title={picked.full_name} /> : null}
         </>
       ) : error ? null : (
         <p className="text-sm text-muted">Loading customers…</p>

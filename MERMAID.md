@@ -402,6 +402,13 @@ flowchart TD
 | `packages/agents/northcrest_agents/serve.py` | Per-agent HTTP process |
 | `apps/api/northcrest_api/main.py` | HTTP API |
 | `apps/api/northcrest_api/team_routes.py` | Invite, accept, role change, remove. Company from the session |
+| `apps/api/northcrest_api/team_channel_routes.py` | Department channels, thread messages, SMS fallback. Company from the session |
+| `packages/team/northcrest_team/channels.py` | Channel desk and inbound teammate SMS |
+| `packages/team/northcrest_team/mentions.py` | @mention parse. No model |
+| `packages/team/northcrest_team/sms.py` | SMS fallback. Quiet hours and monthly cap |
+| `packages/db/northcrest_db/team_channel_store.py` | Channel, thread, message, and route rows |
+| `alembic/versions/0060_team_channels.py` | Team communication tables. Forced RLS |
+| `apps/admin-web/features/team-channels/` | Teammates channels and the customer or job thread panel |
 | `apps/api/northcrest_api/job_routes.py` | Job status. Technician limited to assigned jobs |
 | `packages/team/northcrest_team/permissions.py` | StaffPolicy. Deny by default |
 | `packages/db/northcrest_db/team_store.py` | Invite rows and the outbox letter |
@@ -610,6 +617,35 @@ flowchart TD
 ```
 
 Confirmed by `tests/test_team_api.py` and `tests/test_team_permissions.py`. The accept call ignores a company id in the body. The create response includes `accept_url`. SMTP sends the same link when email is configured.
+
+## Runtime: team channel and SMS fallback
+
+```mermaid
+flowchart TD
+  desk["apps/admin-web/features/team-channels/DepartmentDesk.tsx"] --> channels["GET /v1/team/channels"]
+  desk --> post["POST /v1/team/threads/entity/messages"]
+  customer["CustomersScreen or PipelineBoard"] --> panel["TeamThreadPanel.tsx"]
+  panel --> post
+  channels --> routes["apps/api/northcrest_api/team_channel_routes.py"]
+  post --> routes
+  routes --> guard["feature_guard teammates"]
+  routes --> service["packages/team/northcrest_team/channels.py TeamChannels"]
+  service --> parser["packages/team/northcrest_team/mentions.py MentionParser"]
+  service --> store["packages/db/northcrest_db/team_channel_store.py"]
+  store --> tables[("team_channels team_threads team_messages RLS")]
+  service --> sms["packages/team/northcrest_team/sms.py TeamSmsFallback"]
+  sms --> cap["packages/db/northcrest_db/pilot_usage.py claim_sms"]
+  sms --> provider["apps/api/northcrest_api/intake_routes.py sms_provider"]
+  provider --> signalwire["packages/adapters/northcrest_adapters/signalwire_sms.py"]
+  sms --> routeRow[("team_sms_thread_routes")]
+  hook["POST /v1/webhooks/signalwire/sms"] --> signature["intake_routes valid_signalwire_signature"]
+  signature --> inbound["packages/team/northcrest_team/channels.py TeamInboundSms"]
+  inbound --> routeRow
+  inbound --> tables
+  inbound --> lead["TextingService.receive only when no route"]
+```
+
+Confirmed by `tests/test_team_channels.py`. The webhook checks the signature, then a known teammate phone with a route is written as `source` `sms` and does not create a lead. No Slack or Teams path exists.
 
 ## Maintenance
 

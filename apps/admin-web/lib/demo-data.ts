@@ -101,6 +101,67 @@ function board(): Json {
   };
 }
 
+const teamChannels = {
+  channels: [
+    { id: "ch-sales", slug: "sales", name: "Sales", kind: "department" },
+    { id: "ch-dispatch", slug: "dispatch", name: "Dispatch", kind: "department" },
+    { id: "ch-field", slug: "field", name: "Field", kind: "department" },
+    { id: "ch-billing", slug: "billing", name: "Billing", kind: "department" },
+  ],
+  people: [
+    {
+      id: "u-owner",
+      full_name: "Jordan Hale",
+      handle: "jordan.hale",
+      role: "owner",
+      department: "billing",
+      phone: "",
+      sms_fallback_enabled: false,
+    },
+    {
+      id: "u-disp",
+      full_name: "Casey Nguyen",
+      handle: "casey.nguyen",
+      role: "dispatcher",
+      department: "dispatch",
+      phone: "",
+      sms_fallback_enabled: false,
+    },
+    {
+      id: "u-tech",
+      full_name: "Riley Brooks",
+      handle: "riley.brooks",
+      role: "technician",
+      department: "field",
+      phone: "17025550188",
+      sms_fallback_enabled: true,
+    },
+  ],
+};
+
+const teamMessages = [
+  {
+    id: "tm-1",
+    author_user_id: "u-owner",
+    author_name: "Jordan Hale",
+    body: "@riley.brooks the condenser is loud",
+    mentioned_user_ids: ["u-tech"],
+    source: "desk",
+    sms: [{ user_id: "u-tech", status: "sent", reason: "", provider_id: "mock" }],
+    created_at: "2026-06-15T18:00:00Z",
+  },
+  {
+    id: "tm-2",
+    author_user_id: "u-tech",
+    author_name: "Riley Brooks",
+    body: "On my way",
+    mentioned_user_ids: [],
+    source: "sms",
+    sms: [],
+    created_at: "2026-06-15T18:04:00Z",
+  },
+];
+
 const team = {
   members: STAFF.map((row) => ({
     id: row.id,
@@ -386,6 +447,8 @@ function route(path: string): unknown | undefined {
   if (clean === "/v1/invoices") return { items: invoices };
   if (clean === "/v1/dashboard") return { leads: inboxLeads };
   if (clean === "/v1/team") return team;
+  if (clean === "/v1/team/channels") return teamChannels;
+  if (/^\/v1\/team\/threads\/(channel|customer|job)\/[^/]+\/messages$/.test(clean)) return { messages: teamMessages };
   if (clean === "/v1/assistant/approvals") return approvals;
   if (clean === "/v1/home/overview") return homeOverview();
   if (clean === "/v1/insights/overview") return insightsOverview;
@@ -426,6 +489,24 @@ function mutate(path: string, init: RequestInit): unknown | undefined {
   }
   if (path === "/v1/simulator/leads") return { tier: "A", score: 82 };
   if (path === "/v1/automation/settings") return { message: "Automation schedule saved", ...body };
+  if (path === "/v1/team/channels") return { id: "ch-new", slug: "night-crew", name: String(body.name ?? "Night crew"), kind: "custom" };
+  if (/^\/v1\/team\/threads\/(channel|customer|job)\/[^/]+\/messages$/.test(path)) {
+    return {
+      message: {
+        id: "tm-new",
+        author_user_id: "u-owner",
+        author_name: "Jordan Hale",
+        body: String(body.body ?? ""),
+        mentioned_user_ids: [],
+        source: "desk",
+        sms: [],
+        created_at: new Date().toISOString(),
+      },
+    };
+  }
+  if (/^\/v1\/team\/members\/[^/]+\/sms-fallback$/.test(path)) {
+    return { id: path.split("/")[4], phone: String(body.phone ?? ""), sms_fallback_enabled: Boolean(body.sms_fallback_enabled) };
+  }
   if (path === "/v1/feedback") {
     return {
       item: {

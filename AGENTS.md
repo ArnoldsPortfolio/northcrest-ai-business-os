@@ -6,17 +6,17 @@ Read this file first. It is the short source of truth: where the project stands,
 
 - **Stage:** late implementation, early validation. The build is wide and tested. Almost no outside service has been proven live. The goal now is to prove the core slice, not to add breadth.
 - **Core slice:** sign in, import contacts, chat, form to lead, invoice with pay link, email.
-- **Built and merged:** assistant chat and voice (several jobs per request, `email_me`, revenue goal), Sales and Customers CRM, import wizard with undo, invoicing and Stripe pay link, phone receptionist, Home cards, lead forms, email campaigns, guided tour, get-started intake form with platform-admin review, instant self-signup, per-company pilot caps.
-- **In this change (not merged):** plan tiers (`pilot`, `tier_1`, `tier_2`, `tier_3`), feature flags, Stripe subscription webhook sync, and platform-admin overrides on `/quotas`.
+- **Built and merged:** assistant chat and voice (several jobs per request, `email_me`, revenue goal), Sales and Customers CRM, import wizard with undo, invoicing and Stripe pay link, phone receptionist, Home cards, lead forms, email campaigns, guided tour, get-started intake form with platform-admin review, instant self-signup, per-company pilot caps, plan tiers and feature flags, owner automation schedules.
+- **In this change (not merged):** department channels, job and customer threads with `@mentions`, and SMS fallback for teammates.
 - **Tested with simulated outside calls only:** Stripe, SignalWire (replaced Twilio), QuickBooks, Salesforce, Jobber, Plaid, Meta, HubSpot, APNs, email (SMTP).
-- **Migration head:** `0059_automation_schedule`. `tests/test_agent_chat_history.py` asserts the head, so update it with any new migration.
+- **Migration head:** `0060_team_channels`. `tests/test_agent_chat_history.py` asserts the head, so update it with any new migration.
 - **Next, in order:**
   1. Go-live smoke test on staging (Arnold sets the company and owner variables, takes a backup, runs one deploy with `PURGE_DEMO_ON_START=1`, then unsets it).
   2. Email live with Resend (verified domain, `EMAIL_*` and `PUBLIC_BASE_URL` in Railway).
   3. Measure model cost per chat turn, then trim prompts with evidence.
   4. Stripe in test mode, then SignalWire (replaces Twilio).
   5. Bill our own customers: Stripe subscriptions for the product itself (plans, trial, cancel, failed payments). This is separate from the invoice pay links companies send their own customers.
-- **Not built:** Face ID, in-app account deletion, App Store assets, funnels, courses, refunds from the desk, OCR, sales tax, payroll, Android.
+- **Not built:** Face ID, in-app account deletion, App Store assets, funnels, courses, refunds from the desk, OCR, sales tax, payroll, Android, a two-way Slack or Teams bridge for team channels.
 
 ## Product model
 
