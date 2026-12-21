@@ -675,6 +675,7 @@ app/(desk)/invoices
 app/(desk)/reviews         redirect to /assistant
 app/(desk)/onboarding
 app/(desk)/settings
+app/(desk)/feedback        Tell us what you think
 ```
 
 The browser talks to the Next.js app. Server-side route handlers proxy to the Python API so the session cookie stays on one origin. The proxy forwards request and response bodies as bytes (`features/desk-proxy/forward.ts`) so an assistant audio clip is not read as text. It only forwards `/health` and `/v1/*` (`features/desk-proxy/allowlist.ts`). Any other path, including `/docs`, returns 404 and is not sent upstream. The desk does not contain scoring, pricing, or consent rules. If a screen needs a decision, it calls the API. `GET /api/health` is the desk healthcheck. It returns 200 with `{ok, version}` and does not read the session.
@@ -710,6 +711,7 @@ Seed data and mock adapters use fictional companies and people only.
 | Agents | Owner, dispatcher | Three orbs. A tap opens that agent's chat. The Personal Assistant orb opens Home. Receptionist and Sales open `/agents/{key}/chat`, full-bleed on a phone. Reviews has no chat. A department that is off stays off until an owner or admin presses Turn on. Receptionist settings (tone, voice, greeting, after hours) sit behind a Settings button. A send requires the owner to confirm, then the consent check. That writes a message row. It does not place a live SMS, email, or call. A missing grant writes a blocked row. |
 | Onboarding | Owner | First-run setup for a company that has not finished or skipped it, then a checklist with a done or pending state and a button to the screen that finishes each step. Internal checks stay on that list for a platform admin only. See [ADR 0029](../adr/0029-client-first-run.md). |
 | Settings | Owner | Hours, service area, quiet hours, catalog, approval threshold, margin floor, rate limits, vertical pack, consent and disclosure placeholders, users. The dispatch calendar tab list, order, and default tab are saved here for the whole company. A dispatcher may save that layout too. |
+| Feedback (`/feedback`) | Every signed-in desk role | “Tell us what you think.” Optional 1–5 score, optional category, required note. The person sees their earlier notes. The owner sees notes from the whole company. |
 | Agent metrics | Owner | Status, tasks, success and error rates, latency, cost, tokens, handoffs, escalations, last activity. Mocked behind the metrics read model until real telemetry is wired. |
 | Fleet activity | Owner, dispatcher | The old fleet and engineer pages redirect to Agents. The same `agent_activity` rows feed the Agents hub. |
 | Personal Assistant Agent | Owner, dispatcher | Home, and a chat sheet on the other desk pages. Replies use this tenant's fleet counts and money. Listen starts and stops the microphone. The assistant orb shows listening while recording and a glow while a reply plays. Settings has "Auto-activate assistant when the app opens", off by default. Technicians and platform admins do not see it. |
@@ -879,7 +881,7 @@ Consent sits in front of Telephony, SMS, and Email. The mock records a blocked s
 
 [ADR 0005](../adr/0005-tenant-from-trusted-session.md) and [ADR 0010](../adr/0010-staff-sessions-and-roles.md).
 
-- Staff passwords are hashed. Sessions are httpOnly cookies. The cookie is `Secure` when `NORTHCREST_ENV=production` or the request is HTTPS, including `X-Forwarded-Proto: https` behind the desk or Railway proxy. Local plain HTTP keeps `Secure` off. Logout clears the cookie with the same flags. Failed sign-in, forgot-password, and reset-password requests are rate limited and answer `429` with `Retry-After`. The staff desk proxy keeps the cookie first-party, forwards `X-Forwarded-For` and `X-Forwarded-Proto`, and refuses any path other than `/health` and `/v1/*`. Public form, pay, unsubscribe, webhook, mail OAuth callback, connector OAuth callback, and bank-feed callback paths on the desk host are forwarded separately and do not open the staff API.
+- Staff passwords are hashed. Sessions are httpOnly cookies. The cookie is `Secure` when `NORTHCREST_ENV=production` or the request is HTTPS, including `X-Forwarded-Proto: https` behind the desk or Railway proxy. Local plain HTTP keeps `Secure` off. Logout clears the cookie with the same flags. Failed sign-in, forgot-password, reset-password, and desk feedback submissions are rate limited and answer `429` with `Retry-After`. The staff desk proxy keeps the cookie first-party, forwards `X-Forwarded-For` and `X-Forwarded-Proto`, and refuses any path other than `/health` and `/v1/*`. Public form, pay, unsubscribe, webhook, mail OAuth callback, connector OAuth callback, and bank-feed callback paths on the desk host are forwarded separately and do not open the staff API.
 - Forgot password (`POST /v1/auth/forgot-password`, desk `/forgot-password`) always returns the same sentence whether or not the email is on file. A random token is emailed when SMTP is set; only its SHA-256 hash is stored (`password_reset_tokens`, migration 0052) with a 45-minute expiry and single use. `POST /v1/auth/reset-password` (desk `/reset-password`) checks the password rules, writes a new scrypt hash, marks the token used, invalidates other open reset tokens for that user, and bumps `users.session_version` so existing cookies stop working. `/get-started` stays an admin-reviewed application. There is no self-serve signup.
 - `GET /health` on the API and `GET /api/health` on the desk return `{ok, version}`. They do not name the host, the database, or a provider.
 - `/docs`, `/redoc`, and `/openapi.json` are unmounted unless `ENABLE_API_DOCS` is true and `NORTHCREST_ENV` is `local`, `dev`, or `development`. The setting defaults to false. When docs are off, `docs_url`, `redoc_url`, and `openapi_url` are `None`.
@@ -1206,6 +1208,10 @@ For providers without a sign-in flow, an owner enters the address, an app passwo
 ### Auth hardening (migration 0052)
 
 Session cookies set `Secure` in production or on HTTPS. Login and password-reset routes are rate limited in Postgres (`auth_rate_windows`). Forgot password stores only a SHA-256 token hash, emails the link when SMTP is set, and never says whether the email exists. A successful reset bumps `users.session_version` so old cookies fail. `/get-started` is unchanged.
+
+### Desk feedback (migration 0053)
+
+Signed-in staff open `/feedback` from the sidebar. `POST /v1/feedback` takes an optional score (1–5), an optional category (`general`, `feature_idea`, `bug_report`, `experience`), and a required note of 5–2000 characters. The company and the user come from the session. A tenant id or user id in the body is ignored. Rows live in `product_feedback` with row-level security. `GET /v1/feedback` returns the caller's notes, or every note in the company when the caller is the owner or the platform admin. Submissions share the login rate-limit store (`FEEDBACK_RATE_LIMIT`, default 8). When `APPLICATION_ALERT_EMAIL` and SMTP are set, an alert is sent after the response; a mail failure never fails the save.
 
 ### Meta ads results on Marketing (migration 0051)
 

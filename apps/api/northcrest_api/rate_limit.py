@@ -65,6 +65,8 @@ def _limits(bucket: str) -> tuple[int, int]:
         return int(os.environ.get("AUTH_LOGIN_RATE_LIMIT", "8") or "8"), window
     if bucket == "forgot":
         return int(os.environ.get("AUTH_FORGOT_RATE_LIMIT", "5") or "5"), window
+    if bucket == "feedback":
+        return int(os.environ.get("FEEDBACK_RATE_LIMIT", "8") or "8"), window
     return int(os.environ.get("AUTH_RESET_RATE_LIMIT", "10") or "10"), window
 
 

@@ -23,6 +23,7 @@ EXPORT_TABLES = (
     "lead_forms",
     "marketing_subscribers",
     "email_campaigns",
+    "product_feedback",
 )
 
 # Columns that are internal or work like a password: never exported.

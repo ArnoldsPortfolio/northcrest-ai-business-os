@@ -38,6 +38,7 @@ A web desk (and an iPhone shell) for the owner and office staff of a service com
 - **Model use** (Insights page, owner only): measured tokens in and out per chat turn, and model calls per turn, for the last 7 days.
 - **Download my data** (Settings, owner only): one ZIP of CSV files with contacts, leads, quotes, jobs, invoices, payments and more. Passwords, tokens and deleted records are left out, and each download is written to the action ledger.
 - **Get started** (public `/get-started`, linked from sign-in): a new company tells us its name, contact, industry, team size, what it wants help with and what it uses today. It is saved as an application, spam-limited, and reviewed by the platform admin at Applications. No account is created automatically.
+- **Feedback** (`/feedback`, sidebar): any signed-in person can send “Tell us what you think.” with an optional score and category. The owner sees notes from the company. Submissions are rate limited. When alert email is set, we get a copy; mail failure never drops the note.
 - **Guided tour**: a "Take a quick tour" button on Home walks through the places each role can open.
 
 ### Sales and leads
@@ -96,7 +97,7 @@ A web desk (and an iPhone shell) for the owner and office staff of a service com
 | `apps/worker` | Background jobs, outbox |
 | `apps/mobile` | Capacitor iOS shell |
 | `packages/*` | Domain code: `adapters`, `agents`, `assistant`, `contracts`, `core-domain`, `db`, `dispatch`, `governance`, `harness`, `imports`, `invoicing`, `observability`, `onboarding`, `ports`, `sales`, `spend`, `team`, `tenancy`, `verticals`, `workflows` |
-| `alembic/versions` | 41 migrations, head `0039_more_connections` |
+| `alembic/versions` | migrations, head `0053_product_feedback` |
 | `docs/` | Architecture, ADRs, agent playbooks, plans |
 
 **Architecture**: ports and adapters. Every outside service (SMS, email, calendar, payments, push, models, voice) is a port with a mock and a real adapter, so the app runs end to end with no accounts.
@@ -112,11 +113,11 @@ A web desk (and an iPhone shell) for the owner and office staff of a service com
 | technician | own assigned jobs only |
 | platform admin | create tenants; no inbox browsing |
 
-**API route families** (`/v1/...`): auth, team, assistant, agents, sales (contacts, leads, pipeline), dispatch and meetings, invoices and finance, `webhooks/leads`, `webhooks/meta`, `webhooks/signalwire` (sms, status, voice), `webhooks/stripe`, `pay/{token}`, `voice/*`, `bank-feed/*`, `imports/*` (detect, preview, dry-run, commit, history, undo), `connections/*`, `setup/status`, `devices/*`, `texting/*`. `/docs` is off unless `ENABLE_API_DOCS` is true on a local or dev environment.
+**API route families** (`/v1/...`): auth, team, assistant, agents, sales (contacts, leads, pipeline), dispatch and meetings, invoices and finance, `feedback`, `webhooks/leads`, `webhooks/meta`, `webhooks/signalwire` (sms, status, voice), `webhooks/stripe`, `pay/{token}`, `voice/*`, `bank-feed/*`, `imports/*` (detect, preview, dry-run, commit, history, undo), `connections/*`, `setup/status`, `devices/*`, `texting/*`. `/docs` is off unless `ENABLE_API_DOCS` is true on a local or dev environment.
 
-**Security**: hashed passwords, httpOnly session cookies (`Secure` in production or on HTTPS), login and password-reset rate limits, a forgot-password flow that does not reveal whether the email exists, staff desk proxy allows only `/health` and `/v1/*` under `/api/backend`, public `/v1/f`, `/v1/pay`, `/v1/unsubscribe`, `/v1/webhooks`, mail OAuth callback paths (`/v1/mail/gmail/callback`, `/v1/mail/outlook/callback`), connector OAuth callback paths (`/v1/connections/hubspot/callback`, `/v1/connections/salesforce/callback`, `/v1/connections/jobber/callback`, `/v1/connections/quickbooks/callback`), and `/v1/bank-feed/callback` are forwarded to the API with signature headers kept, secrets only in environment variables, connector tokens encrypted at rest, OAuth state HMAC-signed with a 10-minute life.
+**Security**: hashed passwords, httpOnly session cookies (`Secure` in production or on HTTPS), login, password-reset, and desk feedback rate limits, a forgot-password flow that does not reveal whether the email exists, staff desk proxy allows only `/health` and `/v1/*` under `/api/backend`, public `/v1/f`, `/v1/pay`, `/v1/unsubscribe`, `/v1/webhooks`, mail OAuth callback paths (`/v1/mail/gmail/callback`, `/v1/mail/outlook/callback`), connector OAuth callback paths (`/v1/connections/hubspot/callback`, `/v1/connections/salesforce/callback`, `/v1/connections/jobber/callback`, `/v1/connections/quickbooks/callback`), and `/v1/bank-feed/callback` are forwarded to the API with signature headers kept, secrets only in environment variables, connector tokens encrypted at rest, OAuth state HMAC-signed with a 10-minute life.
 
-**Tests (last full run)**: 695 pytest, 290 Vitest. CI runs image build, Vitest, and pytest with Postgres.
+**Tests (last full run)**: 914 pytest, 433 Vitest. CI runs image build, Vitest, and pytest with Postgres.
 
 ## Environment variables
 
@@ -128,7 +129,7 @@ Set these as Railway variables (or in a local `.env`). Never paste keys into cha
 | Seed logins (local) | `DEMO_PASSWORD`, `PLATFORM_ADMIN_PASSWORD` |
 | Assistant | `OPENAI_API_KEY`, `ASSISTANT_MODEL` |
 | Voice | `ELEVENLABS_API_KEY`, `ELEVENLABS_MODEL_ID`, `ELEVENLABS_VOICE_ID` |
-| Email | `EMAIL_SMTP_HOST`, `EMAIL_FROM`, `EMAIL_SMTP_PORT`, `EMAIL_SMTP_USER`, `EMAIL_SMTP_PASSWORD`; `APPLICATION_ALERT_EMAIL` (who is emailed when someone applies) |
+| Email | `EMAIL_SMTP_HOST`, `EMAIL_FROM`, `EMAIL_SMTP_PORT`, `EMAIL_SMTP_USER`, `EMAIL_SMTP_PASSWORD`; `APPLICATION_ALERT_EMAIL` (who is emailed when someone applies or sends desk feedback) |
 | Texting and phone (SignalWire) | `SIGNALWIRE_PROJECT_ID`, `SIGNALWIRE_API_TOKEN`, `SIGNALWIRE_SPACE`, `SIGNALWIRE_SIGNING_KEY`, `PUBLIC_BASE_URL` |
 | Card payments | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` |
 | Meta lead ads | Meta app id/secret, verify token and page token (see Settings → Setup for exact names) |
