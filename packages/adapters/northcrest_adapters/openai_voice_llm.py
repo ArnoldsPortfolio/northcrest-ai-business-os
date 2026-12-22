@@ -31,10 +31,15 @@ class OpenAIVoiceLlm:
     def stream_turn(self, request: LlmTurnRequest) -> Iterator[LlmEvent]:
         stream = self._sdk().chat.completions.create(**self._payload(request))
         pending: dict[int, dict] = {}
+        usage_in = 0
+        usage_out = 0
         for chunk in stream:
+            usage_in, usage_out = _usage(chunk, usage_in, usage_out)
             yield from self._chunk_events(chunk, pending)
         if pending:
             yield LlmEvent(kind="tool_calls", tool_calls=tuple(_tool_call(pending[index]) for index in sorted(pending)))
+        if usage_in or usage_out:
+            yield LlmEvent(kind="usage", input_tokens=usage_in, output_tokens=usage_out)
         yield LlmEvent(kind="done")
 
     def _sdk(self):
@@ -48,7 +53,7 @@ class OpenAIVoiceLlm:
     def _payload(self, request: LlmTurnRequest) -> dict:
         payload: dict = {
             "model": self._spec.name,
-            "messages": _messages(request),
+            "messages": chat_messages(request),
             "stream": True,
             "stream_options": {"include_usage": True},
         }
@@ -76,13 +81,38 @@ def build_receptionist_llm(api_key: str, model: str, *, client=None) -> OpenAIVo
     return OpenAIVoiceLlm(api_key, model, client=client)
 
 
-def _messages(request: LlmTurnRequest) -> list[dict]:
+def chat_messages(request: LlmTurnRequest) -> list[dict]:
+    """Build the Chat Completions messages, including the assistant tool_calls turn."""
     rows = [{"role": "system", "content": request.instructions}]
     for message in request.messages:
         rows.append({"role": message.role, "content": message.content})
+    if request.tool_calls:
+        rows.append(_assistant_tool_message(request.tool_calls))
     for result in request.tool_results:
-        rows.append({"role": "tool", "tool_call_id": str(result.get("id") or "tool"), "content": json.dumps(result)})
+        rows.append(_tool_result_message(result))
     return rows
+
+
+def _assistant_tool_message(calls: tuple[LlmToolCall, ...]) -> dict:
+    return {
+        "role": "assistant",
+        "content": None,
+        "tool_calls": [
+            {
+                "id": call.id,
+                "type": "function",
+                "function": {"name": call.name, "arguments": json.dumps(call.arguments)},
+            }
+            for call in calls
+        ],
+    }
+
+
+def _tool_result_message(result: dict) -> dict:
+    call_id = str(result.get("id") or "")
+    if not call_id:
+        raise ValueError("tool result is missing tool_call_id")
+    return {"role": "tool", "tool_call_id": call_id, "content": json.dumps(result)}
 
 
 def _openai_tool(tool) -> dict:
@@ -112,3 +142,12 @@ def _tool_call(slot: dict) -> LlmToolCall:
     if not isinstance(arguments, dict):
         arguments = {}
     return LlmToolCall(id=str(slot.get("id") or ""), name=str(slot.get("name") or ""), arguments=arguments)
+
+
+def _usage(chunk, current_in: int, current_out: int) -> tuple[int, int]:
+    usage = getattr(chunk, "usage", None)
+    if usage is None:
+        return current_in, current_out
+    prompt = int(getattr(usage, "prompt_tokens", 0) or 0)
+    completion = int(getattr(usage, "completion_tokens", 0) or 0)
+    return prompt or current_in, completion or current_out

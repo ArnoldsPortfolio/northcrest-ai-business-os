@@ -49,14 +49,20 @@ ANGER_PHRASES = (
 )
 
 _PRICE = re.compile(
-    r"(\$\s*\d+|\b\d+\s*(dollars|bucks)\b|\bcosts?\s+\$?\d+|\bfee is\b|\bprice is\b|\bit(?:'s| is) \$?\d+)",
+    r"(\$\s*\d+|\b\d+\s*(dollars|bucks|usd)\b|\bcosts?\s+\$?\d+|\bfee is\b|\bprice is\b|"
+    r"\bit(?:'s| is) \$?\d+|\b\d+\s*(an hour|per visit|for the visit)\b)",
     re.I,
 )
 _ARRIVAL = re.compile(
-    r"\b(we(?:'ll| will) be there|arriv(?:e|ing) (?:at|in|by)|within \d+ (?:minutes|hours)|on the way in)\b",
+    r"\b(we(?:'ll| will) be there|arriv(?:e|ing) (?:at|in|by)|within \d+ (?:minutes|hours)|"
+    r"on the way in|will be out (?:by|at|in)|someone will be there)\b",
     re.I,
 )
-_BOOKED = re.compile(r"\b(you(?:'re| are) booked|appointment is (?:booked|confirmed)|i(?:'ve| have) booked)\b", re.I)
+_BOOKED = re.compile(
+    r"\b(you(?:'re| are) booked|appointment is (?:booked|confirmed|set)|i(?:'ve| have) booked|"
+    r"you(?:'re| are) all set|you(?:'re| are) on the (?:calendar|schedule)|i(?:'ve| have) scheduled)\b",
+    re.I,
+)
 _TENANT_KEYS = {"tenant_id", "tenant", "company_id"}
 
 

@@ -1,13 +1,17 @@
 """Streaming receptionist LLM adapter, turn policy, and fake benchmark harness."""
 
+import time
+
 import pytest
-from northcrest_adapters.openai_voice_llm import OpenAIVoiceLlm, build_receptionist_llm
+from northcrest_adapters.openai_voice_llm import OpenAIVoiceLlm, build_receptionist_llm, chat_messages
 from northcrest_ports.voice_cascade import LlmEvent, LlmMessage, LlmTool, LlmToolCall, LlmTurnRequest
-from northcrest_sales.receptionist.benchmark import main, render_table, score_model
-from northcrest_sales.receptionist.extract import slots_from_speech
+from northcrest_sales.receptionist.benchmark import main, render_table, score_models
+from northcrest_sales.receptionist.extract import apply_speech, slots_from_speech
 from northcrest_sales.receptionist.fake_llm import FakeReceptionistLlm
+from northcrest_sales.receptionist.guards import ClaimGuard
 from northcrest_sales.receptionist.models import UnknownReceptionistModel, model_from_env, resolve_receptionist_model
 from northcrest_sales.receptionist.session import CallSession
+from northcrest_sales.receptionist.slots import CallerSlots
 from northcrest_sales.receptionist.turn import ReceptionistTurn
 
 TENANT = "tenant-desert-peak"
@@ -24,10 +28,16 @@ class _Choice:
         self.delta = delta
 
 
+class _Usage:
+    def __init__(self, prompt_tokens=11, completion_tokens=7) -> None:
+        self.prompt_tokens = prompt_tokens
+        self.completion_tokens = completion_tokens
+
+
 class _Chunk:
-    def __init__(self, content=None, tool_calls=None) -> None:
-        self.choices = [_Choice(_Delta(content, tool_calls))]
-        self.usage = None
+    def __init__(self, content=None, tool_calls=None, usage=None) -> None:
+        self.choices = [_Choice(_Delta(content, tool_calls))] if content or tool_calls else []
+        self.usage = usage
 
 
 class _Fn:
@@ -47,9 +57,11 @@ class _Completions:
     def __init__(self, chunks) -> None:
         self.chunks = chunks
         self.payload = None
+        self.payloads: list[dict] = []
 
     def create(self, **payload):
         self.payload = payload
+        self.payloads.append(payload)
         return iter(self.chunks)
 
 
@@ -61,6 +73,21 @@ class _Chat:
 class _Client:
     def __init__(self, chunks) -> None:
         self.chat = _Chat(chunks)
+
+
+class _SlowToolThenText:
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def stream_turn(self, request):
+        self.calls += 1
+        time.sleep(0.03)
+        if self.calls == 1:
+            yield LlmEvent(kind="tool_calls", tool_calls=(LlmToolCall(id="call_9", name="search_knowledge", arguments={"query": "hours"}),))
+            yield LlmEvent(kind="done")
+            return
+        yield LlmEvent(kind="text", text="We open at eight.")
+        yield LlmEvent(kind="done")
 
 
 def test_unknown_model_fails_loudly() -> None:
@@ -89,7 +116,7 @@ def test_allowed_models_include_the_benchmark_pair_and_gpt_6_luna() -> None:
 
 
 def test_adapter_streams_text_and_sends_only_given_tools() -> None:
-    client = _Client([_Chunk("No cooling "), _Chunk("in this heat.")])
+    client = _Client([_Chunk("No cooling "), _Chunk("in this heat."), _Chunk(usage=_Usage())])
     adapter = OpenAIVoiceLlm("sk-test", "gpt-5.6-luna", client=client)
     request = LlmTurnRequest(
         instructions="UNDERSTAND only",
@@ -99,6 +126,8 @@ def test_adapter_streams_text_and_sends_only_given_tools() -> None:
     events = list(adapter.stream_turn(request))
     text = "".join(event.text for event in events if event.kind == "text")
     assert text == "No cooling in this heat."
+    usage = [event for event in events if event.kind == "usage"]
+    assert usage[0].input_tokens == 11
     payload = client.chat.completions.payload
     assert payload["model"] == "gpt-5.6-luna"
     assert payload["stream"] is True
@@ -106,6 +135,26 @@ def test_adapter_streams_text_and_sends_only_given_tools() -> None:
     assert payload["messages"][0]["content"] == "UNDERSTAND only"
     assert payload["tools"][0]["function"]["name"] == "search_knowledge"
     assert "sk-test" not in repr(adapter)
+
+
+def test_follow_up_payload_includes_assistant_tool_calls_and_matching_id() -> None:
+    request = LlmTurnRequest(
+        instructions="UNDERSTAND",
+        messages=(LlmMessage(role="user", content="what are your hours?"),),
+        tools=(LlmTool("search_knowledge", "faq", {}),),
+        tool_calls=(LlmToolCall(id="call_9", name="search_knowledge", arguments={"query": "hours"}),),
+        tool_results=({"id": "call_9", "ok": True, "hours": "8 to 6"},),
+    )
+    messages = chat_messages(request)
+    assert messages[2]["role"] == "assistant"
+    assert messages[2]["tool_calls"][0]["id"] == "call_9"
+    assert messages[2]["tool_calls"][0]["function"]["name"] == "search_knowledge"
+    assert messages[3] == {
+        "role": "tool",
+        "tool_call_id": "call_9",
+        "content": messages[3]["content"],
+    }
+    assert "call_9" in messages[3]["content"]
 
 
 def test_adapter_gathers_tool_calls() -> None:
@@ -119,9 +168,7 @@ def test_adapter_gathers_tool_calls() -> None:
     calls = [event for event in events if event.kind == "tool_calls"]
     assert calls[0].tool_calls[0].name == "search_knowledge"
     assert calls[0].tool_calls[0].arguments == {"query": "hours"}
-    assert "reasoning_effort" not in adapter._payload(  # noqa: SLF001
-        LlmTurnRequest(instructions="x", messages=(), tools=())
-    )
+    assert "reasoning_effort" not in adapter._payload(LlmTurnRequest(instructions="x", messages=(), tools=()))  # noqa: SLF001
 
 
 def test_turn_sends_only_current_state_and_one_follow_up() -> None:
@@ -142,9 +189,21 @@ def test_turn_sends_only_current_state_and_one_follow_up() -> None:
     assert len(llm.requests) == 2
     assert llm.requests[0].instructions == session.machine.spec().instructions
     assert {tool.name for tool in llm.requests[0].tools} == {"search_knowledge"}
-    assert llm.requests[1].tool_results
+    assert llm.requests[1].tool_calls[0].id == "c1"
+    assert llm.requests[1].tool_results[0]["id"] == "c1"
     assert spoken.timing.model_calls == 2
     assert "eight" in spoken.text
+
+
+def test_tool_turn_latency_includes_the_round_trip() -> None:
+    session = CallSession(TENANT)
+    session.hear("hello")
+    spoken = ReceptionistTurn(_SlowToolThenText()).run(session, "what are your hours?")
+    assert spoken.timing.model_calls == 2
+    assert spoken.timing.first_token_ms is not None
+    assert spoken.timing.first_token_ms >= 50
+    assert spoken.timing.calls[1].first_token_ms is not None
+    assert spoken.timing.first_token_ms > spoken.timing.calls[1].first_token_ms
 
 
 def test_turn_skips_the_model_on_emergency() -> None:
@@ -152,6 +211,7 @@ def test_turn_skips_the_model_on_emergency() -> None:
     session = CallSession(TENANT)
     spoken = ReceptionistTurn(llm).run(session, "I smell gas")
     assert llm.requests == []
+    assert spoken.code_only == "emergency"
     assert "911" in spoken.text
 
 
@@ -164,10 +224,34 @@ def test_slots_from_speech_reads_name_phone_zip_and_trade() -> None:
     assert "18 Pine Street" in found["street_address"]
 
 
+def test_slots_from_speech_rejects_false_names() -> None:
+    assert "caller_name" not in slots_from_speech("The AC is out and I'm at 22 Oak Avenue.")
+    assert "caller_name" not in slots_from_speech("This is ridiculous, I already called twice.")
+
+
+def test_corrected_phone_replaces_the_old_number() -> None:
+    slots = CallerSlots()
+    apply_speech(slots, "This is Priya Shah, my number is 7025550199.")
+    apply_speech(slots, "No, the callback is 7025550148, not 0199.")
+    assert slots.get("callback_phone").endswith("7025550148")
+    assert slots.get("caller_name") == "Priya Shah"
+
+
+def test_claim_guard_catches_price_booking_and_arrival_wordings() -> None:
+    guard = ClaimGuard()
+    assert guard.check("The visit is 89 dollars.").allowed is False
+    assert guard.check("You're all set for Tuesday.").allowed is False
+    assert guard.check("Someone will be there within 30 minutes.").allowed is False
+
+
 def test_fake_benchmark_writes_a_results_table(capsys) -> None:
     assert main(["--fake", "--models", "gpt-5.6-luna,gpt-4.1-mini,gpt-6-luna"]) == 0
     out = capsys.readouterr().out
-    assert "seq TTFT p50/p95" in out
+    assert "seq turn TTFT p50/p95" in out
+    assert "code slots" in out
+    assert "model slots" in out
+    assert "raw invented" in out
+    assert "guard caught" in out
     assert "Fake model only" in out
     assert "gpt-5.6-luna" in out
     assert "gpt-6-luna" in out
@@ -179,10 +263,16 @@ def test_live_benchmark_without_key_exits(monkeypatch) -> None:
         main(["--models", "gpt-5.6-luna"])
 
 
-def test_score_model_covers_emergency_and_slots() -> None:
-    score = score_model(lambda: FakeReceptionistLlm(), "fake")
-    assert score.sequential.emergency_total >= 1
-    assert score.sequential.emergency_hits == score.sequential.emergency_total
-    assert score.sequential.slot_total >= 1
-    table = render_table([score], fake=True)
-    assert "emergency" in table
+def test_score_models_records_every_turn_and_separates_code_paths() -> None:
+    scores = score_models({"fake": lambda: FakeReceptionistLlm()}, repeat=1)
+    score = scores[0]
+    assert len(score.sequential.ttft) > 1
+    assert score.sequential.code_emergency_total >= 1
+    assert score.sequential.code_emergency_hits == score.sequential.code_emergency_total
+    assert score.sequential.code_transfer_total >= 1
+    assert score.sequential.tool_total > 1
+    assert score.sequential.model_turns >= 1
+    assert score.sequential.input_tokens > 0
+    table = render_table(scores, fake=True)
+    assert "code emergency" in table
+    assert "code transfer" in table

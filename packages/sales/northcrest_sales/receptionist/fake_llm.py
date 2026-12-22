@@ -23,6 +23,8 @@ class FakeReceptionistLlm:
             if self.delay_s:
                 time.sleep(self.delay_s)
             yield event
+        if not any(event.kind == "usage" for event in events):
+            yield LlmEvent(kind="usage", input_tokens=12, output_tokens=8)
 
     def _default(self, request: LlmTurnRequest) -> list[LlmEvent]:
         if request.tool_results:
@@ -31,7 +33,10 @@ class FakeReceptionistLlm:
         if tool is not None:
             call = LlmToolCall(id="call_fake", name=tool, arguments=_fake_args(tool, request))
             return [LlmEvent(kind="tool_calls", tool_calls=(call,)), LlmEvent(kind="done")]
-        return [LlmEvent(kind="text", text="No cooling in this heat, let's get someone out. What is going on with the system?"), LlmEvent(kind="done")]
+        return [
+            LlmEvent(kind="text", text="No cooling in this heat, let's get someone out. What is going on with the system?"),
+            LlmEvent(kind="done"),
+        ]
 
 
 def _first_tool(request: LlmTurnRequest) -> str | None:

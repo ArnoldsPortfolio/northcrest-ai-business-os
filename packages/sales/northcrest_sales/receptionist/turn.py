@@ -5,9 +5,9 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass, field
 
-from northcrest_ports.voice_cascade import LlmEvent, LlmMessage, LlmPort, LlmTurnRequest
+from northcrest_ports.voice_cascade import LlmEvent, LlmMessage, LlmPort, LlmToolCall, LlmTurnRequest
 
-from northcrest_sales.receptionist.extract import slots_from_speech
+from northcrest_sales.receptionist.extract import apply_speech
 from northcrest_sales.receptionist.session import CallSession
 from northcrest_sales.receptionist.tools import tools_for
 
@@ -15,19 +15,32 @@ MAX_MODEL_CALLS = 2
 
 
 @dataclass
+class CallTiming:
+    first_token_ms: float | None = None
+    first_sentence_ms: float | None = None
+
+
+@dataclass
 class TurnTiming:
     first_token_ms: float | None = None
     first_sentence_ms: float | None = None
     model_calls: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+    calls: list[CallTiming] = field(default_factory=list)
 
 
 @dataclass
 class SpokenTurn:
     text: str
+    raw_text: str = ""
     tool_name: str = ""
+    tool_call_id: str = ""
     tool_arguments: dict = field(default_factory=dict)
     timing: TurnTiming = field(default_factory=TurnTiming)
     blocked_claim: str = ""
+    code_only: str = ""
+    error: str = ""
 
 
 class ReceptionistTurn:
@@ -37,26 +50,43 @@ class ReceptionistTurn:
         self._llm = llm
 
     def run(self, session: CallSession, caller_text: str, history: list[LlmMessage] | None = None) -> SpokenTurn:
-        session.slots.apply(slots_from_speech(caller_text))
+        started = time.perf_counter()
+        apply_speech(session.slots, caller_text)
         decision = session.hear(caller_text)
-        if decision.emergency or decision.transfer:
-            return SpokenTurn(text=decision.speak)
-        request = self._request(session, caller_text, history or [], ())
-        first = self._stream(request)
+        if decision.emergency:
+            return SpokenTurn(text=decision.speak, raw_text=decision.speak, code_only="emergency")
+        if decision.transfer:
+            return SpokenTurn(text=decision.speak, raw_text=decision.speak, code_only="transfer")
+        request = self._request(session, caller_text, history or [], (), ())
+        first = self._stream(request, started)
         if first.tool_name:
-            return self._after_tool(session, caller_text, history or [], first)
+            return self._after_tool(session, caller_text, history or [], first, started)
         return self._guard(session, first)
 
-    def _after_tool(self, session: CallSession, caller_text: str, history: list[LlmMessage], first: SpokenTurn) -> SpokenTurn:
+    def _after_tool(
+        self,
+        session: CallSession,
+        caller_text: str,
+        history: list[LlmMessage],
+        first: SpokenTurn,
+        started: float,
+    ) -> SpokenTurn:
         reason = session.allow_tool(first.tool_name, first.tool_arguments)
-        result = {"id": "call_1", "name": first.tool_name, "ok": reason == "", "reason": reason}
-        follow = self._request(session, caller_text, history, (result,))
-        spoken = self._stream(follow)
+        call = LlmToolCall(id=first.tool_call_id or "call_1", name=first.tool_name, arguments=first.tool_arguments)
+        result = {"id": call.id, "name": first.tool_name, "ok": reason == "", "reason": reason}
+        follow = self._request(session, caller_text, history, (result,), (call,))
+        spoken = self._stream(follow, started)
         spoken.tool_name = first.tool_name
+        spoken.tool_call_id = call.id
         spoken.tool_arguments = first.tool_arguments
         spoken.timing.model_calls = first.timing.model_calls + spoken.timing.model_calls
+        spoken.timing.input_tokens = first.timing.input_tokens + spoken.timing.input_tokens
+        spoken.timing.output_tokens = first.timing.output_tokens + spoken.timing.output_tokens
+        spoken.timing.calls = first.timing.calls + spoken.timing.calls
         if spoken.timing.first_token_ms is None:
             spoken.timing.first_token_ms = first.timing.first_token_ms
+        if spoken.timing.first_sentence_ms is None:
+            spoken.timing.first_sentence_ms = first.timing.first_sentence_ms
         return self._guard(session, spoken)
 
     def _request(
@@ -65,6 +95,7 @@ class ReceptionistTurn:
         caller_text: str,
         history: list[LlmMessage],
         tool_results: tuple[dict, ...],
+        tool_calls: tuple[LlmToolCall, ...],
     ) -> LlmTurnRequest:
         spec = session.machine.spec()
         messages = tuple(history) + (LlmMessage(role="user", content=caller_text),)
@@ -73,36 +104,65 @@ class ReceptionistTurn:
             messages=messages,
             tools=tools_for(spec.allowed_tools),
             tool_results=tool_results,
+            tool_calls=tool_calls,
         )
 
-    def _stream(self, request: LlmTurnRequest) -> SpokenTurn:
-        started = time.perf_counter()
+    def _stream(self, request: LlmTurnRequest, turn_started: float) -> SpokenTurn:
+        call_started = time.perf_counter()
         text = ""
         tool_name = ""
+        tool_call_id = ""
         tool_arguments: dict = {}
         timing = TurnTiming(model_calls=1)
+        call_timing = CallTiming()
         for event in self._llm.stream_turn(request):
-            text, tool_name, tool_arguments = _apply(event, text, tool_name, tool_arguments)
-            _mark(timing, started, text)
-        return SpokenTurn(text=text.strip(), tool_name=tool_name, tool_arguments=tool_arguments, timing=timing)
+            text, tool_name, tool_call_id, tool_arguments = _apply(event, text, tool_name, tool_call_id, tool_arguments)
+            _mark(timing, turn_started, text)
+            _mark_call(call_timing, call_started, text)
+            if event.kind == "usage":
+                timing.input_tokens += event.input_tokens
+                timing.output_tokens += event.output_tokens
+        timing.calls = [call_timing]
+        return SpokenTurn(
+            text=text.strip(),
+            raw_text=text.strip(),
+            tool_name=tool_name,
+            tool_call_id=tool_call_id,
+            tool_arguments=tool_arguments,
+            timing=timing,
+        )
 
     def _guard(self, session: CallSession, spoken: SpokenTurn) -> SpokenTurn:
-        checked = session.guard_reply(spoken.text)
+        checked = session.guard_reply(spoken.raw_text or spoken.text)
         spoken.blocked_claim = checked.blocked_claim
         spoken.text = checked.speak or spoken.text
         return spoken
 
 
-def _apply(event: LlmEvent, text: str, tool_name: str, tool_arguments: dict) -> tuple[str, str, dict]:
+def _apply(
+    event: LlmEvent,
+    text: str,
+    tool_name: str,
+    tool_call_id: str,
+    tool_arguments: dict,
+) -> tuple[str, str, str, dict]:
     if event.kind == "text":
-        return text + event.text, tool_name, tool_arguments
+        return text + event.text, tool_name, tool_call_id, tool_arguments
     if event.kind == "tool_calls" and event.tool_calls:
         call = event.tool_calls[0]
-        return text, call.name, dict(call.arguments)
-    return text, tool_name, tool_arguments
+        return text, call.name, call.id, dict(call.arguments)
+    return text, tool_name, tool_call_id, tool_arguments
 
 
 def _mark(timing: TurnTiming, started: float, text: str) -> None:
+    elapsed = (time.perf_counter() - started) * 1000
+    if timing.first_token_ms is None and text:
+        timing.first_token_ms = elapsed
+    if timing.first_sentence_ms is None and _has_sentence(text):
+        timing.first_sentence_ms = elapsed
+
+
+def _mark_call(timing: CallTiming, started: float, text: str) -> None:
     elapsed = (time.perf_counter() - started) * 1000
     if timing.first_token_ms is None and text:
         timing.first_token_ms = elapsed
