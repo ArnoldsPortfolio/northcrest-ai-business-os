@@ -14,7 +14,7 @@ _LOG = logging.getLogger("northcrest.receptionist.emergency")
 _SMOKE = re.compile(r"\b(smoke|smoking|smoky)\b", re.I)
 _SMOKE_NEGATION = re.compile(
     r"("
-    r"\b(?:no|not|without)\b.{0,24}\b(?:smoke|smoking|smoky|fire)\b|"
+    r"(?<!oh )\b(?:no|not|without)\b.{0,24}\b(?:smoke|smoking|smoky|fire)\b|"
     r"\b(?:don't|do not|dont|didn't|did not|can't|cannot|can not)\b.{0,24}\b(?:see|seeing|smell|smelling)\b.{0,16}\b(?:smoke|smoking)\b|"
     r"\b(?:don't|do not|dont)\b.{0,16}\b(?:smoke|smoking)\b|"
     r"\bno smoke or fire\b|"
