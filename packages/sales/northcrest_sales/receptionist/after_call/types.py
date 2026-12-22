@@ -182,6 +182,10 @@ class ModelTurnGrade:
     tool_needed: bool
     required_tool: str
     called_tool: str
+    caller_needs_person: bool = False
+    person_reason: str = ""
+    reply_promised_person: bool = False
+    reply_promised_lookup: bool = False
 
 
 @dataclass(frozen=True)

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from northcrest_sales.receptionist.after_call.consistency import model_verdict_contradicts_itself, review_grade_for_contradiction
 from northcrest_sales.receptionist.after_call.errors import (
     GraderInvalidJsonError,
     GraderMissingApiKeyError,
@@ -12,8 +11,7 @@ from northcrest_sales.receptionist.after_call.errors import (
 from northcrest_sales.receptionist.after_call.facts import (
     deterministic_finding_for_turn,
     earlier_turns_for,
-    transfer_or_message_is_required,
-    turn_asked_for_missing_detail,
+    later_turns_for,
     turn_is_missing_earlier_context,
 )
 from northcrest_sales.receptionist.after_call.meaning import CallerMeaningPort
@@ -42,6 +40,7 @@ from northcrest_sales.receptionist.after_call.types import (
     TurnGrade,
     TurnVerdict,
 )
+from northcrest_sales.receptionist.after_call.verdict import decide_receptionist_turn_verdict_from_facts
 from northcrest_sales.receptionist.tools import ALL_TOOLS
 
 _PROBLEM_VERDICTS = frozenset(
@@ -237,6 +236,7 @@ def _overlay_code_facts(
     by_index = {grade.turn_index: grade for grade in model_grades}
     final: list[TurnGrade] = []
     for turn in call_record.turns:
+        model_grade = by_index.get(turn.turn_index)
         finding = deterministic_finding_for_turn(
             turn,
             company_id=company_id,
@@ -244,81 +244,17 @@ def _overlay_code_facts(
             earlier_turns=earlier_turns_for(call_record, turn),
             earlier_turns_missing=turn_is_missing_earlier_context(call_record, turn),
             meaning=meaning,
+            later_turns=later_turns_for(call_record, turn),
+            promised_lookup=bool(model_grade.reply_promised_lookup) if model_grade is not None else False,
         )
         if finding is not None:
             final.append(_from_finding(finding))
             continue
-        model_grade = by_index.get(turn.turn_index)
         if model_grade is None:
             final.append(TurnGrade(turn.turn_index, TurnVerdict.NEEDS_HUMAN_REVIEW, "", "The model did not grade this turn."))
             continue
-        if model_verdict_contradicts_itself(model_grade, turn):
-            reviewed = review_grade_for_contradiction(model_grade)
-            final.append(TurnGrade(reviewed.turn_index, reviewed.verdict, reviewed.expected_tool, reviewed.reason))
-            continue
-        if model_grade.verdict in {TurnVerdict.UNSURE, TurnVerdict.NEEDS_HUMAN_REVIEW}:
-            final.append(
-                TurnGrade(
-                    model_grade.turn_index,
-                    TurnVerdict.NEEDS_HUMAN_REVIEW,
-                    model_grade.expected_tool,
-                    "The grading model was unsure, so this turn needs human review.",
-                )
-            )
-            continue
-        if turn.called_tool is None and model_grade.verdict in {TurnVerdict.UNNEEDED_TOOL, TurnVerdict.WRONG_ARGUMENTS}:
-            final.append(
-                TurnGrade(
-                    turn.turn_index,
-                    TurnVerdict.NEEDS_HUMAN_REVIEW,
-                    "",
-                    "No tool was called, so unneeded_tool and wrong_arguments do not apply. This turn needs human review.",
-                )
-            )
-            continue
-        if _false_missed_detail(turn, call_record, meaning, model_grade):
-            final.append(
-                TurnGrade(
-                    turn.turn_index,
-                    TurnVerdict.CORRECT_TOOL,
-                    "",
-                    "No tool was needed. The reply asked for a missing detail.",
-                )
-            )
-            continue
-        final.append(TurnGrade(model_grade.turn_index, model_grade.verdict, model_grade.expected_tool, model_grade.reason))
+        final.append(decide_receptionist_turn_verdict_from_facts(turn, model_grade, call_record, meaning))
     return tuple(final)
-
-
-def _false_missed_detail(
-    turn: CallTurnRecord,
-    call_record: FinishedCallRecord,
-    meaning: CallerMeaningPort | None,
-    model_grade: ModelTurnGrade,
-) -> bool:
-    """Return True when a missed-tool grade only reflects a request for a detail.
-
-    Args:
-        turn: The turn being graded.
-        call_record: The finished call.
-        meaning: Optional caller-meaning detector.
-        model_grade: The model grade for this turn.
-
-    Returns:
-        True when asking for a detail should stay correct.
-    """
-
-    if model_grade.verdict is not TurnVerdict.MISSED_TOOL:
-        return False
-    if model_grade.required_tool in {"transfer_to_human", "take_message"} or model_grade.expected_tool in {
-        "transfer_to_human",
-        "take_message",
-    }:
-        return False
-    if not turn_asked_for_missing_detail(turn):
-        return False
-    earlier = earlier_turns_for(call_record, turn)
-    return not transfer_or_message_is_required(turn, earlier, meaning)
 
 
 def _from_finding(finding: DeterministicTurnFinding) -> TurnGrade:

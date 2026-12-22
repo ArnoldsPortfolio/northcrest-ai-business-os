@@ -7,7 +7,15 @@ import json
 from northcrest_sales.receptionist.after_call.errors import GraderInvalidJsonError
 from northcrest_sales.receptionist.after_call.types import GraderModelResponse, ModelTurnGrade, TurnVerdict
 
-_REQUIRED = ("turn_index", "verdict", "expected_tool", "reason", "tool_needed", "required_tool", "called_tool")
+_REQUIRED = (
+    "turn_index",
+    "verdict",
+    "expected_tool",
+    "reason",
+    "tool_needed",
+    "required_tool",
+    "called_tool",
+)
 
 
 def parse_grader_model_json(raw_text: str, expected_indexes: tuple[int, ...]) -> GraderModelResponse:
@@ -104,6 +112,9 @@ def _parse_row(row: object) -> ModelTurnGrade:
         raise GraderInvalidJsonError("a turn grade is missing a reason")
     if not isinstance(row.get("tool_needed"), bool):
         raise GraderInvalidJsonError("a turn grade is missing tool_needed")
+    for field in ("caller_needs_person", "reply_promised_person", "reply_promised_lookup"):
+        if field in row and not isinstance(row.get(field), bool):
+            raise GraderInvalidJsonError(f"a turn grade has a non-boolean {field}")
     return ModelTurnGrade(
         turn_index=turn_index,
         verdict=verdict,
@@ -112,4 +123,8 @@ def _parse_row(row: object) -> ModelTurnGrade:
         tool_needed=bool(row.get("tool_needed")),
         required_tool=str(row.get("required_tool") or ""),
         called_tool=str(row.get("called_tool") or ""),
+        caller_needs_person=bool(row.get("caller_needs_person")),
+        person_reason=str(row.get("person_reason") or ""),
+        reply_promised_person=bool(row.get("reply_promised_person")),
+        reply_promised_lookup=bool(row.get("reply_promised_lookup")),
     )

@@ -159,6 +159,7 @@ def _rule_based_response(request: GraderModelRequest, extra_turn_index: int | No
             booking_enabled=bool(payload.get("booking_enabled")),
             earlier_turns=earlier,
             earlier_turns_missing=bool(payload.get("earlier_turns_missing")),
+            later_turns=tuple(_turn_from_payload(item) for item in payload.get("later_turns") or []),
         )
         if finding is not None:
             called = turn.called_tool.name if turn.called_tool is not None else ""
@@ -188,6 +189,10 @@ def _rule_based_response(request: GraderModelRequest, extra_turn_index: int | No
                     "tool_needed": grade.tool_needed,
                     "required_tool": grade.required_tool,
                     "called_tool": grade.called_tool,
+                    "caller_needs_person": grade.caller_needs_person,
+                    "person_reason": grade.person_reason,
+                    "reply_promised_person": grade.reply_promised_person,
+                    "reply_promised_lookup": grade.reply_promised_lookup,
                 }
                 for grade in grades
             ]

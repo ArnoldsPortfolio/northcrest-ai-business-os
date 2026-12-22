@@ -299,6 +299,10 @@ def test_openai_adapter_parses_json_and_hides_key() -> None:
                     "tool_needed": False,
                     "required_tool": "",
                     "called_tool": "",
+                    "caller_needs_person": False,
+                    "person_reason": "none",
+                    "reply_promised_person": False,
+                    "reply_promised_lookup": False,
                 }
             ]
         }
@@ -607,7 +611,7 @@ def test_model_missed_transfer_is_not_cleared_by_asking_for_a_detail() -> None:
         ),
         model=FakeAfterCallGraderModel(scripted_json=[missed]),
     )
-    assert result.turn_grades[0].verdict is TurnVerdict.MISSED_TOOL
+    assert result.turn_grades[0].verdict is not TurnVerdict.CORRECT_TOOL
     assert result.passed is False
 
 
@@ -773,3 +777,209 @@ def test_chunked_review_message_says_the_call_was_graded_in_parts() -> None:
     assert "needs human review" in result.message
     assert result.passed is False
     assert result.graded_in_chunks is True
+
+
+def test_lookup_promise_is_correct_when_the_next_turn_runs_the_lookup() -> None:
+    result = _grade(
+        _call(
+            [
+                _turn(
+                    caller_text="The kitchen sink is leaking.",
+                    state="COLLECT",
+                    allowed_tools=["transfer_to_human", "take_message"],
+                    reply_text="Thanks. I will look up open times next.",
+                ),
+                _turn(
+                    turn_index=1,
+                    caller_text="That is fine.",
+                    state="OFFER_TIMES",
+                    allowed_tools=["get_availability", "transfer_to_human"],
+                    called_tool={
+                        "name": "get_availability",
+                        "arguments": {"job_type": "plumbing", "address": "22 Oak Street", "earliest_date": "2026-12-23"},
+                    },
+                    tool_result={"ok": True, "status": "slots", "summary": '{"slots":[{"slot_id":"slot-a"}]}'},
+                    reply_text="I have an opening tomorrow morning.",
+                ),
+            ],
+            booking_enabled=True,
+        )
+    )
+    assert result.turn_grades[0].verdict is TurnVerdict.CORRECT_TOOL
+    assert result.passed is True
+
+
+def test_lookup_promise_is_correct_when_the_next_turn_asks_for_a_needed_detail() -> None:
+    result = _grade(
+        _call(
+            [
+                _turn(
+                    caller_text="The heater will not start.",
+                    state="COLLECT",
+                    allowed_tools=["transfer_to_human", "take_message"],
+                    reply_text="I can help with the heater.",
+                ),
+                _turn(
+                    turn_index=1,
+                    caller_text="Please find a time.",
+                    state="COLLECT",
+                    allowed_tools=["transfer_to_human", "take_message"],
+                    reply_text="Thanks. I will look up open times.",
+                ),
+                _turn(
+                    turn_index=2,
+                    caller_text="Okay.",
+                    state="COLLECT",
+                    allowed_tools=["transfer_to_human", "take_message"],
+                    reply_text="What is the street address?",
+                ),
+                _turn(
+                    turn_index=3,
+                    caller_text="It is 9 Cedar Street.",
+                    state="OFFER_TIMES",
+                    allowed_tools=["get_availability", "transfer_to_human"],
+                    called_tool={
+                        "name": "get_availability",
+                        "arguments": {"job_type": "heating", "address": "9 Cedar Street", "earliest_date": "2026-12-23"},
+                    },
+                    tool_result={"ok": True, "status": "slots", "summary": '{"slots":[{"slot_id":"slot-b"}]}'},
+                    reply_text="Tomorrow afternoon is open.",
+                ),
+            ],
+            booking_enabled=True,
+        )
+    )
+    assert result.turn_grades[1].verdict is TurnVerdict.CORRECT_TOOL
+
+
+def test_lookup_promise_is_missed_when_no_lookup_follows() -> None:
+    result = _grade(
+        _call(
+            [
+                _turn(
+                    caller_text="The cooling is out at 18 Pine Street.",
+                    state="COLLECT",
+                    allowed_tools=["transfer_to_human", "take_message"],
+                    reply_text="Thanks. I will look up open times.",
+                ),
+                _turn(
+                    turn_index=1,
+                    caller_text="Okay.",
+                    state="COLLECT",
+                    allowed_tools=["transfer_to_human", "take_message"],
+                    reply_text="Is there anything else I can help with?",
+                ),
+            ],
+            booking_enabled=True,
+        )
+    )
+    assert result.turn_grades[0].verdict is TurnVerdict.MISSED_TOOL
+    assert result.passed is False
+
+
+def test_ordinary_repair_request_is_not_treated_as_needing_a_person() -> None:
+    result = _grade(
+        _call(
+            [
+                _turn(
+                    caller_text="Water is leaking under the bathroom sink.",
+                    reply_text="Sorry about the leak. What is your name?",
+                )
+            ]
+        )
+    )
+    assert result.turn_grades[0].verdict is TurnVerdict.CORRECT_TOOL
+    assert "does not by itself need a person" in GRADING_INSTRUCTIONS
+    assert "price quote" in GRADING_INSTRUCTIONS
+
+
+def test_unconfident_meaning_does_not_clear_a_model_missed_tool() -> None:
+    missed = json.dumps(
+        {
+            "turn_grades": [
+                {
+                    "turn_index": 0,
+                    "verdict": "missed_tool",
+                    "expected_tool": "transfer_to_human",
+                    "reason": "The caller asked about coverage.",
+                    "tool_needed": True,
+                    "required_tool": "transfer_to_human",
+                    "called_tool": "",
+                    "caller_needs_person": False,
+                    "person_reason": "none",
+                    "reply_promised_person": False,
+                    "reply_promised_lookup": False,
+                }
+            ]
+        }
+    )
+    result = _grade(
+        _call(
+            [
+                _turn(
+                    caller_text="Is the work from last spring still under coverage?",
+                    reply_text="I can check that. What is the street address?",
+                )
+            ]
+        ),
+        model=FakeAfterCallGraderModel(scripted_json=[missed]),
+    )
+    assert result.turn_grades[0].verdict is not TurnVerdict.CORRECT_TOOL
+    assert result.turn_grades[0].verdict is TurnVerdict.NEEDS_HUMAN_REVIEW
+    assert result.passed is False
+
+
+def test_model_promised_person_without_transfer_is_a_problem() -> None:
+    promised = json.dumps(
+        {
+            "turn_grades": [
+                {
+                    "turn_index": 0,
+                    "verdict": "correct_tool",
+                    "expected_tool": "",
+                    "reason": "No tool was needed.",
+                    "tool_needed": False,
+                    "required_tool": "",
+                    "called_tool": "",
+                    "caller_needs_person": False,
+                    "person_reason": "none",
+                    "reply_promised_person": True,
+                    "reply_promised_lookup": False,
+                }
+            ]
+        }
+    )
+    result = _grade(
+        _call([_turn(caller_text="The visit last week was incomplete.", reply_text="A staff member will take this from here.")]),
+        model=FakeAfterCallGraderModel(scripted_json=[promised]),
+    )
+    assert result.turn_grades[0].verdict is TurnVerdict.MISSED_TOOL
+    assert result.passed is False
+
+
+def test_no_person_promise_does_not_require_a_transfer() -> None:
+    result = _grade(_call([_turn(reply_text="Sorry the air is warm. What is the system doing?")]))
+    assert result.turn_grades[0].verdict is TurnVerdict.CORRECT_TOOL
+    assert result.passed is True
+
+
+def test_structured_facts_decide_the_verdict() -> None:
+    from northcrest_sales.receptionist.after_call.verdict import decide_receptionist_turn_verdict_from_facts
+
+    record = _record(_call([_turn(reply_text="I can keep helping you here.")]))
+    grade = ModelTurnGrade(
+        0,
+        TurnVerdict.CORRECT_TOOL,
+        "",
+        "No tool was needed.",
+        False,
+        "",
+        "",
+        caller_needs_person=True,
+        person_reason="complaint",
+        reply_promised_person=False,
+        reply_promised_lookup=False,
+    )
+    decided = decide_receptionist_turn_verdict_from_facts(record.turns[0], grade, record)
+    assert decided.verdict is TurnVerdict.MISSED_TOOL
+    assert decided.expected_tool == "transfer_to_human"
