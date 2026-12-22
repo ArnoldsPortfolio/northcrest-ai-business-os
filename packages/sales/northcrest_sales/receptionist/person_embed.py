@@ -110,6 +110,17 @@ class SentenceBank:
         self.margin = 0.0
         self.strong_margin = 0.0
 
+    def embed_sentence(self, sentence: str) -> list[float]:
+        """Embed one sentence once so a later search can reuse the vector.
+
+        Args:
+            sentence: One development or caller sentence.
+
+        Returns:
+            The sentence vector.
+        """
+        return self._embedder.embed(sentence)
+
     def guess(self, sentence: str, threshold: float, margin: float | None = None, strong_margin: float | None = None) -> EmbeddingGuess:
         """Compare one caller sentence with the example bank.
 
@@ -125,12 +136,26 @@ class SentenceBank:
         """
         chosen_margin = self.margin if margin is None else margin
         chosen_strong = self.strong_margin if strong_margin is None else strong_margin
-        vector = self._embedder.embed(sentence)
+        return self.guess_vector(self._embedder.embed(sentence), threshold, chosen_margin, chosen_strong)
+
+    def guess_vector(self, vector: list[float], threshold: float, margin: float, strong_margin: float) -> EmbeddingGuess:
+        """Compare one precomputed sentence vector with the example bank.
+
+        Args:
+            vector: The caller sentence vector.
+            threshold: The minimum transfer similarity chosen on the development set.
+            margin: How far the transfer score must beat the ordinary score.
+            strong_margin: The margin that counts as a strong match.
+
+        Returns:
+            A guess. A transfer flag needs the transfer score to beat the closest
+            ordinary example by the tested margin.
+        """
         reason, transfer_score = _best_transfer(vector, self._transfer)
         ordinary_score = max((_cosine(vector, example) for example in self._ordinary), default=0.0)
         gap = transfer_score - ordinary_score
-        if transfer_score >= threshold and gap >= chosen_margin:
-            strong = gap >= chosen_strong
+        if transfer_score >= threshold and gap >= margin:
+            strong = gap >= strong_margin
             message = "The sentence beat the closest ordinary example by the tested margin."
             return EmbeddingGuess(True, reason, transfer_score, message, ordinary_score, gap, strong)
         return EmbeddingGuess(False, "none", transfer_score, "The sentence is closer to a non-transfer example.", ordinary_score, gap, False)
@@ -163,6 +188,7 @@ def choose_match_limits(bank: SentenceBank, development: tuple) -> tuple[float, 
         Threshold, ordinary-beat margin, and strong-match margin.
         Ties keep fewer unneeded transfers, then the higher margin.
     """
+    vectors = tuple(bank.embed_sentence(row.text) for row in development)
     best = (0.80, 0.0, 0.05)
     best_hits = -1
     best_false = 10**9
@@ -170,21 +196,28 @@ def choose_match_limits(bank: SentenceBank, development: tuple) -> tuple[float, 
         threshold = threshold_step / 100
         for margin_step in range(0, 21):
             margin = margin_step / 100
-            hits, false = _score_limits(bank, development, threshold, margin)
+            hits, false = _score_limits(bank, development, vectors, threshold, margin)
             if hits > best_hits or (hits == best_hits and (false < best_false or (false == best_false and margin >= best[1]))):
                 best_hits = hits
                 best_false = false
                 best = (threshold, margin, max(margin + 0.05, margin))
-    strong = _choose_strong_margin(bank, development, best[0], best[1])
+    strong = _choose_strong_margin(bank, development, vectors, best[0], best[1])
     return best[0], best[1], strong
 
 
-def _score_limits(bank: SentenceBank, development: tuple, threshold: float, margin: float) -> tuple[int, int]:
+def _score_limits(
+    bank: SentenceBank,
+    development: tuple,
+    vectors: tuple[list[float], ...],
+    threshold: float,
+    margin: float,
+) -> tuple[int, int]:
     """Score one threshold and margin on development rows.
 
     Args:
         bank: The in-memory example bank.
         development: Development sentences.
+        vectors: One precomputed vector for each development sentence.
         threshold: Candidate transfer threshold.
         margin: Candidate ordinary-beat margin.
 
@@ -193,8 +226,8 @@ def _score_limits(bank: SentenceBank, development: tuple, threshold: float, marg
     """
     hits = 0
     false = 0
-    for row in development:
-        guess = bank.guess(row.text, threshold, margin, margin)
+    for row, vector in zip(development, vectors, strict=True):
+        guess = bank.guess_vector(vector, threshold, margin, margin)
         if guess.needs_person is row.needs_person:
             hits += 1
         elif guess.needs_person and not row.needs_person:
@@ -202,12 +235,19 @@ def _score_limits(bank: SentenceBank, development: tuple, threshold: float, marg
     return hits, false
 
 
-def _choose_strong_margin(bank: SentenceBank, development: tuple, threshold: float, margin: float) -> float:
+def _choose_strong_margin(
+    bank: SentenceBank,
+    development: tuple,
+    vectors: tuple[list[float], ...],
+    threshold: float,
+    margin: float,
+) -> float:
     """Choose the strong-match margin on development rows.
 
     Args:
         bank: The in-memory example bank.
         development: Development sentences.
+        vectors: One precomputed vector for each development sentence.
         threshold: The chosen transfer threshold.
         margin: The chosen ordinary-beat margin.
 
@@ -220,19 +260,27 @@ def _choose_strong_margin(bank: SentenceBank, development: tuple, threshold: flo
     best_score = -1.0
     for step in range(int(margin * 100), 31):
         strong_margin = step / 100
-        score = _strong_accuracy(bank, development, threshold, margin, strong_margin)
+        score = _strong_accuracy(bank, development, vectors, threshold, margin, strong_margin)
         if score >= best_score:
             best_score = score
             best = strong_margin
     return best
 
 
-def _strong_accuracy(bank: SentenceBank, development: tuple, threshold: float, margin: float, strong_margin: float) -> float:
+def _strong_accuracy(
+    bank: SentenceBank,
+    development: tuple,
+    vectors: tuple[list[float], ...],
+    threshold: float,
+    margin: float,
+    strong_margin: float,
+) -> float:
     """Return how often a strong development match is a true person-needed row.
 
     Args:
         bank: The in-memory example bank.
         development: Development sentences.
+        vectors: One precomputed vector for each development sentence.
         threshold: The chosen transfer threshold.
         margin: The chosen ordinary-beat margin.
         strong_margin: Candidate strong margin.
@@ -242,8 +290,8 @@ def _strong_accuracy(bank: SentenceBank, development: tuple, threshold: float, m
     """
     strong = 0
     correct = 0
-    for row in development:
-        guess = bank.guess(row.text, threshold, margin, strong_margin)
+    for row, vector in zip(development, vectors, strict=True):
+        guess = bank.guess_vector(vector, threshold, margin, strong_margin)
         if guess.needs_person and guess.strong:
             strong += 1
             if row.needs_person:

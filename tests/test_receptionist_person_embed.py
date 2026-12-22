@@ -7,7 +7,9 @@ import time
 from northcrest_ports.voice_cascade import LlmEvent
 from northcrest_sales.receptionist.fake_llm import FakeReceptionistLlm
 from northcrest_sales.receptionist.label import PersonLabel
+from northcrest_sales.receptionist.person_embed import SentenceBank, choose_match_limits
 from northcrest_sales.receptionist.person_match import PersonExamples, PersonMatcher, TenantSentenceBank
+from northcrest_sales.receptionist.person_sets import DEVELOPMENT
 from northcrest_sales.receptionist.session import CallSession
 from northcrest_sales.receptionist.state_machine import CallState
 from northcrest_sales.receptionist.turn import ReceptionistTurn
@@ -174,3 +176,65 @@ def test_transfer_match_must_beat_the_closest_ordinary_example() -> None:
     assert close.margin >= 0.2
     ordinary = bank.guess(TENANT, "Please book a visit for tomorrow morning.", 0.8, margin=0.2, strong_margin=0.5)
     assert ordinary.needs_person is False
+
+
+class _CountingEmbedder(_WordEmbedder):
+    """Counts embed calls. Vectors stay the same as the word embedder."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.calls = 0
+
+    def embed(self, text: str) -> list[float]:
+        self.calls += 1
+        return super().embed(text)
+
+
+def _limits_by_reembedding(bank: SentenceBank, development: tuple) -> tuple[float, float, float]:
+    """Choose limits by embedding every development sentence on every search step."""
+    best = (0.80, 0.0, 0.05)
+    best_hits = -1
+    best_false = 10**9
+    for threshold_step in range(50, 96):
+        threshold = threshold_step / 100
+        for margin_step in range(0, 21):
+            margin = margin_step / 100
+            hits = 0
+            false = 0
+            for row in development:
+                guess = bank.guess(row.text, threshold, margin, margin)
+                if guess.needs_person is row.needs_person:
+                    hits += 1
+                elif guess.needs_person and not row.needs_person:
+                    false += 1
+            if hits > best_hits or (hits == best_hits and (false < best_false or (false == best_false and margin >= best[1]))):
+                best_hits = hits
+                best_false = false
+                best = (threshold, margin, max(margin + 0.05, margin))
+    strong = best[1] + 0.05
+    best_score = -1.0
+    for step in range(int(best[1] * 100), 31):
+        strong_margin = step / 100
+        fired = 0
+        correct = 0
+        for row in development:
+            guess = bank.guess(row.text, best[0], best[1], strong_margin)
+            if guess.needs_person and guess.strong:
+                fired += 1
+                if row.needs_person:
+                    correct += 1
+        score = 0.0 if fired == 0 else correct / fired
+        if score >= best_score:
+            best_score = score
+            strong = strong_margin
+    return best[0], best[1], strong
+
+
+def test_match_limit_search_embeds_each_development_sentence_once() -> None:
+    embedder = _CountingEmbedder()
+    bank = SentenceBank(embedder)
+    example_calls = embedder.calls
+    chosen = choose_match_limits(bank, DEVELOPMENT)
+    assert embedder.calls - example_calls == len(DEVELOPMENT)
+    reference = SentenceBank(_WordEmbedder())
+    assert chosen == _limits_by_reembedding(reference, DEVELOPMENT)
