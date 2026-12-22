@@ -1,4 +1,4 @@
-# ADR 0038: Code owns the phone receptionist call
+# ADR 0046: Code owns the phone receptionist call
 
 Date: 2026-12-22
 Status: Proposed — waiting for Arnold's review
