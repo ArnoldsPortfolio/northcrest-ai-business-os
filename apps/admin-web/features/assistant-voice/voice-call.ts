@@ -4,6 +4,7 @@ export type VoiceResult = {
   available: boolean;
   message: string;
   transcript: { role: "owner" | "assistant"; text: string }[];
+  capped?: boolean;
 };
 
 export async function requestVoiceSession(threadId: string): Promise<VoiceResult> {
@@ -21,10 +22,23 @@ export async function requestVoiceSession(threadId: string): Promise<VoiceResult
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ audio_base64: audio }),
   });
+  if (response.status === 429) {
+    return { available: false, message: await capMessage(response), transcript: [], capped: true };
+  }
   if (!response.ok) return { available: false, message: VOICE_UNAVAILABLE, transcript: [] };
   const body = (await response.json()) as VoiceResult;
   if (!body.available) return { available: false, message: body.message || VOICE_UNAVAILABLE, transcript: [] };
   return body;
+}
+
+async function capMessage(response: Response): Promise<string> {
+  try {
+    const body = (await response.json()) as { detail?: unknown };
+    if (typeof body.detail === "string" && body.detail.trim()) return body.detail;
+  } catch {
+    /* The cap response was not JSON. */
+  }
+  return "You've reached this tier's voice minutes. Voice chat is paused until the next period.";
 }
 
 async function recordClip(): Promise<string> {

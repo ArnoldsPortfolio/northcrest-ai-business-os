@@ -14,13 +14,15 @@ from northcrest_adapters.stripe_pay import (
     create_checkout,
     paid_checkout,
     subscription_change,
-    tier_for_prices,
+    subscription_checkout,
+    subscription_payment_failed,
     valid_stripe_signature,
 )
-from northcrest_core.entitlements import DEFAULT_TIER
+from northcrest_adapters.subscription_lifecycle import SubscriptionLifecycle
 from northcrest_db.entitlement_store import PlatformEntitlementStore
 from northcrest_db.invoicing_store import InvoicingStore
 from northcrest_db.session import tenant_connection
+from northcrest_db.stripe_event_log import StripeEventLog
 from northcrest_invoicing.errors import InvoicingRejected
 from northcrest_invoicing.pay_page import invoice_pay_html
 from northcrest_invoicing.receivable_actions import ReceivableActions
@@ -99,22 +101,38 @@ def pay(token: str, request: Request, paid: str = ""):
 @router.post("/v1/webhooks/stripe")
 async def stripe_webhook(request: Request) -> dict:
     body = await request.body()
+    _require_signature(request, body)
+    try:
+        event = json.loads(body)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Bad body") from None
+    return _with_idempotency(event)
+
+
+def _require_signature(request: Request, body: bytes) -> None:
     config = StripeConfig.from_env()
     if config is None or not config.webhook_secret:
         raise HTTPException(status_code=503, detail="Stripe is not set up")
     if len(body) > MAX_BODY or not valid_stripe_signature(config.webhook_secret, request.headers.get("stripe-signature", ""), body):
         raise HTTPException(status_code=400, detail="Bad signature")
+
+
+def _with_idempotency(event: dict) -> dict:
+    event_id = str(event.get("id") or "").strip()
+    if len(event_id) > 255:
+        raise HTTPException(status_code=400, detail="Bad body")
+    logbook = _event_log() if event_id else None
+    if logbook is not None and not logbook.claim(event_id, str(event.get("type") or "")):
+        return {"ok": True, "result": "duplicate"}
     try:
-        event = json.loads(body)
-    except ValueError:
-        raise HTTPException(status_code=400, detail="Bad body") from None
-    paid = paid_checkout(event)
-    if paid is not None:
-        return {"ok": True, "result": apply_paid(paid)}
-    change = subscription_change(event)
-    if change is None:
-        return {"ok": True}
-    return {"ok": True, "result": apply_subscription(change)}
+        result = _dispatch(event)
+    except Exception:
+        if logbook is not None:
+            logbook.release(event_id)
+        raise
+    if logbook is not None:
+        logbook.finish(event_id, str(result.get("result") or "ok"))
+    return result
 
 
 def apply_paid(paid: dict) -> str:
@@ -148,28 +166,27 @@ def apply_paid(paid: dict) -> str:
     return "recorded"
 
 
+def _dispatch(event: dict) -> dict:
+    paid = paid_checkout(event)
+    if paid is not None:
+        return {"ok": True, "result": apply_paid(paid)}
+    change = subscription_checkout(event) or subscription_change(event) or subscription_payment_failed(event)
+    if change is None:
+        return {"ok": True}
+    return {"ok": True, "result": apply_subscription(change)}
+
+
 def apply_subscription(change: dict) -> str:
     """Set the company's plan from a signed subscription event. Cancel drops it back to pilot."""
     from northcrest_api.main import settings
 
-    store = PlatformEntitlementStore(settings().platform_url)
-    tenant_id = change["tenant_id"] or store.tenant_for_customer(change["customer_id"])
-    if not tenant_id:
-        log.warning("stripe subscription for an unknown company")
-        return "unknown"
-    try:
-        if change["ended"]:
-            store.apply_subscription(tenant_id, DEFAULT_TIER, change["customer_id"] or None, None)
-            return "pilot"
-        tier = tier_for_prices(change["price_ids"])
-        if tier is None:
-            log.warning("stripe subscription price is not mapped to a plan")
-            return "unmapped"
-        store.apply_subscription(tenant_id, tier, change["customer_id"] or None, change["subscription_id"] or None)
-        return tier
-    except LookupError:
-        log.warning("stripe subscription for a missing company")
-        return "unknown"
+    return SubscriptionLifecycle(PlatformEntitlementStore(settings().platform_url)).apply(change)
+
+
+def _event_log() -> StripeEventLog:
+    from northcrest_api.main import settings
+
+    return StripeEventLog(settings().platform_url)
 
 
 def stripe_ready() -> bool:

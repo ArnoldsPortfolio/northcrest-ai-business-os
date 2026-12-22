@@ -21,8 +21,16 @@ HANGUP = '<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>'
 
 
 def _service(conn) -> VoiceService:
+    from northcrest_db.pilot_usage import PilotUsage
+
     notify = _notifier(conn)
-    return VoiceService(VoiceStore(conn), IntakeService(IntakeStore(conn), notify), notify, speak=shared_speech().markup)
+    return VoiceService(
+        VoiceStore(conn),
+        IntakeService(IntakeStore(conn), notify),
+        notify,
+        speak=shared_speech().markup,
+        minutes=PilotUsage(conn),
+    )
 
 
 def _xml(body: str) -> Response:

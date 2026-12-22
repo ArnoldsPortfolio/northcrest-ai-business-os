@@ -61,10 +61,10 @@ describe("AgentOrb states", () => {
   });
 
   it("hides the label when the parent already names the control", () => {
-    const html = renderToStaticMarkup(<AgentOrb agent="receptionist" state="listening" size={96} decorative />);
+    const html = renderToStaticMarkup(<AgentOrb agent="sales" state="listening" size={96} decorative />);
     expect(html).toContain('aria-hidden="true"');
     expect(html).not.toContain("aria-label");
-    expect(html).toContain('src="/agents/receptionist-orb.svg"');
+    expect(html).toContain('src="/agents/sales-orb.svg"');
   });
 });
 
@@ -93,10 +93,10 @@ describe("orb motion stylesheet", () => {
 });
 
 describe("which agent gets an orb", () => {
-  it("maps the three product agents and leaves the rest unmarked", () => {
+  it("maps the desk agents and leaves the phone receptionist unmarked", () => {
     expect(orbForAgentKey("personal-assistant")).toBe("assistant");
-    expect(orbForAgentKey("cs-voice-receptionist")).toBe("receptionist");
-    expect(orbForAgentKey("voice")).toBe("receptionist");
+    expect(orbForAgentKey("cs-voice-receptionist")).toBeNull();
+    expect(orbForAgentKey("voice")).toBeNull();
     expect(orbForAgentKey("sales-lead-follow-up")).toBe("sales");
     expect(orbForAgentKey("follow_up")).toBe("sales");
     expect(orbForAgentKey("sales-quotes")).toBeNull();
@@ -112,7 +112,7 @@ describe("which agent gets an orb", () => {
 
 describe("orb files", () => {
   it("uses radial gradients and a lowered shadow, with no filter chain", () => {
-    for (const file of ["receptionist-orb.svg", "assistant-orb.svg", "sales-orb.svg"]) {
+    for (const file of ["assistant-orb.svg", "sales-orb.svg"]) {
       const svg = readFileSync(path.join(assets, file), "utf8");
       expect(svg).toContain("<radialGradient");
       expect(svg).toContain("<ellipse");

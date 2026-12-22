@@ -15,5 +15,6 @@ describe("company quotas screen", () => {
     expect(source).toContain("feature_overrides");
     expect(source).toContain("Prototype features");
     expect(source).toContain("Tier 3");
+    expect(source).toContain("Monthly voice minutes");
   });
 });

@@ -5,6 +5,7 @@ from northcrest_core.pilot import (
     MONTHLY_EMAIL_MESSAGE,
     MONTHLY_SMS_MESSAGE,
     MONTHLY_TOKEN_MESSAGE,
+    MONTHLY_VOICE_MESSAGE,
     PilotCapExceeded,
     PilotLimits,
 )
@@ -32,6 +33,24 @@ class PilotUsage:
 
     def require_sms(self) -> None:
         self._require_outbound("sms", self._resolved().monthly_sms(), MONTHLY_SMS_MESSAGE)
+
+    def require_voice(self) -> None:
+        self._require_outbound("voice", self._resolved().monthly_voice(), MONTHLY_VOICE_MESSAGE)
+
+    def record_voice_minutes(self, minutes: int) -> None:
+        """Add minutes a call already used. The total may pass the cap; the next call is refused."""
+        whole = max(0, int(minutes or 0))
+        if whole == 0:
+            return
+        self._conn.execute(
+            """
+            INSERT INTO pilot_outbound_usage (tenant_id, channel, period_start, sent_count)
+            VALUES (app_tenant(), 'voice', date_trunc('month', now())::date, %s)
+            ON CONFLICT (tenant_id, channel, period_start)
+            DO UPDATE SET sent_count = pilot_outbound_usage.sent_count + %s
+            """,
+            (whole, whole),
+        )
 
     def claim_email(self) -> None:
         self._claim("email", self._resolved().monthly_email(), MONTHLY_EMAIL_MESSAGE)
