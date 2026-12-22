@@ -599,9 +599,8 @@ def test_volume_can_be_opened_for_one_day(counted) -> None:
     from zoneinfo import ZoneInfo
 
     client, _ = counted
-    # D is one hour old, so just after midnight in Los Angeles it belongs to the previous local day.
-    day_key = (datetime.now(timezone.utc) - timedelta(hours=1)).astimezone(ZoneInfo("America/Los_Angeles")).date().isoformat()
-    day = {t["subject"] for t in _behind(client, "volume", day=day_key)}
+    today = datetime.now(ZoneInfo("America/Los_Angeles")).date().isoformat()
+    day = {t["subject"] for t in _behind(client, "volume", day=today)}
     assert "D unanswered" in day and "C older reply" not in day
 
 
