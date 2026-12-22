@@ -463,6 +463,7 @@ flowchart TD
 | `packages/assistant/northcrest_assistant/voice_budget.py` | Character cap and per-tenant speak rate |
 | `packages/adapters/northcrest_adapters/elevenlabs_voice.py` | Streaming text-to-speech. Key stays on the adapter. Desk replies and phone prompts |
 | `packages/sales/northcrest_sales/receptionist_speech.py` | Phone receptionist Play or Say, signed audio token, clip cache |
+| `packages/sales/northcrest_sales/immediate_danger.py` | Built-in life-safety phrases and the fixed 911 safety lines |
 | `apps/api/northcrest_api/receptionist_voice.py` | Wires the receptionist to ElevenLabsSynthesizer. Not the desk assistant |
 | `apps/admin-web/features/assistant/voice/` | Player, gain ramps, browser fallback, voice port |
 | `apps/admin-web/features/desk-proxy/forward.ts` | Desk proxy body as bytes |
@@ -648,6 +649,7 @@ flowchart TD
   sw["SignalWire Voice"] --> answer["POST /v1/webhooks/signalwire/voice"]
   answer --> routes["apps/api/northcrest_api/voice_routes.py"]
   routes --> svc["packages/sales/northcrest_sales/voice.py VoiceService"]
+  svc --> danger["packages/sales/northcrest_sales/immediate_danger.py ImmediateDanger"]
   svc --> wire["apps/api/northcrest_api/receptionist_voice.py"]
   wire --> speech["packages/sales/northcrest_sales/receptionist_speech.py"]
   wire --> eleven["packages/adapters/northcrest_adapters/elevenlabs_voice.py"]
@@ -658,7 +660,7 @@ flowchart TD
   eleven --> vendor["POST /v1/text-to-speech/voice_id/stream"]
 ```
 
-Confirmed by `tests/test_receptionist_speech.py` and `tests/test_voice.py`. A missing `ELEVENLABS_API_KEY`, `PUBLIC_BASE_URL`, or `SIGNALWIRE_SIGNING_KEY`, or an ElevenLabs error or timeout, returns `<Say voice="Polly.Joanna">`. The Play token is HMAC-SHA256 with `SIGNALWIRE_SIGNING_KEY` and expires in ten minutes. The Personal Assistant `ReplySpeech` path and the Node voice gateway are not on this path.
+Confirmed by `tests/test_receptionist_speech.py`, `tests/test_voice.py`, `tests/test_immediate_danger.py`, and `tests/test_voice_danger.py`. Immediate danger plays a fixed safety line before transfer or the name question. A missing `ELEVENLABS_API_KEY`, `PUBLIC_BASE_URL`, or `SIGNALWIRE_SIGNING_KEY`, or an ElevenLabs error or timeout, returns `<Say voice="Polly.Joanna">`, including that safety line. The Play token is HMAC-SHA256 with `SIGNALWIRE_SIGNING_KEY` and expires in ten minutes. The Personal Assistant `ReplySpeech` path and the Node voice gateway are not on this path.
 
 ## Runtime: self-serve texting number
 

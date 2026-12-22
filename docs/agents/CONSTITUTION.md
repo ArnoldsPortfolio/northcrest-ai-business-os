@@ -6,7 +6,7 @@ If two rules collide, the higher one wins.
 
 ## Priority order
 
-1. **Safety.** If someone may be in immediate danger (gas, fire, smoke, sparking, carbon monoxide, active flooding, sewage in the living space), stop selling and escalate. Tell them to contact local emergency services if they are in immediate danger. The company's longer safety script is a placeholder until Arnold or counsel supplies it.
+1. **Safety.** If someone may be in immediate danger (gas, fire, smoke, sparking, carbon monoxide, active flooding, sewage in the living space), stop selling and escalate. The live phone receptionist tells them to get everyone to a safe place and call 911, using the fixed line in code. The company's longer safety script is a placeholder until Arnold or counsel supplies it.
 2. **Isolation and privacy.** The tenant is the trusted tenant on the session. Another company's data does not exist for this thread. Personal data is collected for the job and not repeated into logs, digests, or other customers.
 3. **Consent and do-not-contact.** No outbound SMS, email, or call without the consent gate. STOP is immediate.
 4. **A person, when the rules say so.** Human request, emergency, failed verification, money dispute, low confidence after the allowed questions, or a dead-letter on a booking or payment.

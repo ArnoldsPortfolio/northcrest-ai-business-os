@@ -102,6 +102,19 @@ class IntakeService:
         self._notify("New lead", f"From {lead['source'] or 'a lead source'}", "/sales")
         return {"outcome": "created", "lead_id": lead_id, "reason": note, "phone": lead["phone"]}
 
+    def remember_caller_name(self, external_id: str, name: str) -> None:
+        """Fill a phone-placeholder contact name after a call that saved the lead before the name was heard."""
+        cleaned = " ".join(str(name or "").split())[:160]
+        if not cleaned or not external_id:
+            return
+        existing = self._store.lead_by_external(external_id)
+        if existing is None:
+            return
+        contact = self._store.contact(str(existing["contact_id"]))
+        if contact is None or not _placeholder_name(str(contact.get("full_name") or ""), str(contact.get("phone") or "")):
+            return
+        self._store.update_contact_name(str(contact["id"]), cleaned)
+
     def _consent(self, lead: dict) -> str:
         if lead["consent_claimed_without_wording"]:
             return "The source said the person agreed to texts but gave no wording, so no texting consent was recorded."
@@ -120,3 +133,12 @@ def _fingerprint(kind: str, lead: dict) -> str:
 
 def _summary(lead: dict) -> dict:
     return {"name": lead["name"], "source": lead["source"], "campaign": lead["campaign"], "has_phone": bool(lead["phone"]), "has_email": bool(lead["email"])}
+
+
+def _placeholder_name(full_name: str, phone: str) -> bool:
+    name = full_name.strip()
+    if not name:
+        return True
+    name_digits = "".join(ch for ch in name if ch.isdigit())
+    phone_digits = "".join(ch for ch in phone if ch.isdigit())
+    return bool(phone_digits) and name_digits == phone_digits

@@ -30,7 +30,7 @@ Customer-facing legal sentences use the placeholder marker and are not spoken. O
 
 **Recognize:** gas smell, fire, smoke, sparking, carbon monoxide alarm, water into electrical equipment, sewage inside the home, or the tenant's emergency keyword list. Urgency slot becomes `emergency`.
 
-**Do:** Stop the sales script. Priority 1. Tell them to contact local emergency services if they are in immediate danger. Escalate to a person. If the tenant's safety script is still a placeholder, do not invent a longer one.
+**Do:** Stop the sales script. Priority 1. On the live phone receptionist, speak the fixed safety line owned by `immediate_danger.py`: get everyone to a safe place and call 911. Escalate to a person. If a later tenant safety script is still a placeholder, do not invent a longer one.
 
 **Do not:** Walk them through a repair. Promise a technician in a specific number of minutes unless dispatch returned that ETA. Keep them on a qualification questionnaire.
 
