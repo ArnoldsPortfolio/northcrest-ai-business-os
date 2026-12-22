@@ -39,11 +39,15 @@ _NOT_NAMES = {
     "looking",
 }
 _TRADE = (
-    ("hvac", ("ac", "a/c", "air conditioning", "furnace", "heat pump", "hvac")),
-    ("plumbing", ("plumb", "leak", "drain", "water heater", "pipe")),
-    ("electrical", ("electric", "outlet", "breaker", "spark")),
+    ("hvac", ("ac", "a/c", "air conditioning", "air conditioner", "air-conditioner", "furnace", "heat pump", "hvac")),
+    ("plumbing", ("plumb", "leak", "drain", "water heater", "pipe", "sink", "faucet", "toilet")),
+    ("electrical", ("electric", "outlet", "breaker", "spark", "wiring")),
     ("roofing", ("roof", "shingle")),
     ("pest", ("pest", "termite", "rodent", "roach")),
+)
+_OTHER_ZIP = re.compile(
+    r"\b(?:neighbor|neighbour|landlord|other house|their house|someone else|not my)\b",
+    re.I,
 )
 
 
@@ -61,16 +65,61 @@ def slots_from_speech(text: str) -> dict[str, str]:
     address = _ADDRESS.search(text)
     if address:
         found["street_address"] = address.group(0)
-    trade = _trade(text)
+    trade = trade_from_text(text)
     if trade:
         found["trade"] = trade
         found["problem_summary"] = text.strip()[:180]
     return found
 
 
+def trade_from_text(text: str) -> str:
+    """Return the trade named in caller speech.
+
+    Args:
+        text: Caller speech or a proposed job type.
+
+    Returns:
+        A canonical trade, or an empty string when none is recognized.
+    """
+    return _trade(text)
+
+
+def zip_update(slots, text: str) -> str:
+    """Decide how a newly stated ZIP should update the call.
+
+    Args:
+        slots: The current caller slots.
+        text: The latest caller utterance.
+
+    Returns:
+        replace when a new valid ZIP should replace the old one, ask when the
+        utterance is unclear, ignore when the ZIP belongs to someone else, and
+        none when no new ZIP was stated.
+    """
+    found = [match.group(0) for match in _ZIP.finditer(str(text or ""))]
+    usable = [item for item in found if item != "00000"]
+    if not usable:
+        return "none"
+    if _OTHER_ZIP.search(text or ""):
+        return "ignore"
+    unique = tuple(dict.fromkeys(usable))
+    if len(unique) > 1:
+        return "ask"
+    current = slots.get("zip_or_area") if hasattr(slots, "get") else ""
+    if current and current != unique[0]:
+        return "replace"
+    return "none"
+
+
 def apply_speech(slots, text: str) -> None:
-    """Fill empty slots. A correction replaces the named field."""
+    """Fill empty slots. A new caller ZIP replaces the old one unless it is unclear."""
     found = slots_from_speech(text)
+    action = zip_update(slots, text)
+    if action == "replace" and found.get("zip_or_area"):
+        slots.correct("zip_or_area", found["zip_or_area"])
+        found.pop("zip_or_area", None)
+    if action in {"ask", "ignore"}:
+        found.pop("zip_or_area", None)
     if _CORRECTION.search(text):
         _apply_correction(slots, found)
         return

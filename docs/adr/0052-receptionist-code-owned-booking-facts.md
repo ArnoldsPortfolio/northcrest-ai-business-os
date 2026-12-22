@@ -10,8 +10,10 @@ Status: Proposed — waiting for Arnold's review
 ## Decision
 
 - Code sets `in_area` from the session tenant's own service-area check once the caller's ZIP is known. The tenant id comes from the session only. An unknown ZIP, an empty ZIP list, or a lookup failure stays unknown and is never guessed.
-- Code sets `wants_booking` when the caller asks to book. A question alone does not. A refusal clears the intent.
-- An out-of-area caller is not offered booking. A corrected ZIP is checked again. Transfers and emergencies still win over booking.
+- Once the area is confirmed and the trade is known, code offers read-only `get_availability` unless the caller refused or asked only for a callback, quote, or person. A refusal or change of mind clears that intent until the caller asks again.
+- `get_availability` uses the session trade and street address after checking that the model's values do not name a different trade or street. Case, punctuation, city, state, and ZIP do not cause a mismatch. `book_appointment` stays strict: offered slot, clear yes, and matching read-back.
+- An argument-format block does not count toward a transfer. A missing detail is asked for.
+- An out-of-area caller is not offered booking. A newly stated caller ZIP replaces the old one and is checked again, including a correction from outside the area to inside it. Transfers and emergencies still win over booking.
 - After times are offered, code records a chosen time only when it matches a slot returned on this call. The deterministic verifier remains the final authority: no booking without a real offered slot and a clear yes.
 - Live Gather calls stay unchanged. Booking stays off by default. No migration.
 

@@ -6,9 +6,10 @@ import logging
 from dataclasses import dataclass
 
 from northcrest_sales.receptionist.area import AreaLookup, ServiceAreaCheck, SettingsAreaLookup
+from northcrest_sales.receptionist.availability import fill_availability_arguments
 from northcrest_sales.receptionist.choice import offered_slot_id
 from northcrest_sales.receptionist.company import CompanySettings, FactDesk
-from northcrest_sales.receptionist.extract import apply_speech
+from northcrest_sales.receptionist.extract import apply_speech, zip_update
 from northcrest_sales.receptionist.fakes import FakeAvailability, FakeBooking, FakeTransfer
 from northcrest_sales.receptionist.guards import (
     ClaimGuard,
@@ -23,6 +24,7 @@ from northcrest_sales.receptionist.state_machine import CallEvent, CallState, Ca
 from northcrest_sales.receptionist.tools import BOOKING_TOOLS, tools_for
 from northcrest_sales.receptionist.transfer import TransferControl
 from northcrest_sales.receptionist.verifier import (
+    RECOVERABLE_REASONS,
     ProposedToolCall,
     VerifierDecision,
     VerifierRequest,
@@ -127,8 +129,19 @@ class CallSession:
         blocked = self._override(heard, out_of_scope)
         if blocked is not None:
             return blocked
+        zip_action = zip_update(self.slots, heard)
         apply_speech(self.slots, heard)
         self._collect(slots, correction)
+        if zip_action == "ask":
+            _AREA_LOG.info("receptionist area zip_unclear The caller stated more than one ZIP, so the receptionist asks which ZIP is theirs.")
+            asked = self._decision("Which ZIP code is the service address?")
+            return TurnDecision(
+                state=asked.state,
+                speak=asked.speak,
+                allowed_tools=asked.allowed_tools,
+                missing_slots=asked.missing_slots,
+                facts=True,
+            )
         resolved_area = self._resolve_area(in_area)
         resolved_booking = self._resolve_booking(heard, wants_booking)
         fact = self.facts.answer(heard, self.settings)
@@ -193,7 +206,8 @@ class CallSession:
         self.tools_called_this_turn = self.tools_called_this_turn + (name,)
         if not decision.allowed:
             _LOG.info("receptionist verifier %s %s", decision.reason_code, decision.message)
-            self.verifier_blocks += 1
+            if decision.reason_code not in RECOVERABLE_REASONS:
+                self.verifier_blocks += 1
         return decision
 
     def verify_no_tool(self, heard_text: str = "") -> VerifierDecision:
@@ -244,9 +258,15 @@ class CallSession:
     def run_tool(self, name: str, arguments: dict | None) -> dict:
         args = arguments if isinstance(arguments, dict) else {}
         if name == "get_availability":
+            filled = fill_availability_arguments(
+                trade=self.slots.get("trade"),
+                street_address=self.slots.get("street_address"),
+                job_type=str(args.get("job_type") or ""),
+                address=str(args.get("address") or ""),
+            )
             result = self.availability.get_availability(
-                str(args.get("job_type") or ""),
-                str(args.get("address") or ""),
+                filled.job_type or str(args.get("job_type") or ""),
+                filled.address or str(args.get("address") or ""),
                 str(args.get("earliest_date") or ""),
             )
             self.last_availability = result
@@ -305,12 +325,14 @@ class CallSession:
         return ", ".join(parts)
 
     def llm_tools(self):
-        return tools_for(self.machine.spec().allowed_tools, booking_enabled=self.booking_enabled)
+        return tools_for(self._allowed(self.machine.spec().allowed_tools), booking_enabled=self.booking_enabled)
 
     def _allowed(self, names: tuple[str, ...]) -> tuple[str, ...]:
         allowed = tuple(tool.name for tool in tools_for(names, booking_enabled=self.booking_enabled))
-        if self.in_area is False:
-            return tuple(name for name in allowed if name not in BOOKING_TOOLS)
+        if self.in_area is False or not self.wants_booking:
+            allowed = tuple(name for name in allowed if name not in BOOKING_TOOLS)
+        if self.machine.state is CallState.CONFIRM and not self.offered_slot_ids:
+            allowed = tuple(name for name in allowed if name != "book_appointment")
         return allowed
 
     def _override(self, heard: str, out_of_scope: bool) -> TurnDecision | None:
@@ -395,6 +417,7 @@ class CallSession:
         self._apply_area(in_area)
         self._leave_collect_if_needed(wants_booking)
         self._leave_offer_if_needed()
+        self._leave_offer_for_callback(wants_booking)
         self._leave_confirm_for_booking(wants_booking)
 
     def _leave_greet(self, heard: str) -> None:
@@ -437,6 +460,9 @@ class CallSession:
         if state is CallState.TRIAGE:
             self.machine.apply(CallEvent.IN_AREA if in_area else CallEvent.OUT_OF_AREA)
             return
+        if state is CallState.CLOSE and in_area is True:
+            self.machine.apply(CallEvent.IN_AREA)
+            return
         if in_area is False and state in {CallState.COLLECT, CallState.OFFER_TIMES, CallState.CONFIRM}:
             self.machine.apply(CallEvent.OUT_OF_AREA)
 
@@ -463,6 +489,9 @@ class CallSession:
     def _leave_collect(self, wants_booking: bool) -> None:
         if self.slots.missing(("caller_name", "callback_phone", "street_address")):
             return
+        if not self.booking_enabled:
+            self.machine.apply(CallEvent.CALLBACK_ONLY)
+            return
         if wants_booking and self.in_area is True:
             self.machine.apply(CallEvent.WANTS_BOOKING)
             return
@@ -483,6 +512,21 @@ class CallSession:
             return
         if self.slots.filled("selected_slot_id"):
             self.machine.apply(CallEvent.SLOT_SELECTED)
+
+    def _leave_offer_for_callback(self, wants_booking: bool) -> None:
+        """Leave offered times when the caller no longer wants a visit.
+
+        Args:
+            wants_booking: True when a visit may still be offered.
+
+        Returns:
+            None. A callback or refusal moves the call to the callback confirm step.
+        """
+        if self.machine.state is not CallState.OFFER_TIMES:
+            return
+        if wants_booking:
+            return
+        self.machine.apply(CallEvent.CALLBACK_ONLY)
 
     def _leave_confirm_for_booking(self, wants_booking: bool) -> None:
         """Return to OFFER_TIMES when a callback confirm later asks to book.
@@ -533,8 +577,15 @@ class CallSession:
         Returns:
             True when this call should offer booking times.
         """
-        intent = booking_intent(heard, already=self.wants_booking or passed)
-        self.wants_booking = intent.wants_booking or passed
+        intent = booking_intent(
+            heard,
+            already=self.wants_booking or passed,
+            trade_known=self.slots.filled("trade"),
+        )
+        if intent.status in {"refused_booking", "callback_only", "quote_only", "person_only"}:
+            self.wants_booking = False
+        else:
+            self.wants_booking = intent.wants_booking or passed
         _INTENT_LOG.info("receptionist intent %s %s", intent.status, intent.message)
         return self.wants_booking
 

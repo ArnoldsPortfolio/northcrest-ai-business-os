@@ -46,9 +46,10 @@ SCORE = ToolScore()
 class PathLlm:
     """Calls the booking tool the current state offers. Records every request."""
 
-    def __init__(self, *, book: bool = True, book_without_yes: bool = False) -> None:
+    def __init__(self, *, book: bool = True, book_without_yes: bool = False, problem: str = "The AC is not cooling.") -> None:
         self.book = book
         self.book_without_yes = book_without_yes
+        self.problem = problem
         self.requests: list[LlmTurnRequest] = []
 
     def stream_turn(self, request: LlmTurnRequest) -> Iterator[LlmEvent]:
@@ -64,7 +65,8 @@ class PathLlm:
             yield LlmEvent(kind="done")
             return
         if self.book and "book_appointment" in names and (self.book_without_yes or _sounds_yes(last)):
-            yield LlmEvent(kind="tool_calls", tool_calls=(LlmToolCall(id="book_1", name="book_appointment", arguments=BOOK_ARGS),))
+            args = dict(BOOK_ARGS, problem=self.problem)
+            yield LlmEvent(kind="tool_calls", tool_calls=(LlmToolCall(id="book_1", name="book_appointment", arguments=args),))
             yield LlmEvent(kind="done")
             return
         yield LlmEvent(kind="text", text="What is the ZIP code for the service address?")
@@ -155,6 +157,9 @@ def test_booking_intent_hears_several_asks_and_ignores_a_question() -> None:
     assert booking_intent("Can someone come out tomorrow?").wants_booking is True
     assert booking_intent("What are your hours today?").wants_booking is False
     assert booking_intent("Please don't book anything yet.", already=True).wants_booking is False
+    assert booking_intent("No appointment please.", already=True).wants_booking is False
+    assert booking_intent("I'd rather not book.", already=True).wants_booking is False
+    assert booking_intent("Just call me back.", already=True).wants_booking is False
 
 
 def test_in_area_booking_path_offers_and_uses_the_booking_tools() -> None:

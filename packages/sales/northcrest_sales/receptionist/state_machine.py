@@ -167,6 +167,7 @@ _FORWARD: dict[tuple[CallState, CallEvent], CallState] = {
     (CallState.OFFER_TIMES, CallEvent.OUT_OF_AREA): CallState.CLOSE,
     (CallState.CONFIRM, CallEvent.OUT_OF_AREA): CallState.CLOSE,
     (CallState.COLLECT, CallEvent.CALLBACK_ONLY): CallState.CONFIRM,
+    (CallState.OFFER_TIMES, CallEvent.CALLBACK_ONLY): CallState.CONFIRM,
     (CallState.OFFER_TIMES, CallEvent.SLOT_SELECTED): CallState.CONFIRM,
     (CallState.OFFER_TIMES, CallEvent.NO_SLOTS): CallState.CONFIRM,
     (CallState.CONFIRM, CallEvent.CONFIRMED): CallState.CLOSE,
@@ -174,6 +175,7 @@ _FORWARD: dict[tuple[CallState, CallEvent], CallState] = {
     (CallState.TRANSFER, CallEvent.TRANSFER_ANSWERED): CallState.CLOSE,
     (CallState.TRANSFER, CallEvent.TRANSFER_FAILED): CallState.CLOSE,
     (CallState.EMERGENCY, CallEvent.SAFETY_DONE): CallState.TRANSFER,
+    (CallState.CLOSE, CallEvent.IN_AREA): CallState.COLLECT,
     (CallState.CLOSE, CallEvent.HANGUP): CallState.CLOSE,
 }
 

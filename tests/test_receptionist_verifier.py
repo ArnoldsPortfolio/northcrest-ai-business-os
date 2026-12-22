@@ -205,9 +205,9 @@ def test_repeated_failures_require_transfer() -> None:
     assert second.action == "transfer_to_human"
     assert second.message == OPERATOR_MESSAGES["repeated_failures"]
     failed = decide_receptionist_tool_call(_request(CallState.OFFER_TIMES, "get_availability", arguments={}, failures=1))
-    assert failed.kind is DecisionKind.REQUIRE
-    assert failed.action == "transfer_to_human"
-    assert failed.message == OPERATOR_MESSAGES["repeated_failures"]
+    assert failed.kind is DecisionKind.BLOCK
+    assert failed.reason_code == "missing_argument"
+    assert failed.action != "transfer_to_human"
 
 
 def test_missing_and_tenant_arguments_are_blocked() -> None:

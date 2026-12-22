@@ -184,6 +184,9 @@ def test_turn_sends_only_current_state_and_one_follow_up() -> None:
     llm = FakeReceptionistLlm()
     session = CallSession(TENANT, booking_enabled=True)
     session.hear("hello")
+    session.slots.apply({"trade": "hvac", "street_address": "18 Pine Street", "problem_summary": "AC not cooling"})
+    session.wants_booking = True
+    session.in_area = True
     session.machine._state = CallState.OFFER_TIMES
     llm.script = [
         [
@@ -214,6 +217,9 @@ def test_turn_sends_only_current_state_and_one_follow_up() -> None:
 def test_tool_turn_latency_includes_the_round_trip() -> None:
     session = CallSession(TENANT, booking_enabled=True)
     session.hear("hello")
+    session.slots.apply({"trade": "hvac", "street_address": "18 Pine Street", "problem_summary": "AC not cooling"})
+    session.wants_booking = True
+    session.in_area = True
     session.machine._state = CallState.OFFER_TIMES
     spoken = ReceptionistTurn(_SlowToolThenText()).run(session, "what times do you have?")
     assert spoken.timing.model_calls == 2
@@ -347,6 +353,9 @@ def test_tool_follow_up_receives_structured_area_facts() -> None:
     llm = FakeReceptionistLlm()
     session = CallSession(TENANT, booking_enabled=True)
     session.hear("the furnace died")
+    session.slots.apply({"trade": "hvac", "street_address": "18 Pine Street", "problem_summary": "the furnace died"})
+    session.wants_booking = True
+    session.in_area = True
     session.machine._state = CallState.OFFER_TIMES
     llm.script = [
         [

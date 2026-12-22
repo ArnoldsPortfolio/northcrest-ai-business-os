@@ -7,10 +7,21 @@ from dataclasses import dataclass, replace
 from enum import Enum
 from typing import Mapping
 
+from northcrest_sales.receptionist.availability import fill_availability_arguments
 from northcrest_sales.receptionist.guards import ArgumentGuard, EmergencyGate, ToolPermission
 from northcrest_sales.receptionist.state_machine import CallState
 from northcrest_sales.receptionist.tools import ALL_TOOLS, BOOKING_TOOLS
 from northcrest_sales.receptionist.transfer import MAX_TOOL_FAILURES, TransferControl
+
+RECOVERABLE_REASONS = frozenset(
+    {
+        "missing_argument",
+        "invalid_argument",
+        "missing_collected_slot",
+        "availability_missing_trade",
+        "availability_missing_address",
+    }
+)
 
 MAX_BLOCK_TURNS = 1
 
@@ -103,6 +114,10 @@ OPERATOR_MESSAGES: dict[str, str] = {
     "tenant_from_model": "The model supplied a tenant id, which is not allowed.",
     "missing_collected_slot": "A required caller detail has not been collected yet.",
     "slot_mismatch": "A tool argument does not match the detail collected from the caller.",
+    "availability_trade_mismatch": "The proposed job type names a different trade than the one collected from the caller.",
+    "availability_address_mismatch": "The proposed address names a different street than the one collected from the caller.",
+    "availability_missing_trade": "The call has no collected trade, so availability cannot be filled.",
+    "availability_missing_address": "The call has no collected street address, so availability cannot be filled.",
     "unoffered_slot": "The booking slot was not offered on this call.",
     "booking_unconfirmed": "The caller has not confirmed the booking.",
     "repeated_failures": "The tool check failed again, so the next action is a transfer.",
@@ -390,6 +405,8 @@ def _match_collected_slots(request: VerifierRequest) -> VerifierDecision | None:
     call = request.tool_call
     if call is None:
         return _block("invalid_request")
+    if call.name == "get_availability":
+        return _match_availability(request)
     mapping = _SLOT_FOR_ARG.get(call.name) or {}
     for argument, slot in mapping.items():
         collected = str(request.slots.get(slot) or "").strip()
@@ -400,6 +417,34 @@ def _match_collected_slots(request: VerifierRequest) -> VerifierDecision | None:
             continue
         if not _values_match(slot, collected, proposed):
             return _require(f"ask_{slot}", "slot_mismatch", _ASK.get(slot, "I still need one detail."))
+    return None
+
+
+def _match_availability(request: VerifierRequest) -> VerifierDecision | None:
+    """Check get_availability against the trusted session trade and address.
+
+    Args:
+        request: The normalized request whose tool call is get_availability.
+
+    Returns:
+        A require or block decision when a detail is missing or contradicted.
+        None when the proposal agrees and the session values can be used.
+    """
+    call = request.tool_call
+    if call is None:
+        return _block("invalid_request")
+    filled = fill_availability_arguments(
+        trade=str(request.slots.get("trade") or ""),
+        street_address=str(request.slots.get("street_address") or ""),
+        job_type=str(call.arguments.get("job_type") or ""),
+        address=str(call.arguments.get("address") or ""),
+    )
+    if filled.reason_code == "availability_missing_trade":
+        return _require("ask_trade", filled.reason_code, _ASK["trade"])
+    if filled.reason_code == "availability_missing_address":
+        return _require("ask_street_address", filled.reason_code, _ASK["street_address"])
+    if not filled.allowed:
+        return _block(filled.reason_code)
     return None
 
 
@@ -441,6 +486,8 @@ def _after_failed_check(request: VerifierRequest, decision: VerifierDecision) ->
     Returns:
         Require transfer when the failure bound is reached. Otherwise the original decision.
     """
+    if decision.reason_code in RECOVERABLE_REASONS:
+        return decision
     if request.tool_failures + 1 >= MAX_TOOL_FAILURES or request.block_turns >= MAX_BLOCK_TURNS:
         return _required_transfer(request, "repeated_failures")
     return decision

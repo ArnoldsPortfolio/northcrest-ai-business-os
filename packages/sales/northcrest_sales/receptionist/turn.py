@@ -11,7 +11,6 @@ from northcrest_sales.receptionist.extract import apply_speech
 from northcrest_sales.receptionist.repeat import collapse_repeat
 from northcrest_sales.receptionist.session import CallSession
 from northcrest_sales.receptionist.stream import SentenceStream
-from northcrest_sales.receptionist.tools import tools_for
 from northcrest_sales.receptionist.verifier import DecisionKind, VerifierDecision
 
 MAX_MODEL_CALLS = 2
@@ -128,7 +127,7 @@ class ReceptionistTurn:
         return LlmTurnRequest(
             instructions=spec.instructions,
             messages=messages,
-            tools=tools_for(spec.allowed_tools, booking_enabled=session.booking_enabled),
+            tools=session.llm_tools(),
             tool_results=tool_results,
             tool_calls=tool_calls,
         )
@@ -257,6 +256,9 @@ def _execute(session: CallSession, first: SpokenTurn, call: LlmToolCall, decisio
         result.update({"status": "unknown", "found": False})
         return result
     arguments = dict(first.tool_arguments)
+    if first.tool_name == "get_availability":
+        arguments["job_type"] = session.slots.get("trade") or arguments.get("job_type") or ""
+        arguments["address"] = session.slots.get("street_address") or arguments.get("address") or ""
     if first.tool_name == "transfer_to_human":
         arguments["reason"] = decision.transfer_reason or arguments.get("reason") or "model asked"
         arguments["summary"] = decision.transfer_summary or arguments.get("summary") or session.human_summary()
