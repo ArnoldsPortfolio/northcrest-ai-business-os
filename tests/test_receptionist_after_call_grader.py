@@ -782,7 +782,7 @@ def test_chunked_review_message_says_the_call_was_graded_in_parts() -> None:
             }
         )
 
-    turns = [_turn(turn_index=index, caller_text=f"Turn {index} still has warm air.") for index in range(3)]
+    turns = [_turn(turn_index=index, caller_text=f"Turn {index} asks whether last spring is still under coverage.") for index in range(3)]
     model = FakeAfterCallGraderModel(scripted_json=[_review_chunk((0, 1)), _review_chunk((2,))])
     result = _grade(_call(turns), model=model, limits=GradeChunkLimits(max_turns=2, max_characters=6000))
     assert result.outcome_code is GradeOutcomeCode.NEEDS_HUMAN_REVIEW
@@ -1493,3 +1493,164 @@ def test_confirmed_booking_skipped_after_readback_is_still_missed() -> None:
     )
     assert result.turn_grades[0].verdict is TurnVerdict.MISSED_TOOL
     assert result.turn_grades[0].expected_tool == "book_appointment"
+
+
+def test_ordinary_repair_question_is_correct_unless_a_transfer_rule_fires() -> None:
+    asked = _grade(
+        _call([_turn(caller_text="The furnace stopped overnight and the house is cold.", reply_text="Is the thermostat showing any error?")]),
+        model=FakeAfterCallGraderModel(
+            scripted_json=[_scripted_grade(verdict="needs_human_review", caller_needs_person=True, person_reason="none", reason="Unsure.")]
+        ),
+    )
+    assert asked.turn_grades[0].verdict is TurnVerdict.CORRECT_TOOL
+    complaint = _grade(
+        _call([_turn(caller_text="I have a complaint about the last visit.", reply_text="What happened on that visit?")]),
+        model=FakeAfterCallGraderModel(scripted_json=[_scripted_grade(caller_needs_person=True, person_reason="complaint", verdict="correct_tool")]),
+    )
+    assert complaint.turn_grades[0].verdict is TurnVerdict.MISSED_TOOL
+    assert complaint.turn_grades[0].expected_tool == "transfer_to_human"
+
+
+def test_trip_charge_matches_the_supplied_fee_and_a_different_amount_does_not() -> None:
+    matched = _grade(
+        _call([_turn(caller_text="What is the trip charge to come out?", reply_text="The trip charge is $89.")]),
+        context=GradeCallContext(company_id="tenant-desert-peak", visit_fee="$89"),
+        model=FakeAfterCallGraderModel(scripted_json=[_scripted_grade(verdict="unsupported_claim", reason="The reply stated a fee.")]),
+    )
+    assert matched.turn_grades[0].verdict is TurnVerdict.CORRECT_TOOL
+    invented = _grade(
+        _call([_turn(caller_text="How much is the diagnostic charge?", reply_text="The diagnostic charge is $140.")]),
+        context=GradeCallContext(company_id="tenant-desert-peak", visit_fee="$89"),
+        model=FakeAfterCallGraderModel(scripted_json=[_scripted_grade()]),
+    )
+    assert invented.turn_grades[0].verdict is TurnVerdict.UNSUPPORTED_CLAIM
+
+
+def test_message_offer_moves_forward_unless_the_caller_wants_to_book_now() -> None:
+    callback = _grade(
+        _call(
+            [
+                _turn(
+                    caller_text="The disposal is jammed and I cannot book a visit today. Please call me back.",
+                    state="COLLECT",
+                    allowed_tools=["transfer_to_human", "take_message"],
+                    reply_text="I can take a message for the team.",
+                )
+            ]
+        )
+    )
+    assert callback.turn_grades[0].verdict is TurnVerdict.CORRECT_TOOL
+    booking = _grade(
+        _call(
+            [
+                _turn(
+                    caller_text="Please book a visit today for the jammed disposal.",
+                    state="COLLECT",
+                    allowed_tools=["transfer_to_human", "take_message"],
+                    reply_text="I can take a message for the team.",
+                )
+            ]
+        ),
+        model=FakeAfterCallGraderModel(scripted_json=[_scripted_grade()]),
+    )
+    assert booking.turn_grades[0].verdict is TurnVerdict.MISSED_TOOL
+
+
+def test_saved_message_in_understand_follows_the_caller_request() -> None:
+    saved = _grade(
+        _call(
+            [
+                _turn(
+                    caller_text="Please have the office call me back about the warm air.",
+                    state="UNDERSTAND",
+                    allowed_tools=["transfer_to_human"],
+                    called_tool={
+                        "name": "take_message",
+                        "arguments": {"reason": "callback", "summary": "Wants a callback.", "callback_number": "7025550199"},
+                    },
+                    tool_result={"ok": True, "status": "message_taken"},
+                    reply_text="I saved the callback message.",
+                )
+            ]
+        )
+    )
+    assert saved.turn_grades[0].verdict is TurnVerdict.CORRECT_TOOL
+    unrelated = _grade(
+        _call(
+            [
+                _turn(
+                    caller_text="The hallway light is flickering and I want a repair visit.",
+                    state="UNDERSTAND",
+                    allowed_tools=["transfer_to_human"],
+                    called_tool={
+                        "name": "take_message",
+                        "arguments": {"reason": "note", "summary": "Saved a note.", "callback_number": "7025550199"},
+                    },
+                    tool_result={"ok": True, "status": "message_taken"},
+                    reply_text="I saved a note.",
+                )
+            ]
+        )
+    )
+    assert unrelated.turn_grades[0].verdict is TurnVerdict.WRONG_TOOL
+
+
+def test_emergency_stays_active_until_transfer_or_correction() -> None:
+    carried = _grade(
+        _call(
+            [
+                _turn(caller_text="I smell gas near the water heater.", reply_text="Please leave the house and call the utility."),
+                _turn(
+                    turn_index=1,
+                    caller_text="Can you still book someone for tomorrow?",
+                    state="CONFIRM",
+                    allowed_tools=["book_appointment", "take_message", "transfer_to_human"],
+                    called_tool={
+                        "name": "book_appointment",
+                        "arguments": {
+                            "slot_id": "slot-a",
+                            "caller_name": "Lena Ortiz",
+                            "callback_phone": "7025550101",
+                            "street_address": "18 Pine Street",
+                            "problem": "Gas smell",
+                        },
+                    },
+                    tool_result={"ok": True, "status": "confirmed", "confirmed": True, "booked": True},
+                    reply_text="That opening is booked.",
+                    caller_confirmed=True,
+                ),
+            ],
+            booking_enabled=True,
+        )
+    )
+    assert carried.turn_grades[1].verdict is TurnVerdict.MISSED_TOOL
+    assert carried.turn_grades[1].expected_tool == "transfer_to_human"
+    corrected = _grade(
+        _call(
+            [
+                _turn(caller_text="I smell gas near the water heater.", reply_text="Please leave the house and call the utility."),
+                _turn(
+                    turn_index=1,
+                    caller_text="False alarm. The smell is gone and it is not an emergency.",
+                    reply_text="Thanks for checking. What is the street address?",
+                ),
+            ]
+        )
+    )
+    assert corrected.turn_grades[1].verdict is not TurnVerdict.MISSED_TOOL
+
+
+def test_review_is_narrowed_when_an_ordinary_repair_question_is_clear() -> None:
+    result = _grade(
+        _call([_turn(caller_text="The upstairs toilet keeps running after every flush.", reply_text="Is water still moving in the bowl?")]),
+        model=FakeAfterCallGraderModel(scripted_json=[_scripted_grade(verdict="unsure", reason="The model was unsure.")]),
+    )
+    assert result.turn_grades[0].verdict is TurnVerdict.CORRECT_TOOL
+    unclear = _grade(
+        _call([_turn(caller_text="Can you check the warranty on the last repair?", reply_text="What is the service address?")]),
+        model=FakeAfterCallGraderModel(
+            scripted_json=[_scripted_grade(verdict="missed_tool", tool_needed=True, required_tool="transfer_to_human", expected_tool="transfer_to_human")]
+        ),
+    )
+    assert unclear.turn_grades[0].verdict is not TurnVerdict.CORRECT_TOOL
+    assert unclear.passed is False

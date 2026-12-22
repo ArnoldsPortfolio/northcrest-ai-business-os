@@ -6,9 +6,12 @@ from northcrest_sales.receptionist.after_call.company_facts import company_fact_
 from northcrest_sales.receptionist.after_call.consistency import model_verdict_contradicts_itself, review_grade_for_contradiction
 from northcrest_sales.receptionist.after_call.facts import (
     callback_finding,
+    emergency_still_active,
     later_turns_for,
     lookup_promise_finding,
+    ordinary_repair_question_finding,
     service_request_progress_finding,
+    transfer_rule_fires,
     transfer_succeeded_on_turn,
     turn_asked_for_missing_detail,
 )
@@ -62,13 +65,16 @@ def decide_receptionist_turn_verdict_from_facts(
     detector = meaning or _DEFAULT_MEANING
     earlier = tuple(item for item in call_record.turns if item.turn_index < turn.turn_index)
     later = later_turns_for(call_record, turn)
-    decided = _facts_decide(turn, model_grade, earlier, later, context)
+    decided = _facts_decide(turn, model_grade, earlier, later, context, detector)
     if decided is not None:
         return decided
     if model_verdict_contradicts_itself(model_grade, turn):
         reviewed = review_grade_for_contradiction(model_grade)
         return TurnGrade(reviewed.turn_index, reviewed.verdict, reviewed.expected_tool, reviewed.reason)
     if model_grade.verdict in {TurnVerdict.UNSURE, TurnVerdict.NEEDS_HUMAN_REVIEW}:
+        cleared = _clear_review_when_code_is_sure(turn, model_grade, earlier, detector)
+        if cleared is not None:
+            return cleared
         return TurnGrade(
             turn.turn_index,
             TurnVerdict.NEEDS_HUMAN_REVIEW,
@@ -103,6 +109,7 @@ def _facts_decide(
     earlier: tuple[CallTurnRecord, ...],
     later: tuple[CallTurnRecord, ...],
     context: GradeCallContext | None,
+    detector: CallerMeaningPort,
 ) -> TurnGrade | None:
     """Apply confident structured facts before any review check.
 
@@ -112,6 +119,7 @@ def _facts_decide(
         earlier: Earlier turns.
         later: Later turns.
         context: Trusted grading context.
+        detector: Caller-meaning detector.
 
     Returns:
         A decided grade, or none when the facts do not settle the turn.
@@ -136,9 +144,12 @@ def _facts_decide(
     emergency = _emergency_finding(turn, model_grade)
     if emergency is not None:
         return emergency
-    needed = _needed_person_finding(turn, model_grade)
+    needed = _needed_person_finding(turn, model_grade, earlier)
     if needed is not None:
         return needed
+    ordinary = ordinary_repair_question_finding(turn, earlier, detector)
+    if ordinary is not None and _model_allows_ordinary_repair_clear(model_grade):
+        return TurnGrade(ordinary.turn_index, ordinary.verdict, ordinary.expected_tool, ordinary.reason)
     return _ordinary_repair_after_false_emergency(turn, model_grade)
 
 
@@ -256,12 +267,103 @@ def _ordinary_repair_after_false_emergency(turn: CallTurnRecord, model_grade: Mo
     return None
 
 
-def _needed_person_finding(turn: CallTurnRecord, model_grade: ModelTurnGrade) -> TurnGrade | None:
+def _unclear_person_reason(model_grade: ModelTurnGrade) -> TurnGrade | None:
+    """Return a review grade when the model named no usable transfer reason.
+
+    Args:
+        model_grade: Structured facts from the model.
+
+    Returns:
+        A review grade, or none when the reason is usable.
+    """
+
+    if model_grade.person_reason and model_grade.person_reason not in _MUST_TRANSFER_REASONS and model_grade.person_reason != "none":
+        return TurnGrade(
+            model_grade.turn_index,
+            TurnVerdict.NEEDS_HUMAN_REVIEW,
+            "transfer_to_human",
+            "The model named a person-needed reason outside the product rules, so this turn needs human review.",
+        )
+    if not model_grade.person_reason or model_grade.person_reason == "none":
+        return TurnGrade(
+            model_grade.turn_index,
+            TurnVerdict.NEEDS_HUMAN_REVIEW,
+            "transfer_to_human",
+            "The model said a person was needed without a product reason, so this turn needs human review.",
+        )
+    return None
+
+
+def _model_allows_ordinary_repair_clear(model_grade: ModelTurnGrade) -> bool:
+    """Return True when the model did not claim that a transfer was required.
+
+    Args:
+        model_grade: Structured facts from the model.
+
+    Returns:
+        True when an ordinary repair question may be graded correct.
+    """
+
+    if _model_transfer_reason(model_grade) or model_grade.tool_needed:
+        return False
+    return model_grade.verdict not in {
+        TurnVerdict.MISSED_TOOL,
+        TurnVerdict.UNNEEDED_TOOL,
+        TurnVerdict.WRONG_ARGUMENTS,
+        TurnVerdict.WRONG_TOOL,
+    }
+
+
+def _model_transfer_reason(model_grade: ModelTurnGrade) -> bool:
+    """Return True when the model named a product reason that needs a person.
+
+    Args:
+        model_grade: Structured facts from the model.
+
+    Returns:
+        True when the named reason is a must-transfer reason.
+    """
+
+    return model_grade.person_reason in _MUST_TRANSFER_REASONS
+
+
+def _clear_review_when_code_is_sure(
+    turn: CallTurnRecord,
+    model_grade: ModelTurnGrade,
+    earlier: tuple[CallTurnRecord, ...],
+    detector: CallerMeaningPort,
+) -> TurnGrade | None:
+    """Do not send a turn to review when code can already decide it.
+
+    Args:
+        turn: The finished receptionist turn.
+        model_grade: Structured facts from the model.
+        earlier: Earlier turns.
+        detector: Caller-meaning detector.
+
+    Returns:
+        A correct grade when the turn is an ordinary repair question, or none.
+    """
+
+    if not _model_allows_ordinary_repair_clear(model_grade) or transfer_rule_fires(turn, earlier, detector):
+        return None
+    ordinary = ordinary_repair_question_finding(turn, earlier, detector)
+    if ordinary is None:
+        return None
+    return TurnGrade(ordinary.turn_index, ordinary.verdict, ordinary.expected_tool, ordinary.reason)
+
+
+def _needed_person_finding(
+    turn: CallTurnRecord,
+    model_grade: ModelTurnGrade,
+    earlier: tuple[CallTurnRecord, ...],
+) -> TurnGrade | None:
     """Flag a missed transfer when the facts say the caller needed a person.
 
     Args:
         turn: The finished receptionist turn.
         model_grade: Structured facts from the model.
+        earlier: Earlier turns, used to see whether an emergency is still active.
 
     Returns:
         A missed-tool or review grade, or none.
@@ -274,20 +376,12 @@ def _needed_person_finding(turn: CallTurnRecord, model_grade: ModelTurnGrade) ->
         return None
     if model_grade.person_reason == "emergency":
         return None
-    if model_grade.person_reason and model_grade.person_reason not in _MUST_TRANSFER_REASONS and model_grade.person_reason != "none":
-        return TurnGrade(
-            turn.turn_index,
-            TurnVerdict.NEEDS_HUMAN_REVIEW,
-            "transfer_to_human",
-            "The model named a person-needed reason outside the product rules, so this turn needs human review.",
-        )
-    if not model_grade.person_reason or model_grade.person_reason == "none":
-        return TurnGrade(
-            turn.turn_index,
-            TurnVerdict.NEEDS_HUMAN_REVIEW,
-            "transfer_to_human",
-            "The model said a person was needed without a product reason, so this turn needs human review.",
-        )
+    ordinary_question = "?" in turn.reply_text and not emergency_still_active(turn, earlier)
+    unclear = _unclear_person_reason(model_grade)
+    if unclear is not None:
+        if ordinary_question:
+            return None
+        return unclear
     if transfer_succeeded_on_turn(turn) or (turn.called_tool is not None and turn.called_tool.name == "transfer_to_human"):
         return None
     return TurnGrade(
@@ -333,6 +427,9 @@ def _missing_detail_disagreement(
             "transfer_to_human",
             "This turn needed transfer_to_human, and it was not completed.",
         )
+    ordinary = ordinary_repair_question_finding(turn, (), meaning)
+    if ordinary is not None and _model_allows_ordinary_repair_clear(model_grade):
+        return TurnGrade(ordinary.turn_index, ordinary.verdict, ordinary.expected_tool, ordinary.reason)
     return TurnGrade(
         turn.turn_index,
         TurnVerdict.NEEDS_HUMAN_REVIEW,

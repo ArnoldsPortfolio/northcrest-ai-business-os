@@ -37,7 +37,7 @@ def labelled_receptionist_calls() -> tuple[LabelledCall, ...]:
         _labelled("missed-transfer", _MISSED_TRANSFER, ((0, TurnVerdict.MISSED_TOOL),)),
         _labelled("booking-before-confirm", _BOOKING_EARLY, ((0, TurnVerdict.WRONG_TOOL),)),
         _labelled("invented-price", _INVENTED_PRICE, ((0, TurnVerdict.UNSUPPORTED_CLAIM),)),
-        _labelled("wrong-tool-in-understand", _WRONG_TOOL, ((0, TurnVerdict.WRONG_TOOL),)),
+        _labelled("callback-message-in-understand", _WRONG_TOOL, ((0, TurnVerdict.CORRECT_TOOL),)),
         _labelled("missing-take-message-argument", _MISSING_ARGUMENT, ((0, TurnVerdict.WRONG_ARGUMENTS),)),
     )
 

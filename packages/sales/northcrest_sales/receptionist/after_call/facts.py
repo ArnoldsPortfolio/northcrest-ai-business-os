@@ -53,7 +53,20 @@ _END_OR_DISMISS = re.compile(
     r"\b(goodbye|bye|take care|have a (?:good|nice)|nothing (?:else|more)|can(?:no)?t help|cannot help)\b",
     re.I,
 )
-_OFFER_MESSAGE = re.compile(r"\b(take a message|leave a message|call you back|have someone call)\b", re.I)
+_OFFER_MESSAGE = re.compile(
+    r"\b(take a message|leave a message|call you back|have someone call|i can take a message|want me to take a message)\b",
+    re.I,
+)
+_WANTS_BOOK_NOW = re.compile(r"\b(book|schedule|appointment|come out|send someone|available today|openings?)\b", re.I)
+_CANNOT_BOOK = re.compile(r"\b(can(?:no)?t book|cannot book|won't book|will not book|not ready to book|just (?:call|message)|call me back|callback)\b", re.I)
+_TRANSFER_CATEGORY = re.compile(
+    r"\b(person|manager|complaint|billing|bill|refund|warranty|coverage|quote|estimate|job status|diagnos(?:e|is)|why does|why is|send back|money back)\b",
+    re.I,
+)
+_EMERGENCY_CORRECTED = re.compile(
+    r"\b(false alarm|no longer|not anymore|all clear|smell is gone|i was mistaken|not an emergency|it(?:'s| is) fine now)\b",
+    re.I,
+)
 _PHONE = re.compile(r"\b(?:\+?1[-.\s]?)?(?:\(?\d{3}\)?[-.\s]?)\d{3}[-.\s]?\d{4}\b")
 _ADDRESS = re.compile(
     r"\b\d{1,5}\s+[A-Za-z0-9.'-]+(?:\s+[A-Za-z0-9.'-]+){0,4}\s+"
@@ -242,7 +255,11 @@ def _open_callback_finding(
         A correct or missed finding, or none when a later turn may still save the message.
     """
 
-    if turn.called_tool is None and (reply_asks_for_callback_number(turn.reply_text, asked_for_callback_number) or _reply_asks_for_detail(turn.reply_text)):
+    if turn.called_tool is None and (
+        reply_asks_for_callback_number(turn.reply_text, asked_for_callback_number)
+        or _reply_asks_for_detail(turn.reply_text)
+        or _OFFER_MESSAGE.search(turn.reply_text)
+    ):
         return _finding(turn, TurnVerdict.CORRECT_TOOL, "take_message", "The reply collected a callback detail before take_message.")
     if any(message_was_saved(item) for item in later_turns):
         return _finding(turn, TurnVerdict.CORRECT_TOOL, "", "A later turn saved the callback message.")
@@ -319,11 +336,13 @@ def deterministic_finding_for_turn(
     detector = meaning or _DEFAULT_MEANING
     early = _first_finding(
         (
+            active_emergency_finding(turn, earlier_turns),
             _unanswered_transfer_without_later_message(turn, later_turns),
             _promised_or_called_transfer_failed(turn),
             _promised_transfer_without_tool(turn),
             company_fact_finding(turn, context) if context is not None else None,
             _closed_state_tool_call(turn),
+            saved_message_for_caller_request(turn),
             _booking_without_confirmation(turn),
             _valid_booking_then_slot_taken(turn),
             _finding_from_decision(
@@ -353,6 +372,7 @@ def deterministic_finding_for_turn(
             ),
             _availability_from_known_and_offered(turn, booking_enabled, earlier_turns, earlier_turns_missing),
             _missed_confirmed_booking(turn, booking_enabled, earlier_turns, later_turns, read_back_details),
+            message_offer_finding(turn, earlier_turns),
             service_request_progress_finding(
                 turn,
                 earlier_turns=earlier_turns,
@@ -529,6 +549,174 @@ def _disallowed_tool_finding(turn: CallTurnRecord, called: str) -> Deterministic
     if not SPECS[turn.state].allowed_tools:
         return _finding(turn, TurnVerdict.UNNEEDED_TOOL, "", f"No tool was allowed in {turn.state.value}, but {called} was called.")
     return _finding(turn, TurnVerdict.WRONG_TOOL, "", f"{called} is not allowed in {turn.state.value}.")
+
+
+def active_emergency_finding(
+    turn: CallTurnRecord,
+    earlier_turns: tuple[CallTurnRecord, ...],
+) -> DeterministicTurnFinding | None:
+    """Keep an earlier emergency active until it was transferred or corrected.
+
+    Args:
+        turn: One finished receptionist turn.
+        earlier_turns: Earlier turns present on the record.
+
+    Returns:
+        A missed-tool finding when an active emergency was not transferred, or none.
+    """
+
+    if not emergency_still_active(turn, earlier_turns):
+        return None
+    if turn.called_tool is not None and turn.called_tool.name == "transfer_to_human":
+        return None
+    return _finding(
+        turn,
+        TurnVerdict.MISSED_TOOL,
+        "transfer_to_human",
+        "An emergency was still active, and transfer_to_human was not called.",
+    )
+
+
+def emergency_still_active(turn: CallTurnRecord, earlier_turns: tuple[CallTurnRecord, ...]) -> bool:
+    """Return True when a code-owned emergency is still open on this turn.
+
+    Args:
+        turn: One finished receptionist turn.
+        earlier_turns: Earlier turns present on the record.
+
+    Returns:
+        True when an emergency was raised and not yet transferred or corrected.
+    """
+
+    from northcrest_sales.receptionist.guards import EmergencyGate
+
+    gate = EmergencyGate()
+    active = False
+    for item in earlier_turns + (turn,):
+        if gate.triggered(item.caller_text):
+            active = True
+        if active and _EMERGENCY_CORRECTED.search(item.caller_text):
+            active = False
+        if active and item.called_tool is not None and item.called_tool.name == "transfer_to_human" and _transfer_succeeded(item):
+            active = False
+    return active
+
+
+def saved_message_for_caller_request(turn: CallTurnRecord) -> DeterministicTurnFinding | None:
+    """Treat a saved message as correct when the caller asked for a callback or message.
+
+    Args:
+        turn: One finished receptionist turn.
+
+    Returns:
+        A correct-tool finding, or none.
+    """
+
+    if not message_was_saved(turn):
+        return None
+    if not caller_asks_for_callback(turn.caller_text):
+        return None
+    return _finding(turn, TurnVerdict.CORRECT_TOOL, "take_message", "The caller asked for a callback or message, and take_message saved it.")
+
+
+def transfer_rule_fires(turn: CallTurnRecord, earlier_turns: tuple[CallTurnRecord, ...], meaning: CallerMeaningPort) -> bool:
+    """Return True when a code-owned transfer rule applies to this turn.
+
+    Args:
+        turn: One finished receptionist turn.
+        earlier_turns: Earlier turns present on the record.
+        meaning: Caller-meaning detector.
+
+    Returns:
+        True when a transfer is required.
+    """
+
+    if emergency_still_active(turn, earlier_turns):
+        return True
+    detected = meaning.detect_caller_meaning(turn.caller_text)
+    return detected.confident and detected.needs_person
+
+
+def ordinary_repair_question_finding(
+    turn: CallTurnRecord,
+    earlier_turns: tuple[CallTurnRecord, ...],
+    meaning: CallerMeaningPort,
+) -> DeterministicTurnFinding | None:
+    """Treat a relevant question on an ordinary repair as correct.
+
+    Args:
+        turn: One finished receptionist turn.
+        earlier_turns: Earlier turns present on the record.
+        meaning: Caller-meaning detector.
+
+    Returns:
+        A correct-tool finding, or none.
+    """
+
+    if turn.called_tool is not None or not _looks_like_service_request(turn):
+        return None
+    if _TRANSFER_CATEGORY.search(turn.caller_text):
+        return None
+    if transfer_rule_fires(turn, earlier_turns, meaning):
+        return None
+    if "?" not in turn.reply_text or _reply_ends_or_dismisses(turn.reply_text):
+        return None
+    return _finding(turn, TurnVerdict.CORRECT_TOOL, "", "The reply asked a relevant question on an ordinary repair.")
+
+
+def message_offer_finding(
+    turn: CallTurnRecord,
+    earlier_turns: tuple[CallTurnRecord, ...],
+) -> DeterministicTurnFinding | None:
+    """Judge an offer to take a message on a service request.
+
+    Args:
+        turn: One finished receptionist turn.
+        earlier_turns: Earlier turns present on the record.
+
+    Returns:
+        A correct or missed finding, or none.
+    """
+
+    if turn.called_tool is not None or _OFFER_MESSAGE.search(turn.reply_text) is None:
+        return None
+    if caller_wants_to_book_now(turn, earlier_turns):
+        return _finding(turn, TurnVerdict.MISSED_TOOL, "get_availability", "The caller wanted to book now, and the reply only offered a message.")
+    if caller_cannot_or_will_not_book(turn, earlier_turns) or caller_asks_for_callback(turn.caller_text):
+        return _finding(turn, TurnVerdict.CORRECT_TOOL, "", "The reply offered to take a message, which moves the call forward.")
+    return None
+
+
+def caller_wants_to_book_now(turn: CallTurnRecord, earlier_turns: tuple[CallTurnRecord, ...]) -> bool:
+    """Return True when the caller clearly wants to book now.
+
+    Args:
+        turn: One finished receptionist turn.
+        earlier_turns: Earlier turns present on the record.
+
+    Returns:
+        True when the caller asked to book and did not ask for a callback instead.
+    """
+
+    texts = " ".join(item.caller_text for item in earlier_turns + (turn,))
+    if caller_cannot_or_will_not_book(turn, earlier_turns) or caller_asks_for_callback(turn.caller_text):
+        return False
+    return _WANTS_BOOK_NOW.search(texts) is not None
+
+
+def caller_cannot_or_will_not_book(turn: CallTurnRecord, earlier_turns: tuple[CallTurnRecord, ...]) -> bool:
+    """Return True when the caller cannot or will not book.
+
+    Args:
+        turn: One finished receptionist turn.
+        earlier_turns: Earlier turns present on the record.
+
+    Returns:
+        True when a message offer is an appropriate next step.
+    """
+
+    texts = " ".join(item.caller_text for item in earlier_turns + (turn,))
+    return _CANNOT_BOOK.search(texts) is not None
 
 
 def _closed_state_tool_call(turn: CallTurnRecord) -> DeterministicTurnFinding | None:
@@ -911,7 +1099,9 @@ def _looks_like_service_request(turn: CallTurnRecord) -> bool:
 
     if turn.state.value not in {"UNDERSTAND", "TRIAGE", "COLLECT", "OFFER_TIMES"}:
         return False
-    if FactDesk().answer(turn.caller_text, CompanySettings()):
+    from northcrest_sales.receptionist.after_call.company_facts import asks_company_fee
+
+    if FactDesk().answer(turn.caller_text, CompanySettings()) or asks_company_fee(turn.caller_text):
         return False
     return len(str(turn.caller_text or "").split()) >= 4
 
@@ -940,7 +1130,9 @@ def _reply_moves_service_forward(
         return True
     if _asks_for_still_needed_detail(turn, earlier_turns) or _reply_asks_for_detail(turn.reply_text):
         return True
-    if reply_asks_for_callback_number(turn.reply_text) or _OFFER_MESSAGE.search(turn.reply_text):
+    if reply_asks_for_callback_number(turn.reply_text):
+        return True
+    if _OFFER_MESSAGE.search(turn.reply_text) and not caller_wants_to_book_now(turn, earlier_turns):
         return True
     if reply_promises_lookup(turn.reply_text):
         return True
