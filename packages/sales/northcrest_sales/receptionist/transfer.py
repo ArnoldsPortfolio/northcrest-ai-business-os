@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from northcrest_sales.receptionist.guards import TransferCue
+from northcrest_sales.receptionist.guards import TransferCue, phrase_is_affirmed
+from northcrest_sales.receptionist.ordinary import diagnosis_question, ordinary_turn, settings_question
 
 JUDGMENT_PHRASES = (
     "price quote",
@@ -33,6 +34,8 @@ JUDGMENT_PHRASES = (
     "diagnosis",
     "what's wrong with",
     "what is wrong with",
+    "what's wrong",
+    "what is wrong",
 )
 
 HOLD_LINE = "I'll connect you with someone who can help. Please hold."
@@ -116,6 +119,8 @@ class TransferControl:
             return "two failed attempts to understand"
         if self.tool_failures >= MAX_TOOL_FAILURES:
             return "repeated tool failures"
+        if diagnosis_question(heard):
+            return "needs a person for diagnosis"
         topic = self._judgment_topic(heard)
         if topic:
             return topic
@@ -254,12 +259,14 @@ class TransferControl:
         low = text.lower()
         if self._published_fee and self._published_fee.lower() in low:
             return ""
+        if settings_question(text, self._published_fee) or ordinary_turn(text, self._published_fee):
+            return ""
         if any(phrase in low for phrase in ("visit fee", "charge for a visit", "how much is a visit")):
             return ""
         if any(phrase in low for phrase in ("how much", "what do you charge")) and "visit" in low:
             return ""
         for phrase in JUDGMENT_PHRASES:
-            if phrase in low:
+            if phrase_is_affirmed(text, phrase):
                 return f"needs a person for {phrase}"
         return ""
 

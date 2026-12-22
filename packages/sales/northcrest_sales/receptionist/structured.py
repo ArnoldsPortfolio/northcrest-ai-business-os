@@ -49,16 +49,17 @@ REPLY_FIELDS = (
 STRUCTURED_INSTRUCTION = (
     "Return one JSON object and nothing else. "
     "person_reason is one of none, person, price_quote, complaint, billing, refund, warranty, "
-    "job_status, diagnosis. none means no person is needed. "
-    "Use none for an ordinary visit, a booking change, the visit fee, a callback, or a note. "
-    "A quote is the price of a specific repair or installation. "
-    "diagnosis is when the caller asks why something is happening or what is wrong. "
+    "job_status, diagnosis, and person_summary is a short summary. "
+    "none means no person is needed. Code reads yes or no from that reason. "
+    "Use none for ordinary turns: asking a technician, plumber, or someone to come out; "
+    "booking, moving, or cancelling a visit; the visit or service-call fee, payment methods, "
+    "financing, licensing, or insurance; a callback or leaving a note; and saying what they "
+    "are not calling about. A quote is the price of a specific repair or installation. "
+    "Use diagnosis when the caller asks why something is happening or what is wrong. "
     "Describing a problem while asking for a visit is none. "
-    "person_summary is a short summary, or empty. "
     "spoken is the only text the caller may hear. "
     "visit is wants_visit, refuses, callback_only, quote_only, cancels, or none. "
     "A plain problem description is none, not quote_only. "
-    "A surname is not a quote request. Correcting a callback number is not callback_only. "
     "For each fact the caller just said, copy the caller's exact words into the matching quote field. "
     "Leave a fact and its quote empty when the caller did not say it. "
     "trade is hvac, plumbing, electrical, roofing, pest, or empty."
@@ -151,6 +152,7 @@ class StructuredReply:
     person_summary: str = ""
     fields: dict[str, str] = field(default_factory=dict)
     message: str = ""
+    label_valid: bool = True
 
     @property
     def needs_person(self) -> bool:
@@ -188,18 +190,22 @@ def parse_reply(raw: str) -> StructuredReply:
         return StructuredReply(False, message=OPERATOR_MESSAGES["structured_invalid"])
     reason = str(payload.get("person_reason") or "")
     visit = str(payload.get("visit") or "")
-    if reason not in PERSON_REASONS or visit not in VISIT_INTENTS:
+    if visit not in VISIT_INTENTS:
         _LOG.info("receptionist structured structured_invalid %s", OPERATOR_MESSAGES["structured_invalid"])
         return StructuredReply(False, message=OPERATOR_MESSAGES["structured_invalid"])
     fields = {name: str(payload.get(name) or "") for name in REPLY_FIELDS}
+    label_valid = reason in PERSON_REASONS
+    if not label_valid:
+        _LOG.info("receptionist structured structured_label_invalid The person label was missing or invalid and was ignored.")
     _LOG.info("receptionist structured structured_accepted %s", OPERATOR_MESSAGES["structured_accepted"])
     return StructuredReply(
         True,
         spoken=fields["spoken"],
-        person_reason=reason,
+        person_reason=reason if label_valid else "none",
         person_summary=fields["person_summary"],
         fields=fields,
         message=OPERATOR_MESSAGES["structured_accepted"],
+        label_valid=label_valid,
     )
 
 

@@ -243,3 +243,95 @@ def test_confirmation_is_spoken_by_code_only_after_a_booking() -> None:
     assert spoken[-1].text.startswith("Your visit is booked for")
     claim = ReceptionistTurn(PathLlm()).run(_session(), "hello")
     assert "confirmed" not in claim.text.lower()
+
+
+def test_label_and_booking_intent_share_one_reply() -> None:
+    session = _session()
+    session.hear("hello")
+    session.hear("The AC is not cooling. I am in 89101.")
+
+    class OneReply:
+        def stream_turn(self, request):
+            from northcrest_ports.voice_cascade import LlmEvent
+
+            yield LlmEvent(
+                kind="text",
+                text=encode_reply(
+                    "I can look up a time.",
+                    person_reason="none",
+                    visit="wants_visit",
+                    visit_quote="come out",
+                    trade="hvac",
+                    trade_quote="AC",
+                ),
+            )
+            yield LlmEvent(kind="done")
+
+    spoken = ReceptionistTurn(OneReply()).run(session, "Please come out and look at the AC.")
+    assert spoken.label_valid is True
+    assert spoken.label_needs_person is False
+    assert session.wants_booking is True
+    assert "person_reason" not in spoken.text
+    assert "I can look up a time." in spoken.text
+
+
+def test_invalid_label_still_keeps_valid_facts() -> None:
+    session = _session()
+    session.hear("hello")
+
+    class BadLabel:
+        def stream_turn(self, request):
+            from northcrest_ports.voice_cascade import LlmEvent
+
+            yield LlmEvent(
+                kind="text",
+                text=encode_reply("Thanks, I have the name.", person_reason="nope", name="Riley Chen", name_quote="Riley Chen"),
+            )
+            yield LlmEvent(kind="done")
+
+    spoken = ReceptionistTurn(BadLabel()).run(session, "This is Riley Chen.")
+    assert spoken.label_valid is False
+    assert session.slots.get("caller_name") == "Riley Chen"
+    assert spoken.text == "Thanks, I have the name."
+    assert session.machine.state.value != "TRANSFER"
+
+
+def test_cutoff_json_speaks_only_clean_speech() -> None:
+    session = _session()
+    session.hear("hello")
+    raw = encode_reply("We can help with that.", person_reason="none", name="Riley Chen", name_quote="Riley Chen")
+    cut = raw[: raw.index("We can help") + len("We can")]
+
+    class Cutoff:
+        def stream_turn(self, request):
+            from northcrest_ports.voice_cascade import LlmEvent
+
+            yield LlmEvent(kind="text", text=cut)
+            yield LlmEvent(kind="done")
+
+    spoken = ReceptionistTurn(Cutoff()).run(session, "The heater is cold.")
+    assert "person_reason" not in spoken.text
+    assert "name_quote" not in spoken.text
+    assert "{" not in spoken.text
+    assert spoken.label_valid is False
+
+
+def test_emergency_with_booking_facts_does_not_book() -> None:
+    booking = FakeBooking(enabled=True)
+    session = CallSession(
+        TENANT,
+        company_name="Desert Peak HVAC",
+        booking_enabled=True,
+        settings=SETTINGS,
+        availability=FakeAvailability(),
+        booking=booking,
+        transfer_port=FakeTransfer(),
+    )
+    session.hear("hello")
+    session.hear("The AC is not cooling. I want to book. I am in 89101.")
+    session.slots.apply({"caller_name": "Riley Chen"})
+    spoken = ReceptionistTurn(PathLlm()).run(session, "I smell gas and I still want the Tuesday visit.")
+    assert spoken.code_only == "emergency"
+    assert booking.booked == []
+    assert session.llm_tools() == ()
+    assert "person_reason" not in spoken.text

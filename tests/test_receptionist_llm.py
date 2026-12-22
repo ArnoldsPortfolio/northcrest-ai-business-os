@@ -208,6 +208,7 @@ def test_turn_sends_only_current_state_and_one_follow_up() -> None:
     assert len(llm.requests) == 2
     assert llm.requests[0].instructions.startswith(session.machine.spec().instructions)
     assert "person_reason" in llm.requests[0].instructions
+    assert "LABEL reason=" not in llm.requests[0].instructions
     assert llm.requests[0].response_schema is not None
     assert {tool.name for tool in llm.requests[0].tools} == {"get_availability", "transfer_to_human"}
     assert llm.requests[1].tool_calls[0].id == "c1"

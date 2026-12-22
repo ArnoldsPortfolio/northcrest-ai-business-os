@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from dataclasses import dataclass
 
 from northcrest_sales.receptionist.area import AreaLookup, ServiceAreaCheck, SettingsAreaLookup
@@ -19,6 +20,7 @@ from northcrest_sales.receptionist.guards import (
     NeverEmergency,
 )
 from northcrest_sales.receptionist.intent import booking_intent
+from northcrest_sales.receptionist.label import LABEL_REASONS, PersonLabel
 from northcrest_sales.receptionist.offers import OfferGuard
 from northcrest_sales.receptionist.reported import AcceptedFacts
 from northcrest_sales.receptionist.slots import CallerSlots, SpeechFormatter
@@ -77,6 +79,7 @@ class CallSession:
         availability=None,
         booking=None,
         area_lookup: AreaLookup | None = None,
+        person_matcher=None,
     ) -> None:
         if not str(tenant_id or "").strip():
             raise ValueError("tenant_id must come from the verified call")
@@ -108,6 +111,17 @@ class CallSession:
         self.verifier_blocks = 0
         self.tools_called_this_turn: tuple[str, ...] = ()
         self.transfer_outcome = ""
+        self.person_label: PersonLabel | None = None
+        self.person_matcher = person_matcher
+        self.embedding_needs_person = False
+        self.embedding_strong = False
+        self.embedding_reason = ""
+        self.embedding_message = ""
+        self.embedding_applied = False
+        self.embedding_timed_out = False
+        self.embedding_failed = False
+        self._match_future = None
+        self._match_started = 0.0
         self.transfer_summary = ""
         self.urgent_callback = False
         self.needs_follow_up = False
@@ -266,6 +280,11 @@ class CallSession:
             in_area=self.in_area,
             wants_booking=self.wants_booking,
             person_reason=self.person_reason,
+            person_label=self.person_label,
+            embedding_needs_person=self.embedding_needs_person,
+            embedding_strong=self.embedding_strong,
+            embedding_reason=self.embedding_reason,
+            embedding_message=self.embedding_message,
         )
         decision = decide_receptionist_tool_call(request)
         if not decision.allowed:
@@ -438,11 +457,25 @@ class CallSession:
         if self.emergency_active:
             return ()
         allowed = tuple(tool.name for tool in tools_for(names, booking_enabled=self.booking_enabled))
-        if self.in_area is False or not self.wants_booking:
+        if self.in_area is False or not self.wants_booking or self._person_flagged():
             allowed = tuple(name for name in allowed if name not in BOOKING_TOOLS)
         if self.machine.state is CallState.CONFIRM and not self.offered_slot_ids:
             allowed = tuple(name for name in allowed if name != "book_appointment")
         return allowed
+
+    def _person_flagged(self) -> bool:
+        """Return whether this turn is already flagged for a person.
+
+        Args:
+            None.
+
+        Returns:
+            True when a valid label or a strong sentence match needs a person.
+        """
+        label = self.person_label
+        if label is not None and label.valid and label.needs_person:
+            return True
+        return bool(self.embedding_needs_person and self.embedding_strong)
 
     def _override(self, heard: str, out_of_scope: bool) -> TurnDecision | None:
         if heard and self._emergency.triggered(heard, self._classifier):
@@ -517,19 +550,84 @@ class CallSession:
             in_area=self.in_area,
             wants_booking=self.wants_booking,
             person_reason=self.person_reason,
+            person_label=self.person_label,
+            embedding_needs_person=self.embedding_needs_person,
+            embedding_strong=self.embedding_strong,
+            embedding_reason=self.embedding_reason,
+            embedding_message=self.embedding_message,
         )
 
-    def note_person_label(self, fields: dict | None) -> None:
+    def note_person_label(self, fields: dict | None, *, valid: bool) -> PersonLabel:
         """Store the person label from the structured reply.
 
         Args:
             fields: Parsed structured fields, or None.
+            valid: True when the structured reply itself was valid.
 
         Returns:
-            None. An unknown reason is stored as none.
+            The stored label. A missing or unknown reason is invalid and does
+            not transfer. Yes or no is derived from the reason.
         """
-        reason = str((fields or {}).get("person_reason") or "none")
-        self.person_reason = reason if reason else "none"
+        reason = str((fields or {}).get("person_reason") or "").strip()
+        summary = str((fields or {}).get("person_summary") or "").strip()
+        if not valid or reason not in LABEL_REASONS:
+            label = PersonLabel(False, "none", "", False, "The person label was missing or invalid and was ignored.")
+            self.person_label = label
+            self.person_reason = "none"
+            return label
+        label = PersonLabel(reason != "none", reason, summary, True, "The person label was read and was not spoken.")
+        self.person_label = label
+        self.person_reason = reason
+        return label
+
+    def start_person_match(self, sentence: str) -> None:
+        """Start the caller-sentence match without waiting.
+
+        Args:
+            sentence: The caller sentence.
+
+        Returns:
+            None. A missing matcher leaves the turn on labels and code rules.
+        """
+        self.embedding_needs_person = False
+        self.embedding_strong = False
+        self.embedding_reason = ""
+        self.embedding_message = ""
+        self.embedding_applied = False
+        self.embedding_timed_out = False
+        self.embedding_failed = False
+        self._match_future = None
+        if self.person_matcher is None:
+            return
+        self._match_started = time.perf_counter()
+        self._match_future = self.person_matcher.start(self.tenant_id, sentence)
+
+    def finish_person_match(self) -> None:
+        """Apply the match when the match itself finished within its time limit.
+
+        Args:
+            None.
+
+        Returns:
+            None. A timeout or error records an operator message and is ignored.
+            A match that finished within the limit is used even when Luna took longer.
+        """
+        if self._match_future is None or self.person_matcher is None:
+            return
+        result = self.person_matcher.finish(self._match_future, started=self._match_started)
+        self.embedding_message = result.message
+        self._match_future = None
+        self.embedding_timed_out = result.timed_out
+        self.embedding_failed = result.failed and not result.timed_out
+        if result.timed_out or result.failed:
+            _LOG.info("receptionist verifier embedding_ignored %s", result.message)
+            return
+        self.embedding_applied = True
+        if not result.needs_person:
+            return
+        self.embedding_needs_person = True
+        self.embedding_strong = result.strong
+        self.embedding_reason = result.reason
 
     def _advance(
         self,

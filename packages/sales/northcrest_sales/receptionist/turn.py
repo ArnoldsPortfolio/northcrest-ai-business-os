@@ -2,21 +2,25 @@
 
 from __future__ import annotations
 
+import logging
 import time
 from dataclasses import dataclass, field
 
 from northcrest_ports.voice_cascade import LlmEvent, LlmMessage, LlmPort, LlmToolCall, LlmTurnRequest
 
 from northcrest_sales.receptionist.extract import apply_speech
+from northcrest_sales.receptionist.label import PersonLabel
+from northcrest_sales.receptionist.ordinary import asks_for_person, ordinary_turn
 from northcrest_sales.receptionist.repeat import collapse_repeat
 from northcrest_sales.receptionist.reported import accept_reported_facts, facts_from_reply
 from northcrest_sales.receptionist.session import CallSession
 from northcrest_sales.receptionist.stream import SentenceStream
-from northcrest_sales.receptionist.structured import STRUCTURED_INSTRUCTION, SpokenFieldStream, reply_schema
+from northcrest_sales.receptionist.structured import STRUCTURED_INSTRUCTION, SpokenFieldStream, StructuredReply, reply_schema
 from northcrest_sales.receptionist.transfer import CALLBACK_LINE, EMERGENCY_FOLLOW_UP_LINE, FOLLOW_UP_LINE, HOLD_LINE
 from northcrest_sales.receptionist.verifier import DecisionKind, VerifierDecision
 
 MAX_MODEL_CALLS = 2
+_LOG = logging.getLogger("northcrest.receptionist.label")
 
 
 @dataclass
@@ -50,17 +54,22 @@ class SpokenTurn:
     doubled: bool = False
     handed_sentences: tuple[str, ...] = ()
     structured: dict = field(default_factory=dict)
+    label_valid: bool = False
+    label_needs_person: bool = False
+    label_spoken: bool = False
 
 
 class ReceptionistTurn:
     """Sends only the current state's instructions and tools."""
 
-    def __init__(self, llm: LlmPort) -> None:
+    def __init__(self, llm: LlmPort, *, ask_label: bool = True) -> None:
         self._llm = llm
+        self._ask_label = ask_label
 
     def run(self, session: CallSession, caller_text: str, history: list[LlmMessage] | None = None) -> SpokenTurn:
         started = time.perf_counter()
         session.tools_called_this_turn = ()
+        session.person_label = None
         apply_speech(session.slots, caller_text)
         # hear() sets in_area from this session's tenant ZIP check and wants_booking
         # from the caller utterance. Unknown stays unknown. The model does not set these.
@@ -87,7 +96,9 @@ class ReceptionistTurn:
         if needed.kind is DecisionKind.REQUIRE and needed.action == "take_message":
             return _take_required_message(session, needed)
         request = self._request(session, caller_text, history or [], (), ())
-        first = self._stream(request, started)
+        session.start_person_match(caller_text)
+        first = self._stream(request, started, session)
+        session.finish_person_match()
         return self._finish_model_turn(session, caller_text, history or [], first, started)
 
     def _finish_model_turn(
@@ -98,7 +109,7 @@ class ReceptionistTurn:
         first: SpokenTurn,
         started: float,
     ) -> SpokenTurn:
-        """Apply same-call facts, then finish a tool call or a spoken reply.
+        """Apply the label and facts, then finish a tool call or a spoken reply.
 
         Args:
             session: The current call.
@@ -108,8 +119,11 @@ class ReceptionistTurn:
             started: Turn start time.
 
         Returns:
-            The spoken turn after facts, tool, or reply checks.
+            The spoken turn after the label, facts, tool, or reply checks.
         """
+        labelled = self._after_label(session, caller_text, first)
+        if labelled is not None:
+            return labelled
         asked = self._apply_model_facts(session, caller_text, first)
         if first.tool_name:
             spoken = self._after_tool(session, caller_text, history, first, started)
@@ -140,7 +154,7 @@ class ReceptionistTurn:
             plan = session.begin_transfer("repeated tool failures", session.human_summary())
             return SpokenTurn(text=plan.speak, raw_text=plan.speak, code_only="transfer", tool_result=plan.tool_result())
         follow = self._request(session, caller_text, history, (result,), (call,))
-        spoken = self._stream(follow, started)
+        spoken = self._stream(follow, started, session)
         spoken.tool_name = first.tool_name
         spoken.tool_call_id = call.id
         spoken.tool_arguments = first.tool_arguments
@@ -174,7 +188,7 @@ class ReceptionistTurn:
             response_schema=reply_schema(),
         )
 
-    def _stream(self, request: LlmTurnRequest, turn_started: float) -> SpokenTurn:
+    def _stream(self, request: LlmTurnRequest, turn_started: float, session: CallSession) -> SpokenTurn:
         call_started = time.perf_counter()
         raw = ""
         tool_name = ""
@@ -210,9 +224,13 @@ class ReceptionistTurn:
             collapsed = ""
             spoken_text = ""
             handed = ()
+        label = self._record_label(session, structured, parsed)
         return SpokenTurn(
             text=collapsed or spoken_text,
             raw_text=raw.strip(),
+            label_valid=label.valid,
+            label_needs_person=label.needs_person if label.valid else False,
+            label_spoken=_label_was_spoken(spoken_text),
             tool_name=tool_name,
             tool_call_id=tool_call_id,
             tool_arguments=tool_arguments,
@@ -222,21 +240,73 @@ class ReceptionistTurn:
             structured=structured,
         )
 
+    def _record_label(self, session: CallSession, structured: dict, parsed: StructuredReply) -> PersonLabel:
+        """Store the label from one structured reply.
+
+        Args:
+            session: The current call.
+            structured: Parsed fields, or an empty dict.
+            parsed: The structured reply, including whether the label is valid.
+
+        Returns:
+            The stored label. When this arm does not ask for a label, the label
+            is invalid and is not stored.
+        """
+        if not self._ask_label:
+            return PersonLabel(False, "none", "", False, "The person label was not requested.")
+        label = session.note_person_label(structured, valid=parsed.valid and parsed.label_valid)
+        _note_label(label)
+        return label
+
     def _apply_model_facts(self, session: CallSession, caller_text: str, spoken: SpokenTurn) -> str:
         """Apply validated facts from the same model call.
 
         Args:
             session: The current call.
             caller_text: The latest caller utterance.
-            spoken: The model turn, including any unspoken FACTS line.
+            spoken: The model turn, including the structured reply.
 
         Returns:
             An ask line when the reported time matches more than one offered slot.
             Empty when no ask is needed. Missing facts leave the pattern first pass in place.
         """
         accepted = accept_reported_facts(facts_from_reply(spoken.structured), caller_text, session.last_availability)
-        session.note_person_label(spoken.structured)
         return session.apply_accepted_facts(accepted, caller_text)
+
+    def _after_label(self, session: CallSession, caller_text: str, spoken: SpokenTurn) -> SpokenTurn | None:
+        """Apply a valid person label after the same model call.
+
+        Args:
+            session: The current call.
+            caller_text: The latest caller utterance.
+            spoken: The model turn, including the unspoken label fields.
+
+        Returns:
+            A transfer or message turn when the label requires a person.
+            None when the label is missing, malformed, or does not need a person.
+        """
+        if not self._ask_label:
+            return None
+        label = session.person_label
+        if label is None:
+            return None
+        if label.valid and label.needs_person and ordinary_turn(caller_text, session.published_fee) and not asks_for_person(caller_text):
+            _LOG.info("receptionist label The person label was ignored because the caller asked for a visit, a settings fact, or a message.")
+            return None
+        if not label.valid or not label.needs_person:
+            return None
+        checked = session.verify_no_tool(caller_text)
+        if checked.kind is DecisionKind.REQUIRE and checked.action == "transfer_to_human":
+            started = _start_required_transfer(session, checked)
+            started.timing = spoken.timing
+            started.label_valid = True
+            started.label_needs_person = True
+            return started
+        if checked.kind is DecisionKind.REQUIRE and checked.action == "take_message":
+            taken = _take_required_message(session, checked)
+            taken.timing = spoken.timing
+            return taken
+        return None
 
     def _after_reply(self, session: CallSession, caller_text: str, spoken: SpokenTurn) -> SpokenTurn:
         """Check a spoken reply for a promised transfer or an unsupported claim.
@@ -506,3 +576,30 @@ def _mark_call(timing: CallTiming, started: float, text: str) -> None:
 
 def _has_sentence(text: str) -> bool:
     return any(mark in text for mark in ".?!")
+
+
+def _label_was_spoken(spoken_text: str) -> bool:
+    """Return whether spoken text contains label fields.
+
+    Args:
+        spoken_text: The decoded spoken field.
+
+    Returns:
+        True when the caller would hear a label field name or a LABEL marker.
+    """
+    lowered = spoken_text.lower()
+    return "person_reason" in lowered or "label reason=" in lowered
+
+
+def _note_label(label: PersonLabel) -> None:
+    """Log a missing or malformed label so a silent miss cannot hide.
+
+    Args:
+        label: The parsed person label.
+
+    Returns:
+        None. A valid label is not logged here.
+    """
+    if label.valid:
+        return
+    _LOG.info("receptionist label %s", label.message)

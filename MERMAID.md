@@ -724,6 +724,10 @@ flowchart TD
   turn["packages/sales/northcrest_sales/receptionist/turn.py ReceptionistTurn"] --> session
   turn --> verifier
   turn --> reported["packages/sales/northcrest_sales/receptionist/reported.py"]
+  turn --> label["packages/sales/northcrest_sales/receptionist/label.py"]
+  turn --> ordinary["packages/sales/northcrest_sales/receptionist/ordinary.py"]
+  verifier --> label
+  verifier --> ordinary
   hooks["POST /v1/webhooks/signalwire/voice/core-transfer/*"] --> routes["apps/api/northcrest_api/core_transfer_routes.py"]
   routes --> live
 ```

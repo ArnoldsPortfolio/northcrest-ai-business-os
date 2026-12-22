@@ -22,6 +22,10 @@ The owner approved deterministic code for this check, not a second model.
 - `ClaimGuard` still blocks an invented price, arrival, booking, or service-area claim. It now also blocks a saved-detail or transfer claim that no tool result supports.
 - The session logs only the reason code. Booking stays off by default. Live Gather calls stay unchanged.
 
+## Person label
+
+A later change asks the receptionist model for an unspoken `LABEL` line on the same turn. The verifier may require a transfer from the code rules, the model tool call, or a valid label. Embeddings stay in the benchmark only.
+
 ## Consequences
 
 - The check adds tens of microseconds per tool call, far below a model round trip. It allocates only the small request and decision objects for that call.
