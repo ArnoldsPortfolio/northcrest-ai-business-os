@@ -15,7 +15,7 @@ _VISIT = re.compile(
 )
 _BOOKING = re.compile(
     r"\b(book|booking|schedule|reschedule|cancel)\b|"
-    r"\b(move|change) (?:the |my )?(?:visit|appointment)\b",
+    r"\b(move|moving|change|changing|push) (?:the |my )?(?:\w+\s+){0,3}(?:visit|appointment|service|booking)\b",
     re.I,
 )
 _SETTINGS = re.compile(

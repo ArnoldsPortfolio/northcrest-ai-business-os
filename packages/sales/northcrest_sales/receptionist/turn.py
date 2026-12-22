@@ -14,6 +14,7 @@ from northcrest_sales.receptionist.ordinary import asks_for_person, ordinary_tur
 from northcrest_sales.receptionist.repeat import collapse_repeat
 from northcrest_sales.receptionist.reported import accept_reported_facts, facts_from_reply
 from northcrest_sales.receptionist.session import CallSession
+from northcrest_sales.receptionist.state_machine import CallState
 from northcrest_sales.receptionist.stream import SentenceStream
 from northcrest_sales.receptionist.structured import SAFE_REPLY, STRUCTURED_INSTRUCTION, SpokenFieldStream, StructuredReply, reply_schema
 from northcrest_sales.receptionist.transfer import CALLBACK_LINE, EMERGENCY_FOLLOW_UP_LINE, FOLLOW_UP_LINE, HOLD_LINE
@@ -96,6 +97,7 @@ class ReceptionistTurn:
             return _start_required_transfer(session, needed)
         if needed.kind is DecisionKind.REQUIRE and needed.action == "take_message":
             return _take_required_message(session, needed)
+        session.lookup_openings_if_ready()
         request = self._request(session, caller_text, history or [], (), ())
         session.start_person_match(caller_text)
         first = self._stream(request, started, session)
@@ -129,6 +131,7 @@ class ReceptionistTurn:
         if asked:
             spoken.text = asked
         spoken = _code_confirmation(session, spoken)
+        spoken = _speak_stored_result(session, spoken)
         session.mark_readback(spoken.text)
         return _reask_unclear_yes(session, caller_text, spoken, readback_was_open)
 
@@ -217,7 +220,7 @@ class ReceptionistTurn:
         spec = session.machine.spec()
         messages = tuple(history) + (LlmMessage(role="user", content=caller_text),)
         return LlmTurnRequest(
-            instructions=f"{STRUCTURED_INSTRUCTION} {spec.instructions}",
+            instructions=f"{STRUCTURED_INSTRUCTION} {spec.instructions}{_openings_note(session)}",
             messages=messages,
             tools=session.llm_tools(),
             tool_results=tool_results,
@@ -423,8 +426,66 @@ def _code_confirmation(session: CallSession, spoken: SpokenTurn) -> SpokenTurn:
         line = f"Your visit is booked for {when}."
         spoken.text = line
         spoken.handed_sentences = (line,)
+        session.mark_visit_booked()
         return spoken
     return spoken
+
+
+def _speak_stored_result(session: CallSession, spoken: SpokenTurn) -> SpokenTurn:
+    """Speak the stored openings or read-back when the model reply is empty or failed.
+
+    Args:
+        session: The current call.
+        spoken: The model turn after a lookup or a reply.
+
+    Returns:
+        The same turn, or a truthful line built from the stored result.
+        A yes still counts only after this read-back is spoken.
+    """
+    text = str(spoken.text or "").strip()
+    failed = not text or text == SAFE_REPLY
+    if not failed and not _missed_openings(session, text):
+        return spoken
+    line = session.stored_openings_line()
+    if not line:
+        return spoken
+    spoken.text = line
+    spoken.handed_sentences = (line,)
+    return spoken
+
+
+def _missed_openings(session: CallSession, text: str) -> bool:
+    """Return whether the reply failed to offer the stored openings.
+
+    Args:
+        session: The current call.
+        text: The reply just produced.
+
+    Returns:
+        True when openings are stored, no slot is chosen, and the reply names none of them.
+    """
+    if session.machine.state is not CallState.OFFER_TIMES:
+        return False
+    if session.slots.filled("selected_slot_id") or not session.offered_slot_ids:
+        return False
+    spoken = [str(row.get("spoken") or "").lower() for row in list(session.last_availability.get("slots") or [])[:2]]
+    low = text.lower()
+    return not any(item and item in low for item in spoken)
+
+
+def _openings_note(session: CallSession) -> str:
+    """Return the stored openings for the model, after the static instructions.
+
+    Args:
+        session: The current call.
+
+    Returns:
+        A short note when openings are already stored. Empty otherwise.
+    """
+    line = session.stored_openings_line()
+    if not line or session.slots.filled("selected_slot_id"):
+        return ""
+    return f" Stored openings: {line}"
 
 
 def _blocked_turn(

@@ -72,8 +72,8 @@ def test_yes_then_changed_time_needs_a_new_yes() -> None:
         ],
     )
     assert booking.booked == ["slot-a"]
-    assert session.slots.get("selected_slot_id") == "slot-b"
-    assert session.slots.get("caller_confirmed") == ""
+    assert session.slots.get("selected_slot_id") == "slot-a"
+    assert session.transfer_port.messages
     assert spoken[-1].tool_name != "book_appointment" or booking.booked == ["slot-a"]
 
 

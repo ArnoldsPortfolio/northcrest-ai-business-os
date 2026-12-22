@@ -11,7 +11,7 @@ from northcrest_sales.receptionist.availability import fill_availability_argumen
 from northcrest_sales.receptionist.booking import fill_booking_arguments
 from northcrest_sales.receptionist.choice import match_offered_slot, offered_slot_id
 from northcrest_sales.receptionist.company import CompanySettings, FactDesk
-from northcrest_sales.receptionist.extract import apply_speech, trade_cue_is_weak, zip_update
+from northcrest_sales.receptionist.extract import apply_speech, trade_cue_is_weak, trade_from_text, zip_update
 from northcrest_sales.receptionist.fakes import FakeAvailability, FakeBooking, FakeTransfer
 from northcrest_sales.receptionist.guards import (
     ClaimGuard,
@@ -22,6 +22,7 @@ from northcrest_sales.receptionist.guards import (
 from northcrest_sales.receptionist.intent import booking_intent
 from northcrest_sales.receptionist.label import LABEL_REASONS, PersonLabel
 from northcrest_sales.receptionist.offers import OfferGuard
+from northcrest_sales.receptionist.ordinary import visit_request
 from northcrest_sales.receptionist.reported import AcceptedFacts
 from northcrest_sales.receptionist.slots import CallerSlots, SpeechFormatter
 from northcrest_sales.receptionist.state_machine import CallEvent, CallState, CallStateMachine
@@ -36,6 +37,7 @@ from northcrest_sales.receptionist.verifier import (
     caller_said_yes,
     decide_receptionist_tool_call,
 )
+from northcrest_sales.receptionist.when import preferred_date
 
 _LOG = logging.getLogger("northcrest.receptionist.verifier")
 _AREA_LOG = logging.getLogger("northcrest.receptionist.area")
@@ -143,6 +145,8 @@ class CallSession:
         self.pending_time_text = ""
         self.trade_from_quote = False
         self.trade_weak = False
+        self.visit_booked = False
+        self.job_type = ""
 
     def greeting(self) -> str:
         return GREETING_PLACEHOLDER.format(company=self.company_name)
@@ -192,6 +196,9 @@ class CallSession:
             return self._fact_decision(fact)
         self._note_confirmation(heard)
         self._note_slot_choice(heard)
+        booked = self._after_booked_visit(heard)
+        if booked is not None:
+            return booked
         self._advance(heard, service_issue, faq_done, resolved_area, resolved_booking)
         spoken = self._claims.speakable(reply, tool_results or [])
         spoken = self.offers.check(spoken, self.last_availability)
@@ -246,10 +253,7 @@ class CallSession:
         call = ProposedToolCall(name, arguments or {})
         decision = decide_receptionist_tool_call(self._verifier_request(call, heard_text))
         if name == "get_availability" and decision.allowed:
-            proposed = str((arguments or {}).get("job_type") or "")
-            if self.trade_weak and proposed and proposed != self.slots.get("trade"):
-                self.slots.correct("trade", proposed)
-                self.trade_weak = False
+            self._store_known_trade(str((arguments or {}).get("job_type") or ""))
         self.tools_called_this_turn = self.tools_called_this_turn + (name,)
         if not decision.allowed:
             _LOG.info("receptionist verifier %s %s", decision.reason_code, decision.message)
@@ -306,6 +310,7 @@ class CallSession:
             embedding_message=self.embedding_message,
             name_from_quote=self.name_from_quote or not self.slots.filled("caller_name"),
             trade_weak=self.trade_weak and not self.trade_from_quote,
+            visit_booked=self.visit_booked,
         )
         decision = decide_receptionist_tool_call(request)
         if not decision.allowed:
@@ -330,13 +335,12 @@ class CallSession:
                 address=str(args.get("address") or ""),
                 trade_weak=self.trade_weak and not self.trade_from_quote,
             )
-            if filled.allowed and filled.job_type and filled.job_type != self.slots.get("trade"):
-                self.slots.correct("trade", filled.job_type)
-                self.trade_weak = False
+            if filled.allowed:
+                self._store_known_trade(filled.job_type)
             result = self.availability.get_availability(
-                filled.job_type or str(args.get("job_type") or ""),
+                self.slots.get("trade") or filled.job_type or str(args.get("job_type") or ""),
                 filled.address or str(args.get("address") or ""),
-                str(args.get("earliest_date") or ""),
+                self._lookup_date(str(args.get("earliest_date") or "")),
             )
             self.last_availability = result
             self.offered_slot_ids = tuple(str(row.get("slot_id") or "") for row in list(result.get("slots") or [])[:2] if row.get("slot_id"))
@@ -353,6 +357,7 @@ class CallSession:
                 proposed_phone=str(args.get("callback_phone") or ""),
                 proposed_address=str(args.get("street_address") or ""),
                 proposed_problem=str(args.get("problem") or ""),
+                trade_weak=self.trade_weak and not self.trade_from_quote,
             )
             details = {
                 "caller_name": filled.caller_name or str(args.get("caller_name") or ""),
@@ -487,6 +492,8 @@ class CallSession:
             allowed = tuple(name for name in allowed if name not in BOOKING_TOOLS)
         if self.machine.state is CallState.CONFIRM and not self.offered_slot_ids:
             allowed = tuple(name for name in allowed if name != "book_appointment")
+        if self.visit_booked:
+            allowed = tuple(name for name in allowed if name != "book_appointment")
         return allowed
 
     def _person_flagged(self) -> bool:
@@ -553,6 +560,66 @@ class CallSession:
             self.confirmed_fingerprint = self.readback_fingerprint
             return
         self._clear_confirmation()
+
+    def mark_visit_booked(self) -> None:
+        """Close the call after a successful booking.
+
+        Args:
+            None.
+
+        Returns:
+            None. The same visit is not offered again.
+        """
+        self.visit_booked = True
+        if self.machine.state is CallState.CONFIRM:
+            self.machine.apply(CallEvent.CONFIRMED)
+        _INTENT_LOG.info("receptionist booking visit_booked The visit is booked and the call is closed.")
+
+    def lookup_openings_if_ready(self) -> dict:
+        """Run the availability lookup when offer-times details are already valid.
+
+        Args:
+            None.
+
+        Returns:
+            The stored availability result, or an empty dict when no lookup ran.
+            Code owns this lookup so the model does not have to call the tool first.
+        """
+        if self.machine.state is not CallState.OFFER_TIMES or self.offered_slot_ids:
+            return {}
+        if self.in_area is not True or not self.wants_booking or self._person_flagged():
+            return {}
+        if not self.slots.filled("trade") or not self.slots.filled("street_address"):
+            return {}
+        result = self.run_tool(
+            "get_availability",
+            {
+                "job_type": self.slots.get("trade"),
+                "address": self.slots.get("street_address"),
+                "earliest_date": self._lookup_date(""),
+            },
+        )
+        _INTENT_LOG.info("receptionist availability code_lookup Code looked up openings before the model reply.")
+        return result if isinstance(result, dict) else {}
+
+    def stored_openings_line(self) -> str:
+        """Build a truthful line from the stored availability result.
+
+        Args:
+            None.
+
+        Returns:
+            The offered openings, or the read-back when a slot is already chosen.
+            Empty when no openings are stored.
+        """
+        if self.slots.filled("selected_slot_id"):
+            return self._readback_line()
+        spoken = [str(row.get("spoken") or "") for row in list(self.last_availability.get("slots") or [])[:2] if row.get("spoken")]
+        if not spoken:
+            return ""
+        if len(spoken) == 1:
+            return f"I have {spoken[0]}. Does that work?"
+        return f"I have {spoken[0]} or {spoken[1]}. Which works better?"
 
     def mark_readback(self, spoken: str) -> None:
         """Open the booking read-back after the caller has heard the current details.
@@ -664,6 +731,7 @@ class CallSession:
             embedding_message=self.embedding_message,
             name_from_quote=self.name_from_quote or not self.slots.filled("caller_name"),
             trade_weak=self.trade_weak and not self.trade_from_quote,
+            visit_booked=self.visit_booked,
         )
 
     def note_person_label(self, fields: dict | None, *, valid: bool) -> PersonLabel:
@@ -794,7 +862,7 @@ class CallSession:
         if state is CallState.TRIAGE:
             self.machine.apply(CallEvent.IN_AREA if in_area else CallEvent.OUT_OF_AREA)
             return
-        if state is CallState.CLOSE and in_area is True:
+        if state is CallState.CLOSE and in_area is True and not self.visit_booked:
             self.machine.apply(CallEvent.IN_AREA)
             return
         if in_area is False and state in {CallState.COLLECT, CallState.OFFER_TIMES, CallState.CONFIRM}:
@@ -927,6 +995,122 @@ class CallSession:
             self.wants_booking = False
         _INTENT_LOG.info("receptionist intent %s %s", intent.status, intent.message)
         return self.wants_booking
+
+    def _store_known_trade(self, proposed: str) -> None:
+        """Store a model trade only when it is a known trade name.
+
+        Args:
+            proposed: The model job type. A free-text job type is kept separate.
+
+        Returns:
+            None. An unknown job type does not replace the stored trade.
+        """
+        self.job_type = str(proposed or "").strip()
+        known = _known_trade_name(proposed)
+        if not known:
+            _INTENT_LOG.info("receptionist trade job_type_kept The job type was not a known trade, so the stored trade stayed.")
+            return
+        if self.trade_weak and known != self.slots.get("trade"):
+            self.slots.correct("trade", known)
+            self.trade_weak = False
+            _INTENT_LOG.info("receptionist trade weak_trade_replaced A weak trade guess gave way to a known trade name.")
+
+    def _lookup_date(self, proposed: str) -> str:
+        """Choose the lookup date, preferring a day the caller named.
+
+        Args:
+            proposed: The date proposed by the model, if any.
+
+        Returns:
+            The caller date when one was named. Otherwise the proposed date.
+        """
+        named = preferred_date(tuple(self.caller_turns))
+        return named or str(proposed or "")
+
+    def _after_booked_visit(self, heard: str) -> TurnDecision | None:
+        """Keep a booked visit closed, or start a clearly new visit.
+
+        Args:
+            heard: The latest caller utterance.
+
+        Returns:
+            A message decision when the caller asks to change the booked visit.
+            None when the call may continue.
+        """
+        if not self.visit_booked or not heard:
+            return None
+        if _asks_to_change_visit(heard) or self._names_a_different_booked_time(heard):
+            saved = self.transfer_port.take_message("change booked visit", self.human_summary("change booked visit"), self.slots.get("callback_phone"))
+            line = "That visit is already booked. I can take a message, and I cannot change it on this call."
+            _INTENT_LOG.info("receptionist booking change_message A change to a booked visit was taken as a message.")
+            decision = self._decision(line)
+            return TurnDecision(
+                state=decision.state,
+                speak=line,
+                allowed_tools=(),
+                missing_slots=decision.missing_slots,
+                facts=True,
+                blocked_claim="" if saved.get("saved") else decision.blocked_claim,
+            )
+        if _asks_for_another_visit(heard):
+            self._reopen_for_new_visit(heard)
+            return None
+        return None
+
+    def _names_a_different_booked_time(self, heard: str) -> bool:
+        """Return whether the caller named a different time after the visit was booked.
+
+        Args:
+            heard: The latest caller utterance.
+
+        Returns:
+            True when the utterance names an offered time other than the booked slot.
+        """
+        chosen = offered_slot_id(heard, self.last_availability)
+        booked = self.slots.get("selected_slot_id")
+        return bool(chosen and booked and chosen != booked)
+
+    def _reopen_for_new_visit(self, heard: str) -> None:
+        """Start a new offer for a clearly requested second visit.
+
+        Args:
+            heard: The caller utterance that asked for another visit.
+
+        Returns:
+            None. The earlier booking stays recorded and is not offered again
+            until a new slot is chosen.
+        """
+        self.visit_booked = False
+        self.offered_slot_ids = ()
+        self.last_availability = {}
+        self.slots.values.pop("selected_slot_id", None)
+        self.slots.values.pop("appointment_time", None)
+        self._clear_confirmation()
+        self.readback_fingerprint = ""
+        trade = trade_from_text(heard)
+        if trade:
+            self.slots.correct("trade", trade)
+            self.slots.correct("problem_summary", heard[:180])
+        if self.machine.state is CallState.CLOSE and self.in_area is True:
+            self.machine.apply(CallEvent.IN_AREA)
+        self.wants_booking = True
+        self.booking_closed = False
+        _INTENT_LOG.info("receptionist booking new_visit A second visit was requested, so a new offer may start.")
+
+    def _readback_line(self) -> str:
+        """Build the booking read-back from the stored details.
+
+        Args:
+            None.
+
+        Returns:
+            One read-back sentence, or empty when the chosen time is missing.
+        """
+        when = self.slots.get("appointment_time")
+        if not when:
+            return ""
+        parts = [part for part in (self.slots.get("caller_name"), self.slots.get("callback_phone"), self.slots.get("street_address"), when) if part]
+        return f"{', '.join(parts)}. Does that sound right?"
 
     def _note_trade_strength(self, heard: str) -> None:
         """Remember whether the stored trade came from a weak word cue.
@@ -1173,6 +1357,52 @@ def _has_accepted_facts(facts: AcceptedFacts) -> bool:
     return bool(
         facts.name or facts.trade or facts.visit or facts.time_slot_id or facts.street or facts.zip_or_area or facts.problem or facts.phone or facts.ask_time
     )
+
+
+def _known_trade_name(value: str) -> str:
+    """Return a known trade name from a model job type.
+
+    Args:
+        value: The proposed job type or trade.
+
+    Returns:
+        hvac, plumbing, electrical, roofing, or pest. Empty when the text is
+        not a known trade.
+    """
+    folded = str(value or "").strip().lower()
+    if folded in {"hvac", "plumbing", "electrical", "roofing", "pest"}:
+        return folded
+    return trade_from_text(value)
+
+
+def _asks_to_change_visit(text: str) -> bool:
+    """Return whether the caller asked to change a visit already booked.
+
+    Args:
+        text: The caller utterance.
+
+    Returns:
+        True for a move, reschedule, or cancel request that is not a new visit.
+    """
+    low = str(text or "").lower()
+    if _asks_for_another_visit(text):
+        return False
+    return any(word in low for word in ("move", "moving", "reschedule", "change", "cancel", "push"))
+
+
+def _asks_for_another_visit(text: str) -> bool:
+    """Return whether the caller clearly asked for a second, different visit.
+
+    Args:
+        text: The caller utterance.
+
+    Returns:
+        True when the caller asks for another visit or names a new problem.
+    """
+    low = str(text or "").lower()
+    if any(phrase in low for phrase in ("another visit", "separate visit", "second visit", "also need")):
+        return True
+    return bool(trade_from_text(text)) and visit_request(text)
 
 
 def _asks_callback(text: str) -> bool:

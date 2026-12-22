@@ -39,6 +39,7 @@ RECOVERABLE_REASONS = frozenset(
         "contradictory_confirmation",
         "unoffered_slot",
         "ordinary_transfer_blocked",
+        "booking_already_done",
     }
 )
 
@@ -152,6 +153,8 @@ OPERATOR_MESSAGES: dict[str, str] = {
     "promised_transfer": "The reply promised a transfer that no tool call supports, so the next action is a transfer.",
     "unsupported_claim": "The reply claimed a booking or saved detail that no tool result supports.",
     "contradictory_confirmation": "The caller both refused and accepted, so one clear confirmation is required.",
+    "booking_already_done": "That visit is already booked, so the same booking is not offered again.",
+    "ordinary_transfer_blocked": "The caller asked for an ordinary visit, message, or booking change, so a transfer is not required.",
     "second_booking_same_turn": "A booking was already requested on this turn, so a second booking is blocked.",
     "transfer_unanswered": "The transfer was not answered, so the next action is a message.",
     "connected_without_answer": "The reply claimed the caller was connected without an answered transfer.",
@@ -209,6 +212,7 @@ class VerifierRequest:
     embedding_message: str = ""
     name_from_quote: bool = True
     trade_weak: bool = False
+    visit_booked: bool = False
 
 
 @dataclass(frozen=True)
@@ -345,6 +349,8 @@ def _decide_proposed_tool(request: VerifierRequest) -> VerifierDecision:
         return _required_transfer(request, needed)
     if call.name == "book_appointment" and "book_appointment" in request.tools_called:
         return _block("second_booking_same_turn")
+    if call.name == "book_appointment" and request.visit_booked:
+        return _require("take_message", "booking_already_done", "That visit is already booked. I can take a message if you need a change.")
     failed = _first_failed_check(request)
     if failed is not None:
         return _after_failed_check(request, failed)
@@ -410,6 +416,10 @@ def _wants_message_or_move(text: str) -> bool:
     Returns:
         True for a reschedule, cancel, callback, or message request.
     """
+    from northcrest_sales.receptionist.ordinary import visit_request
+
+    if visit_request(text):
+        return True
     low = str(text or "").lower()
     return any(word in low for word in ("appointment", "message", "call me", "call back", "callback"))
 
@@ -558,6 +568,7 @@ def _match_booking(request: VerifierRequest) -> VerifierDecision | None:
         proposed_phone=str(call.arguments.get("callback_phone") or ""),
         proposed_address=str(call.arguments.get("street_address") or ""),
         proposed_problem=str(call.arguments.get("problem") or ""),
+        trade_weak=request.trade_weak,
     )
     if filled.reason_code == "booking_missing_name":
         return _require("ask_caller_name", "missing_collected_slot", _ASK["caller_name"])
@@ -567,6 +578,8 @@ def _match_booking(request: VerifierRequest) -> VerifierDecision | None:
         return _require("ask_street_address", "missing_collected_slot", _ASK["street_address"])
     if filled.reason_code == "booking_missing_problem":
         return _require("ask_problem_summary", "missing_collected_slot", _ASK["problem_summary"])
+    if filled.reason_code == "booking_problem_mismatch":
+        return _block("booking_problem_mismatch")
     if not filled.allowed:
         return _require(_booking_ask(filled.reason_code), "slot_mismatch", _ASK.get(_booking_slot(filled.reason_code), "I still need one detail."))
     return None

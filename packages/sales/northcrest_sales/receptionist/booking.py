@@ -6,6 +6,7 @@ import logging
 from dataclasses import dataclass
 
 from northcrest_sales.receptionist.availability import address_contradicts, trade_contradicts
+from northcrest_sales.receptionist.extract import trade_from_text
 
 _LOG = logging.getLogger("northcrest.receptionist.booking")
 
@@ -57,6 +58,7 @@ def fill_booking_arguments(
     proposed_address: str,
     proposed_problem: str,
     name_from_quote: bool = True,
+    trade_weak: bool = False,
 ) -> BookingFill:
     """Fill booking arguments from the session after a contradiction check.
 
@@ -70,11 +72,14 @@ def fill_booking_arguments(
         proposed_phone: The callback number proposed by the model.
         proposed_address: The street address proposed by the model.
         proposed_problem: The problem proposed by the model.
+        name_from_quote: True when the stored name came from a caller quote.
+        trade_weak: True when the stored trade came only from a weak symptom cue.
 
     Returns:
         Allowed filled arguments, or a blocked result when the model names a
         different person, number, street, or trade. Extra ZIP, city, or a
         reworded problem does not contradict. Missing session details stay blocked.
+        A weak symptom cue does not block a known trade the model named.
     """
     session_name = str(caller_name or "").strip()
     session_phone = str(callback_phone or "").strip()
@@ -94,6 +99,7 @@ def fill_booking_arguments(
         proposed_address,
         proposed_problem,
         name_from_quote,
+        trade_weak,
     )
     if contradicted is not None:
         return contradicted
@@ -143,6 +149,7 @@ def _contradiction(
     proposed_address: str,
     proposed_problem: str,
     name_from_quote: bool = True,
+    trade_weak: bool = False,
 ) -> BookingFill | None:
     """Return a blocked fill when a proposed value names a different detail.
 
@@ -166,7 +173,7 @@ def _contradiction(
         return _logged_block("booking_phone_mismatch")
     if address_contradicts(street, proposed_address):
         return _logged_block("booking_address_mismatch")
-    if _problem_contradicts(trade, problem, proposed_problem):
+    if _problem_contradicts(trade, problem, proposed_problem, trade_weak):
         return _logged_block("booking_problem_mismatch")
     return None
 
@@ -209,22 +216,45 @@ def _phone_contradicts(session_phone: str, proposed: str) -> bool:
     return collected != heard
 
 
-def _problem_contradicts(trade: str, problem: str, proposed: str) -> bool:
+def _problem_contradicts(trade: str, problem: str, proposed: str, trade_weak: bool = False) -> bool:
     """Return whether the proposed problem names a different trade.
 
     Args:
         trade: The collected trade.
         problem: The collected problem summary.
         proposed: The model problem. Empty or a rewording does not contradict.
+        trade_weak: True when the stored trade came only from a weak symptom cue.
 
     Returns:
-        True only when the proposal clearly names another trade.
+        True only when the proposal clearly names another trade. A weak cue
+        does not contradict a known trade. An unknown job type is not a trade.
     """
     heard = str(proposed or "").strip()
     if not heard:
         return False
-    session_trade = str(trade or "").strip() or problem
+    session_trade = str(trade or "").strip()
+    if session_trade not in {"hvac", "plumbing", "electrical", "roofing", "pest"}:
+        session_trade = trade_from_text(problem) or session_trade
+    if not session_trade:
+        return False
+    if trade_weak and not trade_contradicts(session_trade, heard):
+        return False
+    if trade_weak and _known_trade(heard):
+        return False
     return trade_contradicts(session_trade, heard)
+
+
+def _known_trade(value: str) -> bool:
+    """Return whether the text names one closed trade.
+
+    Args:
+        value: A model job type or problem.
+
+    Returns:
+        True when the text maps to one known trade name.
+    """
+    folded = str(value or "").strip().lower()
+    return folded in {"hvac", "plumbing", "electrical", "roofing", "pest"} or bool(trade_from_text(value))
 
 
 def _folded(value: str) -> str:
