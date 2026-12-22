@@ -9,7 +9,7 @@ import time
 
 from northcrest_harness.embedding import OpenAIEmbedder
 
-from northcrest_sales.receptionist.person_embed import SentenceBank, choose_threshold
+from northcrest_sales.receptionist.person_embed import SentenceBank, choose_match_limits
 from northcrest_sales.receptionist.person_match import PersonMatcher, TenantSentenceBank
 from northcrest_sales.receptionist.person_sets import DEVELOPMENT, HELD_OUT, LabelledSentence
 from northcrest_sales.receptionist.session import CallSession
@@ -95,17 +95,19 @@ def _run_live(api_key: str, repeat: int) -> int:
 
     embedder = OpenAIEmbedder(api_key)
     bank = SentenceBank(embedder)
-    threshold = choose_threshold(bank, DEVELOPMENT)
-    print(f"threshold_from_development={threshold:.2f}")
+    threshold, margin, strong_margin = choose_match_limits(bank, DEVELOPMENT)
+    bank.margin = margin
+    bank.strong_margin = strong_margin
+    print(f"threshold_from_development={threshold:.2f} margin={margin:.2f} strong_margin={strong_margin:.2f}")
     llm = build_receptionist_llm(api_key, "gpt-5.6-luna")
     for set_name, rows in (("development", DEVELOPMENT), ("held_out", HELD_OUT)):
         print(f"set={set_name}")
         for arm in ("A", "B", "C", "D"):
-            _run_arm(arm, llm, embedder, bank, threshold, repeat, ReceptionistTurn, rows)
+            _run_arm(arm, llm, embedder, bank, threshold, margin, strong_margin, repeat, ReceptionistTurn, rows)
     return 0
 
 
-def _run_arm(arm: str, llm, embedder, bank: SentenceBank, threshold: float, repeat: int, turn_cls, rows) -> None:
+def _run_arm(arm: str, llm, embedder, bank: SentenceBank, threshold: float, margin: float, strong_margin: float, repeat: int, turn_cls, rows) -> None:
     """Run one comparison arm and print raw counts.
 
     Args:
@@ -139,7 +141,7 @@ def _run_arm(arm: str, llm, embedder, bank: SentenceBank, threshold: float, repe
     for _ in range(repeat):
         for row in rows:
             started = time.perf_counter()
-            result = _run_row(turn_cls, llm, embedder, row, threshold, use_label, use_embed)
+            result = _run_row(turn_cls, llm, embedder, row, threshold, margin, strong_margin, use_label, use_embed)
             if result is None:
                 errors += 1
                 continue
@@ -202,7 +204,7 @@ def _count_match(
     return applied, timeouts, errors, turns
 
 
-def _run_row(turn_cls, llm, embedder, row: LabelledSentence, threshold: float, use_label: bool, use_embed: bool):
+def _run_row(turn_cls, llm, embedder, row: LabelledSentence, threshold: float, margin: float, strong_margin: float, use_label: bool, use_embed: bool):
     """Run one labelled sentence, retrying a read timeout once.
 
     Args:
@@ -218,19 +220,19 @@ def _run_row(turn_cls, llm, embedder, row: LabelledSentence, threshold: float, u
         The session and spoken turn, or None after a second timeout.
     """
     try:
-        return _score_live_row(turn_cls, llm, embedder, row, threshold, use_label, use_embed)
+        return _score_live_row(turn_cls, llm, embedder, row, threshold, margin, strong_margin, use_label, use_embed)
     except Exception as exc:
         if not _is_timeout(exc):
             raise
     try:
-        return _score_live_row(turn_cls, llm, embedder, row, threshold, use_label, use_embed)
+        return _score_live_row(turn_cls, llm, embedder, row, threshold, margin, strong_margin, use_label, use_embed)
     except Exception as exc:
         if not _is_timeout(exc):
             raise
         return None
 
 
-def _score_live_row(turn_cls, llm, embedder, row: LabelledSentence, threshold: float, use_label: bool, use_embed: bool):
+def _score_live_row(turn_cls, llm, embedder, row: LabelledSentence, threshold: float, margin: float, strong_margin: float, use_label: bool, use_embed: bool):
     """Run one live sentence on a fresh call.
 
     Args:
@@ -245,7 +247,7 @@ def _score_live_row(turn_cls, llm, embedder, row: LabelledSentence, threshold: f
     Returns:
         The session and spoken turn.
     """
-    matcher = PersonMatcher(TenantSentenceBank(TENANT, embedder), threshold) if use_embed else None
+    matcher = PersonMatcher(TenantSentenceBank(TENANT, embedder), threshold, margin=margin, strong_margin=strong_margin) if use_embed else None
     session = CallSession(TENANT, published_fee="$89", person_matcher=matcher)
     session.hear("hello")
     spoken = turn_cls(llm, ask_label=use_label).run(session, row.text)

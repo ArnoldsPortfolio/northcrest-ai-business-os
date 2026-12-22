@@ -14,7 +14,10 @@ The owner decided to use both Luna's person label and phrase embeddings. The lab
 - The caller sentence match starts when the caller's turn ends, in parallel with Luna. The match records its own completion time.
 - The match is used when the match itself finished within the 0.4 second limit, even if Luna took longer. The decision is made before speech is returned and before a tool runs.
 - If the match is late or fails, the turn continues with the label and code rules and records an operator message.
-- Either the label or the embedding can flag a needed person. The deterministic verifier makes the final decision.
+- A transfer flag needs the closest needs-a-person example to beat the closest ordinary example by a margin chosen on the development set.
+- Ordinary examples cover a service-call fee, licensing, a callback, and a notice when the crew is nearby.
+- When the label says none and only a weak match says yes, the match alone does not transfer. A strong match still may. Either method can still flag, and the deterministic verifier decides.
+- Extra examples cover installation prices, diagnosis, complaints, and job status.
 - Examples are per company, with shared defaults. A bank refuses another tenant id.
 - Live Gather calls stay unchanged.
 

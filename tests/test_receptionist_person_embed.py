@@ -109,16 +109,35 @@ def test_either_label_or_embedding_can_require_a_transfer() -> None:
             tenant_id=TENANT,
             person_label=PersonLabel(False, "none", "", True, "ok"),
             embedding_needs_person=True,
+            embedding_strong=True,
+            embedding_reason="refund",
+        )
+    )
+    weak = decide_receptionist_tool_call(
+        VerifierRequest(
+            state=CallState.UNDERSTAND,
+            slots={},
+            caller_confirmed=False,
+            offered_slot_ids=(),
+            booking_enabled=False,
+            tool_failures=0,
+            block_turns=0,
+            heard_text="The AC is warm",
+            tenant_id=TENANT,
+            person_label=PersonLabel(False, "none", "", True, "ok"),
+            embedding_needs_person=True,
+            embedding_strong=False,
             embedding_reason="refund",
         )
     )
     assert label_only.kind is DecisionKind.REQUIRE
     assert embed_only.kind is DecisionKind.REQUIRE
     assert embed_only.reason_code == "embedding_needs_person"
+    assert weak.kind is DecisionKind.ALLOW
 
 
 def test_turn_transfers_when_embedding_flags_a_person_and_the_label_does_not() -> None:
-    llm = FakeReceptionistLlm(script=[[LlmEvent(kind="text", text="LABEL needs_person=no, reason=none, summary=\nI can help."), LlmEvent(kind="done")]])
+    llm = FakeReceptionistLlm(script=[[LlmEvent(kind="text", text="LABEL reason=none, summary=\nI can help."), LlmEvent(kind="done")]])
     session = CallSession(TENANT, person_matcher=_matcher())
     session.hear("hello")
     spoken = ReceptionistTurn(llm).run(session, "I want my money back.")
@@ -131,7 +150,7 @@ def test_turn_loop_uses_a_fast_match_when_the_reply_takes_over_half_a_second() -
         delay_s=0.55,
         script=[
             [
-                LlmEvent(kind="text", text="LABEL needs_person=no, reason=none, summary=\nI can help."),
+                LlmEvent(kind="text", text="LABEL reason=none, summary=\nI can help."),
                 LlmEvent(kind="done"),
             ]
         ],
@@ -141,4 +160,17 @@ def test_turn_loop_uses_a_fast_match_when_the_reply_takes_over_half_a_second() -
     spoken = ReceptionistTurn(llm).run(session, "I want my money back.")
     assert session.embedding_applied is True
     assert spoken.code_only == "transfer" or session.machine.state is CallState.TRANSFER
-    assert "needs_person" not in spoken.text
+    assert "reason=" not in spoken.text
+
+
+def test_transfer_match_must_beat_the_closest_ordinary_example() -> None:
+    bank = TenantSentenceBank(
+        TENANT,
+        _WordEmbedder(),
+        PersonExamples({"refund": ("Please give back the money for that visit.",)}, ("Please book a visit for tomorrow morning.",)),
+    )
+    close = bank.guess(TENANT, "I want my money back.", 0.8, margin=0.2, strong_margin=0.5)
+    assert close.needs_person is True
+    assert close.margin >= 0.2
+    ordinary = bank.guess(TENANT, "Please book a visit for tomorrow morning.", 0.8, margin=0.2, strong_margin=0.5)
+    assert ordinary.needs_person is False

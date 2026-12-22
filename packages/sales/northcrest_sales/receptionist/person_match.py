@@ -53,6 +53,8 @@ class MatchResult:
     failed: bool = False
     timed_out: bool = False
     elapsed_s: float = 0.0
+    strong: bool = False
+    margin: float = 0.0
 
 
 DEFAULT_PERSON_EXAMPLES = PersonExamples(TRANSFER_EXAMPLES, NON_TRANSFER_EXAMPLES)
@@ -76,13 +78,22 @@ class TenantSentenceBank:
         self._bank = SentenceBank(embedder, chosen.transfer, chosen.ordinary)
         self._examples = chosen
 
-    def guess(self, tenant_id: str, sentence: str, threshold: float) -> EmbeddingGuess:
+    def guess(
+        self,
+        tenant_id: str,
+        sentence: str,
+        threshold: float,
+        margin: float = 0.0,
+        strong_margin: float = 0.05,
+    ) -> EmbeddingGuess:
         """Compare one caller sentence with this company's examples.
 
         Args:
             tenant_id: Must match the bank tenant.
             sentence: The caller sentence.
             threshold: Development-set threshold.
+            margin: How far a transfer score must beat the closest ordinary example.
+            strong_margin: Margin that counts as a strong match.
 
         Returns:
             The similarity guess.
@@ -92,23 +103,34 @@ class TenantSentenceBank:
         """
         if tenant_id != self.tenant_id:
             raise ValueError("example bank tenant mismatch")
-        return self._bank.guess(sentence, threshold)
+        return self._bank.guess(sentence, threshold, margin, strong_margin)
 
 
 class PersonMatcher:
     """Runs one caller embedding with a strict time limit."""
 
-    def __init__(self, bank: TenantSentenceBank, threshold: float, timeout_s: float = DEFAULT_EMBED_TIMEOUT_S) -> None:
+    def __init__(
+        self,
+        bank: TenantSentenceBank,
+        threshold: float,
+        timeout_s: float = DEFAULT_EMBED_TIMEOUT_S,
+        margin: float = 0.0,
+        strong_margin: float = 0.05,
+    ) -> None:
         """Store the company bank and limits.
 
         Args:
             bank: Precomputed vectors for this company.
             threshold: Threshold chosen on the development set.
             timeout_s: Strict wait limit in seconds.
+            margin: How far a transfer score must beat the closest ordinary example.
+            strong_margin: Margin that counts as a strong match.
         """
         self._bank = bank
         self._threshold = threshold
         self._timeout_s = timeout_s
+        self._margin = margin
+        self._strong_margin = strong_margin
 
     def start(self, tenant_id: str, sentence: str) -> Future:
         """Start the caller embedding without waiting.
@@ -120,7 +142,7 @@ class PersonMatcher:
         Returns:
             A future for the match.
         """
-        future = _POOL.submit(self._bank.guess, tenant_id, sentence, self._threshold)
+        future = _POOL.submit(self._bank.guess, tenant_id, sentence, self._threshold, self._margin, self._strong_margin)
         future.add_done_callback(_record_finish)
         return future
 
@@ -161,7 +183,18 @@ class PersonMatcher:
                 False,
                 elapsed,
             )
-        return MatchResult(guess.needs_person, guess.reason, guess.score, guess.message, False, False, False, elapsed)
+        return MatchResult(
+            guess.needs_person,
+            guess.reason,
+            guess.score,
+            guess.message,
+            False,
+            False,
+            False,
+            elapsed,
+            guess.strong,
+            guess.margin,
+        )
 
 
 def _record_finish(future: Future) -> None:

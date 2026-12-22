@@ -120,6 +120,7 @@ OPERATOR_MESSAGES: dict[str, str] = {
     "label_ordinary": "The person label was ignored because the caller asked for a visit, a settings fact, or a message.",
     "embedding_needs_person": "The sentence match says the caller needs a person, so the next action is a transfer.",
     "embedding_ignored": "The sentence match was late or failed and was ignored.",
+    "embedding_weak": "The sentence match was weak and the label said no person was needed, so the match was ignored.",
 }
 
 
@@ -160,6 +161,7 @@ class VerifierRequest:
     transfer_outcome: str = ""
     person_label: PersonLabel | None = None
     embedding_needs_person: bool = False
+    embedding_strong: bool = False
     embedding_reason: str = ""
     embedding_message: str = ""
 
@@ -352,7 +354,7 @@ def _decide_transfer(request: VerifierRequest) -> VerifierDecision:
     """
     if request.transfer_outcome == "unanswered":
         return _require_message(request)
-    required = _must_do_transfer(request) or _label_needs_person(request) or request.embedding_needs_person
+    required = _must_do_transfer(request) or _label_needs_person(request) or _embedding_needs_person(request)
     call = request.tool_call
     if call is None:
         return _block("invalid_request")
@@ -783,9 +785,27 @@ def _person_signal(request: VerifierRequest) -> str:
         return "must_do_transfer"
     if _label_needs_person(request):
         return "label_needs_person"
-    if request.embedding_needs_person:
+    if _embedding_needs_person(request):
         return "embedding_needs_person"
     return ""
+
+
+def _embedding_needs_person(request: VerifierRequest) -> bool:
+    """Return whether the sentence match may require a transfer.
+
+    Args:
+        request: The normalized request, including the label and match strength.
+
+    Returns:
+        True when the match says a person is needed. A weak match is ignored
+        when a valid label says none. A strong match may still flag.
+    """
+    if not request.embedding_needs_person:
+        return False
+    label = request.person_label
+    if label is not None and label.valid and label.reason == "none" and not request.embedding_strong:
+        return False
+    return True
 
 
 def _label_needs_person(request: VerifierRequest) -> bool:

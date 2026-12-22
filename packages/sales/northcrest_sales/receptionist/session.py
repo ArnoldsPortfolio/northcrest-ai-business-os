@@ -94,6 +94,7 @@ class CallSession:
         self.person_label: PersonLabel | None = None
         self.person_matcher = person_matcher
         self.embedding_needs_person = False
+        self.embedding_strong = False
         self.embedding_reason = ""
         self.embedding_message = ""
         self.embedding_applied = False
@@ -234,6 +235,7 @@ class CallSession:
             transfer_outcome=self.transfer_outcome,
             person_label=self.person_label,
             embedding_needs_person=self.embedding_needs_person,
+            embedding_strong=self.embedding_strong,
             embedding_reason=self.embedding_reason,
             embedding_message=self.embedding_message,
         )
@@ -380,6 +382,7 @@ class CallSession:
             transfer_outcome=self.transfer_outcome,
             person_label=self.person_label,
             embedding_needs_person=self.embedding_needs_person,
+            embedding_strong=self.embedding_strong,
             embedding_reason=self.embedding_reason,
             embedding_message=self.embedding_message,
         )
@@ -394,6 +397,7 @@ class CallSession:
             None. A missing matcher leaves the turn on labels and code rules.
         """
         self.embedding_needs_person = False
+        self.embedding_strong = False
         self.embedding_reason = ""
         self.embedding_message = ""
         self.embedding_applied = False
@@ -429,6 +433,7 @@ class CallSession:
         if not result.needs_person:
             return
         self.embedding_needs_person = True
+        self.embedding_strong = result.strong
         self.embedding_reason = result.reason
 
     def _advance(
