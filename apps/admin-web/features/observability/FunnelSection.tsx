@@ -20,8 +20,8 @@ export function FunnelSection({ funnel }: { funnel: FunnelBlock }) {
         ))}
       </ul>
       <p className="text-sm text-muted">
-        This month: {funnel.usage.tokens_month} AI tokens, {funnel.usage.emails_month} emails, {funnel.usage.sms_month} texts. Today:{" "}
-        {funnel.usage.tokens_today} tokens.
+        This month: {funnel.usage.tokens_month} AI tokens, {funnel.usage.emails_month} emails, {funnel.usage.sms_month} texts,{" "}
+        {funnel.usage.voice_minutes_month} voice minutes. Today: {funnel.usage.tokens_today} tokens.
       </p>
       <RecentSignups rows={funnel.recent_signups} />
       <UsageTable companies={funnel.usage.companies} />
@@ -58,7 +58,8 @@ function UsageTable({ companies }: { companies: FunnelBlock["usage"]["companies"
             <th className="py-1 pr-3 font-medium">Tokens today</th>
             <th className="py-1 pr-3 font-medium">Tokens month</th>
             <th className="py-1 pr-3 font-medium">Emails</th>
-            <th className="py-1 font-medium">Texts</th>
+            <th className="py-1 pr-3 font-medium">Texts</th>
+            <th className="py-1 font-medium">Voice minutes</th>
           </tr>
         </thead>
         <tbody>
@@ -75,8 +76,11 @@ function UsageTable({ companies }: { companies: FunnelBlock["usage"]["companies"
               <td className="py-1 pr-3">
                 {row.emails_month} / {capLabel(row.caps.monthly_email_limit)}
               </td>
-              <td className="py-1">
+              <td className="py-1 pr-3">
                 {row.sms_month} / {capLabel(row.caps.monthly_sms_limit)}
+              </td>
+              <td className="py-1">
+                {row.voice_minutes_month} / {capLabel(row.caps.monthly_voice_minute_limit)}
               </td>
             </tr>
           ))}

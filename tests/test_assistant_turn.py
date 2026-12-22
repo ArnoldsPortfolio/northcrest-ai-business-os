@@ -194,6 +194,45 @@ def test_text_and_voice_share_one_thread() -> None:
     raise AssertionError("another user read the conversation")
 
 
+def test_a_voice_turn_bills_one_minute_and_the_cap_stops_the_next() -> None:
+    from northcrest_assistant.live_turn import ScriptedTokens
+    from northcrest_core.pilot import MONTHLY_VOICE_MESSAGE, PilotCapExceeded
+
+    class Ledger:
+        def __init__(self) -> None:
+            self.minutes = 0
+            self.block = False
+
+        def require_tokens(self) -> None:
+            return
+
+        def require_voice(self) -> None:
+            if self.block:
+                raise PilotCapExceeded(MONTHLY_VOICE_MESSAGE)
+
+        def record_voice_minutes(self, minutes: int) -> None:
+            self.minutes += minutes
+
+    service, _, _ = _service(FixedFleet())
+    service._legacy_graph = False
+    service._tokens = ScriptedTokens(("Noted",))
+    service._hearing = _Hearing()
+    ledger = Ledger()
+    service._pilot = ledger
+    opened = service.open_thread("owner", "user-1", "text")
+    voice = service.voice_session("owner", "user-1", opened["id"], b"clip")
+    assert voice["available"] is True
+    assert ledger.minutes == 1
+    ledger.block = True
+    try:
+        service.voice_session("owner", "user-1", opened["id"], b"clip")
+    except PilotCapExceeded as exc:
+        assert str(exc) == MONTHLY_VOICE_MESSAGE
+        assert ledger.minutes == 1
+        return
+    raise AssertionError("a capped voice turn was allowed")
+
+
 def test_voice_without_a_key_does_not_invent_a_transcript() -> None:
     service, _, _ = _service(FixedFleet())
     service._legacy_graph = False

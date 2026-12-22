@@ -8,6 +8,7 @@ type Limits = {
   monthly_token_limit: number | null;
   monthly_email_limit: number | null;
   monthly_sms_limit: number | null;
+  monthly_voice_minute_limit: number | null;
 };
 
 type FeatureKey =
@@ -37,6 +38,7 @@ type CompanyQuota = {
     monthly_token_limit: number;
     monthly_email_limit: number;
     monthly_sms_limit: number;
+    monthly_voice_minute_limit: number;
   };
 };
 
@@ -46,6 +48,7 @@ const LABELS: { key: keyof Limits; label: string }[] = [
   { key: "monthly_token_limit", label: "Monthly AI tokens" },
   { key: "monthly_email_limit", label: "Monthly emails" },
   { key: "monthly_sms_limit", label: "Monthly texts" },
+  { key: "monthly_voice_minute_limit", label: "Monthly voice minutes" },
 ];
 const FEATURES: { key: FeatureKey; label: string }[] = [
   { key: "assistant", label: "Assistant" },
@@ -132,7 +135,8 @@ function QuotaCard({ row, onSaved }: { row: CompanyQuota; onSaved: () => void })
         <p className="font-medium">{row.name}</p>
         <p className="text-sm text-muted">
           Plan {planLabel(row.plan_tier)}. In force now: {row.effective.daily_token_limit} tokens a day, {row.effective.monthly_token_limit}{" "}
-          a month, {row.effective.monthly_email_limit} emails, {row.effective.monthly_sms_limit} texts.
+          a month, {row.effective.monthly_email_limit} emails, {row.effective.monthly_sms_limit} texts,{" "}
+          {row.effective.monthly_voice_minute_limit} voice minutes.
         </p>
       </div>
       <label className="block text-sm">
@@ -193,6 +197,7 @@ function asFields(overrides: Limits): Record<keyof Limits, string> {
     monthly_token_limit: overrides.monthly_token_limit == null ? "" : String(overrides.monthly_token_limit),
     monthly_email_limit: overrides.monthly_email_limit == null ? "" : String(overrides.monthly_email_limit),
     monthly_sms_limit: overrides.monthly_sms_limit == null ? "" : String(overrides.monthly_sms_limit),
+    monthly_voice_minute_limit: overrides.monthly_voice_minute_limit == null ? "" : String(overrides.monthly_voice_minute_limit),
   };
 }
 
@@ -202,6 +207,7 @@ function asPayload(fields: Record<keyof Limits, string>): Limits {
     monthly_token_limit: parseLimit(fields.monthly_token_limit),
     monthly_email_limit: parseLimit(fields.monthly_email_limit),
     monthly_sms_limit: parseLimit(fields.monthly_sms_limit),
+    monthly_voice_minute_limit: parseLimit(fields.monthly_voice_minute_limit),
   };
 }
 

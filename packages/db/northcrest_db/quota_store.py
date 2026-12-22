@@ -7,7 +7,7 @@ from psycopg.rows import dict_row
 
 from northcrest_db.entitlement_store import EntitlementRejected, PlatformEntitlementStore, _overrides
 
-_FIELDS = ("daily_token_limit", "monthly_token_limit", "monthly_email_limit", "monthly_sms_limit")
+_FIELDS = ("daily_token_limit", "monthly_token_limit", "monthly_email_limit", "monthly_sms_limit", "monthly_voice_minute_limit")
 
 
 class QuotaRejected(ValueError):
@@ -24,7 +24,7 @@ class TenantQuotaStore:
             rows = conn.execute(
                 """
                 SELECT t.id, t.name, t.slug,
-                       q.daily_token_limit, q.monthly_token_limit, q.monthly_email_limit, q.monthly_sms_limit,
+                       q.daily_token_limit, q.monthly_token_limit, q.monthly_email_limit, q.monthly_sms_limit, q.monthly_voice_minute_limit,
                        e.plan_tier, e.feature_overrides
                 FROM tenants t
                 LEFT JOIN tenant_quotas q ON q.tenant_id = t.id
@@ -43,16 +43,26 @@ class TenantQuotaStore:
                 raise LookupError("Not found")
             conn.execute(
                 """
-                INSERT INTO tenant_quotas (tenant_id, daily_token_limit, monthly_token_limit, monthly_email_limit, monthly_sms_limit, updated_at)
-                VALUES (%s::uuid, %s, %s, %s, %s, now())
+                INSERT INTO tenant_quotas (
+                  tenant_id, daily_token_limit, monthly_token_limit, monthly_email_limit, monthly_sms_limit, monthly_voice_minute_limit, updated_at
+                )
+                VALUES (%s::uuid, %s, %s, %s, %s, %s, now())
                 ON CONFLICT (tenant_id) DO UPDATE SET
                   daily_token_limit = EXCLUDED.daily_token_limit,
                   monthly_token_limit = EXCLUDED.monthly_token_limit,
                   monthly_email_limit = EXCLUDED.monthly_email_limit,
                   monthly_sms_limit = EXCLUDED.monthly_sms_limit,
+                  monthly_voice_minute_limit = EXCLUDED.monthly_voice_minute_limit,
                   updated_at = now()
                 """,
-                (tenant_id, cleaned["daily_token_limit"], cleaned["monthly_token_limit"], cleaned["monthly_email_limit"], cleaned["monthly_sms_limit"]),
+                (
+                    tenant_id,
+                    cleaned["daily_token_limit"],
+                    cleaned["monthly_token_limit"],
+                    cleaned["monthly_email_limit"],
+                    cleaned["monthly_sms_limit"],
+                    cleaned["monthly_voice_minute_limit"],
+                ),
             )
             conn.commit()
         try:

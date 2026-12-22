@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SAMPLE_FIXES, SAMPLE_SUGGESTIONS, decideFix, decideSuggestion } from "./proposals";
-import { advance, appendLine, beginTalk, canTalk, hangUp } from "./voice-session";
+import { advance, appendLine, beginTalk, canTalk, hangUp, refusedVoicePhase } from "./voice-session";
 
 describe("voice session", () => {
   it("lets every desk role start", () => {
@@ -22,6 +22,8 @@ describe("voice session", () => {
   it("stops at the cap before listening", () => {
     expect(beginTalk("dispatcher", true)).toBe("capped");
     expect(hangUp("capped")).toBe("capped");
+    expect(refusedVoicePhase(429, "You've reached this tier's voice minutes.")).toBe("capped");
+    expect(refusedVoicePhase(200, "Voice isn't available right now")).toBe("idle");
   });
 
   it("keeps a transcript and applies or dismisses a proposal", () => {

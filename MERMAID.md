@@ -97,6 +97,12 @@ flowchart TD
   tokens --> quotas["tenant_quotas override, else plan tier default"]
   mail["campaign, invite, mailbox reply, chat email"] --> emailCap["PilotUsage.claim_email"]
   sms["POST /v1/texting/threads/{id}/send"] --> smsCap["PilotUsage.claim_sms"]
+  phone["POST /v1/webhooks/signalwire/voice and /voice/status"] --> voiceSvc["packages/sales/northcrest_sales/voice.py VoiceService"]
+  deskVoice["POST /v1/assistant/threads/{id}/voice"] --> assistantVoice["packages/assistant/northcrest_assistant/service.py voice_session"]
+  voiceSvc --> voiceCap["packages/db/northcrest_db/pilot_usage.py require_voice and record_voice_minutes"]
+  assistantVoice --> voiceCap
+  voiceCap --> voiceRow["pilot_outbound_usage channel voice"]
+  voiceCap --> quotas
   admin["GET/PUT /v1/platform/quotas"] --> store["packages/db/northcrest_db/quota_store.py"]
   store --> quotas
 ```
@@ -518,6 +524,9 @@ flowchart TD
 | `apps/admin-web/features/settings/AutomationScheduleForm.tsx` | Settings form for briefings, reminders, and the send window |
 | `alembic/versions/0059_automation_schedule.py` | tenant_automation_settings, appointment_reminders, automation_tenants() |
 | `alembic/versions/0061_observability_logs.py` | observability_events, prune_observability_events, platform read policies |
+| `alembic/versions/0062_tenant_sms_onboarding.py` | tenant_sms_onboarding, app_sms_slug_taken |
+| `alembic/versions/0063_saas_subscription.py` | subscription_status and Stripe event ledger |
+| `alembic/versions/0064_voice_minute_caps.py` | voice channel on pilot_outbound_usage, monthly_voice_minute_limit on tenant_quotas |
 | `apps/api/northcrest_api/observability_routes.py` | Platform admin GET /v1/admin/observability |
 | `apps/admin-web/features/observability/ObservabilityScreen.tsx` | Platform admin /observability desk page |
 | `apps/worker/northcrest_worker/webhook_checks.py` | Records whether webhook env vars are set |

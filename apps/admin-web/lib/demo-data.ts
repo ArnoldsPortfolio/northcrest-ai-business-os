@@ -485,6 +485,7 @@ const observabilityFixture = {
       tokens_month: 0,
       emails_month: 0,
       sms_month: 0,
+      voice_minutes_month: 0,
       companies: [],
     },
   },

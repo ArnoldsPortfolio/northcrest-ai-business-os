@@ -1,10 +1,12 @@
 """Personal Assistant Agent application service. One method per desk action."""
 
 import logging
+import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
+from northcrest_core.voice_minutes import VoiceMinutes
 from northcrest_harness.errors import HarnessBlocked
 
 from northcrest_assistant import actions, calendar_intake, desk_intake, lead_intake
@@ -416,13 +418,16 @@ class AssistantService:
     def voice_session(self, role: str, user_id: str, thread_id: str, audio: bytes) -> dict:
         self._require(role)
         self._require_thread(user_id, thread_id)
+        self._require_voice()
         if self._hearing is None and (not self._speech_key or not audio):
             logger.warning("voice session unavailable key=%s audio=%s", bool(self._speech_key), bool(audio))
             return {"available": False, "message": VOICE_UNAVAILABLE, "transcript": []}
+        started = time.monotonic()
         heard = self._hear(audio)
         if heard is None:
             return {"available": False, "message": VOICE_UNAVAILABLE, "transcript": []}
         reply = "".join(item for item in self.iter_live(role, user_id, thread_id, heard, "voice") if isinstance(item, str))
+        self._record_voice_elapsed(started)
         return {
             "available": True,
             "message": "",
@@ -511,6 +516,17 @@ class AssistantService:
         if self._pilot is None:
             return
         self._pilot.require_tokens()
+
+    def _require_voice(self) -> None:
+        if self._pilot is None:
+            return
+        self._pilot.require_voice()
+
+    def _record_voice_elapsed(self, started: float) -> None:
+        if self._pilot is None:
+            return
+        elapsed = max(0, int(time.monotonic() - started))
+        self._pilot.record_voice_minutes(max(1, VoiceMinutes().billed(elapsed)))
 
     def _require_thread(self, user_id: str, thread_id: str) -> ThreadRecord:
         row = self._threads.get_thread(thread_id, user_id)
