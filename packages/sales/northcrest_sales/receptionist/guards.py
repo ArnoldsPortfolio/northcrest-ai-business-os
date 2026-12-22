@@ -2,12 +2,52 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from dataclasses import dataclass
 from typing import Protocol
 
 from northcrest_sales.receptionist.state_machine import SPECS, CallState
 from northcrest_sales.receptionist.tools import ALL_TOOLS
+
+_LOG = logging.getLogger("northcrest.receptionist.emergency")
+_SMOKE = re.compile(r"\b(smoke|smoking|smoky)\b", re.I)
+_SMOKE_NEGATION = re.compile(
+    r"("
+    r"(?<!oh )\b(?:no|not|without)\b.{0,24}\b(?:smoke|smoking|smoky|fire)\b|"
+    r"\b(?:don't|do not|dont|didn't|did not|can't|cannot|can not)\b.{0,24}\b(?:see|seeing|smell|smelling)\b.{0,16}\b(?:smoke|smoking)\b|"
+    r"\b(?:don't|do not|dont)\b.{0,16}\b(?:smoke|smoking)\b|"
+    r"\bno smoke or fire\b|"
+    r"\bsmoked\b"
+    r")",
+    re.I,
+)
+_SMOKE_PAST = re.compile(
+    r"\b((?:years?|months?|weeks?) ago|last (?:night|week|month|year|winter|summer|spring|fall)|yesterday|previously|used to)\b",
+    re.I,
+)
+_SMOKE_RECENT = re.compile(r"\b((?:a |one |few )?minutes? ago|just now|seconds? ago)\b", re.I)
+_SMOKE_NOW = re.compile(r"\b(now|currently|still|right now|today|tonight)\b", re.I)
+_SMOKE_OUTSIDE = re.compile(
+    r"\b(neighbou?r|next door|barbecue|barbeque|bbq|grill|smoker|wildfire|campfire|cigarette|outside smoke|smoke from outside)\b",
+    re.I,
+)
+_SMOKE_NOT_FIRE = re.compile(
+    r"\b(smoke test|smoke damage|smoke-free|smoke free|air purifier|gets smoky)\b",
+    re.I,
+)
+_SMOKE_EQUIPMENT = re.compile(
+    r"\b(furnace|heater|boiler|outlet|outlets|panel|ac|a/c|air conditioner|heat pump|unit|appliance)\b",
+    re.I,
+)
+_SMOKE_BUILDING = re.compile(
+    r"\b(house|home|attic|kitchen|ceiling|wall|vent|hallway|basement|inside|coming through|coming from|coming out)\b",
+    re.I,
+)
+_CLAUSE_SPLIT = re.compile(r"[.,;?!]|\b(?:but|however|although|though|except)\b", re.I)
+_DETECTOR = re.compile(r"\b(smoke detectors?|smoke alarms?)\b", re.I)
+_DETECTOR_DANGER = re.compile(r"\b(smoke|smoking|smoky|heat|burning)\b", re.I)
+_FIRE_ONLY = re.compile(r"\bfire\b", re.I)
 
 # Spec emergencies, plus close spoken variants. The live Gather path still uses
 # voice_settings.emergency_words in voice.py; that list will be shared later.
@@ -122,11 +162,164 @@ class EmergencyGate:
         return False
 
     def triggered(self, text: str, classifier: EmergencyClassifier | None = None) -> bool:
-        if self.keyword_hit(text):
+        if self.keyword_hit(text) and not _denied_fire_only(text) and not _past_fire_only(text):
+            _LOG.info("receptionist emergency keyword_hit An emergency phrase was heard.")
+            return True
+        if smoke_emergency(text):
             return True
         if classifier is None:
+            _LOG.info("receptionist emergency none No emergency phrase or smoke cue was heard.")
             return False
-        return bool(classifier.is_emergency(text))
+        hit = bool(classifier.is_emergency(text))
+        if hit:
+            _LOG.info("receptionist emergency classifier The classifier marked this turn as an emergency.")
+            return True
+        _LOG.info("receptionist emergency none No emergency phrase or smoke cue was heard.")
+        return False
+
+
+def smoke_emergency(text: str) -> bool:
+    """Return whether the caller reported smoke that may be happening now.
+
+    Args:
+        text: The latest caller utterance.
+
+    Returns:
+        True for current equipment or building smoke, a detector sounding with
+        smoke, heat, or a burning smell, or an unclear present smoke report.
+        False for negation, a past event, an outside source, or a detector with
+        no danger cue. A carbon monoxide alarm is handled by the keyword gate.
+    """
+    heard = str(text or "").strip()
+    if not heard:
+        _LOG.info("receptionist emergency smoke_empty Empty speech is not a smoke emergency.")
+        return False
+    decided = _detector_decision(heard)
+    if decided is not None:
+        return decided
+    if _SMOKE_NEGATION.search(heard) and not _live_smoke_clause(heard):
+        _LOG.info("receptionist emergency smoke_negated The smoke or fire mention was negated.")
+        return False
+    if not _SMOKE.search(heard):
+        _LOG.info("receptionist emergency smoke_absent No smoke cue was heard.")
+        return False
+    if _SMOKE_NOT_FIRE.search(heard):
+        _LOG.info("receptionist emergency smoke_not_fire The smoke mention was a test, cleanup, product, or habit, not a fire.")
+        return False
+    if _past_smoke(heard):
+        _LOG.info("receptionist emergency smoke_past The smoke mention was a past event.")
+        return False
+    if _outside_smoke(heard):
+        _LOG.info("receptionist emergency smoke_outside The smoke came from an outside source.")
+        return False
+    _LOG.info("receptionist emergency smoke_hit Current smoke was reported or the location is unclear.")
+    return True
+
+
+def _live_smoke_clause(heard: str) -> bool:
+    """Return whether a smoke mention stands un-negated in a clause of its own.
+
+    A denial only cancels its own clause. "No smoke yesterday, but now there is
+    smoke" is still a smoke report, so one negated clause must not hide it.
+
+    Args:
+        heard: The latest caller utterance.
+
+    Returns:
+        True when some clause names smoke and carries no negation.
+    """
+    return any(_SMOKE.search(clause) and not _SMOKE_NEGATION.search(clause) for clause in _CLAUSE_SPLIT.split(heard))
+
+
+def _detector_decision(heard: str) -> bool | None:
+    """Decide a detector mention before the general smoke rules.
+
+    Args:
+        heard: The latest caller utterance.
+
+    Returns:
+        True when a detector is sounding with smoke, heat, or a burning smell.
+        False when the detector mention has no danger cue. None when no detector
+        was named.
+    """
+    if not _DETECTOR.search(heard):
+        return None
+    stripped = _DETECTOR.sub(" ", heard)
+    if _DETECTOR_DANGER.search(stripped) and not _SMOKE_NEGATION.search(heard):
+        _LOG.info("receptionist emergency smoke_detector_danger A detector is sounding with smoke, heat, or a burning smell.")
+        return True
+    _LOG.info("receptionist emergency smoke_detector_only A detector mention had no smoke, heat, or burning cue.")
+    return False
+
+
+def _past_smoke(heard: str) -> bool:
+    """Return whether smoke is described as a past event.
+
+    Args:
+        heard: The latest caller utterance.
+
+    Returns:
+        True when a past marker is present and no current-time cue is present.
+    """
+    if _SMOKE_RECENT.search(heard):
+        return False
+    return bool(_SMOKE_PAST.search(heard) and not _SMOKE_NOW.search(heard))
+
+
+def _outside_smoke(heard: str) -> bool:
+    """Return whether smoke is attributed to an outside source.
+
+    Args:
+        heard: The latest caller utterance.
+
+    Returns:
+        True when an outside source is named and the caller's equipment or
+        building is not also named.
+    """
+    if not _SMOKE_OUTSIDE.search(heard):
+        return False
+    if _SMOKE_EQUIPMENT.search(heard) or _SMOKE_BUILDING.search(heard):
+        return False
+    return True
+
+
+def _past_fire_only(text: str) -> bool:
+    """Return whether the only emergency keyword is a past fire mention.
+
+    Args:
+        text: The latest caller utterance.
+
+    Returns:
+        True when fire is mentioned as a past event and no other emergency
+        phrase or current-time cue is present.
+    """
+    heard = str(text or "")
+    if not _FIRE_ONLY.search(heard) or not _past_smoke(heard):
+        return False
+    others = [phrase for phrase in EMERGENCY_PHRASES if phrase != "fire"]
+    low = heard.lower()
+    return not any(re.search(rf"\b{re.escape(phrase)}\b", low) for phrase in others)
+
+
+def _denied_fire_only(text: str) -> bool:
+    """Return whether the only keyword hit is a denied fire mention.
+
+    Args:
+        text: The latest caller utterance.
+
+    Returns:
+        True when fire is negated and no other emergency phrase is present.
+        Carbon monoxide and gas phrases still count as emergencies.
+    """
+    heard = str(text or "")
+    if not _FIRE_ONLY.search(heard) or not _SMOKE_NEGATION.search(heard):
+        return False
+    # A denial only covers its own clause: "no smoke, but my attic is on fire" still reports a fire.
+    if any(_FIRE_ONLY.search(clause) and not _SMOKE_NEGATION.search(clause) for clause in _CLAUSE_SPLIT.split(heard)):
+        return False
+    others = [phrase for phrase in EMERGENCY_PHRASES if phrase != "fire"]
+    low = heard.lower()
+    return not any(re.search(rf"\b{re.escape(phrase)}\b", low) for phrase in others)
 
 
 _NEGATION = re.compile(
