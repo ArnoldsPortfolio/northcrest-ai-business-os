@@ -15,6 +15,10 @@ SMOKE_HITS = (
     "I see smoke in the kitchen.",
     "The outlet is smoking.",
     "Smoky air is coming from the attic.",
+    "The outdoor condenser is smoking.",
+    "Smoke is drifting through the ceiling.",
+    "The smoke alarm is going and I smell burning.",
+    "The carbon monoxide alarm is sounding.",
 )
 SMOKE_NEGATIONS = (
     "There is no smoke.",
@@ -22,6 +26,15 @@ SMOKE_NEGATIONS = (
     "I am not seeing smoke.",
     "The smoke detector is chirping.",
     "We smoked the fish outside.",
+    "I don't see any smoke coming from the heater.",
+    "No smoke or fire, the furnace just won't start.",
+    "The smoke detectors are going off for no reason.",
+    "There was smoke last winter.",
+    "We had smoke two years ago.",
+    "The heater smoked last month.",
+    "That is smoke from the neighbor's barbecue.",
+    "The outdoor grill is smoking.",
+    "Wildfire smoke is in the valley.",
 )
 SMOKE_NEAR_MISSES = (
     "the fireplace is fine",
@@ -33,7 +46,8 @@ SMOKE_NEAR_MISSES = (
 
 @pytest.mark.parametrize("line", SMOKE_HITS)
 def test_reported_smoke_is_an_emergency(line: str) -> None:
-    assert smoke_emergency(line) is True
+    if "carbon monoxide" not in line:
+        assert smoke_emergency(line) is True
     assert EmergencyGate().triggered(line) is True
     session = CallSession(TENANT)
     decision = session.hear(line)
@@ -56,3 +70,9 @@ def test_existing_gas_and_spark_emergencies_still_trigger() -> None:
     gate = EmergencyGate()
     assert gate.triggered("I smell gas in the kitchen") is True
     assert gate.triggered("the outlet is sparking") is True
+    assert gate.triggered("the carbon monoxide alarm is sounding") is True
+
+
+def test_unclear_present_smoke_is_treated_as_an_emergency() -> None:
+    assert smoke_emergency("There is smoke somewhere.") is True
+    assert EmergencyGate().triggered("There is smoke somewhere.") is True
