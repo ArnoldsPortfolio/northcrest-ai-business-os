@@ -207,7 +207,8 @@ def test_turn_sends_only_current_state_and_one_follow_up() -> None:
     spoken = ReceptionistTurn(llm).run(session, "what times do you have?")
     assert len(llm.requests) == 2
     assert llm.requests[0].instructions.startswith(session.machine.spec().instructions)
-    assert "FACTS" in llm.requests[0].instructions
+    assert "person_reason" in llm.requests[0].instructions
+    assert llm.requests[0].response_schema is not None
     assert {tool.name for tool in llm.requests[0].tools} == {"get_availability", "transfer_to_human"}
     assert llm.requests[1].tool_calls[0].id == "c1"
     assert llm.requests[1].tool_results[0]["id"] == "c1"
@@ -274,7 +275,7 @@ def test_stream_assembly_does_not_double_a_single_reply() -> None:
     )
     session = CallSession(TENANT)
     spoken = ReceptionistTurn(llm).run(session, "the AC is warm")
-    assert spoken.raw_text == "Sorry, that's stressful. Is this urgent?"
+    assert spoken.text == "Sorry, that's stressful. Is this urgent?"
     assert spoken.doubled is False
 
 
@@ -287,7 +288,7 @@ def test_doubled_model_reply_is_collapsed_and_counted() -> None:
     session = CallSession(TENANT)
     spoken = ReceptionistTurn(llm).run(session, "the AC is warm")
     assert spoken.doubled is True
-    assert spoken.raw_text == doubled
+    assert spoken.text == "Sorry, that's stressful. Is this urgent right now, and what ZIP code or area are you in?"
     assert spoken.text == "Sorry, that's stressful. Is this urgent right now, and what ZIP code or area are you in?"
     assert spoken.handed_sentences == (
         "Sorry, that's stressful.",

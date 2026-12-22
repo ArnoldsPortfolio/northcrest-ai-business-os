@@ -40,7 +40,7 @@ _REFUSED = re.compile(
     r"\bno appointment\b|"
     r"\brather not\b.{0,16}\b(?:book|schedule|visit)\b|"
     r"\bchanged my mind\b|"
-    r"\bcancel(?:led)? (?:the )?(?:visit|appointment|booking)\b|"
+    r"\bcancel(?:led)? (?:the |that |this )?(?:visit|appointment|booking)\b|"
     r"\bdo not want (?:a |an )?(?:visit|appointment|booking)\b"
     r")",
     re.I,
@@ -58,7 +58,9 @@ _CALLBACK = re.compile(
     r")\b",
     re.I,
 )
-_QUOTE = re.compile(r"\b(quote|estimate|how much|price)\b", re.I)
+_QUOTE = re.compile(r"\b(quote|estimate|how much|the price|a price)\b", re.I)
+_HOLD = re.compile(r"\b(hold off|don't book|do not book|not book)\b", re.I)
+_NUMBER_FIX = re.compile(r"\b(callback number|number is wrong|wrong number)\b", re.I)
 _PERSON = re.compile(r"\b(person|representative|operator|human|manager|transfer me)\b", re.I)
 
 
@@ -105,6 +107,10 @@ def booking_intent(
     if blocked is not None:
         _LOG.info("receptionist intent %s %s", blocked.status, blocked.message)
         return blocked
+    if heard and _HOLD.search(heard):
+        result = BookingIntent(False, "refused_booking", OPERATOR_MESSAGES["refused_booking"])
+        _LOG.info("receptionist intent %s %s", result.status, result.message)
+        return result
     if heard and _ASKED.search(heard):
         result = BookingIntent(True, "wants_booking", OPERATOR_MESSAGES["wants_booking"])
         _LOG.info("receptionist intent %s %s", result.status, result.message)
@@ -135,7 +141,7 @@ def _blocked_intent(heard: str) -> BookingIntent | None:
         return None
     if _REFUSED.search(heard):
         return BookingIntent(False, "refused_booking", OPERATOR_MESSAGES["refused_booking"])
-    if _CALLBACK.search(heard):
+    if _CALLBACK.search(heard) and not _NUMBER_FIX.search(heard):
         return BookingIntent(False, "callback_only", OPERATOR_MESSAGES["callback_only"])
     if _QUOTE.search(heard) and not _ASKED.search(heard):
         return BookingIntent(False, "quote_only", OPERATOR_MESSAGES["quote_only"])

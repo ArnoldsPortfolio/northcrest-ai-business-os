@@ -7,6 +7,8 @@ from collections.abc import Iterator
 
 from northcrest_ports.voice_cascade import LlmEvent, LlmToolCall, LlmTurnRequest
 
+from northcrest_sales.receptionist.structured import encode_reply
+
 
 class FakeReceptionistLlm:
     """Yields a short reply. Records every request so tests can assert state isolation."""
@@ -19,10 +21,19 @@ class FakeReceptionistLlm:
     def stream_turn(self, request: LlmTurnRequest) -> Iterator[LlmEvent]:
         self.requests.append(request)
         events = self.script.pop(0) if self.script else self._default(request)
+        pending = ""
         for event in events:
             if self.delay_s:
                 time.sleep(self.delay_s)
+            if request.response_schema and event.kind == "text":
+                pending += event.text
+                continue
+            if pending:
+                yield LlmEvent(kind="text", text=encode_reply(pending) if not pending.lstrip().startswith("{") else pending)
+                pending = ""
             yield event
+        if pending:
+            yield LlmEvent(kind="text", text=encode_reply(pending) if not pending.lstrip().startswith("{") else pending)
         if not any(event.kind == "usage" for event in events):
             yield LlmEvent(kind="usage", input_tokens=12, output_tokens=8)
 
@@ -37,6 +48,21 @@ class FakeReceptionistLlm:
             LlmEvent(kind="text", text="No cooling in this heat, let's get someone out. What is going on with the system?"),
             LlmEvent(kind="done"),
         ]
+
+
+def _structured_event(request: LlmTurnRequest, event: LlmEvent) -> LlmEvent:
+    """Wrap plain fake speech in the structured reply when the turn asked for it.
+
+    Args:
+        request: The model request.
+        event: One fake event.
+
+    Returns:
+        The same event, or a text event whose content is the structured object.
+    """
+    if not request.response_schema or event.kind != "text" or str(event.text).lstrip().startswith("{"):
+        return event
+    return LlmEvent(kind="text", text=encode_reply(event.text))
 
 
 def _first_tool(request: LlmTurnRequest) -> str | None:

@@ -11,7 +11,7 @@ from northcrest_sales.receptionist.extract import trade_from_text, trades_from_t
 
 _LOG = logging.getLogger("northcrest.receptionist.reported")
 
-VISIT_VALUES = ("yes", "no", "refuse", "callback", "quote", "person")
+VISIT_VALUES = ("wants_visit", "refuses", "callback_only", "quote_only", "cancels", "none", "yes", "no", "refuse", "callback", "quote", "person")
 KNOWN_TRADES = ("hvac", "plumbing", "electrical", "roofing", "pest")
 _FACT_KEYS = (
     "name",
@@ -83,6 +83,7 @@ class AcceptedFacts:
     street: str = ""
     zip_or_area: str = ""
     problem: str = ""
+    phone: str = ""
     ask_time: bool = False
     message: str = ""
 
@@ -142,6 +143,28 @@ def speech_contains_facts(text: str) -> bool:
     return bool(_FACTS_START.search(str(text or "")))
 
 
+def facts_from_reply(fields: dict | None) -> ReportedFacts:
+    """Turn a structured reply into the fact object code already validates.
+
+    Args:
+        fields: Parsed structured fields, or None.
+
+    Returns:
+        Reported facts. Empty or missing fields stay invalid.
+    """
+    if not fields:
+        return ReportedFacts(message=OPERATOR_MESSAGES["facts_missing"])
+    parsed: dict[str, ReportedField] = {}
+    for name in ("name", "trade", "visit", "time", "street", "zip", "problem", "phone"):
+        value = str(fields.get(name) or "").strip()
+        quote = str(fields.get(f"{name}_quote") or "").strip()
+        if value or quote:
+            parsed[name] = ReportedField(value, quote)
+    if not parsed:
+        return ReportedFacts(message=OPERATOR_MESSAGES["facts_missing"])
+    return ReportedFacts(parsed, True, OPERATOR_MESSAGES["facts_accepted"])
+
+
 def accept_reported_facts(
     facts: ReportedFacts,
     caller_text: str,
@@ -168,6 +191,7 @@ def accept_reported_facts(
         "street": _accept_street(facts, caller_text),
         "zip_or_area": _accept_zip(facts, caller_text),
         "problem": _accept_problem(facts, caller_text),
+        "phone": _accept_phone(facts, caller_text),
     }
     slot_id, ask_time = _accept_time(facts, caller_text, availability)
     result = AcceptedFacts(
@@ -178,6 +202,7 @@ def accept_reported_facts(
         street=accepted["street"],
         zip_or_area=accepted["zip_or_area"],
         problem=accepted["problem"],
+        phone=accepted["phone"],
         ask_time=ask_time,
         message=OPERATOR_MESSAGES["facts_accepted"],
     )
@@ -203,7 +228,7 @@ def _accept_name(facts: ReportedFacts, caller_text: str) -> str:
         return _reject("name")
     if any(part.casefold() in _NOT_NAMES for part in parts):
         return _reject("name")
-    if not all(part[:1].isalpha() for part in parts):
+    if not all(_name_part(part) for part in parts):
         return _reject("name")
     if not all(part.casefold() in field.quote.casefold() for part in parts):
         return _reject("name")
@@ -251,6 +276,10 @@ def _accept_visit(facts: ReportedFacts, caller_text: str) -> str:
     value = field.value.strip().lower()
     if value not in VISIT_VALUES:
         return _reject("visit")
+    if value in {"quote_only", "quote"} and not _asks_for_quote(field.quote):
+        return _reject("visit")
+    if value in {"callback_only", "callback"} and _corrects_callback_number(field.quote):
+        return _reject("visit")
     return value
 
 
@@ -267,10 +296,73 @@ def _accept_street(facts: ReportedFacts, caller_text: str) -> str:
     field = _supported(facts, "street", caller_text)
     if field is None:
         return ""
-    value = " ".join(field.value.split())
+    value = " ".join(field.value.replace('"', "").replace("'", "").split())
     if not re.search(r"\d{1,5}\s+\w+", value):
         return _reject("street")
     return value
+
+
+def _accept_phone(facts: ReportedFacts, caller_text: str) -> str:
+    """Accept a reported callback number when the quote is in the caller turn.
+
+    Args:
+        facts: Parsed model facts.
+        caller_text: The latest caller utterance.
+
+    Returns:
+        The digit string, or an empty string.
+    """
+    field = _supported(facts, "phone", caller_text)
+    if field is None:
+        return ""
+    digits = "".join(ch for ch in field.value if ch.isdigit())
+    if len(digits) == 11 and digits.startswith("1"):
+        digits = digits[1:]
+    if len(digits) != 10:
+        return _reject("phone")
+    quoted = "".join(ch for ch in field.quote if ch.isdigit())
+    if digits not in quoted and quoted[-10:] != digits:
+        return _reject("phone")
+    return digits
+
+
+def _name_part(part: str) -> bool:
+    """Return whether one name part uses letters, an apostrophe, or a hyphen.
+
+    Args:
+        part: One word of a reported name.
+
+    Returns:
+        True when the part can be a name.
+    """
+    cleaned = part.replace("'", "").replace("-", "")
+    return bool(cleaned) and cleaned.isalpha()
+
+
+def _asks_for_quote(quote: str) -> bool:
+    """Return whether the quoted words ask for a price rather than describe a problem.
+
+    Args:
+        quote: The caller's quoted words.
+
+    Returns:
+        True when the quote asks for a quote, estimate, or price.
+    """
+    low = quote.casefold()
+    return any(word in low for word in ("quote", "estimate", "how much", "the price", "a price"))
+
+
+def _corrects_callback_number(quote: str) -> bool:
+    """Return whether the quote corrects a callback number instead of asking for a callback.
+
+    Args:
+        quote: The caller's quoted words.
+
+    Returns:
+        True when the caller is correcting the stored number.
+    """
+    low = quote.casefold()
+    return "callback number" in low or "number is wrong" in low
 
 
 def _accept_zip(facts: ReportedFacts, caller_text: str) -> str:

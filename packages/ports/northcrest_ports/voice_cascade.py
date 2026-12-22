@@ -55,17 +55,19 @@ class LlmTurnRequest:
     tools: tuple[LlmTool, ...]
     tool_results: tuple[dict, ...] = ()
     tool_calls: tuple[LlmToolCall, ...] = ()
+    response_schema: dict | None = None
 
 
 @dataclass(frozen=True)
 class LlmEvent:
-    """kind is text, tool_calls, usage, or done."""
+    """kind is text, tool_calls, usage, structured, or done."""
 
     kind: str
     text: str = ""
     tool_calls: tuple[LlmToolCall, ...] = field(default_factory=tuple)
     input_tokens: int = 0
     output_tokens: int = 0
+    structured: dict = field(default_factory=dict)
 
 
 class SttPort(Protocol):

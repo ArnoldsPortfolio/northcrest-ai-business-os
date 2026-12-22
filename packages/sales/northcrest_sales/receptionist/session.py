@@ -91,6 +91,7 @@ class CallSession:
         self.area_status = "unknown"
         self.wants_booking = False
         self.booking_closed = False
+        self.person_reason = "none"
         self.published_fee = published_fee or self.settings.visit_fee
         self.facts = FactDesk()
         self.slots = CallerSlots()
@@ -262,6 +263,9 @@ class CallSession:
             tool_results=results,
             tools_called=self.tools_called_this_turn,
             transfer_outcome=self.transfer_outcome,
+            in_area=self.in_area,
+            wants_booking=self.wants_booking,
+            person_reason=self.person_reason,
         )
         decision = decide_receptionist_tool_call(request)
         if not decision.allowed:
@@ -510,7 +514,22 @@ class CallSession:
             tool_call=call,
             tools_called=self.tools_called_this_turn,
             transfer_outcome=self.transfer_outcome,
+            in_area=self.in_area,
+            wants_booking=self.wants_booking,
+            person_reason=self.person_reason,
         )
+
+    def note_person_label(self, fields: dict | None) -> None:
+        """Store the person label from the structured reply.
+
+        Args:
+            fields: Parsed structured fields, or None.
+
+        Returns:
+            None. An unknown reason is stored as none.
+        """
+        reason = str((fields or {}).get("person_reason") or "none")
+        self.person_reason = reason if reason else "none"
 
     def _advance(
         self,
@@ -711,7 +730,7 @@ class CallSession:
         Returns:
             None. An unmatched time leaves selected_slot_id unchanged.
         """
-        if self.machine.state is not CallState.OFFER_TIMES:
+        if self.machine.state not in {CallState.OFFER_TIMES, CallState.CONFIRM}:
             return
         choice = match_offered_slot(heard, self.last_availability)
         if choice.status == "slot_ambiguous":
@@ -720,7 +739,10 @@ class CallSession:
         chosen = choice.slot_id or offered_slot_id(heard, self.last_availability)
         if not chosen:
             return
+        previous = self.slots.get("selected_slot_id")
         self.slots.values["selected_slot_id"] = chosen
+        if previous and previous != chosen:
+            self.slots.values.pop("caller_confirmed", None)
         spoken = _spoken_for(self.last_availability, chosen)
         if spoken:
             self.slots.values["appointment_time"] = spoken
@@ -767,14 +789,17 @@ class CallSession:
             "street_address": facts.street,
             "zip_or_area": facts.zip_or_area,
             "problem_summary": facts.problem,
+            "callback_phone": facts.phone,
         }
         for name, value in updates.items():
             if not value:
                 continue
-            if self.slots.filled(name) and self.slots.get(name) != value and name in {"street_address", "zip_or_area", "trade"}:
+            if name == "street_address":
+                value = value.replace('"', "").replace("'", "").strip()
+            if self.slots.filled(name) and self.slots.get(name) != value:
                 self.slots.correct(name, value)
-                continue
-            if self.slots.filled(name) and name == "caller_name" and self.slots.get(name) != value:
+                if name in {"selected_slot_id", "appointment_time", "callback_phone", "caller_name", "street_address"}:
+                    self.slots.values.pop("caller_confirmed", None)
                 continue
             self.slots.apply({name: value})
 
@@ -787,12 +812,12 @@ class CallSession:
         Returns:
             None. Refusal, callback, quote, and person close booking until a later yes.
         """
-        if visit in {"refuse", "callback", "quote", "person", "no"}:
+        if visit in {"refuse", "callback", "quote", "person", "no", "refuses", "callback_only", "quote_only", "cancels"}:
             self.wants_booking = False
             self.booking_closed = True
             _INTENT_LOG.info("receptionist intent booking_closed The reported visit label closed booking.")
             return
-        if visit == "yes":
+        if visit in {"yes", "wants_visit"}:
             self.wants_booking = True
             self.booking_closed = False
             _INTENT_LOG.info("receptionist intent wants_booking The reported visit label asked for a visit.")

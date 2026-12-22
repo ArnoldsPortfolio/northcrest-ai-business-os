@@ -57,7 +57,7 @@ class PathLlm:
         names = {tool.name for tool in request.tools}
         last = request.messages[-1].content.lower() if request.messages else ""
         if request.tool_results:
-            yield LlmEvent(kind="text", text=_follow_up(request))
+            yield LlmEvent(kind="text", text=_reply(request, _follow_up(request)))
             yield LlmEvent(kind="done")
             return
         if "get_availability" in names:
@@ -69,8 +69,16 @@ class PathLlm:
             yield LlmEvent(kind="tool_calls", tool_calls=(LlmToolCall(id="book_1", name="book_appointment", arguments=args),))
             yield LlmEvent(kind="done")
             return
-        yield LlmEvent(kind="text", text="What is the ZIP code for the service address?")
+        yield LlmEvent(kind="text", text=_reply(request, "What is the ZIP code for the service address?"))
         yield LlmEvent(kind="done")
+
+
+def _reply(request: LlmTurnRequest, spoken: str) -> str:
+    if not request.response_schema:
+        return spoken
+    from northcrest_sales.receptionist.structured import encode_reply
+
+    return encode_reply(spoken)
 
 
 def _sounds_yes(text: str) -> bool:

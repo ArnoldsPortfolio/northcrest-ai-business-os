@@ -48,11 +48,11 @@ class FactsLlm:
         names = {tool.name for tool in request.tools}
         last = request.messages[-1].content.lower() if request.messages else ""
         if request.tool_results:
-            yield LlmEvent(kind="text", text=f"{self.facts_line}\nThanks, I have that.")
+            yield LlmEvent(kind="text", text=_facts_reply(request, self.facts_line, "Thanks, I have that."))
             yield LlmEvent(kind="done")
             return
-        yield LlmEvent(kind="text", text=f"{self.facts_line}\n")
         if "get_availability" in names:
+            yield LlmEvent(kind="text", text=_facts_reply(request, self.facts_line, ""))
             yield LlmEvent(
                 kind="tool_calls",
                 tool_calls=(
@@ -77,8 +77,49 @@ class FactsLlm:
             yield LlmEvent(kind="tool_calls", tool_calls=(LlmToolCall(id="book_facts", name="book_appointment", arguments=args),))
             yield LlmEvent(kind="done")
             return
-        yield LlmEvent(kind="text", text="What should I check next?")
+        yield LlmEvent(kind="text", text=_facts_reply(request, self.facts_line, "What should I check next?"))
         yield LlmEvent(kind="done")
+
+
+def _facts_reply(request: LlmTurnRequest, facts_line: str, spoken: str) -> str:
+    from northcrest_sales.receptionist.structured import encode_reply
+
+    fields = {}
+    keys = (
+        "name_quote",
+        "trade_quote",
+        "visit_quote",
+        "time_quote",
+        "street_quote",
+        "zip_quote",
+        "problem_quote",
+        "name",
+        "trade",
+        "visit",
+        "time",
+        "street",
+        "zip",
+        "problem",
+    )
+    text = facts_line.replace("FACTS", "").strip()
+    positions = sorted((text.find(f"{key}="), key) for key in keys if f"{key}=" in text)
+    for index, (start, key) in enumerate(positions):
+        end = positions[index + 1][0] if index + 1 < len(positions) else len(text)
+        fields[key] = text[start + len(key) + 1 : end].strip()
+    visit = {"yes": "wants_visit", "refuse": "refuses", "callback": "callback_only", "quote": "quote_only"}.get(
+        fields.get("visit", ""), fields.get("visit", "none")
+    )
+    return encode_reply(
+        spoken or "Thanks.",
+        visit=visit or "none",
+        visit_quote=fields.get("visit_quote", ""),
+        name=fields.get("name", ""),
+        name_quote=fields.get("name_quote", ""),
+        trade=fields.get("trade", ""),
+        trade_quote=fields.get("trade_quote", ""),
+        problem=fields.get("problem", ""),
+        problem_quote=fields.get("problem_quote", ""),
+    )
 
 
 def _book_request(*, arguments: dict, slots: dict | None = None, confirmed: bool = True, heard: str = "Yes, that's right.") -> VerifierRequest:

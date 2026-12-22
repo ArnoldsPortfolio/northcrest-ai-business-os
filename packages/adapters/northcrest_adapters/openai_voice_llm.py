@@ -11,6 +11,7 @@ from collections.abc import Iterator
 
 from northcrest_ports.voice_cascade import LlmEvent, LlmToolCall, LlmTurnRequest
 from northcrest_sales.receptionist.models import resolve_receptionist_model
+from northcrest_sales.receptionist.structured import response_format
 
 
 class OpenAIVoiceLlm:
@@ -72,6 +73,8 @@ class OpenAIVoiceLlm:
         if request.tools:
             payload["tools"] = [_openai_tool(tool) for tool in request.tools]
             payload["parallel_tool_calls"] = False
+        if request.response_schema:
+            payload["response_format"] = response_format()
         if self._spec.reasoning_effort is not None:
             payload["reasoning_effort"] = self._spec.reasoning_effort
         return payload

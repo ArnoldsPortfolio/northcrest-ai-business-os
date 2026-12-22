@@ -9,15 +9,10 @@ from northcrest_ports.voice_cascade import LlmEvent, LlmMessage, LlmPort, LlmToo
 
 from northcrest_sales.receptionist.extract import apply_speech
 from northcrest_sales.receptionist.repeat import collapse_repeat
-from northcrest_sales.receptionist.reported import (
-    FACTS_INSTRUCTION,
-    accept_reported_facts,
-    speakable_chunk,
-    speech_contains_facts,
-    split_spoken_and_facts,
-)
+from northcrest_sales.receptionist.reported import accept_reported_facts, facts_from_reply
 from northcrest_sales.receptionist.session import CallSession
 from northcrest_sales.receptionist.stream import SentenceStream
+from northcrest_sales.receptionist.structured import STRUCTURED_INSTRUCTION, SpokenFieldStream, reply_schema
 from northcrest_sales.receptionist.transfer import CALLBACK_LINE, EMERGENCY_FOLLOW_UP_LINE, FOLLOW_UP_LINE, HOLD_LINE
 from northcrest_sales.receptionist.verifier import DecisionKind, VerifierDecision
 
@@ -54,6 +49,7 @@ class SpokenTurn:
     tool_result: dict = field(default_factory=dict)
     doubled: bool = False
     handed_sentences: tuple[str, ...] = ()
+    structured: dict = field(default_factory=dict)
 
 
 class ReceptionistTurn:
@@ -121,7 +117,7 @@ class ReceptionistTurn:
             spoken = self._after_reply(session, caller_text, first)
         if asked and spoken.code_only != "transfer":
             spoken.text = asked
-        return spoken
+        return _code_confirmation(session, spoken)
 
     def _after_tool(
         self,
@@ -170,11 +166,12 @@ class ReceptionistTurn:
         spec = session.machine.spec()
         messages = tuple(history) + (LlmMessage(role="user", content=caller_text),)
         return LlmTurnRequest(
-            instructions=f"{spec.instructions} {FACTS_INSTRUCTION}",
+            instructions=f"{spec.instructions} {STRUCTURED_INSTRUCTION}",
             messages=messages,
             tools=session.llm_tools(),
             tool_results=tool_results,
             tool_calls=tool_calls,
+            response_schema=reply_schema(),
         )
 
     def _stream(self, request: LlmTurnRequest, turn_started: float) -> SpokenTurn:
@@ -186,25 +183,33 @@ class ReceptionistTurn:
         timing = TurnTiming(model_calls=1)
         call_timing = CallTiming()
         sentences = SentenceStream()
-        pending = ""
+        decoder = SpokenFieldStream()
+        structured: dict = {}
         for event in self._llm.stream_turn(request):
             raw, tool_name, tool_call_id, tool_arguments = _apply(event, raw, tool_name, tool_call_id, tool_arguments)
-            if event.kind == "text":
-                spoken_piece, pending = speakable_chunk(event.text, pending)
-                if spoken_piece:
-                    sentences.feed(spoken_piece)
+            if event.kind == "text" and not tool_name:
+                piece = decoder.feed(event.text)
+                if piece:
+                    sentences.feed(piece)
+            if event.kind == "structured" and event.structured:
+                structured = dict(event.structured)
             _mark(timing, turn_started, raw)
             _mark_call(call_timing, call_started, raw)
             if event.kind == "usage":
                 timing.input_tokens += event.input_tokens
                 timing.output_tokens += event.output_tokens
-        if pending and not speech_contains_facts(pending):
-            sentences.feed(pending)
+        parsed = decoder.finish()
+        if parsed.valid:
+            structured = parsed.fields
         sentences.finish()
         timing.calls = [call_timing]
-        spoken_text, _facts = split_spoken_and_facts(raw)
-        handed = tuple(sentence for sentence in sentences.handed if not speech_contains_facts(sentence))
+        spoken_text = parsed.spoken if parsed.valid else ""
+        handed = tuple(sentences.handed)
         collapsed = " ".join(handed).strip()
+        if not parsed.valid and not tool_name:
+            collapsed = ""
+            spoken_text = ""
+            handed = ()
         return SpokenTurn(
             text=collapsed or spoken_text,
             raw_text=raw.strip(),
@@ -212,8 +217,9 @@ class ReceptionistTurn:
             tool_call_id=tool_call_id,
             tool_arguments=tool_arguments,
             timing=timing,
-            doubled=bool(sentences.dropped) or raw.strip() != collapse_repeat(raw.strip()),
+            doubled=bool(sentences.dropped) or spoken_text != collapse_repeat(spoken_text),
             handed_sentences=handed,
+            structured=structured,
         )
 
     def _apply_model_facts(self, session: CallSession, caller_text: str, spoken: SpokenTurn) -> str:
@@ -228,8 +234,8 @@ class ReceptionistTurn:
             An ask line when the reported time matches more than one offered slot.
             Empty when no ask is needed. Missing facts leave the pattern first pass in place.
         """
-        _speech, parsed = split_spoken_and_facts(spoken.raw_text)
-        accepted = accept_reported_facts(parsed, caller_text, session.last_availability)
+        accepted = accept_reported_facts(facts_from_reply(spoken.structured), caller_text, session.last_availability)
+        session.note_person_label(spoken.structured)
         return session.apply_accepted_facts(accepted, caller_text)
 
     def _after_reply(self, session: CallSession, caller_text: str, spoken: SpokenTurn) -> SpokenTurn:
@@ -264,6 +270,26 @@ class ReceptionistTurn:
         spoken.blocked_claim = checked.blocked_claim
         spoken.text = checked.speak or spoken.text
         return spoken
+
+
+def _code_confirmation(session: CallSession, spoken: SpokenTurn) -> SpokenTurn:
+    """Speak a booking confirmation only after a successful booking result.
+
+    Args:
+        session: The current call.
+        spoken: The turn that may have booked.
+
+    Returns:
+        The same turn, or a code confirmation line after a successful booking.
+    """
+    result = spoken.tool_result or {}
+    if spoken.tool_name == "book_appointment" and (result.get("confirmed") is True or result.get("booked") is True):
+        when = session.slots.get("appointment_time") or "the time you chose"
+        line = f"Your visit is booked for {when}."
+        spoken.text = line
+        spoken.handed_sentences = (line,)
+        return spoken
+    return spoken
 
 
 def _blocked_turn(

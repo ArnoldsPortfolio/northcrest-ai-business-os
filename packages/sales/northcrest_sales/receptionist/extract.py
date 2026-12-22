@@ -7,11 +7,11 @@ import re
 _PHONE = re.compile(r"\b(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}\b")
 _ZIP = re.compile(r"\b\d{5}\b")
 _NAME = re.compile(
-    r"\b(?:my name is|this is|i(?:'m| am)|it(?:'s| is))\s+([A-Za-z]+(?:\s+[A-Za-z]+)?)",
+    r"\b(?:my name is|my name's|this is|i(?:'m| am)|it(?:'s| is)|sure,)\s+([A-Za-z][A-Za-z'-]*(?:\s+[A-Za-z][A-Za-z'-]*)?)",
     re.I,
 )
 _ADDRESS = re.compile(
-    r"\b\d{1,5}\s+[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?\s+(?:Street|St|Avenue|Ave|Road|Rd|Court|Ct|Drive|Dr|Lane|Ln)\b",
+    r"\b\d{1,5}\s+[A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2}\s+(?:Street|St|Avenue|Ave|Road|Rd|Court|Ct|Drive|Dr|Lane|Ln|Boulevard|Blvd)\b",
     re.I,
 )
 _CORRECTION = re.compile(r"\b(no|not|actually|correction|i meant|callback is|the number is)\b", re.I)
@@ -39,9 +39,9 @@ _NOT_NAMES = {
     "looking",
 }
 _TRADE = (
-    ("hvac", ("ac", "a/c", "air conditioning", "air conditioner", "air-conditioner", "furnace", "heat pump", "hvac")),
-    ("plumbing", ("plumb", "leak", "drain", "water heater", "pipe", "sink", "faucet", "toilet")),
-    ("electrical", ("electric", "outlet", "breaker", "spark", "wiring")),
+    ("hvac", ("ac", "a/c", "air conditioning", "air conditioner", "air-conditioner", "cools the air", "furnace", "heat pump", "hvac", "ice cold")),
+    ("plumbing", ("plumb", "leak", "drain", "water heater", "pipe", "sink", "faucet", "toilet", "garbage disposal")),
+    ("electrical", ("electric", "outlet", "breaker", "spark", "wiring", "ceiling light")),
     ("roofing", ("roof", "shingle")),
     ("pest", ("pest", "termite", "rodent", "roach")),
 )
@@ -59,7 +59,7 @@ def slots_from_speech(text: str) -> dict[str, str]:
     zip_code = _ZIP.search(text)
     if zip_code:
         found["zip_or_area"] = zip_code.group(0)
-    name = _caller_name(text)
+    name = _caller_name(text) or _bare_name(text)
     if name:
         found["caller_name"] = name
     address = _ADDRESS.search(text)
@@ -154,6 +154,27 @@ def _apply_correction(slots, found: dict[str, str]) -> None:
             slots.correct(name, value)
             continue
         slots.apply({name: value})
+
+
+def _bare_name(text: str) -> str:
+    """Read a spoken name that is not introduced by a prefix.
+
+    Args:
+        text: The latest caller utterance.
+
+    Returns:
+        A two-part name, including an apostrophe or a trailing here. Empty otherwise.
+    """
+    match = re.search(r"\b([A-Z][A-Za-z'-]+)\s+([A-Z][A-Za-z'-]+)(?:\s+here)?\b", text or "")
+    if match is None:
+        return ""
+    parts = [match.group(1), match.group(2)]
+    blocked = _NOT_NAMES | {"street", "avenue", "road", "drive", "lane", "court", "boulevard", "pine", "lake", "mead"}
+    if any(part.casefold() in blocked for part in parts):
+        return ""
+    if re.search(r"\b(street|st|avenue|ave|road|rd|boulevard|blvd|drive|lane)\b", text or "", re.I):
+        return ""
+    return " ".join(parts)
 
 
 def _caller_name(text: str) -> str:

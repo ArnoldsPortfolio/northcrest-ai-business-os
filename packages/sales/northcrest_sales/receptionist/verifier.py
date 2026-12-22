@@ -36,7 +36,7 @@ RECOVERABLE_REASONS = frozenset(
 MAX_BLOCK_TURNS = 1
 
 _YES = re.compile(
-    r"\b(yes|yeah|yep|that's right|that is right|that is correct|that's correct|please book|go ahead|confirm)\b",
+    r"\b(yes|yeah|yep|that's right|that is right|that is correct|that's correct|please book|go ahead)\b",
     re.I,
 )
 _NO = re.compile(
@@ -184,6 +184,9 @@ class VerifierRequest:
     tool_results: tuple[Mapping[str, object], ...] = ()
     tools_called: tuple[str, ...] = ()
     transfer_outcome: str = ""
+    in_area: bool | None = None
+    wants_booking: bool = False
+    person_reason: str = "none"
 
 
 @dataclass(frozen=True)
@@ -359,6 +362,25 @@ def _decide_without_tool(request: VerifierRequest) -> VerifierDecision:
     return _allow("no_tool")
 
 
+def _plain_visit_transfer(request: VerifierRequest) -> bool:
+    """Return whether a model transfer should be blocked on a plain visit.
+
+    Args:
+        request: The normalized request for a proposed transfer.
+
+    Returns:
+        True when the caller is an in-area visit, did not ask for a person,
+        and the person label gives no real reason.
+    """
+    if request.in_area is not True or not request.wants_booking:
+        return False
+    if request.person_reason and request.person_reason != "none":
+        return False
+    heard = str(request.heard_text or "").lower()
+    person_cues = ("person", "representative", "operator", "human", "manager", "transfer me", "someone to talk")
+    return not any(cue in heard for cue in person_cues)
+
+
 def _decide_transfer(request: VerifierRequest) -> VerifierDecision:
     """Allow a transfer the caller needs. Repair a bad reason or summary.
 
@@ -382,6 +404,8 @@ def _decide_transfer(request: VerifierRequest) -> VerifierDecision:
         return _block("tool_not_allowed_in_state")
     if not required and not arguments_ok.allowed and "tenant" in arguments_ok.reason:
         return _block("tenant_from_model")
+    if not required and _plain_visit_transfer(request):
+        return _block("visit_transfer_blocked")
     reason, summary = _verified_transfer_fields(request)
     decision = _allow("valid_transfer")
     return replace(decision, transfer_reason=reason, transfer_summary=summary)
