@@ -9,6 +9,7 @@ from typing import Mapping
 
 from northcrest_sales.receptionist.guards import ArgumentGuard, EmergencyGate, ToolPermission
 from northcrest_sales.receptionist.label import PersonLabel
+from northcrest_sales.receptionist.ordinary import asks_for_person, ordinary_turn
 from northcrest_sales.receptionist.state_machine import CallState
 from northcrest_sales.receptionist.tools import ALL_TOOLS, BOOKING_TOOLS
 from northcrest_sales.receptionist.transfer import MAX_TOOL_FAILURES, TransferControl
@@ -116,6 +117,7 @@ OPERATOR_MESSAGES: dict[str, str] = {
     "connected_without_answer": "The reply claimed the caller was connected without an answered transfer.",
     "label_needs_person": "The model label says the caller needs a person, so the next action is a transfer.",
     "label_ignored": "The person label was missing or malformed and was ignored.",
+    "label_ordinary": "The person label was ignored because the caller asked for a visit, a settings fact, or a message.",
 }
 
 
@@ -770,13 +772,19 @@ def _label_needs_person(request: VerifierRequest) -> bool:
         request: The normalized request, including an optional person label.
 
     Returns:
-        True only when the label is valid and needs_person is yes.
-        A missing or malformed label returns False and does not break the turn.
+        True only when the label is valid, the reason is not none, and known
+        facts do not show an ordinary visit, settings question, or message.
+        An explicit request for a person still counts. A missing or malformed
+        label returns False and does not break the turn.
     """
     label = request.person_label
-    if label is None or not label.valid:
+    if label is None or not label.valid or label.reason == "none":
         return False
-    return bool(label.needs_person)
+    if asks_for_person(request.heard_text):
+        return True
+    if ordinary_turn(request.heard_text, request.published_fee):
+        return False
+    return True
 
 
 def _must_do_transfer(request: VerifierRequest) -> bool:

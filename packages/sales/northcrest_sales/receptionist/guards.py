@@ -115,7 +115,11 @@ class EmergencyGate:
 
     def keyword_hit(self, text: str) -> bool:
         low = text.lower()
-        return any(re.search(rf"\b{re.escape(phrase)}\b", low) for phrase in self._phrases)
+        for phrase in self._phrases:
+            for match in re.finditer(rf"\b{re.escape(phrase)}\b", low):
+                if not _mention_is_negated(low, match.start()):
+                    return True
+        return False
 
     def triggered(self, text: str, classifier: EmergencyClassifier | None = None) -> bool:
         if self.keyword_hit(text):
@@ -126,9 +130,15 @@ class EmergencyGate:
 
 
 _NEGATION = re.compile(
-    r"\b(no|not|never|don't|do not|dont|cannot|can't|without|skip)\b",
+    r"\b(no|not|never|don't|do not|dont|cannot|can't|without|skip|forget)\b",
     re.I,
 )
+_MISSING_OUTCOME = re.compile(
+    r"\b(never|not|don't|do not|didn't|did not|haven't|have not)\s+"
+    r"(?:got|get|received|receive|seen|see)\b",
+    re.I,
+)
+_CLAUSE_BREAK = re.compile(r"[.,;?]|\b(?:but|however|although)\b", re.I)
 
 
 def phrase_is_affirmed(text: str, phrase: str) -> bool:
@@ -165,15 +175,16 @@ def _mention_is_negated(low: str, index: int) -> bool:
         index: Start of the phrase mention.
 
     Returns:
-        True when the clause before the mention contains a negation cue.
+        True when the clause before the mention declines that topic.
+        A missing outcome, such as never receiving a refund, is not a decline.
+        A later clause after but, however, or punctuation is checked on its own.
     """
-    clause_start = max(
-        low.rfind(".", 0, index),
-        low.rfind(",", 0, index),
-        low.rfind(";", 0, index),
-        low.rfind("?", 0, index),
-    )
-    window = low[clause_start + 1 : index]
+    clause_start = 0
+    for match in _CLAUSE_BREAK.finditer(low[:index]):
+        clause_start = match.end()
+    window = low[clause_start:index]
+    if _MISSING_OUTCOME.search(window):
+        return False
     return bool(_NEGATION.search(window))
 
 

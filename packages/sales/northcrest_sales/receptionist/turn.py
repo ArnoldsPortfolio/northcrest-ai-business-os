@@ -16,6 +16,7 @@ from northcrest_sales.receptionist.label import (
     speech_contains_label,
     split_spoken_and_label,
 )
+from northcrest_sales.receptionist.ordinary import asks_for_person, ordinary_turn
 from northcrest_sales.receptionist.repeat import collapse_repeat
 from northcrest_sales.receptionist.session import CallSession
 from northcrest_sales.receptionist.stream import SentenceStream
@@ -227,6 +228,9 @@ class ReceptionistTurn:
         """
         _spoken, label = split_spoken_and_label(spoken.raw_text)
         session.person_label = label
+        if label.valid and label.needs_person and ordinary_turn(caller_text, session.published_fee) and not asks_for_person(caller_text):
+            _LOG.info("receptionist label The person label was ignored because the caller asked for a visit, a settings fact, or a message.")
+            return None
         if not label.valid or not label.needs_person:
             return None
         checked = session.verify_no_tool(caller_text)

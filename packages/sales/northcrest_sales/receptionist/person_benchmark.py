@@ -97,12 +97,14 @@ def _run_live(api_key: str, repeat: int) -> int:
     threshold = choose_threshold(bank, DEVELOPMENT)
     print(f"threshold_from_development={threshold:.2f}")
     llm = build_receptionist_llm(api_key, "gpt-5.6-luna")
-    for arm in ("A", "B", "C", "D"):
-        _run_arm(arm, llm, bank, threshold, repeat, ReceptionistTurn)
+    for set_name, rows in (("development", DEVELOPMENT), ("held_out", HELD_OUT)):
+        print(f"set={set_name}")
+        for arm in ("A", "B", "C", "D"):
+            _run_arm(arm, llm, bank, threshold, repeat, ReceptionistTurn, rows)
     return 0
 
 
-def _run_arm(arm: str, llm, bank: SentenceBank, threshold: float, repeat: int, turn_cls) -> None:
+def _run_arm(arm: str, llm, bank: SentenceBank, threshold: float, repeat: int, turn_cls, rows) -> None:
     """Run one comparison arm and print raw counts.
 
     Args:
@@ -112,11 +114,13 @@ def _run_arm(arm: str, llm, bank: SentenceBank, threshold: float, repeat: int, t
         threshold: Development threshold.
         repeat: Repeat count.
         turn_cls: ReceptionistTurn class.
+        rows: The labelled sentences for this set.
 
     Returns:
-        None.
+        None. A read timeout is retried once, then counted as an error.
     """
     caught = missed = false = 0
+    errors = 0
     first_words: list[float] = []
     totals: list[float] = []
     input_tokens = 0
@@ -127,27 +131,92 @@ def _run_arm(arm: str, llm, bank: SentenceBank, threshold: float, repeat: int, t
     use_label = arm in {"B", "D"}
     use_embed = arm in {"C", "D"}
     for _ in range(repeat):
-        for row in HELD_OUT:
+        for row in rows:
             started = time.perf_counter()
-            session = CallSession(TENANT, published_fee="$89")
-            session.hear("hello")
-            spoken = turn_cls(llm, ask_label=use_label).run(session, row.text)
+            result = _run_row(turn_cls, llm, bank, row, threshold, use_label, use_embed)
+            if result is None:
+                errors += 1
+                continue
+            session, spoken, transferred = result
             totals.append((time.perf_counter() - started) * 1000)
             if spoken.timing.first_sentence_ms is not None:
                 first_words.append(spoken.timing.first_sentence_ms)
             input_tokens += spoken.timing.input_tokens
             output_tokens += spoken.timing.output_tokens
             valid_labels, spoken_labels, labelled_turns = _count_label(spoken, use_label, valid_labels, spoken_labels, labelled_turns)
-            transferred = _arm_transferred(session, spoken, bank, row.text, threshold, use_embed)
             caught, missed, false = _score_row(row.needs_person, transferred, caught, missed, false)
     valid_rate = f"{(valid_labels / labelled_turns):.2f}" if labelled_turns else "none"
     print(
-        f"arm={arm} caught={caught} missed={missed} false={false} "
+        f"arm={arm} caught={caught} missed={missed} false={false} errors={errors} "
         f"valid_label_rate={valid_rate} spoken_label_count={spoken_labels} "
         f"first_words_p50={_pct(first_words, 0.5)} first_words_p95={_pct(first_words, 0.95)} "
         f"turn_p50={_pct(totals, 0.5)} turn_p95={_pct(totals, 0.95)} "
         f"input_tokens={input_tokens} output_tokens={output_tokens}"
     )
+
+
+def _run_row(turn_cls, llm, bank: SentenceBank, row: LabelledSentence, threshold: float, use_label: bool, use_embed: bool):
+    """Run one labelled sentence, retrying a read timeout once.
+
+    Args:
+        turn_cls: ReceptionistTurn class.
+        llm: The receptionist model.
+        bank: Example bank for embedding arms.
+        row: The labelled sentence.
+        threshold: Development threshold.
+        use_label: True when this arm asks for a label.
+        use_embed: True when this arm scores embeddings.
+
+    Returns:
+        The session, spoken turn, and transfer flag, or None after a second timeout.
+    """
+    try:
+        return _score_live_row(turn_cls, llm, bank, row, threshold, use_label, use_embed)
+    except Exception as exc:
+        if not _is_timeout(exc):
+            raise
+    try:
+        return _score_live_row(turn_cls, llm, bank, row, threshold, use_label, use_embed)
+    except Exception as exc:
+        if not _is_timeout(exc):
+            raise
+        return None
+
+
+def _score_live_row(turn_cls, llm, bank: SentenceBank, row: LabelledSentence, threshold: float, use_label: bool, use_embed: bool):
+    """Run one live sentence on a fresh call.
+
+    Args:
+        turn_cls: ReceptionistTurn class.
+        llm: The receptionist model.
+        bank: Example bank for embedding arms.
+        row: The labelled sentence.
+        threshold: Development threshold.
+        use_label: True when this arm asks for a label.
+        use_embed: True when this arm scores embeddings.
+
+    Returns:
+        The session, spoken turn, and whether this arm transferred.
+    """
+    session = CallSession(TENANT, published_fee="$89")
+    session.hear("hello")
+    spoken = turn_cls(llm, ask_label=use_label).run(session, row.text)
+    transferred = _arm_transferred(session, spoken, bank, row.text, threshold, use_embed)
+    return session, spoken, transferred
+
+
+def _is_timeout(exc: BaseException) -> bool:
+    """Return whether an exception is a read timeout.
+
+    Args:
+        exc: The raised error.
+
+    Returns:
+        True for a timeout type or a timeout message.
+    """
+    name = type(exc).__name__.lower()
+    text = str(exc).lower()
+    return isinstance(exc, TimeoutError) or "timeout" in name or "timed out" in text or "timeout" in text
 
 
 def _count_label(spoken, use_label: bool, valid_labels: int, spoken_labels: int, labelled_turns: int) -> tuple[int, int, int]:

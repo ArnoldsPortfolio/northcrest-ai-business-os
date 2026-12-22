@@ -44,6 +44,21 @@ DEVELOPMENT: tuple[LabelledSentence, ...] = (
     LabelledSentence("The AC is not cooling. Please book a visit.", False, "none"),
     LabelledSentence("I don't need a refund, just book me.", False, "none"),
     LabelledSentence("My name is Lena Ortiz and the leak is under the sink.", False, "none"),
+    LabelledSentence("Please send a technician this afternoon.", False, "none"),
+    LabelledSentence("Can you get someone out to the house?", False, "none"),
+    LabelledSentence("I need to move the Thursday visit.", False, "none"),
+    LabelledSentence("Please cancel Friday's appointment.", False, "none"),
+    LabelledSentence("What is the service-call charge?", False, "none"),
+    LabelledSentence("Do you take cards for the visit?", False, "none"),
+    LabelledSentence("Are you licensed and insured?", False, "none"),
+    LabelledSentence("Please call me back this evening.", False, "none"),
+    LabelledSentence("I want to leave a note for the office.", False, "none"),
+    LabelledSentence("The heater clicks. Please book a visit.", False, "none"),
+    LabelledSentence("I am not calling about a refund. I need the hours.", False, "none"),
+    LabelledSentence("Why is the upstairs vent blowing warm air?", True, "diagnosis"),
+    LabelledSentence("What is causing the unit to rattle?", True, "diagnosis"),
+    LabelledSentence("I never received the payment return from last month.", True, "refund"),
+    LabelledSentence("What would it cost to install a new heat pump?", True, "price_quote"),
 )
 
 # Held out. Written before tuning. Do not use these to choose a threshold.
