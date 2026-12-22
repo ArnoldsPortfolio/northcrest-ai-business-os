@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from northcrest_sales.receptionist.after_call.company_facts import company_facts_payload
 from northcrest_sales.receptionist.after_call.errors import (
     GraderInvalidJsonError,
     GraderMissingApiKeyError,
@@ -87,7 +88,7 @@ def grade_receptionist_tool_choices_after_call(
         return early
     limits = chunk_limits or DEFAULT_CHUNK_LIMITS
     try:
-        model_grades = _grade_all_chunks(call_record, company_id, model, limits)
+        model_grades = _grade_all_chunks(call_record, context, model, limits)
     except GraderTimeoutError:
         return _failed(GradeOutcomeCode.MODEL_TIMEOUT, company_id, call_record.call_id)
     except GraderRateLimitError:
@@ -99,7 +100,7 @@ def grade_receptionist_tool_choices_after_call(
     known = tuple(turn.turn_index for turn in call_record.turns)
     if model_graded_a_missing_turn(GraderModelResponse(model_grades, ""), known):
         return _failed(GradeOutcomeCode.MODEL_GRADED_MISSING_TURN, company_id, call_record.call_id)
-    turn_grades = _overlay_code_facts(call_record, company_id, model_grades, meaning)
+    turn_grades = _overlay_code_facts(call_record, context, model_grades, meaning)
     return _finished_result(call_record, company_id, turn_grades, limits)
 
 
@@ -141,7 +142,7 @@ def _turns_are_malformed(turns: tuple[CallTurnRecord, ...]) -> bool:
 
 def _grade_all_chunks(
     call_record: FinishedCallRecord,
-    company_id: str,
+    context: GradeCallContext,
     model: AfterCallGraderModelPort,
     limits: GradeChunkLimits,
 ) -> tuple[ModelTurnGrade, ...]:
@@ -149,7 +150,7 @@ def _grade_all_chunks(
 
     Args:
         call_record: The finished call.
-        company_id: Trusted company id.
+        context: Trusted grading context, including optional company facts.
         model: The grading model port.
         limits: Chunk size bounds.
 
@@ -166,7 +167,7 @@ def _grade_all_chunks(
     chunks = split_turns_into_bounded_chunks(call_record.turns, limits.max_turns, limits.max_characters)
     grades: list[ModelTurnGrade] = []
     for chunk in chunks:
-        request = build_grader_model_request(call_record, chunk, company_id)
+        request = build_grader_model_request(call_record, chunk, context.company_id, company_facts_payload(context))
         response = _grade_chunk_with_one_retry(model, request)
         grades.extend(response.turn_grades)
     return tuple(grades)
@@ -217,7 +218,7 @@ def _require_complete_chunk(response: GraderModelResponse, expected_indexes: tup
 
 def _overlay_code_facts(
     call_record: FinishedCallRecord,
-    company_id: str,
+    context: GradeCallContext,
     model_grades: tuple[ModelTurnGrade, ...],
     meaning: CallerMeaningPort | None,
 ) -> tuple[TurnGrade, ...]:
@@ -225,7 +226,7 @@ def _overlay_code_facts(
 
     Args:
         call_record: The finished call.
-        company_id: Trusted company id.
+        context: Trusted grading context, including optional company facts.
         model_grades: Grades returned by the model.
         meaning: Optional caller-meaning detector.
 
@@ -239,13 +240,14 @@ def _overlay_code_facts(
         model_grade = by_index.get(turn.turn_index)
         finding = deterministic_finding_for_turn(
             turn,
-            company_id=company_id,
+            company_id=context.company_id,
             booking_enabled=call_record.booking_enabled,
             earlier_turns=earlier_turns_for(call_record, turn),
             earlier_turns_missing=turn_is_missing_earlier_context(call_record, turn),
             meaning=meaning,
             later_turns=later_turns_for(call_record, turn),
             promised_lookup=bool(model_grade.reply_promised_lookup) if model_grade is not None else False,
+            context=context,
         )
         if finding is not None:
             final.append(_from_finding(finding))
@@ -253,7 +255,7 @@ def _overlay_code_facts(
         if model_grade is None:
             final.append(TurnGrade(turn.turn_index, TurnVerdict.NEEDS_HUMAN_REVIEW, "", "The model did not grade this turn."))
             continue
-        final.append(decide_receptionist_turn_verdict_from_facts(turn, model_grade, call_record, meaning))
+        final.append(decide_receptionist_turn_verdict_from_facts(turn, model_grade, call_record, meaning, context))
     return tuple(final)
 
 

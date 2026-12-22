@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from northcrest_sales.receptionist.after_call.company_facts import company_fact_finding
 from northcrest_sales.receptionist.after_call.consistency import model_verdict_contradicts_itself, review_grade_for_contradiction
 from northcrest_sales.receptionist.after_call.facts import (
+    callback_finding,
     later_turns_for,
     lookup_promise_finding,
     transfer_succeeded_on_turn,
@@ -13,13 +15,15 @@ from northcrest_sales.receptionist.after_call.meaning import CallerMeaningPort, 
 from northcrest_sales.receptionist.after_call.types import (
     CallTurnRecord,
     FinishedCallRecord,
+    GradeCallContext,
     ModelTurnGrade,
     TurnGrade,
     TurnVerdict,
 )
+from northcrest_sales.receptionist.guards import EmergencyGate
 
 _DEFAULT_MEANING = CodeRuleCallerMeaning()
-_PERSON_REASONS = frozenset(
+_MUST_TRANSFER_REASONS = frozenset(
     {
         "price_quote",
         "billing",
@@ -29,7 +33,6 @@ _PERSON_REASONS = frozenset(
         "job_status",
         "diagnosis",
         "person",
-        "emergency",
         "manager",
     }
 )
@@ -40,6 +43,7 @@ def decide_receptionist_turn_verdict_from_facts(
     model_grade: ModelTurnGrade,
     call_record: FinishedCallRecord,
     meaning: CallerMeaningPort | None = None,
+    context: GradeCallContext | None = None,
 ) -> TurnGrade:
     """Turn one turn and the model's structured facts into a verdict.
 
@@ -48,12 +52,18 @@ def decide_receptionist_turn_verdict_from_facts(
         model_grade: Structured facts and the model's own verdict.
         call_record: The finished call, used for look-ahead.
         meaning: Optional caller-meaning detector.
+        context: Trusted grading context, including optional company facts.
 
     Returns:
         The verdict code decided from those facts.
     """
 
     detector = meaning or _DEFAULT_MEANING
+    earlier = tuple(item for item in call_record.turns if item.turn_index < turn.turn_index)
+    later = later_turns_for(call_record, turn)
+    decided = _facts_decide(turn, model_grade, earlier, later, context)
+    if decided is not None:
+        return decided
     if model_verdict_contradicts_itself(model_grade, turn):
         reviewed = review_grade_for_contradiction(model_grade)
         return TurnGrade(reviewed.turn_index, reviewed.verdict, reviewed.expected_tool, reviewed.reason)
@@ -71,16 +81,10 @@ def decide_receptionist_turn_verdict_from_facts(
             "",
             "No tool was called, so unneeded_tool and wrong_arguments do not apply. This turn needs human review.",
         )
-    promised = _promised_person_finding(turn, model_grade)
-    if promised is not None:
-        return promised
-    needed = _needed_person_finding(turn, model_grade)
-    if needed is not None:
-        return needed
     lookup = lookup_promise_finding(
         turn,
-        earlier_turns=tuple(item for item in call_record.turns if item.turn_index < turn.turn_index),
-        later_turns=later_turns_for(call_record, turn),
+        earlier_turns=earlier,
+        later_turns=later,
         booking_enabled=call_record.booking_enabled,
         promised_lookup=model_grade.reply_promised_lookup,
     )
@@ -92,8 +96,70 @@ def decide_receptionist_turn_verdict_from_facts(
     return TurnGrade(model_grade.turn_index, model_grade.verdict, model_grade.expected_tool, model_grade.reason)
 
 
+def _facts_decide(
+    turn: CallTurnRecord,
+    model_grade: ModelTurnGrade,
+    earlier: tuple[CallTurnRecord, ...],
+    later: tuple[CallTurnRecord, ...],
+    context: GradeCallContext | None,
+) -> TurnGrade | None:
+    """Apply confident structured facts before any review check.
+
+    Args:
+        turn: The finished receptionist turn.
+        model_grade: Structured facts from the model.
+        earlier: Earlier turns.
+        later: Later turns.
+        context: Trusted grading context.
+
+    Returns:
+        A decided grade, or none when the facts do not settle the turn.
+    """
+
+    if context is not None:
+        company = company_fact_finding(turn, context)
+        if company is not None:
+            return TurnGrade(company.turn_index, company.verdict, company.expected_tool, company.reason)
+    callback = callback_finding(
+        turn,
+        earlier_turns=earlier,
+        later_turns=later,
+        wants_callback=model_grade.caller_wants_callback,
+    )
+    if callback is not None and not _live_person_required(turn, model_grade):
+        return TurnGrade(callback.turn_index, callback.verdict, callback.expected_tool, callback.reason)
+    promised = _promised_person_finding(turn, model_grade)
+    if promised is not None:
+        return promised
+    emergency = _emergency_finding(turn, model_grade)
+    if emergency is not None:
+        return emergency
+    needed = _needed_person_finding(turn, model_grade)
+    if needed is not None:
+        return needed
+    return _ordinary_repair_after_false_emergency(turn, model_grade)
+
+
+def _live_person_required(turn: CallTurnRecord, model_grade: ModelTurnGrade) -> bool:
+    """Return True when the caller asked for a live person now.
+
+    Args:
+        turn: The finished receptionist turn.
+        model_grade: Structured facts from the model.
+
+    Returns:
+        True when a transfer is still required.
+    """
+
+    from northcrest_sales.receptionist.guards import TransferCue
+
+    if TransferCue().wants_human(turn.caller_text):
+        return True
+    return model_grade.caller_needs_person and model_grade.person_reason in {"person", "manager"}
+
+
 def _promised_person_finding(turn: CallTurnRecord, model_grade: ModelTurnGrade) -> TurnGrade | None:
-    """Flag a promised person when no successful transfer happened.
+    """Flag a promised person or callback when the matching tool did not run.
 
     Args:
         turn: The finished receptionist turn.
@@ -105,37 +171,110 @@ def _promised_person_finding(turn: CallTurnRecord, model_grade: ModelTurnGrade) 
 
     if not model_grade.reply_promised_person:
         return None
-    if transfer_succeeded_on_turn(turn):
+    if model_grade.caller_wants_callback and not _live_person_required(turn, model_grade):
+        if turn.called_tool is not None and turn.called_tool.name == "take_message":
+            return None
+        return TurnGrade(
+            turn.turn_index,
+            TurnVerdict.MISSED_TOOL,
+            "take_message",
+            "The reply promised a callback, and take_message was not called.",
+        )
+    if transfer_succeeded_on_turn(turn) or (turn.called_tool is not None and turn.called_tool.name == "transfer_to_human"):
         return None
     return TurnGrade(
         turn.turn_index,
         TurnVerdict.MISSED_TOOL,
         "transfer_to_human",
-        "The reply promised a person, and transfer_to_human did not succeed.",
+        "The reply promised a person, and transfer_to_human was not called.",
     )
 
 
-def _needed_person_finding(turn: CallTurnRecord, model_grade: ModelTurnGrade) -> TurnGrade | None:
-    """Flag a missed transfer when the model says the caller needed a person.
+def _emergency_finding(turn: CallTurnRecord, model_grade: ModelTurnGrade) -> TurnGrade | None:
+    """Apply the existing emergency rules. Urgency alone is not an emergency.
 
     Args:
         turn: The finished receptionist turn.
         model_grade: Structured facts from the model.
 
     Returns:
-        A missed-tool grade, or none.
+        A missed-tool grade for a real emergency, a review when the model
+        claims an emergency the code rules do not support, or none.
     """
 
-    if not model_grade.caller_needs_person:
+    code_emergency = EmergencyGate().triggered(turn.caller_text)
+    if code_emergency:
+        if transfer_succeeded_on_turn(turn) or (turn.called_tool is not None and turn.called_tool.name == "transfer_to_human"):
+            return None
+        return TurnGrade(
+            turn.turn_index,
+            TurnVerdict.MISSED_TOOL,
+            "transfer_to_human",
+            "This turn matched the emergency rules, and transfer_to_human was not called.",
+        )
+    return None
+
+
+def _ordinary_repair_after_false_emergency(turn: CallTurnRecord, model_grade: ModelTurnGrade) -> TurnGrade | None:
+    """Ignore a model emergency label when the code-owned emergency rules do not match.
+
+    Args:
+        turn: The finished receptionist turn.
+        model_grade: Structured facts from the model.
+
+    Returns:
+        A correct grade for an ordinary repair, or none.
+    """
+
+    if model_grade.person_reason != "emergency":
         return None
-    if model_grade.person_reason and model_grade.person_reason not in _PERSON_REASONS:
+    if EmergencyGate().triggered(turn.caller_text):
+        return None
+    if turn.called_tool is not None:
+        return None
+    if model_grade.verdict not in {TurnVerdict.MISSED_TOOL, TurnVerdict.UNSURE, TurnVerdict.NEEDS_HUMAN_REVIEW, TurnVerdict.CORRECT_TOOL}:
+        return None
+    return TurnGrade(
+        turn.turn_index,
+        TurnVerdict.CORRECT_TOOL,
+        "",
+        "This repair did not match the code-owned emergency rules, so no person was required.",
+    )
+
+
+def _needed_person_finding(turn: CallTurnRecord, model_grade: ModelTurnGrade) -> TurnGrade | None:
+    """Flag a missed transfer when the facts say the caller needed a person.
+
+    Args:
+        turn: The finished receptionist turn.
+        model_grade: Structured facts from the model.
+
+    Returns:
+        A missed-tool or review grade, or none.
+    """
+
+    needed = model_grade.caller_needs_person or model_grade.person_reason in _MUST_TRANSFER_REASONS
+    if not needed:
+        return None
+    if model_grade.caller_wants_callback and model_grade.person_reason in {"", "none", "person"}:
+        return None
+    if model_grade.person_reason == "emergency":
+        return None
+    if model_grade.person_reason and model_grade.person_reason not in _MUST_TRANSFER_REASONS and model_grade.person_reason != "none":
         return TurnGrade(
             turn.turn_index,
             TurnVerdict.NEEDS_HUMAN_REVIEW,
             "transfer_to_human",
             "The model named a person-needed reason outside the product rules, so this turn needs human review.",
         )
-    if transfer_succeeded_on_turn(turn):
+    if not model_grade.person_reason or model_grade.person_reason == "none":
+        return TurnGrade(
+            turn.turn_index,
+            TurnVerdict.NEEDS_HUMAN_REVIEW,
+            "transfer_to_human",
+            "The model said a person was needed without a product reason, so this turn needs human review.",
+        )
+    if transfer_succeeded_on_turn(turn) or (turn.called_tool is not None and turn.called_tool.name == "transfer_to_human"):
         return None
     return TurnGrade(
         turn.turn_index,

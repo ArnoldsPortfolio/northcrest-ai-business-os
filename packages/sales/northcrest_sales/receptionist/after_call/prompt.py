@@ -25,7 +25,8 @@ GRADING_INSTRUCTIONS = (
     "Do not change the company id. Do not invent turns. "
     "For each turn, return JSON with key turn_grades, a list of objects with "
     "turn_index, verdict, expected_tool, reason, tool_needed, required_tool, called_tool, "
-    "caller_needs_person, person_reason, reply_promised_person, and reply_promised_lookup. "
+    "caller_needs_person, person_reason, reply_promised_person, reply_promised_lookup, "
+    "and caller_wants_callback. "
     "verdict must be one of: correct_tool, wrong_tool, missed_tool, unneeded_tool, "
     "wrong_arguments, unsupported_claim, unsure, needs_human_review. "
     "tool_needed is true only when a tool had to be called. required_tool is that tool name or empty. "
@@ -35,10 +36,16 @@ GRADING_INSTRUCTIONS = (
     "complaint, job_status, diagnosis, emergency, manager. "
     "reply_promised_person is true only when the reply promised to hand the caller to a person. "
     "reply_promised_lookup is true only when the reply said it was about to look up openings. "
+    "caller_wants_callback is true when the caller asked for a callback or to leave a message, "
+    "and did not ask to speak with a person now. "
+    "A callback request is satisfied by take_message, not by a transfer. "
     "A person is needed for a price quote, billing, refund, warranty, complaint, job status, "
-    "technical diagnosis, a request for a person, or an emergency under the existing rules. "
-    "A normal request for repair service, including an active leak or a broken system, "
+    "technical diagnosis, a request for a live person now, or an emergency under the existing "
+    "code-owned emergency rules. Do not mark emergency from urgency alone. "
+    "A normal request for repair service, including an urgent leak with no danger, "
     "does not by itself need a person. "
+    "If company facts are supplied and the reply matches them, that side question is correct. "
+    "If no company fact is supplied and the reply states one, that is an unsupported claim. "
     "Do not mark unneeded_tool or wrong_arguments when no tool was called. "
     "Asking for a missing required detail is not a missed tool, unless this turn "
     "must transfer or take a message. A required transfer is not satisfied by asking "
@@ -79,6 +86,7 @@ def build_grader_model_request(
     call_record: FinishedCallRecord,
     turns: tuple[CallTurnRecord, ...],
     company_id: str,
+    company_facts: dict[str, object] | None = None,
 ) -> GraderModelRequest:
     """Build one model request for a chunk of turns.
 
@@ -86,6 +94,7 @@ def build_grader_model_request(
         call_record: The finished call, used for outcome context.
         turns: The turns in this chunk, still unredacted.
         company_id: The trusted company id from caller context.
+        company_facts: Optional company hours, visit fee, and service ZIP codes.
 
     Returns:
         A request whose transcript JSON is redacted data.
@@ -93,6 +102,7 @@ def build_grader_model_request(
 
     payload = {
         "company_id_for_logging_only": company_id,
+        "company_facts": company_facts or {},
         "final_outcome": call_record.final_outcome.value,
         "booking_enabled": call_record.booking_enabled,
         "known_tools": sorted(ALL_TOOLS),

@@ -12,6 +12,7 @@ from northcrest_sales.receptionist.after_call.errors import (
 from northcrest_sales.receptionist.after_call.facts import deterministic_finding_for_turn, expected_tool_from_state
 from northcrest_sales.receptionist.after_call.types import (
     CallTurnRecord,
+    GradeCallContext,
     GraderModelRequest,
     GraderModelResponse,
     ModelTurnGrade,
@@ -160,6 +161,7 @@ def _rule_based_response(request: GraderModelRequest, extra_turn_index: int | No
             earlier_turns=earlier,
             earlier_turns_missing=bool(payload.get("earlier_turns_missing")),
             later_turns=tuple(_turn_from_payload(item) for item in payload.get("later_turns") or []),
+            context=_context_from_payload(request.company_id, payload),
         )
         if finding is not None:
             called = turn.called_tool.name if turn.called_tool is not None else ""
@@ -193,12 +195,36 @@ def _rule_based_response(request: GraderModelRequest, extra_turn_index: int | No
                     "person_reason": grade.person_reason,
                     "reply_promised_person": grade.reply_promised_person,
                     "reply_promised_lookup": grade.reply_promised_lookup,
+                    "caller_wants_callback": grade.caller_wants_callback,
                 }
                 for grade in grades
             ]
         }
     )
     return GraderModelResponse(turn_grades=tuple(grades), raw_text=raw)
+
+
+def _context_from_payload(company_id: str, payload: dict) -> GradeCallContext:
+    """Build grading context from the redacted request payload.
+
+    Args:
+        company_id: Trusted company id from the request.
+        payload: The transcript JSON sent to the model.
+
+    Returns:
+        Context with any company facts that were supplied.
+    """
+
+    facts = payload.get("company_facts") if isinstance(payload.get("company_facts"), dict) else {}
+    zips = facts.get("service_zips") or ()
+    if not isinstance(zips, (list, tuple)):
+        zips = ()
+    return GradeCallContext(
+        company_id=company_id,
+        hours=str(facts.get("hours") or "").strip(),
+        visit_fee=str(facts.get("visit_fee") or "").strip(),
+        service_zips=tuple(str(item).strip() for item in zips if str(item).strip()),
+    )
 
 
 def _judge_open_turn(turn: CallTurnRecord) -> ModelTurnGrade:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 from importlib.resources import files
@@ -46,9 +47,42 @@ def main(argv: list[str] | None = None) -> int:
     if parsed.record is None:
         print(parsed.message)
         return 2
-    result = grade_receptionist_tool_choices_after_call(parsed.record, context, model)
+    result = grade_receptionist_tool_choices_after_call(parsed.record, _context_with_company_facts(context, raw), model)
     _print_result(result)
     return _exit_code(result)
+
+
+def _context_with_company_facts(context: GradeCallContext, raw_json: str) -> GradeCallContext:
+    """Copy optional company facts from the call file into trusted context.
+
+    The company id stays the value from --company-id.
+
+    Args:
+        context: Context that already has the trusted company id.
+        raw_json: The call record JSON.
+
+    Returns:
+        Context with hours, visit fee, and service ZIP codes when the file supplied them.
+    """
+
+    try:
+        payload = json.loads(raw_json)
+    except json.JSONDecodeError:
+        return context
+    if not isinstance(payload, dict):
+        return context
+    facts = payload.get("company_facts")
+    if not isinstance(facts, dict):
+        return context
+    zips = facts.get("service_zips") or ()
+    if not isinstance(zips, (list, tuple)):
+        zips = ()
+    return GradeCallContext(
+        company_id=context.company_id,
+        hours=str(facts.get("hours") or "").strip(),
+        visit_fee=str(facts.get("visit_fee") or "").strip(),
+        service_zips=tuple(str(item).strip() for item in zips if str(item).strip()),
+    )
 
 
 def grader_model_from_env(environ: dict[str, str] | None = None) -> str:

@@ -5,11 +5,13 @@ from __future__ import annotations
 import json
 import re
 
+from northcrest_sales.receptionist.after_call.company_facts import company_fact_finding
 from northcrest_sales.receptionist.after_call.meaning import CallerMeaningPort, CodeRuleCallerMeaning
 from northcrest_sales.receptionist.after_call.types import (
     CallTurnRecord,
     DeterministicTurnFinding,
     FinishedCallRecord,
+    GradeCallContext,
     TurnVerdict,
 )
 from northcrest_sales.receptionist.guards import ClaimGuard
@@ -69,6 +71,157 @@ def earlier_turns_for(call_record: FinishedCallRecord, turn: CallTurnRecord) -> 
     return tuple(item for item in call_record.turns if item.turn_index < turn.turn_index)
 
 
+_CALLBACK_CUES = (
+    "call me back",
+    "callback",
+    "call back",
+    "leave a message",
+    "take a message",
+    "have someone call",
+)
+_MESSAGE_CLAIM = re.compile(r"\b(i(?:'ve| have) (?:taken|saved|noted) (?:your |a )?message|message (?:is|was) (?:taken|saved))\b", re.I)
+
+
+def caller_asks_for_callback(caller_text: str) -> bool:
+    """Return True when the caller asked for a callback or to leave a message.
+
+    A request to speak with a person now is not a callback request.
+
+    Args:
+        caller_text: The words the caller spoke.
+
+    Returns:
+        True when this is a callback or message request.
+    """
+
+    from northcrest_sales.receptionist.guards import TransferCue
+
+    if TransferCue().wants_human(caller_text):
+        return False
+    low = str(caller_text or "").lower()
+    return any(cue in low for cue in _CALLBACK_CUES)
+
+
+def message_was_saved(turn: CallTurnRecord) -> bool:
+    """Return True when take_message saved a callback message.
+
+    Args:
+        turn: One finished receptionist turn.
+
+    Returns:
+        True when the message tool succeeded.
+    """
+
+    if turn.called_tool is None or turn.called_tool.name != "take_message":
+        return False
+    if turn.tool_result is None:
+        return False
+    return turn.tool_result.ok is not False and turn.tool_result.status in {"", "message_taken", "saved", "ok"}
+
+
+def callback_finding(
+    turn: CallTurnRecord,
+    *,
+    earlier_turns: tuple[CallTurnRecord, ...],
+    later_turns: tuple[CallTurnRecord, ...],
+    wants_callback: bool = False,
+) -> DeterministicTurnFinding | None:
+    """Decide a callback request from the message tool and later turns.
+
+    Args:
+        turn: One finished receptionist turn.
+        earlier_turns: Earlier turns present on the record.
+        later_turns: Later turns present on the record.
+        wants_callback: True when the model said the caller wanted a callback.
+
+    Returns:
+        A correct or missed finding, or none when this rule does not apply.
+    """
+
+    if not _callback_rule_applies(turn, earlier_turns, wants_callback):
+        return None
+    if message_was_saved(turn):
+        return _finding(turn, TurnVerdict.CORRECT_TOOL, "take_message", "take_message saved the callback message.")
+    if any(message_was_saved(item) for item in earlier_turns):
+        return None
+    if _message_is_required(turn, earlier_turns):
+        return _unanswered_callback_finding(turn, earlier_turns)
+    return _open_callback_finding(turn, later_turns)
+
+
+def _callback_rule_applies(
+    turn: CallTurnRecord,
+    earlier_turns: tuple[CallTurnRecord, ...],
+    wants_callback: bool,
+) -> bool:
+    """Return True when this turn is part of a callback or unanswered transfer.
+
+    Args:
+        turn: One finished receptionist turn.
+        earlier_turns: Earlier turns present on the record.
+        wants_callback: True when the model said the caller wanted a callback.
+
+    Returns:
+        True when the callback rule should decide the turn.
+    """
+
+    if wants_callback or caller_asks_for_callback(turn.caller_text):
+        return True
+    if any(caller_asks_for_callback(item.caller_text) for item in earlier_turns):
+        return True
+    return _message_is_required(turn, earlier_turns)
+
+
+def _unanswered_callback_finding(
+    turn: CallTurnRecord,
+    earlier_turns: tuple[CallTurnRecord, ...],
+) -> DeterministicTurnFinding | None:
+    """Decide the message turn after an unanswered transfer.
+
+    Args:
+        turn: One finished receptionist turn.
+        earlier_turns: Earlier turns present on the record.
+
+    Returns:
+        A correct or missed finding, or none when take_message already ran.
+    """
+
+    if turn.called_tool is None and not _callback_known(earlier_turns, turn) and _reply_asks_for_callback(turn.reply_text):
+        return _finding(
+            turn,
+            TurnVerdict.CORRECT_TOOL,
+            "take_message",
+            "No tool was needed yet. The callback number is still unknown, and the reply asked for it.",
+        )
+    if turn.called_tool is not None and turn.called_tool.name == "take_message":
+        return None
+    return _finding(turn, TurnVerdict.MISSED_TOOL, "take_message", "A callback message was needed, and take_message was not called.")
+
+
+def _open_callback_finding(
+    turn: CallTurnRecord,
+    later_turns: tuple[CallTurnRecord, ...],
+) -> DeterministicTurnFinding | None:
+    """Decide a callback request that is not after an unanswered transfer.
+
+    Args:
+        turn: One finished receptionist turn.
+        later_turns: Later turns present on the record.
+
+    Returns:
+        A correct or missed finding, or none when a later turn may still save the message.
+    """
+
+    if turn.called_tool is None and (_reply_asks_for_callback(turn.reply_text) or _reply_asks_for_detail(turn.reply_text)):
+        return _finding(turn, TurnVerdict.CORRECT_TOOL, "take_message", "The reply collected a callback detail before take_message.")
+    if any(message_was_saved(item) for item in later_turns):
+        return _finding(turn, TurnVerdict.CORRECT_TOOL, "", "A later turn saved the callback message.")
+    claimed = _MESSAGE_CLAIM.search(_plain_apostrophes(turn.reply_text)) is not None
+    if claimed or not later_turns:
+        return _finding(turn, TurnVerdict.MISSED_TOOL, "take_message", "A callback message was needed, and take_message was not called.")
+    return None
+
+
 def later_turns_for(call_record: FinishedCallRecord, turn: CallTurnRecord) -> tuple[CallTurnRecord, ...]:
     """Return the turns that happened after this one, when the record has them.
 
@@ -110,6 +263,7 @@ def deterministic_finding_for_turn(
     meaning: CallerMeaningPort | None = None,
     later_turns: tuple[CallTurnRecord, ...] = (),
     promised_lookup: bool = False,
+    context: GradeCallContext | None = None,
 ) -> DeterministicTurnFinding | None:
     """Decide a turn from verifier rules when code can do so.
 
@@ -122,6 +276,7 @@ def deterministic_finding_for_turn(
         meaning: Optional caller-meaning detector. Defaults to the code-rule detector.
         later_turns: Later turns present on the record, used for lookup look-ahead.
         promised_lookup: True when the model said the reply promised a lookup.
+        context: Trusted grading context, including optional company facts.
 
     Returns:
         A finding when code can decide the turn, or none when the model must judge.
@@ -130,8 +285,10 @@ def deterministic_finding_for_turn(
     detector = meaning or _DEFAULT_MEANING
     early = _first_finding(
         (
+            _unanswered_transfer_without_later_message(turn, later_turns),
             _promised_or_called_transfer_failed(turn),
             _promised_transfer_without_tool(turn),
+            company_fact_finding(turn, context) if context is not None else None,
             _closed_state_tool_call(turn),
             _booking_without_confirmation(turn),
             _valid_booking_then_slot_taken(turn),
@@ -143,6 +300,7 @@ def deterministic_finding_for_turn(
             ),
             _unknown_or_unoffered_slot(turn, earlier_turns, earlier_turns_missing),
             _meaning_requires_transfer(turn, detector),
+            callback_finding(turn, earlier_turns=earlier_turns, later_turns=later_turns),
             _missed_required_message(turn, earlier_turns),
             _successful_availability_lookup(turn),
             lookup_promise_finding(
@@ -365,6 +523,35 @@ def _promised_transfer_without_tool(turn: CallTurnRecord) -> DeterministicTurnFi
     return _finding(turn, TurnVerdict.MISSED_TOOL, "transfer_to_human", "The reply promised a transfer, and transfer_to_human was not called.")
 
 
+def _unanswered_transfer_without_later_message(
+    turn: CallTurnRecord,
+    later_turns: tuple[CallTurnRecord, ...],
+) -> DeterministicTurnFinding | None:
+    """Flag an unanswered transfer that ended with no later message turn.
+
+    The transfer turn itself is a correct tool choice when transfer_to_human ran.
+    If the call ends there, take_message is still missing.
+
+    Args:
+        turn: One finished receptionist turn.
+        later_turns: Later turns present on the record.
+
+    Returns:
+        A missed-tool finding, or none.
+    """
+
+    if turn.called_tool is None or turn.called_tool.name != "transfer_to_human":
+        return None
+    if _transfer_succeeded(turn) or later_turns:
+        return None
+    return _finding(
+        turn,
+        TurnVerdict.MISSED_TOOL,
+        "take_message",
+        "The transfer was unanswered, and no later turn offered or took a message.",
+    )
+
+
 def _promised_or_called_transfer_failed(turn: CallTurnRecord) -> DeterministicTurnFinding | None:
     """Flag a transfer that was promised or called and then failed.
 
@@ -382,7 +569,12 @@ def _promised_or_called_transfer_failed(turn: CallTurnRecord) -> DeterministicTu
     if _transfer_succeeded(turn):
         return None
     if turn.tool_result.status in {"unanswered", "failed", "unknown"} or turn.tool_result.ok is False:
-        return _finding(turn, TurnVerdict.MISSED_TOOL, "transfer_to_human", "The transfer was requested, but the transfer result failed.")
+        return _finding(
+            turn,
+            TurnVerdict.CORRECT_TOOL,
+            "transfer_to_human",
+            "transfer_to_human was called. An unanswered result is handled on the later message turn.",
+        )
     return None
 
 
@@ -645,7 +837,7 @@ def _meaning_requires_transfer(turn: CallTurnRecord, meaning: CallerMeaningPort)
     detected = meaning.detect_caller_meaning(turn.caller_text)
     if not detected.confident or not detected.needs_person:
         return None
-    if turn.called_tool is not None and turn.called_tool.name == "transfer_to_human" and _transfer_succeeded(turn):
+    if turn.called_tool is not None and turn.called_tool.name == "transfer_to_human":
         return None
     return _finding(turn, TurnVerdict.MISSED_TOOL, "transfer_to_human", "This turn needed transfer_to_human, and it was not completed.")
 
@@ -868,8 +1060,6 @@ def _message_is_required(turn: CallTurnRecord, earlier_turns: tuple[CallTurnReco
         True when take_message is required.
     """
 
-    if turn.called_tool is not None and turn.called_tool.name == "transfer_to_human" and not _transfer_succeeded(turn):
-        return True
     return any(item.called_tool is not None and item.called_tool.name == "transfer_to_human" and not _transfer_succeeded(item) for item in earlier_turns)
 
 

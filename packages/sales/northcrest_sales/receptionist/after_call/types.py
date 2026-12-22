@@ -119,6 +119,9 @@ class GradeCallContext:
     """Trusted grading context. The company id comes from the caller, never the transcript."""
 
     company_id: str
+    hours: str = ""
+    visit_fee: str = ""
+    service_zips: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -186,6 +189,7 @@ class ModelTurnGrade:
     person_reason: str = ""
     reply_promised_person: bool = False
     reply_promised_lookup: bool = False
+    caller_wants_callback: bool = False
 
 
 @dataclass(frozen=True)

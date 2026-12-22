@@ -756,6 +756,8 @@ flowchart TD
   facts --> verifier["packages/sales/northcrest_sales/receptionist/verifier.py decide_receptionist_tool_call"]
   facts --> meaning["packages/sales/northcrest_sales/receptionist/after_call/meaning.py CallerMeaningPort"]
   grade --> verdict["packages/sales/northcrest_sales/receptionist/after_call/verdict.py decide_receptionist_turn_verdict_from_facts"]
+  facts --> companyfacts["packages/sales/northcrest_sales/receptionist/after_call/company_facts.py"]
+  verdict --> companyfacts
   facts --> guards["packages/sales/northcrest_sales/receptionist/guards.py"]
   grade --> prompt["packages/sales/northcrest_sales/receptionist/after_call/prompt.py"]
   prompt --> redact["packages/sales/northcrest_sales/receptionist/after_call/redact.py"]
