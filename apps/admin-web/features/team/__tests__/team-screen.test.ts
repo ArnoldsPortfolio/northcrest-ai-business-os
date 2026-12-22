@@ -54,6 +54,44 @@ describe("team screen", () => {
     expect(html).not.toContain("scope");
   });
 
+  it("shows a teammate photo when one is saved and initials when it is not", () => {
+    const html = renderToStaticMarkup(
+      createElement(TeamScreen, {
+        members: [
+          {
+            id: "11111111-1111-1111-1111-111111111111",
+            fullName: "Jordan Hale",
+            email: "jordan.hale@summitpeak.example",
+            role: "owner",
+            roleLabel: "Owner",
+            lastOwner: true,
+            avatarUrl: "/v1/team/members/11111111-1111-1111-1111-111111111111/avatar?v=3",
+          },
+          {
+            id: "u2",
+            fullName: "Casey Nguyen",
+            email: "casey.nguyen@summitpeak.example",
+            role: "dispatcher",
+            roleLabel: "Dispatcher",
+            lastOwner: false,
+            avatarUrl: null,
+          },
+        ],
+        invites: [],
+        notice: "",
+        error: "",
+        onInvite: noop,
+        onRole: noop,
+        onRemove: noop,
+        onRevoke: noop,
+      }),
+    );
+    expect(html).toContain('data-avatar="photo"');
+    expect(html).toContain("/api/backend/v1/team/members/11111111-1111-1111-1111-111111111111/avatar?v=3");
+    expect(html).toContain('data-avatar="initials"');
+    expect(html).toContain("CN");
+  });
+
   it("asks the invited person to choose a password", () => {
     const html = renderToStaticMarkup(createElement(AcceptInviteForm, { token: "abc", error: "", onAccept: noop }));
     expect(html).toContain("Join the company");
@@ -91,6 +129,7 @@ describe("team screen", () => {
       invites: [{ id: "i1", email: "b@example.com", role_label: "Technician", expires_at: "2026-12-22" }],
     });
     expect(view.members[0].fullName).toBe("A");
+    expect(view.members[0].avatarUrl).toBeNull();
     expect(view.invites[0].roleLabel).toBe("Technician");
     expect(JSON.stringify(view)).not.toContain("token");
   });

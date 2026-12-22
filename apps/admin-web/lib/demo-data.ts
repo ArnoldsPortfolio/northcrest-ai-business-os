@@ -589,6 +589,7 @@ function mutate(path: string, init: RequestInit): unknown | undefined {
       },
     };
   }
+  if (path.split("?")[0] === "/v1/account/avatar") return { avatar_url: null };
   if (/^\/v1\/team\/members\/[^/]+\/sms-fallback$/.test(path)) {
     return { id: path.split("/")[4], phone: String(body.phone ?? ""), sms_fallback_enabled: Boolean(body.sms_fallback_enabled) };
   }

@@ -33,6 +33,8 @@ export const ALL_FEATURES_ON: FeatureFlags = {
 export type SessionInfo = {
   userName: string;
   role: string;
+  /** Desk path of this person's photo, or null when they have not added one. */
+  avatarUrl: string | null;
   /** Only tenants this session may act for. The switcher never lists anything else. */
   tenants: TenantInfo[];
   activeTenantId: string;

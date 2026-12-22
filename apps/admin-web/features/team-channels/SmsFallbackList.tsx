@@ -1,5 +1,6 @@
 "use client";
 
+import { UserAvatar } from "@/components/user-avatar/UserAvatar";
 import { useEffect, useState } from "react";
 import type { TeamPerson } from "./types";
 
@@ -31,7 +32,12 @@ export function SmsFallbackList({
           const draft = drafts[person.id] ?? { phone: person.phone, enabled: person.sms_fallback_enabled };
           return (
             <li key={person.id} className="rounded-2xl bg-ink/[0.06] px-3 py-2.5 text-sm">
-              <div className="font-medium">{person.full_name}</div>
+              <div className="flex items-center gap-2">
+                <span className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full border border-ink/15 text-[10px] font-semibold">
+                  <UserAvatar name={person.full_name} avatarUrl={person.avatar_url} />
+                </span>
+                <div className="font-medium">{person.full_name}</div>
+              </div>
               <p className="text-xs text-muted">
                 @{person.handle} · {person.department || person.role}
               </p>

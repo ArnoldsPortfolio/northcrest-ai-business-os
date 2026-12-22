@@ -4,6 +4,7 @@ import re
 
 from northcrest_sales.intake import clean_phone
 
+from northcrest_team.avatars import member_avatar_url
 from northcrest_team.errors import TeamConflict, TeamForbidden, TeamNotFound, TeamRejected
 from northcrest_team.mentions import MentionParser, TeammateRef, department_for, handle_for
 from northcrest_team.permissions import Action, StaffPolicy
@@ -168,6 +169,7 @@ def _person(row: dict) -> dict:
         "department": ref.department,
         "phone": ref.phone,
         "sms_fallback_enabled": ref.sms_fallback_enabled,
+        "avatar_url": member_avatar_url(ref.user_id, row.get("avatar_updated_at")),
     }
 
 
@@ -176,13 +178,15 @@ def _channel(row: dict) -> dict:
 
 
 def _message(row: dict, author_name: str | None = None) -> dict:
+    author_id = str(row["author_user_id"])
     return {
         "id": str(row["id"]),
-        "author_user_id": str(row["author_user_id"]),
+        "author_user_id": author_id,
         "author_name": author_name if author_name is not None else str(row.get("author_name") or ""),
         "body": row["body"],
         "mentioned_user_ids": [str(item) for item in row.get("mentioned_user_ids") or []],
         "source": row["source"],
         "sms": list(row.get("sms_log") or []),
         "created_at": row["created_at"],
+        "avatar_url": member_avatar_url(author_id, row.get("avatar_updated_at")),
     }
