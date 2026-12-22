@@ -15,6 +15,7 @@ from northcrest_sales.receptionist.guards import (
     NeverEmergency,
 )
 from northcrest_sales.receptionist.label import PersonLabel
+from northcrest_sales.receptionist.lead_sink import MemoryLeadSink, build_lead
 from northcrest_sales.receptionist.offers import OfferGuard
 from northcrest_sales.receptionist.slots import CallerSlots, SpeechFormatter
 from northcrest_sales.receptionist.state_machine import CallEvent, CallState, CallStateMachine
@@ -69,6 +70,9 @@ class CallSession:
         availability=None,
         booking=None,
         person_matcher=None,
+        lead_sink=None,
+        call_sid: str = "",
+        from_number: str = "",
     ) -> None:
         if not str(tenant_id or "").strip():
             raise ValueError("tenant_id must come from the verified call")
@@ -95,6 +99,10 @@ class CallSession:
         self.transfer_outcome = ""
         self.person_label: PersonLabel | None = None
         self.person_matcher = person_matcher
+        self.lead_sink = lead_sink or MemoryLeadSink()
+        self.call_sid = call_sid
+        self.from_number = from_number
+        self.lead_result: dict = {}
         self.embedding_needs_person = False
         self.embedding_strong = False
         self.embedding_reason = ""
@@ -281,11 +289,19 @@ class CallSession:
             }
             return self.booking.book_appointment(str(args.get("slot_id") or ""), details, str(args.get("problem") or ""))
         if name == "take_message":
-            return self.transfer_port.take_message(
-                str(args.get("reason") or ""),
-                str(args.get("summary") or ""),
-                str(args.get("callback_number") or ""),
+            result = dict(
+                self.transfer_port.take_message(
+                    str(args.get("reason") or ""),
+                    str(args.get("summary") or ""),
+                    str(args.get("callback_number") or ""),
+                )
             )
+            if self.call_sid:
+                lead = self.save_lead(confirmed=self.slots.filled("caller_confirmed"))
+                result["lead_saved"] = bool(lead.get("saved"))
+                if not lead.get("saved"):
+                    result.update(ok=False, saved=False, status="save_failed")
+            return result
         if name == "transfer_to_human":
             reason = str(args.get("reason") or "model asked")
             plan = self.begin_transfer(reason, self.human_summary(reason))
@@ -369,6 +385,26 @@ class CallSession:
         if not plan.answered:
             self.machine.apply(CallEvent.TRANSFER_FAILED)
         return plan
+
+    def save_lead(self, confirmed: bool) -> dict:
+        """Save the call as a CRM lead once. A failed save is returned as such and can be tried again; a saved one is never repeated.
+
+        Args:
+            confirmed: Whether the caller said yes to the read-back.
+
+        Returns:
+            saved, status and ok. The spoken "I have your details" is allowed only when saved is true.
+        """
+        if self.lead_result.get("saved"):
+            return self.lead_result
+        if not self.call_sid:
+            return {"ok": False, "saved": False, "status": "no_call_id"}
+        lead = build_lead(self.call_sid, self.from_number, self.slots, urgent=self.emergency_active, confirmed=confirmed)
+        try:
+            self.lead_result = self.lead_sink.save(lead)
+        except Exception:
+            self.lead_result = {"ok": False, "saved": False, "status": "save_failed"}
+        return self.lead_result
 
     def human_summary(self, reason: str = "") -> str:
         """Build the human summary from collected slots.

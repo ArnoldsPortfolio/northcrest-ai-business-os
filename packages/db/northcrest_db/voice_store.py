@@ -3,7 +3,7 @@
 from psycopg import Connection
 from psycopg.types.json import Jsonb
 
-_SETTINGS = "enabled, transfer_number, open_start, open_end, open_days, greeting, after_hours_message, emergency_words"
+_SETTINGS = "enabled, transfer_number, open_start, open_end, open_days, greeting, after_hours_message, emergency_words, engine"
 
 
 class VoiceStore:
@@ -25,7 +25,8 @@ class VoiceStore:
         self.settings()
         self._conn.execute(
             "UPDATE voice_settings SET enabled = %(enabled)s, transfer_number = %(transfer_number)s, open_start = %(open_start)s, open_end = %(open_end)s, "
-            "open_days = %(open_days)s, greeting = %(greeting)s, after_hours_message = %(after_hours_message)s, emergency_words = %(emergency_words)s, "
+            "open_days = %(open_days)s, greeting = %(greeting)s, after_hours_message = %(after_hours_message)s, "
+            "emergency_words = %(emergency_words)s, engine = %(engine)s, "
             "updated_at = now()",
             fields,
         )

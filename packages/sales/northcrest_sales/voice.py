@@ -95,7 +95,7 @@ def _clean_speech(text: str) -> str:
 
 
 class VoiceService:
-    def __init__(self, store, intake, notify=None, now=None, speak=None, *, minutes=None) -> None:
+    def __init__(self, store, intake, notify=None, now=None, speak=None, *, minutes=None, cascade=None) -> None:
         self._store = store
         self._intake = intake
         self._notify = notify or (lambda title, body, href: None)
@@ -103,6 +103,7 @@ class VoiceService:
         self._speak = speak or say_markup
         self._minutes = minutes
         self._voice_minutes = VoiceMinutes()
+        self._cascade = cascade
 
     def _line(self, text: str) -> str:
         try:
@@ -147,8 +148,12 @@ class VoiceService:
             raise SalesRejected("The office must close after it opens")
         if bool(raw.get("enabled")) and not self._store.texting_number():
             raise SalesRejected("Add your SignalWire number in Settings, Texting first. Calls come in on that same number.")
+        engine = str(raw.get("engine") or self._store.settings().get("engine") or "gather").strip().lower()
+        if engine not in {"gather", "cascade"}:
+            raise SalesRejected("The receptionist engine must be gather or cascade")
         self._store.save_settings(
             {
+                "engine": engine,
                 "enabled": bool(raw.get("enabled")), "transfer_number": transfer, "open_start": start, "open_end": end,
                 "open_days": ",".join(str(d) for d in days), "greeting": str(raw.get("greeting", "")).strip()[:300],
                 "after_hours_message": str(raw.get("after_hours_message", "")).strip()[:300],
@@ -169,6 +174,9 @@ class VoiceService:
             return _response(self._line(capped), "<Hangup/>")
         open_now = is_open(self._now(), tenant["timezone"], settings)
         self._store.open_call(sid, clean_number(caller), clean_number(to), not open_now)
+        moved = self._try_cascade(settings, sid, caller, to)
+        if moved is not None:
+            return moved
         if open_now:
             hello = settings["greeting"] or (
                 f"Thanks for calling {tenant['name']}. This is the automated receptionist. "
@@ -180,6 +188,23 @@ class VoiceService:
                 "I can take your details so the team calls you back first thing."
             )
         return _response(_gather(self._line(f"{hello} What can we help you with?")), self._no_input())
+
+    def _try_cascade(self, settings: dict, sid: str, caller: str, to: str) -> str | None:
+        """Hand the call to the new receptionist only when this company chose it and a runtime exists.
+
+        Any error, or an empty answer, returns None and the Gather script answers instead, so a caller never hears silence.
+        """
+        if settings.get("engine") != "cascade":
+            return None
+        if self._cascade is None:
+            log.warning("receptionist engine is cascade but no runtime is connected; the Gather script answers")
+            return None
+        try:
+            answered = self._cascade.answer(sid, caller, to)
+        except Exception:
+            log.exception("receptionist cascade failed; the Gather script answers")
+            return None
+        return answered if isinstance(answered, str) and answered.strip() else None
 
     @staticmethod
     def _no_input() -> str:

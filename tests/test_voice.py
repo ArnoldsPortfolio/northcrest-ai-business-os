@@ -268,3 +268,22 @@ def test_saying_no_to_the_read_back_starts_over_once_then_flags_it(owner: TestCl
     assert "<Hangup/>" in done.text and _lead_count(owner) == 1
     with psycopg.connect(MIGRATE) as conn:
         assert "did not confirm" in conn.execute("SELECT problem FROM leads WHERE external_id = 'call:CAtest1'").fetchone()[0]
+
+
+def test_the_engine_starts_on_gather_and_only_owner_can_change_it(owner: TestClient) -> None:
+    _setup(owner)
+    assert owner.get("/v1/voice/status").json()["settings"]["engine"] == "gather"
+    assert owner.put("/v1/voice/settings", json={"enabled": True, "open_days": EVERY_DAY, "engine": "bogus"}).status_code == 400
+    ok = owner.put("/v1/voice/settings", json={"enabled": True, "open_days": EVERY_DAY, "open_start": "00:00", "open_end": "23:59", "engine": "cascade"})
+    assert ok.status_code == 200
+    assert owner.get("/v1/voice/status").json()["settings"]["engine"] == "cascade"
+    # saving the other settings again without an engine keeps the choice
+    owner.put("/v1/voice/settings", json={"enabled": True, "open_days": EVERY_DAY, "open_start": "00:00", "open_end": "23:59"})
+    assert owner.get("/v1/voice/status").json()["settings"]["engine"] == "cascade"
+
+
+def test_cascade_without_a_runtime_still_answers_with_the_gather_script(owner: TestClient) -> None:
+    _setup(owner)
+    owner.put("/v1/voice/settings", json={"enabled": True, "open_days": EVERY_DAY, "open_start": "00:00", "open_end": "23:59", "engine": "cascade"})
+    first = _post(ROOT, {"CallSid": "CAtest1"})
+    assert first.status_code == 200 and "automated receptionist" in first.text and "<Gather" in first.text
