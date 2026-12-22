@@ -73,7 +73,7 @@ A web desk (and an iPhone shell) for the owner and office staff of a service com
 
 ### Money
 - **Invoicing**: quote to invoice, deposit credit, tax from tenant config, payments and dunning flow.
-- **Card payments (Stripe)**: an invoice sent with Online payment gets a private pay link. Each visit opens a fresh Stripe Checkout page for what is still owed. If Stripe is not set up, the pay page still shows the company, invoice and amount, and says online payment is not turned on. A signed Stripe webhook records the card payment once and lowers the balance. No card data touches this app.
+- **Card payments (Stripe)**: an invoice sent with Online payment gets a private pay link. Each visit opens a Stripe Checkout page for what is still owed. The create call reuses a stable Idempotency-Key for that invoice and amount, so a timeout retry does not open a second session. If Stripe is not set up, the pay page still shows the company, invoice and amount, and says online payment is not turned on. A signed Stripe webhook records the card payment once and lowers the balance. No card data touches this app.
 - **QuickBooks**: sends sent invoices and their payments to QuickBooks Online, 25 at a time, never twice. Nothing in QuickBooks is edited or deleted.
 - **Bank feed (Plaid)**: sign in to your bank on Plaid's page; settled transactions flow through the same matching as a pasted statement. Matches are evidence only and never mark an invoice paid.
 - **Finance**: insights, expenses, budgets, profit; bank statement import and matching; early-pay discounts; tax prep. Calculations are client-side pure TypeScript; the backend persists and enforces.
