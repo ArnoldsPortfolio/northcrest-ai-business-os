@@ -13,7 +13,7 @@ The receptionist conversation core already owns call states and guards. The owne
 - Calendar and transfer work sit behind ports with in-memory fakes. Booking stays disabled by default, so `get_availability` and `book_appointment` are not offered until a later calendar PR turns booking on.
 - Code forces a transfer on the first request for a person, after two failed attempts to understand, after repeated tool failures, when the caller is upset, and on human-judgment topics: price quotes, complaints, billing, refunds, warranty, job status, and technical diagnosis. A configured published fee may still be spoken if the price guard allows it.
 - Before a transfer the caller hears what will happen, and the human gets a short summary. If nobody answers, code takes a message and records an urgent callback.
-- Emergencies still override every other path, by keyword or classifier.
+- Emergencies still override every other path, by keyword or classifier. After the safety line, the call escalates to a person through the shared transfer.
 - The model may offer at most two slots, and only slots the availability tool returned. A booking claim stays blocked until the tool confirms.
 - A repeated sentence is dropped as soon as it completes, before it is handed on for speech. Collapsing only after the full stream would be too late if text-to-speech speaks sentences as they arrive.
 

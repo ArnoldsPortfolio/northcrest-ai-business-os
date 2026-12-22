@@ -491,7 +491,7 @@ flowchart TD
 | `packages/adapters/northcrest_adapters/stripe_idempotency.py` | Derives stable Stripe Idempotency-Key values |
 | `docs/adr/0042-stripe-idempotency-keys.md` | Stripe create calls reuse a stable Idempotency-Key |
 | `packages/sales/northcrest_sales/receptionist_speech.py` | Phone receptionist Play or Say, signed audio token, clip cache |
-| `packages/ports/northcrest_ports/voice_cascade.py` | SttPort, LlmPort, TtsPort, CallControlPort. No live adapter yet |
+| `packages/ports/northcrest_ports/voice_cascade.py` | SttPort, LlmPort, TtsPort, CallControlPort. Call control has an off-by-default SignalWire transfer adapter |
 | `packages/sales/northcrest_sales/receptionist/` | Call states, slots, and code guards. Not imported by live voice routes |
 | `packages/adapters/northcrest_adapters/openai_voice_llm.py` | Streaming Chat Completions `LlmPort` for the receptionist. Not on live calls |
 | `packages/sales/northcrest_sales/receptionist/benchmark.py` | Fake or live model benchmark. Writes a plain results table |
@@ -572,6 +572,7 @@ flowchart TD
 | `packages/db/northcrest_db/subscription_checkout_store.py` | subscription_checkout_sessions, platform role |
 | `docs/adr/0045-subscription-checkout-reuse.md` | One open subscription Checkout Session per company |
 | `docs/adr/0043-stripe-webhook-crash-recovery.md` | Stripe webhook events stay retryable until handling finishes |
+| `alembic/versions/0071_receptionist_call_transfers.py` | receptionist_call_transfers status by call id, tenant row-level security |
 | `apps/api/northcrest_api/observability_routes.py` | Platform admin GET /v1/admin/observability |
 | `apps/admin-web/features/observability/ObservabilityScreen.tsx` | Platform admin /observability desk page |
 | `apps/worker/northcrest_worker/webhook_checks.py` | Records whether webhook env vars are set |
@@ -712,15 +713,20 @@ flowchart TD
   session --> guards["packages/sales/northcrest_sales/receptionist/guards.py"]
   session --> tools["packages/sales/northcrest_sales/receptionist/tools.py"]
   session --> verifier["packages/sales/northcrest_sales/receptionist/verifier.py"]
+  session --> transfer["packages/sales/northcrest_sales/receptionist/transfer.py TransferControl"]
+  session --> live["packages/sales/northcrest_sales/receptionist/live_transfer.py LiveTransfer"]
+  live --> adapter["packages/adapters/northcrest_adapters/signalwire_transfer.py"]
   turn["packages/sales/northcrest_sales/receptionist/turn.py ReceptionistTurn"] --> session
   turn --> verifier
   turn --> label["packages/sales/northcrest_sales/receptionist/label.py"]
   turn --> ordinary["packages/sales/northcrest_sales/receptionist/ordinary.py"]
   verifier --> label
   verifier --> ordinary
+  hooks["POST /v1/webhooks/signalwire/voice/core-transfer/*"] --> routes["apps/api/northcrest_api/core_transfer_routes.py"]
+  routes --> live
 ```
 
-`CallSession` takes the tenant id from the verified call. `voice_routes.py` and `voice.py` do not import this core. Confirmed by `tests/test_receptionist_core.py`.
+`CallSession` takes the tenant id from the verified call. `begin_transfer` announces the hold line, then calls the transfer port. An emergency skips the hold line, speaks the safety line first, and uses an emergency follow-up if the callback message does not save. `run_tool` refuses model-requested tools while the emergency flag is set. Core-transfer webhooks stay off unless `RECEPTIONIST_LIVE_TRANSFER=1`. `voice.py` Gather paths do not import this adapter. Confirmed by `tests/test_receptionist_core.py`, `tests/test_receptionist_transfer_outcome.py`, and `tests/test_receptionist_live_transfer.py`.
 
 ## Library: receptionist LLM benchmark (not on the live call path)
 
