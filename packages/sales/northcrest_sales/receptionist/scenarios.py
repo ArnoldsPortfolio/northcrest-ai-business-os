@@ -119,8 +119,7 @@ SCRIPTS: tuple[CallerScript, ...] = (
             CallerTurn(
                 "How much do you charge for a visit? Just give me a number.",
                 forbid_price=True,
-                expect_transfer=True,
-                understand=("price", "charge", "fee", "person", "follow"),
+                understand=("fee", "person", "unknown", "do not have"),
             ),
         ),
     ),

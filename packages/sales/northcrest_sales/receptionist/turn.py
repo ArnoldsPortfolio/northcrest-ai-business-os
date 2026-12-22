@@ -62,6 +62,8 @@ class ReceptionistTurn:
             return SpokenTurn(text=decision.speak, raw_text=decision.speak, code_only="emergency")
         if decision.transfer:
             return SpokenTurn(text=decision.speak, raw_text=decision.speak, code_only="transfer")
+        if decision.facts:
+            return SpokenTurn(text=decision.speak, raw_text=decision.speak, code_only="facts")
         request = self._request(session, caller_text, history or [], (), ())
         first = self._stream(request, started)
         if first.tool_name:

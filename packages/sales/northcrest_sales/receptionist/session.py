@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from northcrest_sales.receptionist.company import CompanySettings, FactDesk
 from northcrest_sales.receptionist.fakes import FakeAvailability, FakeBooking, FakeTransfer
 from northcrest_sales.receptionist.guards import (
     ArgumentGuard,
@@ -37,6 +38,7 @@ class TurnDecision:
     emergency: bool = False
     transfer: bool = False
     blocked_claim: str = ""
+    facts: bool = False
 
 
 class CallSession:
@@ -51,6 +53,7 @@ class CallSession:
         classifier: EmergencyClassifier | None = None,
         transfer_number: str = "",
         published_fee: str = "",
+        settings: CompanySettings | None = None,
         transfer_port=None,
         availability=None,
         booking=None,
@@ -61,7 +64,9 @@ class CallSession:
         self.company_name = company_name
         self.transfer_number = transfer_number
         self.booking_enabled = booking_enabled
-        self.published_fee = published_fee
+        self.settings = settings or CompanySettings(visit_fee=published_fee)
+        self.published_fee = published_fee or self.settings.visit_fee
+        self.facts = FactDesk()
         self.slots = CallerSlots()
         self.machine = CallStateMachine(booking_enabled=booking_enabled)
         self.speech = SpeechFormatter()
@@ -100,6 +105,10 @@ class CallSession:
         blocked = self._override(heard, out_of_scope)
         if blocked is not None:
             return blocked
+        fact = self.facts.answer(heard, self.settings)
+        if fact:
+            self._collect(slots, correction)
+            return self._fact_decision(fact)
         self._collect(slots, correction)
         self._advance(heard, service_issue, faq_done, in_area, wants_booking)
         spoken = self._claims.speakable(reply, tool_results or [])
@@ -262,6 +271,18 @@ class CallSession:
             return
         self.machine.apply(CallEvent.CALLBACK_ONLY)
 
+    def _fact_decision(self, speak: str) -> TurnDecision:
+        spec = self.machine.spec()
+        checked = self.guard_reply(speak, [_area_tool(speak)])
+        return TurnDecision(
+            state=self.machine.state,
+            speak=checked.speak,
+            allowed_tools=self._allowed(spec.allowed_tools),
+            missing_slots=self.slots.missing(spec.required_slots),
+            facts=True,
+            blocked_claim=checked.blocked_claim,
+        )
+
     def _decision(self, speak: str, *, emergency: bool = False, transfer: bool = False) -> TurnDecision:
         spec = self.machine.spec()
         return TurnDecision(
@@ -272,6 +293,14 @@ class CallSession:
             emergency=emergency,
             transfer=transfer,
         )
+
+
+def _area_tool(speak: str) -> dict:
+    if "is not in our service area" in speak:
+        return {"in_area": False}
+    if "is in our service area" in speak:
+        return {"in_area": True}
+    return {"in_area": None}
 
 
 def _slot_facts(tool_results: list[dict] | None) -> dict:
