@@ -9,12 +9,12 @@ describe("agent chats", () => {
   it("keeps the personal assistant on home and gives the others their own route", () => {
     expect(chatHref("personal-assistant")).toBe("/");
     expect(chatHref("assistant")).toBe("/");
-    expect(chatHref("cs-voice-receptionist")).toBe("/agents/cs-voice-receptionist/chat");
+    expect(chatHref("cs-voice-receptionist")).toBe("/agents");
     expect(chatHref("sales-lead-follow-up")).toBe("/agents/sales-lead-follow-up/chat");
   });
 
-  it("offers receptionist and sales chips and a default for a plain agent", () => {
-    expect(agentChips("cs-voice-receptionist").join(" ")).toContain("Role-play");
+  it("offers sales chips, hides the voice receptionist chat, and defaults a plain agent", () => {
+    expect(agentChips("cs-voice-receptionist")).toEqual([]);
     expect(agentChips("sales-lead-follow-up").join(" ")).toContain("Draft");
     expect(chatHref("cs-reviews")).toBe("/agents");
     expect(chatHref("reviews")).toBe("/agents");

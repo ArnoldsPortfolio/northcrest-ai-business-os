@@ -1,13 +1,13 @@
 """Personal profile photos. One image per user, stored in Postgres so a restart keeps it.
 
-Revision ID: 0063_user_avatars
-Revises: 0062_tenant_sms_onboarding
+Revision ID: 0065_user_avatars
+Revises: 0064_voice_minute_caps
 """
 
 from alembic import op
 
-revision = "0063_user_avatars"
-down_revision = "0062_tenant_sms_onboarding"
+revision = "0065_user_avatars"
+down_revision = "0064_voice_minute_caps"
 branch_labels = None
 depends_on = None
 

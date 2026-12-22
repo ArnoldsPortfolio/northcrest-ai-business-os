@@ -75,6 +75,9 @@ export function SignInScreen({
           <a href="/get-started" className="mt-3 block text-center text-sm underline">
             Prefer we set it up? Get started
           </a>
+          <a href="/pricing" className="mt-3 block text-center text-sm underline">
+            See pricing
+          </a>
           <p className="mt-10 text-sm text-muted">North Crest keeps each company's work separate.</p>
         </div>
       </main>

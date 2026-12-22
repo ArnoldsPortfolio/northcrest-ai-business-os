@@ -75,6 +75,19 @@ flowchart TD
 
 Confirmed by `tests/test_api.py`, `tests/test_postgres.py`, `tests/test_session_cookie.py`, `tests/test_auth_rate_limit.py`, `tests/test_password_reset.py`, `tests/test_self_signup.py`, `tests/test_pilot_caps.py`, and `tests/test_tenant_isolation.py`.
 
+## Runtime: public pricing
+
+```mermaid
+flowchart TD
+  pricing["GET /pricing apps/admin-web/app/pricing/page.tsx"] --> screen["features/pricing/components/PricingScreen.tsx"]
+  screen --> offer["features/pricing/offer.ts"]
+  screen --> signup["/signup"]
+  screen --> started["/get-started"]
+  screen --> login["/login"]
+```
+
+Confirmed: the route sits outside `app/(desk)`, so `SessionProvider` does not mount and an anonymous visitor is not sent to `/login`. The page does not call the API. Buttons are links to the existing create-account and get-started flows. Desk plan storage stays `pilot`, `tier_1`, `tier_2`, and `tier_3` in `packages/core-domain/northcrest_core/entitlements.py`.
+
 ## Runtime: pilot caps
 
 ```mermaid
@@ -84,6 +97,12 @@ flowchart TD
   tokens --> quotas["tenant_quotas override, else plan tier default"]
   mail["campaign, invite, mailbox reply, chat email"] --> emailCap["PilotUsage.claim_email"]
   sms["POST /v1/texting/threads/{id}/send"] --> smsCap["PilotUsage.claim_sms"]
+  phone["POST /v1/webhooks/signalwire/voice and /voice/status"] --> voiceSvc["packages/sales/northcrest_sales/voice.py VoiceService"]
+  deskVoice["POST /v1/assistant/threads/{id}/voice"] --> assistantVoice["packages/assistant/northcrest_assistant/service.py voice_session"]
+  voiceSvc --> voiceCap["packages/db/northcrest_db/pilot_usage.py require_voice and record_voice_minutes"]
+  assistantVoice --> voiceCap
+  voiceCap --> voiceRow["pilot_outbound_usage channel voice"]
+  voiceCap --> quotas
   admin["GET/PUT /v1/platform/quotas"] --> store["packages/db/northcrest_db/quota_store.py"]
   store --> quotas
 ```
@@ -99,15 +118,29 @@ flowchart TD
   gate["staff request to a gated /v1 path"] --> guard["apps/api/northcrest_api/feature_guard.py FeatureGuard"]
   guard --> catalog
   guard --> forbid["HTTP 403 when the flag is off"]
-  hook["POST /v1/webhooks/stripe subscription events"] --> verify["valid_stripe_signature"]
-  verify --> map["STRIPE_PRICE_TIER_1/2/3"]
-  map --> write["PlatformEntitlementStore.apply_subscription"]
+  panel["apps/admin-web/features/billing/PlanBillingPanel.tsx"] --> view["GET /v1/subscription"]
+  panel --> checkout["POST /v1/subscription/checkout"]
+  panel --> portal["POST /v1/subscription/portal"]
+  view --> routes["apps/api/northcrest_api/subscription_routes.py"]
+  checkout --> routes
+  portal --> routes
+  routes --> session
+  routes --> saas["packages/adapters/northcrest_adapters/saas_subscription.py SaasSubscription"]
+  saas --> billing["packages/adapters/northcrest_adapters/stripe_billing.py ProductSubscriptionBilling"]
+  billing --> stripe["Stripe Checkout or Billing Portal"]
+  hook["POST /v1/webhooks/stripe"] --> verify["packages/adapters/northcrest_adapters/stripe_pay.py valid_stripe_signature"]
+  verify --> claim["packages/db/northcrest_db/stripe_event_log.py StripeEventLog"]
+  verify --> parse["stripe_pay.py subscription parsers"]
+  parse --> life["packages/adapters/northcrest_adapters/subscription_lifecycle.py SubscriptionLifecycle"]
+  life --> decide["packages/core-domain/northcrest_core/subscription.py decide"]
+  life --> map["STRIPE_PRICE_TIER_1/2/3"]
+  life --> write["PlatformEntitlementStore.apply_subscription"]
   write --> table
   admin["PUT /v1/platform/quotas/{tenant_id}"] --> write
   desk["apps/admin-web/features/shell/nav.ts"] --> me
 ```
 
-Confirmed by `tests/test_entitlements.py` and `apps/admin-web/features/shell/nav-features.test.ts`. The company comes from the session. A missing entitlements row resolves as `pilot`.
+Confirmed by `tests/test_entitlements.py`, `tests/test_saas_subscription.py`, `apps/admin-web/features/shell/nav-features.test.ts`, and `apps/admin-web/features/billing/plan.test.ts`. The company comes from the session. A missing entitlements row resolves as `pilot`. `/settings/plan?plan=tier_2` (or `tier`) is the pricing-page handoff. Invoice Checkout payments stay on the same webhook and still record a card payment.
 
 ## Runtime: desk feedback
 
@@ -491,6 +524,10 @@ flowchart TD
 | `apps/admin-web/features/settings/AutomationScheduleForm.tsx` | Settings form for briefings, reminders, and the send window |
 | `alembic/versions/0059_automation_schedule.py` | tenant_automation_settings, appointment_reminders, automation_tenants() |
 | `alembic/versions/0061_observability_logs.py` | observability_events, prune_observability_events, platform read policies |
+| `alembic/versions/0062_tenant_sms_onboarding.py` | tenant_sms_onboarding, app_sms_slug_taken |
+| `alembic/versions/0063_saas_subscription.py` | subscription_status and Stripe event ledger |
+| `alembic/versions/0064_voice_minute_caps.py` | voice channel on pilot_outbound_usage, monthly_voice_minute_limit on tenant_quotas |
+| `alembic/versions/0065_user_avatars.py` | user_avatars personal profile photos, tenant row-level security |
 | `apps/api/northcrest_api/observability_routes.py` | Platform admin GET /v1/admin/observability |
 | `apps/admin-web/features/observability/ObservabilityScreen.tsx` | Platform admin /observability desk page |
 | `apps/worker/northcrest_worker/webhook_checks.py` | Records whether webhook env vars are set |

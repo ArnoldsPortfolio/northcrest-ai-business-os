@@ -58,7 +58,6 @@ const MOCK_DEPARTMENTS: AgentCatalogResponse["departments"] = [
     "Customer Service",
     [
       ["cs-follow-up", "Follow-up"],
-      ["cs-voice-receptionist", "Receptionist Agent"],
       ["cs-reviews", "Reviews"],
     ],
   ],

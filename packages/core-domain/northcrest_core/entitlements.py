@@ -34,25 +34,28 @@ _CORE_ON = (
     "feedback",
 )
 
-# Highest limits use 0, which means no cap. Pilot limits come from PILOT_* env vars.
+# Zero means no cap. Paid tiers set hard caps. Pilot limits come from PILOT_* env vars.
 _TIER_LIMITS = {
     "tier_1": {
         "daily_token_limit": 250_000,
         "monthly_token_limit": 3_000_000,
         "monthly_email_limit": 500,
         "monthly_sms_limit": 200,
+        "monthly_voice_minute_limit": 100,
     },
     "tier_2": {
         "daily_token_limit": 500_000,
         "monthly_token_limit": 8_000_000,
         "monthly_email_limit": 2_000,
         "monthly_sms_limit": 500,
+        "monthly_voice_minute_limit": 400,
     },
     "tier_3": {
-        "daily_token_limit": 0,
-        "monthly_token_limit": 0,
-        "monthly_email_limit": 0,
-        "monthly_sms_limit": 0,
+        "daily_token_limit": 1_000_000,
+        "monthly_token_limit": 20_000_000,
+        "monthly_email_limit": 5_000,
+        "monthly_sms_limit": 1_500,
+        "monthly_voice_minute_limit": 1_000,
     },
 }
 

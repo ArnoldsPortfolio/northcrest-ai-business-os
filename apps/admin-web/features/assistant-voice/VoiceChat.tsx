@@ -57,7 +57,7 @@ export function VoiceChatPanel({ open, onClose }: { open: boolean; onClose: () =
     const result = await requestVoiceSession(threadId);
     if (!result.available) {
       setNotice(result.message || VOICE_UNAVAILABLE);
-      setPhase("idle");
+      setPhase(result.capped ? "capped" : "idle");
       return;
     }
     setLines(result.transcript);
@@ -114,7 +114,7 @@ export function VoiceChatPanel({ open, onClose }: { open: boolean; onClose: () =
         onApply={(id) => setFixes((current) => decideFix(current, id, "applied"))}
         onDismiss={(id) => setFixes((current) => decideFix(current, id, "dismissed"))}
       />
-      {phase === "capped" ? <p>You've reached this tier's voice minutes. Voice chat is paused until the next period.</p> : null}
+      {phase === "capped" && !notice ? <p>You've reached this tier's voice minutes. Voice chat is paused until the next period.</p> : null}
     </section>
   );
 }

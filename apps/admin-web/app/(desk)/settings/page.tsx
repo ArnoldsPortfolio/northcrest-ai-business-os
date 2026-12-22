@@ -30,6 +30,18 @@ export default function SettingsPage() {
     <div className="max-w-2xl space-y-4">
       <h1 className="display text-4xl">Settings</h1>
       <Link
+        href="/settings/plan"
+        className="glass-tile flex items-center justify-between gap-3 rounded-3xl p-5 transition-transform duration-200 hover:-translate-y-0.5"
+      >
+        <span>
+          <span className="block text-base font-medium text-ink">Plan and billing</span>
+          <span className="block text-sm text-muted">Choose Starter, Growth, or Pro, or manage the card on file.</span>
+        </span>
+        <span aria-hidden className="text-muted">
+          →
+        </span>
+      </Link>
+      <Link
         href="/settings/connectors"
         className="glass-tile flex items-center justify-between gap-3 rounded-3xl p-5 transition-transform duration-200 hover:-translate-y-0.5"
       >
