@@ -41,6 +41,7 @@ from northcrest_api.bank_feed_routes import router as bank_feed_router
 from northcrest_api.billing_routes import router as billing_router
 from northcrest_api.connection_routes import router as connection_router
 from northcrest_api.connector_routes import router as connector_router
+from northcrest_api.core_transfer_routes import router as core_transfer_router
 from northcrest_api.device_routes import router as device_router
 from northcrest_api.dispatch_routes import router as dispatch_router
 from northcrest_api.docs_policy import ApiDocsPolicy
@@ -122,6 +123,7 @@ app.include_router(connector_router)
 app.include_router(payment_router)
 app.include_router(subscription_router)
 app.include_router(voice_router)
+app.include_router(core_transfer_router)
 app.include_router(home_router)
 app.include_router(marketing_router)
 app.include_router(meta_ads_router)
