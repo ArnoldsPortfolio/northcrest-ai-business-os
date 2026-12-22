@@ -190,6 +190,8 @@ class ModelTurnGrade:
     reply_promised_person: bool = False
     reply_promised_lookup: bool = False
     caller_wants_callback: bool = False
+    reply_asked_for_callback_number: bool = False
+    reply_read_back_details: bool = False
 
 
 @dataclass(frozen=True)

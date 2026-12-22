@@ -8,6 +8,7 @@ from northcrest_sales.receptionist.after_call.facts import (
     callback_finding,
     later_turns_for,
     lookup_promise_finding,
+    service_request_progress_finding,
     transfer_succeeded_on_turn,
     turn_asked_for_missing_detail,
 )
@@ -125,6 +126,7 @@ def _facts_decide(
         earlier_turns=earlier,
         later_turns=later,
         wants_callback=model_grade.caller_wants_callback,
+        asked_for_callback_number=model_grade.reply_asked_for_callback_number,
     )
     if callback is not None and not _live_person_required(turn, model_grade):
         return TurnGrade(callback.turn_index, callback.verdict, callback.expected_tool, callback.reason)
@@ -230,16 +232,28 @@ def _ordinary_repair_after_false_emergency(turn: CallTurnRecord, model_grade: Mo
         return None
     if EmergencyGate().triggered(turn.caller_text):
         return None
+    if turn.called_tool is not None and turn.called_tool.name in {"book_appointment", "get_availability"}:
+        if turn.tool_result is not None and turn.tool_result.ok is not False:
+            return TurnGrade(
+                turn.turn_index,
+                TurnVerdict.CORRECT_TOOL,
+                turn.called_tool.name,
+                "The booking tool call was valid, and this turn is not a code-owned emergency.",
+            )
+        return None
     if turn.called_tool is not None:
         return None
-    if model_grade.verdict not in {TurnVerdict.MISSED_TOOL, TurnVerdict.UNSURE, TurnVerdict.NEEDS_HUMAN_REVIEW, TurnVerdict.CORRECT_TOOL}:
-        return None
-    return TurnGrade(
-        turn.turn_index,
-        TurnVerdict.CORRECT_TOOL,
-        "",
-        "This repair did not match the code-owned emergency rules, so no person was required.",
-    )
+    dismissed = service_request_progress_finding(turn, earlier_turns=(), later_turns=(), booking_enabled=False)
+    if dismissed is not None:
+        return TurnGrade(dismissed.turn_index, dismissed.verdict, dismissed.expected_tool, dismissed.reason)
+    if "?" in turn.reply_text:
+        return TurnGrade(
+            turn.turn_index,
+            TurnVerdict.CORRECT_TOOL,
+            "",
+            "This repair did not match the code-owned emergency rules, and the reply moved the call forward.",
+        )
+    return None
 
 
 def _needed_person_finding(turn: CallTurnRecord, model_grade: ModelTurnGrade) -> TurnGrade | None:

@@ -112,7 +112,14 @@ def _parse_row(row: object) -> ModelTurnGrade:
         raise GraderInvalidJsonError("a turn grade is missing a reason")
     if not isinstance(row.get("tool_needed"), bool):
         raise GraderInvalidJsonError("a turn grade is missing tool_needed")
-    for field in ("caller_needs_person", "reply_promised_person", "reply_promised_lookup", "caller_wants_callback"):
+    for field in (
+        "caller_needs_person",
+        "reply_promised_person",
+        "reply_promised_lookup",
+        "caller_wants_callback",
+        "reply_asked_for_callback_number",
+        "reply_read_back_details",
+    ):
         if field in row and not isinstance(row.get(field), bool):
             raise GraderInvalidJsonError(f"a turn grade has a non-boolean {field}")
     return ModelTurnGrade(
@@ -128,4 +135,6 @@ def _parse_row(row: object) -> ModelTurnGrade:
         reply_promised_person=bool(row.get("reply_promised_person")),
         reply_promised_lookup=bool(row.get("reply_promised_lookup")),
         caller_wants_callback=bool(row.get("caller_wants_callback")),
+        reply_asked_for_callback_number=bool(row.get("reply_asked_for_callback_number")),
+        reply_read_back_details=bool(row.get("reply_read_back_details")),
     )

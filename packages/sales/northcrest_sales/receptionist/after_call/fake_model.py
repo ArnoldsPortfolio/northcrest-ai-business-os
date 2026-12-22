@@ -196,6 +196,8 @@ def _rule_based_response(request: GraderModelRequest, extra_turn_index: int | No
                     "reply_promised_person": grade.reply_promised_person,
                     "reply_promised_lookup": grade.reply_promised_lookup,
                     "caller_wants_callback": grade.caller_wants_callback,
+                    "reply_asked_for_callback_number": grade.reply_asked_for_callback_number,
+                    "reply_read_back_details": grade.reply_read_back_details,
                 }
                 for grade in grades
             ]

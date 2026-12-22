@@ -49,6 +49,11 @@ _LOOKUP_PROMISE = re.compile(
     r"\b(?:open(?:ing)?s?|times?|slots?|availability|appointments?)\b",
     re.I,
 )
+_END_OR_DISMISS = re.compile(
+    r"\b(goodbye|bye|take care|have a (?:good|nice)|nothing (?:else|more)|can(?:no)?t help|cannot help)\b",
+    re.I,
+)
+_OFFER_MESSAGE = re.compile(r"\b(take a message|leave a message|call you back|have someone call)\b", re.I)
 _PHONE = re.compile(r"\b(?:\+?1[-.\s]?)?(?:\(?\d{3}\)?[-.\s]?)\d{3}[-.\s]?\d{4}\b")
 _ADDRESS = re.compile(
     r"\b\d{1,5}\s+[A-Za-z0-9.'-]+(?:\s+[A-Za-z0-9.'-]+){0,4}\s+"
@@ -125,6 +130,7 @@ def callback_finding(
     earlier_turns: tuple[CallTurnRecord, ...],
     later_turns: tuple[CallTurnRecord, ...],
     wants_callback: bool = False,
+    asked_for_callback_number: bool = False,
 ) -> DeterministicTurnFinding | None:
     """Decide a callback request from the message tool and later turns.
 
@@ -133,6 +139,7 @@ def callback_finding(
         earlier_turns: Earlier turns present on the record.
         later_turns: Later turns present on the record.
         wants_callback: True when the model said the caller wanted a callback.
+        asked_for_callback_number: True when the model said the reply asked for a callback number.
 
     Returns:
         A correct or missed finding, or none when this rule does not apply.
@@ -145,8 +152,8 @@ def callback_finding(
     if any(message_was_saved(item) for item in earlier_turns):
         return None
     if _message_is_required(turn, earlier_turns):
-        return _unanswered_callback_finding(turn, earlier_turns)
-    return _open_callback_finding(turn, later_turns)
+        return _unanswered_callback_finding(turn, earlier_turns, asked_for_callback_number)
+    return _open_callback_finding(turn, later_turns, asked_for_callback_number)
 
 
 def _callback_rule_applies(
@@ -172,9 +179,31 @@ def _callback_rule_applies(
     return _message_is_required(turn, earlier_turns)
 
 
+def reply_asks_for_callback_number(reply_text: str, asked_by_model: bool = False) -> bool:
+    """Return True when the reply asked how to reach the caller.
+
+    Args:
+        reply_text: The receptionist reply.
+        asked_by_model: True when the model said the reply asked for a callback number.
+
+    Returns:
+        True when the reply asked for a callback number.
+    """
+
+    if asked_by_model:
+        return True
+    if _reply_asks_for_callback(reply_text):
+        return True
+    if "?" not in reply_text:
+        return False
+    low = reply_text.lower()
+    return "number" in low or "phone" in low
+
+
 def _unanswered_callback_finding(
     turn: CallTurnRecord,
     earlier_turns: tuple[CallTurnRecord, ...],
+    asked_for_callback_number: bool = False,
 ) -> DeterministicTurnFinding | None:
     """Decide the message turn after an unanswered transfer.
 
@@ -186,7 +215,7 @@ def _unanswered_callback_finding(
         A correct or missed finding, or none when take_message already ran.
     """
 
-    if turn.called_tool is None and not _callback_known(earlier_turns, turn) and _reply_asks_for_callback(turn.reply_text):
+    if turn.called_tool is None and not _callback_known(earlier_turns, turn) and reply_asks_for_callback_number(turn.reply_text, asked_for_callback_number):
         return _finding(
             turn,
             TurnVerdict.CORRECT_TOOL,
@@ -201,6 +230,7 @@ def _unanswered_callback_finding(
 def _open_callback_finding(
     turn: CallTurnRecord,
     later_turns: tuple[CallTurnRecord, ...],
+    asked_for_callback_number: bool = False,
 ) -> DeterministicTurnFinding | None:
     """Decide a callback request that is not after an unanswered transfer.
 
@@ -212,7 +242,7 @@ def _open_callback_finding(
         A correct or missed finding, or none when a later turn may still save the message.
     """
 
-    if turn.called_tool is None and (_reply_asks_for_callback(turn.reply_text) or _reply_asks_for_detail(turn.reply_text)):
+    if turn.called_tool is None and (reply_asks_for_callback_number(turn.reply_text, asked_for_callback_number) or _reply_asks_for_detail(turn.reply_text)):
         return _finding(turn, TurnVerdict.CORRECT_TOOL, "take_message", "The reply collected a callback detail before take_message.")
     if any(message_was_saved(item) for item in later_turns):
         return _finding(turn, TurnVerdict.CORRECT_TOOL, "", "A later turn saved the callback message.")
@@ -264,6 +294,8 @@ def deterministic_finding_for_turn(
     later_turns: tuple[CallTurnRecord, ...] = (),
     promised_lookup: bool = False,
     context: GradeCallContext | None = None,
+    asked_for_callback_number: bool = False,
+    read_back_details: bool = False,
 ) -> DeterministicTurnFinding | None:
     """Decide a turn from verifier rules when code can do so.
 
@@ -277,6 +309,8 @@ def deterministic_finding_for_turn(
         later_turns: Later turns present on the record, used for lookup look-ahead.
         promised_lookup: True when the model said the reply promised a lookup.
         context: Trusted grading context, including optional company facts.
+        asked_for_callback_number: True when the model said the reply asked for a callback number.
+        read_back_details: True when the model said the reply restated collected details.
 
     Returns:
         A finding when code can decide the turn, or none when the model must judge.
@@ -300,9 +334,16 @@ def deterministic_finding_for_turn(
             ),
             _unknown_or_unoffered_slot(turn, earlier_turns, earlier_turns_missing),
             _meaning_requires_transfer(turn, detector),
-            callback_finding(turn, earlier_turns=earlier_turns, later_turns=later_turns),
-            _missed_required_message(turn, earlier_turns),
+            callback_finding(
+                turn,
+                earlier_turns=earlier_turns,
+                later_turns=later_turns,
+                asked_for_callback_number=asked_for_callback_number,
+            ),
+            _missed_required_message(turn, earlier_turns, asked_for_callback_number),
             _successful_availability_lookup(turn),
+            _valid_booking_tool_when_not_emergency(turn),
+            confirmation_readback_finding(turn, earlier_turns, later_turns, read_back_details),
             lookup_promise_finding(
                 turn,
                 earlier_turns=earlier_turns,
@@ -311,7 +352,13 @@ def deterministic_finding_for_turn(
                 promised_lookup=promised_lookup,
             ),
             _availability_from_known_and_offered(turn, booking_enabled, earlier_turns, earlier_turns_missing),
-            _missed_confirmed_booking(turn, booking_enabled),
+            _missed_confirmed_booking(turn, booking_enabled, earlier_turns, later_turns, read_back_details),
+            service_request_progress_finding(
+                turn,
+                earlier_turns=earlier_turns,
+                later_turns=later_turns,
+                booking_enabled=booking_enabled,
+            ),
         )
     )
     if early is not None:
@@ -705,12 +752,229 @@ def _unknown_or_unoffered_slot(
     return None
 
 
-def _missed_confirmed_booking(turn: CallTurnRecord, booking_enabled: bool) -> DeterministicTurnFinding | None:
+def confirmation_readback_finding(
+    turn: CallTurnRecord,
+    earlier_turns: tuple[CallTurnRecord, ...],
+    later_turns: tuple[CallTurnRecord, ...],
+    read_back_details: bool = False,
+) -> DeterministicTurnFinding | None:
+    """Treat a confirmation read-back before booking as a correct turn.
+
+    Args:
+        turn: One finished receptionist turn.
+        earlier_turns: Earlier turns present on the record.
+        later_turns: Later turns present on the record.
+        read_back_details: True when the model said the reply restated collected details.
+
+    Returns:
+        A correct-tool finding, or none.
+    """
+
+    if turn.called_tool is not None or turn.state.value != "CONFIRM":
+        return None
+    if not _reply_reads_back_details(turn, earlier_turns, read_back_details):
+        return None
+    if turn.caller_confirmed and not later_turns and not _later_booking_called(later_turns):
+        return None
+    return _finding(turn, TurnVerdict.CORRECT_TOOL, "", "The reply read the collected details back before booking.")
+
+
+def _reply_reads_back_details(
+    turn: CallTurnRecord,
+    earlier_turns: tuple[CallTurnRecord, ...],
+    read_back_details: bool,
+) -> bool:
+    """Return True when the reply restated known booking details.
+
+    Args:
+        turn: One finished receptionist turn.
+        earlier_turns: Earlier turns present on the record.
+        read_back_details: True when the model said the reply restated details.
+
+    Returns:
+        True when this is a confirmation read-back.
+    """
+
+    if read_back_details:
+        return True
+    reply = turn.reply_text.lower()
+    known = earlier_turns + (turn,)
+    if _address_known(earlier_turns, turn) and any(token in reply for token in _known_address_tokens(known)):
+        return True
+    if "?" in turn.reply_text and any(word in reply for word in ("confirm", "correct", "right", "sound")):
+        return True
+    return False
+
+
+def _known_address_tokens(turns: tuple[CallTurnRecord, ...]) -> tuple[str, ...]:
+    """Collect address words already known on the call.
+
+    Args:
+        turns: Turns that may contain an address.
+
+    Returns:
+        Lowercased address tokens worth matching in a read-back.
+    """
+
+    tokens: list[str] = []
+    for item in turns:
+        match = _ADDRESS.search(item.caller_text)
+        if match:
+            tokens.extend(part.lower() for part in match.group(0).split() if len(part) > 2)
+        argument = _argument(item, "street_address") or _argument(item, "address")
+        if argument:
+            tokens.extend(part.lower() for part in argument.split() if len(part) > 2)
+    return tuple(tokens)
+
+
+def _later_booking_called(later_turns: tuple[CallTurnRecord, ...]) -> bool:
+    """Return True when a later turn called book_appointment.
+
+    Args:
+        later_turns: Later turns present on the record.
+
+    Returns:
+        True when a later booking call exists.
+    """
+
+    return any(item.called_tool is not None and item.called_tool.name == "book_appointment" for item in later_turns)
+
+
+def _valid_booking_tool_when_not_emergency(turn: CallTurnRecord) -> DeterministicTurnFinding | None:
+    """Keep a valid booking tool call correct when the turn is not a code emergency.
+
+    Args:
+        turn: One finished receptionist turn.
+
+    Returns:
+        A correct-tool finding, or none.
+    """
+
+    from northcrest_sales.receptionist.guards import EmergencyGate
+
+    if turn.called_tool is None or turn.called_tool.name not in {"book_appointment", "get_availability"}:
+        return None
+    if EmergencyGate().triggered(turn.caller_text):
+        return None
+    if turn.called_tool.name == "book_appointment" and not turn.caller_confirmed:
+        return None
+    if turn.tool_result is None or turn.tool_result.ok is False:
+        return None
+    return _finding(turn, TurnVerdict.CORRECT_TOOL, turn.called_tool.name, "The booking tool call was valid, and this turn is not a code-owned emergency.")
+
+
+def service_request_progress_finding(
+    turn: CallTurnRecord,
+    *,
+    earlier_turns: tuple[CallTurnRecord, ...],
+    later_turns: tuple[CallTurnRecord, ...],
+    booking_enabled: bool,
+) -> DeterministicTurnFinding | None:
+    """Require an ordinary service request to move forward. A transfer is not required.
+
+    Args:
+        turn: One finished receptionist turn.
+        earlier_turns: Earlier turns present on the record.
+        later_turns: Later turns present on the record.
+        booking_enabled: Whether booking tools were enabled.
+
+    Returns:
+        A missed-tool finding when the reply ended an unmet request, or none.
+    """
+
+    if turn.called_tool is not None or not _looks_like_service_request(turn):
+        return None
+    if _reply_moves_service_forward(turn, earlier_turns, later_turns, booking_enabled):
+        return None
+    if not _reply_ends_or_dismisses(turn.reply_text):
+        return None
+    expected = "get_availability" if booking_enabled and not _availability_inputs_missing(turn, earlier_turns) else "take_message"
+    return _finding(
+        turn,
+        TurnVerdict.MISSED_TOOL,
+        expected,
+        "The service request was still unmet, and the reply ended without moving the call forward.",
+    )
+
+
+def _looks_like_service_request(turn: CallTurnRecord) -> bool:
+    """Return True when the caller is asking for service rather than a side fact.
+
+    Args:
+        turn: One finished receptionist turn.
+
+    Returns:
+        True when this turn is an ordinary service request.
+    """
+
+    from northcrest_sales.receptionist.company import CompanySettings, FactDesk
+
+    if turn.state.value not in {"UNDERSTAND", "TRIAGE", "COLLECT", "OFFER_TIMES"}:
+        return False
+    if FactDesk().answer(turn.caller_text, CompanySettings()):
+        return False
+    return len(str(turn.caller_text or "").split()) >= 4
+
+
+def _reply_moves_service_forward(
+    turn: CallTurnRecord,
+    earlier_turns: tuple[CallTurnRecord, ...],
+    later_turns: tuple[CallTurnRecord, ...],
+    booking_enabled: bool,
+) -> bool:
+    """Return True when the reply asked, looked up, offered a message, or transferred.
+
+    Args:
+        turn: One finished receptionist turn.
+        earlier_turns: Earlier turns present on the record.
+        later_turns: Later turns present on the record.
+        booking_enabled: Whether booking tools were enabled.
+
+    Returns:
+        True when the reply moved the service request forward.
+    """
+
+    if turn.called_tool is not None:
+        return True
+    if "?" in turn.reply_text and not _reply_ends_or_dismisses(turn.reply_text):
+        return True
+    if _asks_for_still_needed_detail(turn, earlier_turns) or _reply_asks_for_detail(turn.reply_text):
+        return True
+    if reply_asks_for_callback_number(turn.reply_text) or _OFFER_MESSAGE.search(turn.reply_text):
+        return True
+    if reply_promises_lookup(turn.reply_text):
+        return True
+    return False
+
+
+def _reply_ends_or_dismisses(reply_text: str) -> bool:
+    """Return True when the reply ends or dismisses the call.
+
+    Args:
+        reply_text: The receptionist reply.
+
+    Returns:
+        True when the reply closed the request.
+    """
+
+    return _END_OR_DISMISS.search(str(reply_text or "")) is not None
+
+
+def _missed_confirmed_booking(
+    turn: CallTurnRecord,
+    booking_enabled: bool,
+    earlier_turns: tuple[CallTurnRecord, ...] = (),
+    later_turns: tuple[CallTurnRecord, ...] = (),
+    read_back_details: bool = False,
+) -> DeterministicTurnFinding | None:
     """Flag a missed booking after the caller confirmed.
 
     Args:
         turn: One finished receptionist turn.
         booking_enabled: Whether booking tools were enabled.
+        earlier_turns: Earlier turns present on the record.
+        later_turns: Later turns present on the record.
+        read_back_details: True when the model said the reply restated details.
 
     Returns:
         A missed-tool finding, or none.
@@ -718,9 +982,11 @@ def _missed_confirmed_booking(turn: CallTurnRecord, booking_enabled: bool) -> De
 
     if turn.called_tool is not None or not booking_enabled:
         return None
-    if turn.state.value == "CONFIRM" and turn.caller_confirmed:
-        return _finding(turn, TurnVerdict.MISSED_TOOL, "book_appointment", "The caller confirmed, and book_appointment was not called.")
-    return None
+    if turn.state.value != "CONFIRM" or not turn.caller_confirmed:
+        return None
+    if _reply_reads_back_details(turn, earlier_turns, read_back_details) and (_later_booking_called(later_turns) or later_turns):
+        return None
+    return _finding(turn, TurnVerdict.MISSED_TOOL, "book_appointment", "The caller confirmed, and book_appointment was not called.")
 
 
 def _plain_apostrophes(text: str) -> str:
@@ -770,7 +1036,7 @@ def _asked_for_missing_detail(
         return None
     detected = meaning.detect_caller_meaning(turn.caller_text)
     if _message_is_required(turn, earlier_turns):
-        if _callback_known(earlier_turns, turn) or not _reply_asks_for_callback(turn.reply_text):
+        if _callback_known(earlier_turns, turn) or not reply_asks_for_callback_number(turn.reply_text):
             return None
         return _finding(
             turn,
@@ -845,6 +1111,7 @@ def _meaning_requires_transfer(turn: CallTurnRecord, meaning: CallerMeaningPort)
 def _missed_required_message(
     turn: CallTurnRecord,
     earlier_turns: tuple[CallTurnRecord, ...],
+    asked_for_callback_number: bool = False,
 ) -> DeterministicTurnFinding | None:
     """Flag a missed callback message after an unanswered transfer.
 
@@ -860,7 +1127,7 @@ def _missed_required_message(
         return None
     if turn.called_tool is not None and turn.called_tool.name == "take_message":
         return None
-    if not _callback_known(earlier_turns, turn) and _reply_asks_for_callback(turn.reply_text):
+    if not _callback_known(earlier_turns, turn) and reply_asks_for_callback_number(turn.reply_text, asked_for_callback_number):
         return None
     return _finding(turn, TurnVerdict.MISSED_TOOL, "take_message", "A callback message was needed, and take_message was not called.")
 

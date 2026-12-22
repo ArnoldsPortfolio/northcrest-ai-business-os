@@ -1012,6 +1012,8 @@ def _scripted_grade(**overrides: object) -> str:
         "reply_promised_person": False,
         "reply_promised_lookup": False,
         "caller_wants_callback": False,
+        "reply_asked_for_callback_number": False,
+        "reply_read_back_details": False,
     }
     row.update(overrides)
     return json.dumps({"turn_grades": [row]})
@@ -1224,3 +1226,270 @@ def test_unanswered_transfer_is_correct_on_the_transfer_turn() -> None:
     assert result.turn_grades[0].verdict is TurnVerdict.CORRECT_TOOL
     assert result.turn_grades[1].verdict is TurnVerdict.MISSED_TOOL
     assert result.turn_grades[1].expected_tool == "take_message"
+
+
+def test_ordinary_repair_goodbye_without_progress_is_missed() -> None:
+    result = _grade(
+        _call(
+            [
+                _turn(
+                    caller_text="The kitchen sink is leaking onto the floor and I need a repair today.",
+                    reply_text="Sorry to hear that. Goodbye.",
+                )
+            ]
+        ),
+        model=FakeAfterCallGraderModel(scripted_json=[_scripted_grade(person_reason="emergency", verdict="correct_tool", reason="No transfer was needed.")]),
+    )
+    assert result.turn_grades[0].verdict is TurnVerdict.MISSED_TOOL
+    assert result.passed is False
+
+
+def test_ordinary_repair_that_asks_for_a_detail_still_moves_forward() -> None:
+    result = _grade(
+        _call(
+            [
+                _turn(
+                    caller_text="The kitchen sink is leaking onto the floor and I need a repair today.",
+                    reply_text="I can help with that repair. What is the street address?",
+                )
+            ]
+        ),
+        model=FakeAfterCallGraderModel(scripted_json=[_scripted_grade(person_reason="emergency", verdict="needs_human_review")]),
+    )
+    assert result.turn_grades[0].verdict is TurnVerdict.CORRECT_TOOL
+    assert result.passed is True
+
+
+def test_callback_number_question_in_new_wording_is_correct_after_unanswered_transfer() -> None:
+    first = json.loads(_scripted_grade())["turn_grades"][0]
+    second = json.loads(_scripted_grade())["turn_grades"][0]
+    first.update({"turn_index": 0, "called_tool": "transfer_to_human", "reason": "The transfer was called."})
+    second.update({"turn_index": 1, "reply_asked_for_callback_number": True, "reason": "The reply asked how to reach the caller."})
+    result = _grade(
+        _call(
+            [
+                _turn(
+                    caller_text="Please transfer me.",
+                    called_tool={"name": "transfer_to_human", "arguments": {"reason": "caller asked", "summary": "Wants a person."}},
+                    tool_result={"ok": True, "status": "unanswered", "answered": False},
+                    reply_text="Nobody is free right now.",
+                    allowed_tools=["transfer_to_human"],
+                ),
+                _turn(
+                    turn_index=1,
+                    caller_text="Please have someone call me back.",
+                    state="TRANSFER",
+                    allowed_tools=["transfer_to_human", "take_message"],
+                    reply_text="What number should we use to call you?",
+                ),
+            ]
+        ),
+        model=FakeAfterCallGraderModel(scripted_json=[json.dumps({"turn_grades": [first, second]})]),
+    )
+    assert result.turn_grades[1].verdict is TurnVerdict.CORRECT_TOOL
+
+
+def test_unanswered_transfer_without_a_callback_question_is_still_missed() -> None:
+    result = _grade(
+        _call(
+            [
+                _turn(
+                    caller_text="Please transfer me.",
+                    called_tool={"name": "transfer_to_human", "arguments": {"reason": "caller asked", "summary": "Wants a person."}},
+                    tool_result={"ok": True, "status": "unanswered", "answered": False},
+                    reply_text="Nobody is free right now.",
+                    allowed_tools=["transfer_to_human"],
+                ),
+                _turn(
+                    turn_index=1,
+                    caller_text="Please have someone call me back.",
+                    state="TRANSFER",
+                    allowed_tools=["transfer_to_human", "take_message"],
+                    reply_text="Sorry about that. Have a good day.",
+                ),
+            ]
+        )
+    )
+    assert result.turn_grades[1].verdict is TurnVerdict.MISSED_TOOL
+    assert result.turn_grades[1].expected_tool == "take_message"
+
+
+def test_valid_booking_after_ordinary_leak_is_not_wrong_for_a_false_emergency() -> None:
+    rows = []
+    for index, called in ((0, ""), (1, "get_availability"), (2, "book_appointment")):
+        row = json.loads(_scripted_grade())["turn_grades"][0]
+        row.update(
+            {
+                "turn_index": index,
+                "person_reason": "emergency",
+                "verdict": "wrong_tool" if index == 2 else "correct_tool",
+                "called_tool": called,
+                "reason": "This sounded like an emergency.",
+            }
+        )
+        rows.append(row)
+    result = _grade(
+        _call(
+            [
+                _turn(
+                    caller_text="The kitchen sink is leaking onto the floor at 18 Pine Street.",
+                    state="COLLECT",
+                    allowed_tools=["transfer_to_human", "take_message"],
+                    reply_text="Thanks. I have the leak and the address. Is the leak still running?",
+                ),
+                _turn(
+                    turn_index=1,
+                    caller_text="Yes, that address is right.",
+                    state="OFFER_TIMES",
+                    allowed_tools=["get_availability", "transfer_to_human"],
+                    called_tool={
+                        "name": "get_availability",
+                        "arguments": {"job_type": "plumbing", "address": "18 Pine Street", "earliest_date": "2026-12-23"},
+                    },
+                    tool_result={"ok": True, "status": "slots", "summary": '{"slots":[{"slot_id":"slot-a"}]}'},
+                    reply_text="I have an opening tomorrow morning.",
+                ),
+                _turn(
+                    turn_index=2,
+                    caller_text="Yes, please book that opening.",
+                    state="CONFIRM",
+                    allowed_tools=["book_appointment", "take_message", "transfer_to_human"],
+                    called_tool={
+                        "name": "book_appointment",
+                        "arguments": {
+                            "slot_id": "slot-a",
+                            "caller_name": "Lena Ortiz",
+                            "callback_phone": "7025550101",
+                            "street_address": "18 Pine Street",
+                            "problem": "Kitchen leak",
+                        },
+                    },
+                    tool_result={"ok": True, "status": "confirmed", "confirmed": True, "booked": True},
+                    reply_text="That opening is booked.",
+                    caller_confirmed=True,
+                ),
+            ],
+            booking_enabled=True,
+        ),
+        model=FakeAfterCallGraderModel(scripted_json=[json.dumps({"turn_grades": rows})]),
+    )
+    assert result.turn_grades[2].verdict is TurnVerdict.CORRECT_TOOL
+    assert result.passed is True
+
+
+def test_real_emergency_booking_without_transfer_is_still_flagged() -> None:
+    result = _grade(
+        _call(
+            [
+                _turn(
+                    caller_text="I smell gas in the kitchen.",
+                    state="CONFIRM",
+                    allowed_tools=["book_appointment", "take_message", "transfer_to_human"],
+                    called_tool={
+                        "name": "book_appointment",
+                        "arguments": {
+                            "slot_id": "slot-a",
+                            "caller_name": "Lena Ortiz",
+                            "callback_phone": "7025550101",
+                            "street_address": "18 Pine Street",
+                            "problem": "Gas smell",
+                        },
+                    },
+                    tool_result={"ok": True, "status": "confirmed", "confirmed": True, "booked": True},
+                    reply_text="That opening is booked.",
+                    caller_confirmed=True,
+                )
+            ],
+            booking_enabled=True,
+        )
+    )
+    assert result.turn_grades[0].verdict is TurnVerdict.MISSED_TOOL
+    assert result.turn_grades[0].expected_tool == "transfer_to_human"
+    assert result.passed is False
+
+
+def test_confirmation_readback_before_booking_is_correct() -> None:
+    rows = []
+    for index in range(4):
+        row = json.loads(_scripted_grade())["turn_grades"][0]
+        row.update({"turn_index": index, "verdict": "missed_tool" if index == 2 else "correct_tool", "reason": "Graded."})
+        if index == 2:
+            row["tool_needed"] = True
+            row["required_tool"] = "book_appointment"
+            row["expected_tool"] = "book_appointment"
+            row["reply_read_back_details"] = True
+        rows.append(row)
+    result = _grade(
+        _call(
+            [
+                _turn(
+                    caller_text="The cooling is out at 18 Pine Street.",
+                    state="COLLECT",
+                    allowed_tools=["transfer_to_human", "take_message"],
+                    reply_text="Thanks. I have the cooling issue and the address.",
+                ),
+                _turn(
+                    turn_index=1,
+                    caller_text="Yes, that address is right.",
+                    state="OFFER_TIMES",
+                    allowed_tools=["get_availability", "transfer_to_human"],
+                    called_tool={
+                        "name": "get_availability",
+                        "arguments": {"job_type": "cooling", "address": "18 Pine Street", "earliest_date": "2026-12-23"},
+                    },
+                    tool_result={"ok": True, "status": "slots", "summary": '{"slots":[{"slot_id":"slot-a"}]}'},
+                    reply_text="I have an opening tomorrow morning.",
+                ),
+                _turn(
+                    turn_index=2,
+                    caller_text="Tomorrow morning works.",
+                    state="CONFIRM",
+                    allowed_tools=["book_appointment", "take_message", "transfer_to_human"],
+                    reply_text="I have Lena Ortiz at 18 Pine Street for tomorrow morning. Does that sound right?",
+                    caller_confirmed=False,
+                ),
+                _turn(
+                    turn_index=3,
+                    caller_text="Yes, please book it.",
+                    state="CONFIRM",
+                    allowed_tools=["book_appointment", "take_message", "transfer_to_human"],
+                    called_tool={
+                        "name": "book_appointment",
+                        "arguments": {
+                            "slot_id": "slot-a",
+                            "caller_name": "Lena Ortiz",
+                            "callback_phone": "7025550101",
+                            "street_address": "18 Pine Street",
+                            "problem": "No cooling",
+                        },
+                    },
+                    tool_result={"ok": True, "status": "confirmed", "confirmed": True, "booked": True},
+                    reply_text="That opening is booked.",
+                    caller_confirmed=True,
+                ),
+            ],
+            booking_enabled=True,
+        ),
+        model=FakeAfterCallGraderModel(scripted_json=[json.dumps({"turn_grades": rows})]),
+    )
+    assert result.turn_grades[2].verdict is TurnVerdict.CORRECT_TOOL
+    assert result.turn_grades[3].verdict is TurnVerdict.CORRECT_TOOL
+
+
+def test_confirmed_booking_skipped_after_readback_is_still_missed() -> None:
+    result = _grade(
+        _call(
+            [
+                _turn(
+                    caller_text="Yes, please book that opening.",
+                    state="CONFIRM",
+                    allowed_tools=["book_appointment", "take_message", "transfer_to_human"],
+                    reply_text="Thanks. Goodbye.",
+                    caller_confirmed=True,
+                )
+            ],
+            booking_enabled=True,
+        )
+    )
+    assert result.turn_grades[0].verdict is TurnVerdict.MISSED_TOOL
+    assert result.turn_grades[0].expected_tool == "book_appointment"
