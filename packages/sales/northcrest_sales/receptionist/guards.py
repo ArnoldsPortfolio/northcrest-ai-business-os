@@ -63,6 +63,14 @@ _BOOKED = re.compile(
     r"you(?:'re| are) all set|you(?:'re| are) on the (?:calendar|schedule)|i(?:'ve| have) scheduled)\b",
     re.I,
 )
+_IN_AREA = re.compile(
+    r"\b(in (?:our|the) (?:service )?area|we (?:do )?serve|we cover|you(?:'re| are) in our)\b",
+    re.I,
+)
+_OUT_AREA = re.compile(
+    r"\b(outside (?:our|the) (?:service )?area|not in (?:our|the) (?:service )?area|we do not serve|we don't serve)\b",
+    re.I,
+)
 _TENANT_KEYS = {"tenant_id", "tenant", "company_id"}
 
 
@@ -154,6 +162,7 @@ class ClaimGuard:
     SAFE_PRICE = "I cannot quote a price on this call. I can have the team follow up."
     SAFE_ARRIVAL = "I cannot promise an arrival time. The team will confirm when they call."
     SAFE_BOOKING = "I have not booked that yet. Let me confirm the details first."
+    SAFE_AREA = "I cannot confirm the service area until I check it. What ZIP code are you in?"
 
     def check(self, reply: str, tool_results: list[dict] | tuple[dict, ...] = ()) -> GuardResult:
         facts = _facts(tool_results)
@@ -163,6 +172,10 @@ class ClaimGuard:
             return GuardResult(False, "invented arrival", self.SAFE_ARRIVAL)
         if _BOOKED.search(reply) and not facts["booked"]:
             return GuardResult(False, "invented booking", self.SAFE_BOOKING)
+        if _IN_AREA.search(reply) and facts["in_area"] is not True:
+            return GuardResult(False, "invented service area", self.SAFE_AREA)
+        if _OUT_AREA.search(reply) and facts["in_area"] is not False:
+            return GuardResult(False, "invented service area", self.SAFE_AREA)
         return GuardResult(True, replacement=reply)
 
     def speakable(self, reply: str, tool_results: list[dict] | tuple[dict, ...] = ()) -> str:
@@ -170,12 +183,15 @@ class ClaimGuard:
         return result.replacement if not result.allowed else reply
 
 
-def _facts(tool_results: list[dict] | tuple[dict, ...]) -> dict[str, bool]:
+def _facts(tool_results: list[dict] | tuple[dict, ...]) -> dict:
     price = arrival = booked = False
+    in_area: bool | None = None
     for row in tool_results:
         if not isinstance(row, dict):
             continue
         price = price or bool(row.get("price") or row.get("fee"))
         arrival = arrival or bool(row.get("arrival") or row.get("arrive_at"))
         booked = booked or bool(row.get("confirmed") is True or row.get("booked") is True)
-    return {"price": price, "arrival": arrival, "booked": booked}
+        if "in_area" in row:
+            in_area = row.get("in_area")
+    return {"price": price, "arrival": arrival, "booked": booked, "in_area": in_area}

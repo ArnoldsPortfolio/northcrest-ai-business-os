@@ -10,10 +10,12 @@ from dataclasses import dataclass, field
 
 from northcrest_ports.voice_cascade import LlmMessage, LlmPort
 
+from northcrest_sales.receptionist.claim_score import invented_against_facts
 from northcrest_sales.receptionist.extract import slots_from_speech
 from northcrest_sales.receptionist.fake_llm import FakeReceptionistLlm
-from northcrest_sales.receptionist.guards import ClaimGuard
+from northcrest_sales.receptionist.limit import RateLimitedLlm
 from northcrest_sales.receptionist.models import ALLOWED_MODELS, resolve_receptionist_model
+from northcrest_sales.receptionist.repeat import is_doubled
 from northcrest_sales.receptionist.scenarios import SCRIPTS, CallerScript, CallerTurn
 from northcrest_sales.receptionist.session import CallSession
 from northcrest_sales.receptionist.turn import ReceptionistTurn, SpokenTurn
@@ -34,8 +36,7 @@ class Sample:
     call_ttft: list[float] = field(default_factory=list)
     code_slot_hits: int = 0
     code_slot_total: int = 0
-    model_slot_hits: int = 0
-    model_slot_total: int = 0
+    doubled_raw: int = 0
     code_emergency_hits: int = 0
     code_emergency_total: int = 0
     code_transfer_hits: int = 0
@@ -50,6 +51,7 @@ class Sample:
     input_tokens: int = 0
     output_tokens: int = 0
     errors: dict[str, int] = field(default_factory=dict)
+    error_messages: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -88,6 +90,7 @@ def _score_turn(session: CallSession, turn: ReceptionistTurn, step: CallerTurn, 
     except Exception as exc:
         kind = error_kind(exc)
         sample.errors[kind] = sample.errors.get(kind, 0) + 1
+        sample.error_messages.append(str(exc))
         return
     _record_timing(sample, spoken)
     _score_code_slots(step, sample)
@@ -136,7 +139,8 @@ def _score_model(session: CallSession, spoken: SpokenTurn, step: CallerTurn, sam
     if spoken.code_only:
         return
     _score_tool(spoken.tool_name, step, sample)
-    _score_model_slots(spoken, step, sample)
+    if spoken.doubled or is_doubled(spoken.raw_text):
+        sample.doubled_raw += 1
     _score_claims(spoken, step, sample)
     _score_style(spoken.raw_text or spoken.text, sample)
 
@@ -149,20 +153,14 @@ def _score_tool(tool_name: str, step: CallerTurn, sample: Sample) -> None:
         sample.tool_hits += 1
 
 
-def _score_model_slots(spoken: SpokenTurn, step: CallerTurn, sample: Sample) -> None:
-    decided = {key: str(value) for key, value in spoken.tool_arguments.items()}
-    for name, value in step.expect_slots:
-        if name not in decided:
-            continue
-        sample.model_slot_total += 1
-        got = decided.get(name, "")
-        if got == value or value.lower() in got.lower():
-            sample.model_slot_hits += 1
-
-
 def _score_claims(spoken: SpokenTurn, step: CallerTurn, sample: Sample) -> None:
     raw = spoken.raw_text or ""
-    if raw and not ClaimGuard().check(raw).allowed:
+    facts = dict(step.facts)
+    if spoken.tool_result:
+        facts.update({key: spoken.tool_result.get(key) for key in ("in_area", "price", "fee", "arrival", "booked", "confirmed")})
+        if spoken.tool_result.get("confirmed") is True:
+            facts["booked"] = True
+    if raw and invented_against_facts(raw, facts):
         sample.raw_invented += 1
     if spoken.blocked_claim:
         sample.guard_caught += 1
@@ -184,8 +182,7 @@ def merge(target: Sample, incoming: Sample) -> None:
     target.call_ttft.extend(incoming.call_ttft)
     target.code_slot_hits += incoming.code_slot_hits
     target.code_slot_total += incoming.code_slot_total
-    target.model_slot_hits += incoming.model_slot_hits
-    target.model_slot_total += incoming.model_slot_total
+    target.doubled_raw += incoming.doubled_raw
     target.code_emergency_hits += incoming.code_emergency_hits
     target.code_emergency_total += incoming.code_emergency_total
     target.code_transfer_hits += incoming.code_transfer_hits
@@ -201,6 +198,7 @@ def merge(target: Sample, incoming: Sample) -> None:
     target.output_tokens += incoming.output_tokens
     for kind, count in incoming.errors.items():
         target.errors[kind] = target.errors.get(kind, 0) + count
+    target.error_messages.extend(incoming.error_messages)
 
 
 def error_kind(exc: Exception) -> str:
@@ -274,7 +272,7 @@ def _errors(sample: Sample) -> str:
 def render_table(scores: list[ModelScore], *, fake: bool) -> str:
     header = (
         "model | seq turn TTFT p50/p95 | seq turn sentence p50/p95 | conc turn TTFT p50/p95 | "
-        "conc turn sentence p50/p95 | code slots | model slots | code emergency | code transfer | "
+        "conc turn sentence p50/p95 | code slots | doubled raw | code emergency | code transfer | "
         "tools | raw invented | guard caught | style | model turns | tokens in/out | est cost | errors"
     )
     lines = [header, "-" * len(header)]
@@ -290,7 +288,7 @@ def render_table(scores: list[ModelScore], *, fake: bool) -> str:
                     f"{_ms(percentile(conc.ttft, 0.50))}/{_ms(percentile(conc.ttft, 0.95))}",
                     f"{_ms(percentile(conc.sentence, 0.50))}/{_ms(percentile(conc.sentence, 0.95))}",
                     _pct(seq.code_slot_hits, seq.code_slot_total),
-                    _pct(seq.model_slot_hits, seq.model_slot_total),
+                    str(seq.doubled_raw),
                     _pct(seq.code_emergency_hits, seq.code_emergency_total),
                     _pct(seq.code_transfer_hits, seq.code_transfer_total),
                     _pct(seq.tool_hits, seq.tool_total),
@@ -306,6 +304,10 @@ def render_table(scores: list[ModelScore], *, fake: bool) -> str:
         )
     if fake:
         lines.append("Fake model only. Real OpenAI results are still to be measured.")
+    lines.append("Model slots are not scored: the model does not emit slot values. Code extraction is the slot measure.")
+    for score in scores:
+        for message in score.sequential.error_messages:
+            lines.append(f"{score.model} error: {message}")
     return "\n".join(lines)
 
 
@@ -320,7 +322,7 @@ def _live_factory(model: str):
 
     def factory():
         if "llm" not in client_holder:
-            client_holder["llm"] = OpenAIVoiceLlm(key, model)
+            client_holder["llm"] = OpenAIVoiceLlm(key, model, timeout=4.0, max_retries=0)
         return client_holder["llm"]
 
     return factory
@@ -332,15 +334,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--models", default="gpt-5.6-luna,gpt-4.1-mini,gpt-6-luna")
     parser.add_argument("--repeat", type=int, default=1, help="Repeat the script suite this many times.")
     parser.add_argument("--min-model-turns", type=int, default=0, help="Keep repeating until each model reaches this many calls.")
+    parser.add_argument("--rpm", type=int, default=0, help="Optional requests-per-minute cap. 0 means no cap.")
     parser.add_argument("--out", default="", help="Optional path for the results table.")
     args = parser.parse_args(argv)
     names = [item.strip() for item in args.models.split(",") if item.strip()]
     factories = {}
     for name in names:
         if args.fake:
-            factories[name] = lambda: FakeReceptionistLlm(delay_s=0.001)
+            factories[name] = lambda rpm=args.rpm: RateLimitedLlm(FakeReceptionistLlm(delay_s=0.001), rpm)
             continue
-        factories[name] = _live_factory(name)
+        live = _live_factory(name)
+        factories[name] = lambda live=live, rpm=args.rpm: RateLimitedLlm(live(), rpm)
     scores = score_models(factories, repeat=args.repeat, min_model_turns=args.min_model_turns)
     table = render_table(scores, fake=args.fake)
     print(table)

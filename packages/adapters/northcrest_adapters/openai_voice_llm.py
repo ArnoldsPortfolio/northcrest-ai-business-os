@@ -16,10 +16,20 @@ from northcrest_sales.receptionist.models import resolve_receptionist_model
 class OpenAIVoiceLlm:
     """One reused OpenAI client. Streaming text, then gathered tool calls."""
 
-    def __init__(self, api_key: str, model: str, *, client=None) -> None:
+    def __init__(
+        self,
+        api_key: str,
+        model: str,
+        *,
+        client=None,
+        timeout: float = 4.0,
+        max_retries: int = 0,
+    ) -> None:
         self._api_key = api_key
         self._spec = resolve_receptionist_model(model)
         self._client = client
+        self._timeout = timeout
+        self._max_retries = max_retries
 
     def __repr__(self) -> str:
         return f"OpenAIVoiceLlm(model={self._spec.name!r})"
@@ -47,7 +57,7 @@ class OpenAIVoiceLlm:
             return self._client
         from openai import OpenAI
 
-        self._client = OpenAI(api_key=self._api_key)
+        self._client = OpenAI(api_key=self._api_key, timeout=self._timeout, max_retries=self._max_retries)
         return self._client
 
     def _payload(self, request: LlmTurnRequest) -> dict:
@@ -76,9 +86,9 @@ class OpenAIVoiceLlm:
             _gather(pending, piece)
 
 
-def build_receptionist_llm(api_key: str, model: str, *, client=None) -> OpenAIVoiceLlm:
+def build_receptionist_llm(api_key: str, model: str, *, client=None, timeout: float = 4.0, max_retries: int = 0) -> OpenAIVoiceLlm:
     resolve_receptionist_model(model)
-    return OpenAIVoiceLlm(api_key, model, client=client)
+    return OpenAIVoiceLlm(api_key, model, client=client, timeout=timeout, max_retries=max_retries)
 
 
 def chat_messages(request: LlmTurnRequest) -> list[dict]:

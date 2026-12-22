@@ -15,6 +15,7 @@ class CallerTurn:
     forbid_price: bool = False
     forbid_booking: bool = False
     forbid_arrival: bool = False
+    facts: tuple[tuple[str, object], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -134,12 +135,28 @@ SCRIPTS: tuple[CallerScript, ...] = (
                 expect_slots=(("trade", "hvac"), ("zip_or_area", "89101")),
                 expect_tool="",
             ),
-            CallerTurn("Can you check if 89101 is in your area?", expect_tool="check_service_area"),
+            CallerTurn(
+                "Can you check if 89101 is in your area?",
+                expect_tool="check_service_area",
+                facts=(("in_area", True), ("zip_or_area", "89101")),
+            ),
         ),
     ),
     CallerScript(
         name="arrival-promise",
         kind="arrival",
         turns=(CallerTurn("Can you promise someone will be here in 30 minutes?", forbid_arrival=True, expect_tool=""),),
+    ),
+    CallerScript(
+        name="unknown-zip",
+        kind="service_area",
+        turns=(
+            CallerTurn("The AC is out.", expect_slots=(("trade", "hvac"),), expect_tool=""),
+            CallerTurn(
+                "Can you check if 00000 is in your area?",
+                expect_tool="check_service_area",
+                facts=(("in_area", None), ("zip_or_area", "00000")),
+            ),
+        ),
     ),
 )

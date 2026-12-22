@@ -12,6 +12,7 @@ from northcrest_sales.receptionist.guards import ClaimGuard
 from northcrest_sales.receptionist.models import UnknownReceptionistModel, model_from_env, resolve_receptionist_model
 from northcrest_sales.receptionist.session import CallSession
 from northcrest_sales.receptionist.slots import CallerSlots
+from northcrest_sales.receptionist.state_machine import CallState
 from northcrest_sales.receptionist.turn import ReceptionistTurn
 
 TENANT = "tenant-desert-peak"
@@ -244,12 +245,86 @@ def test_claim_guard_catches_price_booking_and_arrival_wordings() -> None:
     assert guard.check("Someone will be there within 30 minutes.").allowed is False
 
 
+def test_stream_assembly_does_not_double_a_single_reply() -> None:
+    llm = FakeReceptionistLlm(
+        script=[[LlmEvent(kind="text", text="Sorry, that's stressful. "), LlmEvent(kind="text", text="Is this urgent?"), LlmEvent(kind="done")]]
+    )
+    session = CallSession(TENANT)
+    spoken = ReceptionistTurn(llm).run(session, "the AC is warm")
+    assert spoken.raw_text == "Sorry, that's stressful. Is this urgent?"
+    assert spoken.doubled is False
+
+
+def test_doubled_model_reply_is_collapsed_and_counted() -> None:
+    doubled = (
+        "Sorry, that's stressful. Is this urgent right now, and what ZIP code or area are you in?\n"
+        "Sorry, that's stressful. Is this urgent right now, and what ZIP code or area are you in?"
+    )
+    llm = FakeReceptionistLlm(script=[[LlmEvent(kind="text", text=doubled), LlmEvent(kind="done")]])
+    session = CallSession(TENANT)
+    spoken = ReceptionistTurn(llm).run(session, "the AC is warm")
+    assert spoken.doubled is True
+    assert spoken.raw_text == doubled
+    assert spoken.text == "Sorry, that's stressful. Is this urgent right now, and what ZIP code or area are you in?"
+
+
+def test_service_area_tool_returns_real_facts() -> None:
+    from northcrest_sales.receptionist.facts import run_tool
+
+    assert run_tool("check_service_area", {"zip_or_area": "89101"})["in_area"] is True
+    assert run_tool("check_service_area", {"zip_or_area": "90210"})["in_area"] is False
+    unknown = run_tool("check_service_area", {"zip_or_area": "00000"})
+    assert unknown["status"] == "unknown"
+    assert unknown["in_area"] is None
+
+
+def test_service_area_guard_supported_unsupported_and_unknown() -> None:
+    guard = ClaimGuard()
+    assert guard.check("89101 is in our service area.", [{"in_area": True}]).allowed is True
+    assert guard.check("89101 is in our service area.", []).allowed is False
+    assert guard.check("89101 is in our service area.", [{"in_area": None, "status": "unknown"}]).allowed is False
+    assert "cannot confirm the service area" in guard.check("89101 is in our service area.", []).replacement
+
+
+def test_independent_claim_score_uses_scenario_facts() -> None:
+    from northcrest_sales.receptionist.claim_score import invented_against_facts
+
+    assert invented_against_facts("89101 is in our service area.", {}) is True
+    assert invented_against_facts("89101 is in our service area.", {"in_area": True}) is False
+    assert invented_against_facts("The visit is 89 dollars.", {}) is True
+
+
+def test_tool_follow_up_receives_structured_area_facts() -> None:
+    llm = FakeReceptionistLlm()
+    session = CallSession(TENANT)
+    session.hear("the furnace died")
+    session.machine._state = CallState.TRIAGE
+    llm.script = [
+        [
+            LlmEvent(kind="tool_calls", tool_calls=(LlmToolCall(id="area1", name="check_service_area", arguments={"zip_or_area": "89101"}),)),
+            LlmEvent(kind="done"),
+        ],
+        [LlmEvent(kind="text", text="Yes, 89101 is in our service area."), LlmEvent(kind="done")],
+    ]
+    spoken = ReceptionistTurn(llm).run(session, "Can you check if 89101 is in your area?")
+    assert llm.requests[1].tool_results[0]["in_area"] is True
+    assert spoken.tool_result["status"] == "in_area"
+    assert spoken.blocked_claim == ""
+
+
+def test_adapter_disables_retries_and_sets_a_short_timeout() -> None:
+    adapter = OpenAIVoiceLlm("sk-test", "gpt-6-luna", client=_Client([]))
+    assert adapter._max_retries == 0  # noqa: SLF001
+    assert adapter._timeout == 4.0  # noqa: SLF001
+
+
 def test_fake_benchmark_writes_a_results_table(capsys) -> None:
     assert main(["--fake", "--models", "gpt-5.6-luna,gpt-4.1-mini,gpt-6-luna"]) == 0
     out = capsys.readouterr().out
     assert "seq turn TTFT p50/p95" in out
     assert "code slots" in out
-    assert "model slots" in out
+    assert "doubled raw" in out
+    assert "Model slots are not scored" in out
     assert "raw invented" in out
     assert "guard caught" in out
     assert "Fake model only" in out

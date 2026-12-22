@@ -8,6 +8,8 @@ from dataclasses import dataclass, field
 from northcrest_ports.voice_cascade import LlmEvent, LlmMessage, LlmPort, LlmToolCall, LlmTurnRequest
 
 from northcrest_sales.receptionist.extract import apply_speech
+from northcrest_sales.receptionist.facts import run_tool
+from northcrest_sales.receptionist.repeat import collapse_repeat
 from northcrest_sales.receptionist.session import CallSession
 from northcrest_sales.receptionist.tools import tools_for
 
@@ -41,6 +43,8 @@ class SpokenTurn:
     blocked_claim: str = ""
     code_only: str = ""
     error: str = ""
+    tool_result: dict = field(default_factory=dict)
+    doubled: bool = False
 
 
 class ReceptionistTurn:
@@ -74,11 +78,16 @@ class ReceptionistTurn:
         reason = session.allow_tool(first.tool_name, first.tool_arguments)
         call = LlmToolCall(id=first.tool_call_id or "call_1", name=first.tool_name, arguments=first.tool_arguments)
         result = {"id": call.id, "name": first.tool_name, "ok": reason == "", "reason": reason}
+        if reason == "":
+            result.update(run_tool(first.tool_name, first.tool_arguments))
+        else:
+            result.update({"status": "unknown", "found": False})
         follow = self._request(session, caller_text, history, (result,), (call,))
         spoken = self._stream(follow, started)
         spoken.tool_name = first.tool_name
         spoken.tool_call_id = call.id
         spoken.tool_arguments = first.tool_arguments
+        spoken.tool_result = result
         spoken.timing.model_calls = first.timing.model_calls + spoken.timing.model_calls
         spoken.timing.input_tokens = first.timing.input_tokens + spoken.timing.input_tokens
         spoken.timing.output_tokens = first.timing.output_tokens + spoken.timing.output_tokens
@@ -123,19 +132,24 @@ class ReceptionistTurn:
                 timing.input_tokens += event.input_tokens
                 timing.output_tokens += event.output_tokens
         timing.calls = [call_timing]
+        raw = text.strip()
         return SpokenTurn(
-            text=text.strip(),
-            raw_text=text.strip(),
+            text=raw,
+            raw_text=raw,
             tool_name=tool_name,
             tool_call_id=tool_call_id,
             tool_arguments=tool_arguments,
             timing=timing,
+            doubled=False,
         )
 
     def _guard(self, session: CallSession, spoken: SpokenTurn) -> SpokenTurn:
-        checked = session.guard_reply(spoken.raw_text or spoken.text)
+        spoken.doubled = spoken.raw_text != collapse_repeat(spoken.raw_text)
+        collapsed = collapse_repeat(spoken.raw_text or spoken.text)
+        results = [spoken.tool_result] if spoken.tool_result else []
+        checked = session.guard_reply(collapsed, results)
         spoken.blocked_claim = checked.blocked_claim
-        spoken.text = checked.speak or spoken.text
+        spoken.text = checked.speak or collapsed
         return spoken
 
 
