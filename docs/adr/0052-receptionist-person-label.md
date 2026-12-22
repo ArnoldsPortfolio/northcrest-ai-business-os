@@ -1,4 +1,4 @@
-# ADR 0044: Same-call person-needed label
+# ADR 0052: Same-call person-needed label
 
 Date: 2026-12-22
 Status: Proposed — waiting for Arnold's review

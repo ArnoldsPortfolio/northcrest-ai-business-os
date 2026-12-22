@@ -1,4 +1,4 @@
-# ADR 0043: Deterministic receptionist tool-call verifier
+# ADR 0051: Deterministic receptionist tool-call verifier
 
 Date: 2026-12-22
 Status: Proposed — waiting for Arnold's review
