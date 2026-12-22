@@ -3,8 +3,11 @@
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request
+from northcrest_db.dispatch_store import DispatchCalendarStore
 from northcrest_db.sales_store import SalesStore
 from northcrest_db.session import tenant_connection
+from northcrest_dispatch.service import DispatchCalendar
+from northcrest_sales.appointments import SalesAppointments
 from northcrest_sales.errors import SalesForbidden, SalesNotFound, SalesRejected
 from northcrest_sales.service import SalesDesk
 from northcrest_tenancy.binding import reject_body_tenant
@@ -46,6 +49,23 @@ def customers(request: Request) -> dict:
     return _run(request, None, lambda desk, user: desk.customers(user.role))
 
 
+@router.get("/calendar")
+def calendar(request: Request, anchor: str, view: str = "week") -> dict:
+    user, database_url = _session(request)
+    try:
+        with tenant_connection(database_url, user.tenant_id) as conn:
+            dispatch = DispatchCalendar(DispatchCalendarStore(conn))
+            result = SalesAppointments(dispatch).calendar(user.role, user.user_id, anchor, view)
+    except SalesForbidden as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except SalesRejected as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    payload = jsonable(result)
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=500, detail="Sales returned an unexpected response")
+    return payload
+
+
 @router.post("/leads/{lead_id}/stage")
 def move(lead_id: str, body: StageBody, request: Request) -> dict:
     checked = _record_id(lead_id)
@@ -66,14 +86,18 @@ def link(quote_id: str, body: LinkBody, request: Request) -> dict:
     return _run(request, body.model_dump(), lambda desk, user: desk.link_quote(user.role, quote, lead))
 
 
-def _run(request: Request, body: dict | None, action) -> dict:
+def _session(request: Request):
     from northcrest_api.main import current_user, settings
 
-    user = current_user(request)
+    return current_user(request), settings().database_url
+
+
+def _run(request: Request, body: dict | None, action) -> dict:
+    user, database_url = _session(request)
     if body is not None:
         reject_body_tenant(body, user)
     try:
-        with tenant_connection(settings().database_url, user.tenant_id) as conn:
+        with tenant_connection(database_url, user.tenant_id) as conn:
             result = action(SalesDesk(SalesStore(conn)), user)
     except SalesNotFound as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

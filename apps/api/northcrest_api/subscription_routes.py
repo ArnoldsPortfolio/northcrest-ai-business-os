@@ -9,6 +9,7 @@ from northcrest_adapters.stripe_pay import StripeConfig, StripeError
 from northcrest_core.subscription import PAID_TIERS
 from northcrest_db.entitlement_store import PlatformEntitlementStore
 from northcrest_db.session import tenant_connection
+from northcrest_db.subscription_checkout_store import SubscriptionCheckoutStore
 from northcrest_tenancy.binding import reject_body_tenant
 from pydantic import BaseModel
 
@@ -89,7 +90,12 @@ def _configured() -> StripeConfig:
 def _service(config: StripeConfig) -> SaasSubscription:
     from northcrest_api.main import settings
 
-    return SaasSubscription(PlatformEntitlementStore(settings().platform_url), ProductSubscriptionBilling(config))
+    platform = settings().platform_url
+    return SaasSubscription(
+        PlatformEntitlementStore(platform),
+        ProductSubscriptionBilling(config),
+        SubscriptionCheckoutStore(platform),
+    )
 
 
 def _unconfigured(tenant_id: str) -> dict:

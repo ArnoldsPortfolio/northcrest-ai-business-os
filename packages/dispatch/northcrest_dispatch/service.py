@@ -38,6 +38,19 @@ class DispatchCalendar:
             "tasks": self._store.tasks(),
         }
 
+    def appointments(self, role: str, user_id: str, anchor: str, view: str) -> dict:
+        """Technician visits in the requested window. Same rows `board` puts on Dispatch."""
+        self._require_read(role)
+        tenant = self._store.tenant_view()
+        window = CalendarWindow(anchor, view, str(tenant["timezone"]))
+        return {
+            "timezone": str(tenant["timezone"]),
+            "anchor": anchor,
+            "view": window.view,
+            "window": {"start": window.start, "end": window.end},
+            "appointments": self._store.jobs(window.start, window.end, self._access.own_jobs_user(role, user_id)),
+        }
+
     def complete_task(self, role: str, task_id: str) -> dict:
         self._require_manage(role)
         if not self._store.complete_task(task_id):
