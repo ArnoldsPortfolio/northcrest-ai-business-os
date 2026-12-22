@@ -715,7 +715,9 @@ flowchart TD
   turn["packages/sales/northcrest_sales/receptionist/turn.py ReceptionistTurn"] --> session
   turn --> verifier
   turn --> label["packages/sales/northcrest_sales/receptionist/label.py"]
+  turn --> ordinary["packages/sales/northcrest_sales/receptionist/ordinary.py"]
   verifier --> label
+  verifier --> ordinary
 ```
 
 `CallSession` takes the tenant id from the verified call. `voice_routes.py` and `voice.py` do not import this core. Confirmed by `tests/test_receptionist_core.py`.
