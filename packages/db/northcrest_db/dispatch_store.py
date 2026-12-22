@@ -36,9 +36,21 @@ class DispatchCalendarStore:
               t.full_name AS technician_name,
               j.id AS job_id,
               j.status AS job_status,
-              j.priority
+              j.priority,
+              a.contact_id,
+              c.full_name AS contact_name,
+              lead.id AS lead_id,
+              COALESCE(NULLIF(j.title, ''), NULLIF(a.title, ''), 'Appointment') AS job_type
             FROM appointments a
             JOIN technicians t ON t.id = a.technician_id AND t.deleted_at IS NULL
+            LEFT JOIN contacts c ON c.id = a.contact_id AND c.deleted_at IS NULL
+            LEFT JOIN LATERAL (
+              SELECT id
+              FROM leads
+              WHERE contact_id = a.contact_id AND deleted_at IS NULL
+              ORDER BY CASE WHEN closed_at IS NULL THEN 0 ELSE 1 END, created_at DESC
+              LIMIT 1
+            ) lead ON true
             LEFT JOIN LATERAL (
               SELECT id, title, status, priority
               FROM jobs

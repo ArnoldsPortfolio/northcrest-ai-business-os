@@ -8,10 +8,10 @@ from datetime import datetime, timezone
 import psycopg
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
+from northcrest_adapters.invoice_checkout import InvoiceAlreadyPaid, InvoiceCheckout
 from northcrest_adapters.stripe_pay import (
     StripeConfig,
     StripeError,
-    create_checkout,
     paid_checkout,
     subscription_change,
     subscription_checkout,
@@ -20,13 +20,13 @@ from northcrest_adapters.stripe_pay import (
 )
 from northcrest_adapters.subscription_lifecycle import SubscriptionLifecycle
 from northcrest_db.entitlement_store import PlatformEntitlementStore
+from northcrest_db.invoice_checkout_store import InvoiceCheckoutStore
 from northcrest_db.invoicing_store import InvoicingStore
 from northcrest_db.session import tenant_connection
 from northcrest_db.stripe_event_log import StripeEventLog
 from northcrest_invoicing.errors import InvoicingRejected
 from northcrest_invoicing.pay_page import invoice_pay_html
 from northcrest_invoicing.receivable_actions import ReceivableActions
-from northcrest_invoicing.rules import money
 from psycopg.rows import dict_row
 
 from northcrest_api.intake_routes import _base_url
@@ -63,7 +63,7 @@ def _resolve(token: str) -> dict | None:
 
 @router.get("/v1/pay/{token}")
 def pay(token: str, request: Request, paid: str = ""):
-    """What the customer opens from the invoice email: straight to a fresh card page for what is still owed."""
+    """What the customer opens from the invoice email: the open card page for what is still owed."""
     if len(token) < 20 or len(token) > 80:
         return _page("Link not found", "Check the link in your email, or ask the company to resend it.", 404)
     found = _resolve(token)
@@ -72,30 +72,35 @@ def pay(token: str, request: Request, paid: str = ""):
     if paid:
         return _page("Thank you", "Your payment was received. A receipt comes from Stripe by email.")
     config = StripeConfig.from_env()
-    with tenant_connection(_dsn(), str(found["tenant_id"])) as conn:
-        store = InvoicingStore(conn)
-        inv = store.receivable(str(found["invoice_id"]))
-        company = store.company_name()
+    here = f"{_base_url(request)}/v1/pay/{token}"
+    try:
+        with tenant_connection(_dsn(), str(found["tenant_id"])) as conn:
+            store = InvoicingStore(conn)
+            inv = store.receivable(str(found["invoice_id"]))
+            company = store.company_name()
+            blocked = _blocked_pay_page(inv, company, config)
+            if blocked is not None:
+                return blocked
+            url = InvoiceCheckout(InvoiceCheckoutStore(conn), config).page_url(
+                inv,
+                tenant_id=str(found["tenant_id"]),
+                return_url=here,
+            )
+    except InvoiceAlreadyPaid:
+        return _page("Thank you", "Your payment was received. A receipt comes from Stripe by email.")
+    except StripeError:
+        return _page("Payment page unavailable", "We could not open the payment page. Try again in a minute.", 502)
+    return RedirectResponse(url, status_code=303)
+
+
+def _blocked_pay_page(inv: dict | None, company: str, config: StripeConfig | None):
     if inv is None or inv.get("status") in ("draft", "paid"):
         return _page("Nothing to pay", "This invoice is already paid or is not open.")
     if inv.get("status") == "disputed":
         return _page("On hold", "This invoice is being reviewed. The company will be in touch.")
     if config is None:
         return _invoice_page(company, inv, "Online payment is not turned on. Please contact the company to pay this invoice another way.")
-    here = f"{_base_url(request)}/v1/pay/{token}"
-    try:
-        url = create_checkout(
-            config,
-            amount=money(inv["balance_amount"]),
-            title=f"Invoice {inv.get('number') or ''} {inv.get('title') or ''}".strip(),
-            tenant_id=str(found["tenant_id"]),
-            invoice_id=str(found["invoice_id"]),
-            email=str(inv.get("contact_email") or ""),
-            return_url=here,
-        )
-    except StripeError:
-        return _page("Payment page unavailable", "We could not open the payment page. Try again in a minute.", 502)
-    return RedirectResponse(url, status_code=303)
+    return None
 
 
 @router.post("/v1/webhooks/stripe")
@@ -122,16 +127,19 @@ def _with_idempotency(event: dict) -> dict:
     if len(event_id) > 255:
         raise HTTPException(status_code=400, detail="Bad body")
     logbook = _event_log() if event_id else None
-    if logbook is not None and not logbook.claim(event_id, str(event.get("type") or "")):
+    claimed = logbook.claim(event_id, str(event.get("type") or "")) if logbook is not None else None
+    if claimed is not None and claimed.state == "done":
         return {"ok": True, "result": "duplicate"}
+    if claimed is not None and claimed.state == "busy":
+        raise HTTPException(status_code=409, detail="Stripe event is still being processed")
     try:
         result = _dispatch(event)
     except Exception:
-        if logbook is not None:
-            logbook.release(event_id)
+        if logbook is not None and claimed is not None:
+            logbook.release(event_id, claimed.token)
         raise
-    if logbook is not None:
-        logbook.finish(event_id, str(result.get("result") or "ok"))
+    if logbook is not None and claimed is not None:
+        logbook.finish(event_id, str(result.get("result") or "ok"), claimed.token)
     return result
 
 
