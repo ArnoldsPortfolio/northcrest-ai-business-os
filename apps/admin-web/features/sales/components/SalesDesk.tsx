@@ -6,10 +6,12 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { salesHref, salesView } from "../view";
 import { CompaniesTable } from "./CompaniesTable";
 import { SalesBoard } from "./SalesBoard";
+import { SalesCalendar } from "./SalesCalendar";
 
 const VIEWS = [
   { id: "leads", label: "Leads & companies" },
   { id: "pipeline", label: "Pipeline" },
+  { id: "calendar", label: "Calendar" },
 ] as const;
 
 export function SalesDesk() {
@@ -19,7 +21,7 @@ export function SalesDesk() {
 
   return (
     <div className="space-y-4">
-      <div role="tablist" aria-label="Sales" className="glass-tile inline-flex rounded-full p-1">
+      <div role="tablist" aria-label="Sales" className="glass-tile inline-flex max-w-full flex-wrap rounded-full p-1">
         {VIEWS.map((item) => {
           const selected = view === item.id;
           return (
@@ -39,14 +41,14 @@ export function SalesDesk() {
           );
         })}
       </div>
-      {view === "pipeline" ? (
-        <PipelineBoard />
-      ) : (
+      {view === "pipeline" ? <PipelineBoard /> : null}
+      {view === "calendar" ? <SalesCalendar /> : null}
+      {view === "leads" ? (
         <div className="space-y-8">
           <SalesBoard />
           <CompaniesTable />
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

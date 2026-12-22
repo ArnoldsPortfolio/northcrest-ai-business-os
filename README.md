@@ -48,7 +48,7 @@ A web desk (and an iPhone shell) for the owner and office staff of a service com
 - **Guided tour**: a "Take a quick tour" button on Home walks through the places each role can open.
 
 ### Sales and leads
-- **Sales CRM** (`/sales`): leads and companies on one screen, plus a pipeline tab with five stages; lead scoring (0–100, tiers A/B).
+- **Sales CRM** (`/sales`): leads and companies on one screen, a pipeline tab with five stages, and a calendar of the same technician visits Dispatch shows; lead scoring (0–100, tiers A/B).
 - **Customers CRM** (`/customers`): imported contacts, plus people you have done business with (a won lead, a sent invoice, or a job), with jobs, invoiced, balance owed, and last activity. Search by name, email, or phone. The assistant customer count uses this same list.
 - **Lead intake**: signed webhook `POST /v1/webhooks/leads` (per-source key shown once, stored hashed, rotate or switch off); **Meta lead ads** (`GET/POST /v1/webhooks/meta`, verify token, signature check, Graph fetch); dedupe by external id or fingerprint; every arrival logged. Configure at Settings → Lead intake.
 - **Texting**: consent never assumed (needs "agreed" plus the consent wording); STOP wins when latest, START re-grants; quiet hours (default 20:00–08:00 tenant time); two automations, off by default; SignalWire adapter with signature check; HELP reply only from owner-typed text. Settings → Phone & SMS.
@@ -74,7 +74,7 @@ A web desk (and an iPhone shell) for the owner and office staff of a service com
 
 ### Money
 - **Invoicing**: quote to invoice, deposit credit, tax from tenant config, payments and dunning flow.
-- **Card payments (Stripe)**: an invoice sent with Online payment gets a private pay link. Each visit opens a fresh Stripe Checkout page for what is still owed. If Stripe is not set up, the pay page still shows the company, invoice and amount, and says online payment is not turned on. A signed Stripe webhook records the card payment once and lowers the balance. No card data touches this app.
+- **Card payments (Stripe)**: an invoice sent with Online payment gets a private pay link. Each visit reuses the open Stripe Checkout page for what is still owed. A changed balance or an expired session is expired at Stripe before a new page is offered. The create call reuses a stable Idempotency-Key, so a timeout retry does not open a second session. If Stripe is not set up, the pay page still shows the company, invoice and amount, and says online payment is not turned on. A signed Stripe webhook records the card payment once and lowers the balance. A crash before the event is marked done leaves it retryable. No card data touches this app.
 - **QuickBooks**: sends sent invoices and their payments to QuickBooks Online, 25 at a time, never twice. Nothing in QuickBooks is edited or deleted.
 - **Bank feed (Plaid)**: sign in to your bank on Plaid's page; settled transactions flow through the same matching as a pasted statement. Matches are evidence only and never mark an invoice paid.
 - **Finance**: insights, expenses, budgets, profit; bank statement import and matching; early-pay discounts; tax prep. Calculations are client-side pure TypeScript; the backend persists and enforces.
@@ -108,7 +108,7 @@ A web desk (and an iPhone shell) for the owner and office staff of a service com
 | `apps/worker` | Background jobs, outbox |
 | `apps/mobile` | Capacitor iOS shell |
 | `packages/*` | Domain code: `adapters`, `agents`, `assistant`, `contracts`, `core-domain`, `db`, `dispatch`, `governance`, `harness`, `imports`, `invoicing`, `observability`, `onboarding`, `ports`, `sales`, `spend`, `team`, `tenancy`, `verticals`, `workflows` |
-| `alembic/versions` | migrations, head `0065_user_avatars` |
+| `alembic/versions` | migrations, head `0070_sub_checkout_sessions` |
 | `docs/` | Architecture, ADRs, agent playbooks, plans |
 
 **Architecture**: ports and adapters. Every outside service (SMS, email, calendar, payments, push, models, voice) is a port with a mock and a real adapter, so the app runs end to end with no accounts.
