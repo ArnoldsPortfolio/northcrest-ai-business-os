@@ -1,28 +1,17 @@
-"""Per-tenant personality for the three desk agents. The tenant id is app_tenant(), never an argument."""
+"""Per-tenant personality for the desk agents the owner can tune.
+
+The tenant id is app_tenant(), never an argument. The phone receptionist is not a desk personality.
+"""
 
 from northcrest_assistant.access import AssistantAccess
 from northcrest_assistant.errors import AssistantForbidden, AssistantNotFound, AssistantRejected
 
-RECEPTIONIST = "cs-voice-receptionist"
 ASSISTANT = "personal-assistant"
 SALES = "sales-lead-follow-up"
 _PRESETS = frozenset({"warmer", "more_formal", "more_casual"})
 _SUMMARY_LIMIT = 80
 
 _DEFAULTS: dict[str, dict] = {
-    RECEPTIONIST: {
-        "name": "Alex",
-        "role_summary": "warm, efficient front desk",
-        "tone_traits": ("Friendly", "calm", "brief"),
-        "formality": 3,
-        "verbosity": 2,
-        "energy": 4,
-        "greeting": "Thanks for calling {business}, this is {name}. How can I help today?",
-        "do_list": ("Answer fast.", "Book appointments.", "Take a clear message.", "Confirm the detail back."),
-        "dont_list": ("Do not guess a price.", "Do not guess availability."),
-        "escalation_style": "Hand off to a person when the matter is urgent or the caller is upset.",
-        "sample_lines": ("Thanks for calling {business}, this is {name}. How can I help today?",),
-    },
     ASSISTANT: {
         "name": "Assistant",
         "role_summary": "sharp chief of staff",

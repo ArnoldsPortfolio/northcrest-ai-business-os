@@ -1,17 +1,15 @@
 """Offline agent chats draft. They do not send."""
 
+import pytest
 from northcrest_assistant.agent_catalog import AgentCatalog
 from northcrest_assistant.agent_replies import draft_from_reply, merge_draft, offline_reply, outbound_draft, system_for
 
 
-def test_receptionist_answers_from_notes_and_does_not_place_a_call() -> None:
-    spec = AgentCatalog().get("cs-voice-receptionist")
-    fleet = {"appointments": [{"title": "Leak"}], "activity": [{"actor_name": "Follow-up", "summary": "Deferred an SMS"}]}
-    text = offline_reply(spec, "Role-play a caller about a leak", fleet)
-    assert "Alex" in text
-    assert "will not place a real call" in text
-    assert "Deferred an SMS" in text
-    assert system_for(spec, "").startswith("You are the Voice Receptionist")
+def test_the_desk_has_no_voice_receptionist_chat() -> None:
+    catalog = AgentCatalog()
+    assert all(spec.key != "cs-voice-receptionist" for spec in catalog._specs)
+    with pytest.raises(KeyError):
+        catalog.get("cs-voice-receptionist")
 
 
 def test_sales_drafts_a_check_in_without_sending() -> None:
@@ -63,7 +61,7 @@ def test_every_desk_agent_is_told_to_put_metrics_in_a_table() -> None:
     catalog = AgentCatalog()
     assert "Markdown table" in METRICS_AS_TABLE
     assert METRICS_AS_TABLE in builder.instructions({"open_leads": 2})
-    for key in ("personal-assistant", "cs-voice-receptionist", "sales-lead-follow-up"):
+    for key in ("personal-assistant", "cs-follow-up", "sales-lead-follow-up"):
         spec = catalog.get(key)
         assert METRICS_AS_TABLE in builder.for_agent(spec.persona, {"open_leads": 2}, key == "personal-assistant")
         assert METRICS_AS_TABLE in system_for(spec, "")
@@ -84,7 +82,7 @@ def test_personal_assistant_gets_the_executive_prompt_with_the_hard_limits_after
     assert "BUSINESS INTELLIGENCE & EXECUTIVE SALES ASSISTANT" not in text
 
 
-def test_sales_agent_gets_the_sales_intelligence_prompt_and_the_receptionist_does_not() -> None:
+def test_sales_agent_gets_the_sales_intelligence_prompt_and_follow_up_does_not() -> None:
     from northcrest_assistant.agent_prompts import SALES_AGENT_LIMITS, SALES_AGENT_PROMPT
     from northcrest_assistant.context import ContextBuilder
     from northcrest_assistant.formatting import METRICS_AS_TABLE
@@ -97,9 +95,9 @@ def test_sales_agent_gets_the_sales_intelligence_prompt_and_the_receptionist_doe
     text = ContextBuilder().for_agent(sales.persona, {"open_leads": 2}, False, "POLICY FIRST")
     assert text.index("POLICY FIRST") < text.index("1. IDENTITY AND ROLE") < text.index(SALES_AGENT_LIMITS) < text.index(METRICS_AS_TABLE)
     assert "Do not send messages, change prices" in text
-    receptionist = catalog.get("cs-voice-receptionist").persona
-    assert receptionist.startswith("You are the Voice Receptionist")
-    assert "BUSINESS INTELLIGENCE" not in receptionist
+    follow_up = catalog.get("cs-follow-up").persona
+    assert follow_up.startswith("You are the Follow-up")
+    assert "BUSINESS INTELLIGENCE" not in follow_up
 
 
 def test_every_agent_is_told_to_start_a_tapped_suggestion_and_the_mock_starts_it() -> None:
@@ -113,7 +111,7 @@ def test_every_agent_is_told_to_start_a_tapped_suggestion_and_the_mock_starts_it
     assert START_ON_SUGGESTION in ContextBuilder().instructions({"open_leads": 2})
     sales = catalog.get("sales-lead-follow-up")
     assert START_ON_SUGGESTION in ContextBuilder().for_agent(sales.persona, {}, False)
-    assert START_ON_SUGGESTION in system_for(catalog.get("cs-voice-receptionist"), "")
+    assert START_ON_SUGGESTION in system_for(catalog.get("cs-follow-up"), "")
     fleet = {"counts": {"leads": 2, "quotes_waiting": 1, "open_jobs": 1, "open_escalations": 0}}
     reply = MockReplyWriter().write("Start now: Review quote waiting for approval", fleet)
     assert reply.startswith("Started: Review quote waiting for approval.")

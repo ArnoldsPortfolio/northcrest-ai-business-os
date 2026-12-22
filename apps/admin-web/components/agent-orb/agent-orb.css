@@ -9,10 +9,6 @@
   --orb-accent: #f5f5f5;
 }
 
-.agent-orb--receptionist {
-  --orb-accent: #e8b86d;
-}
-
 .agent-orb--assistant {
   --orb-accent: #7eb6ff;
 }
@@ -38,11 +34,6 @@
   opacity: 0.18;
   pointer-events: none;
   animation: agent-orb-glow 3.6s ease-in-out infinite;
-}
-
-.agent-orb--receptionist .agent-orb__float,
-.agent-orb--receptionist .agent-orb__glow {
-  animation-delay: -1.7s;
 }
 
 .agent-orb--sales .agent-orb__float,

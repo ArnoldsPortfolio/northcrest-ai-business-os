@@ -60,6 +60,7 @@ A web desk (and an iPhone shell) for the owner and office staff of a service com
 - **Automated receptionist on SignalWire Voice** (Settings → Phone receptionist): answers the company's number, says it is automated, asks what the caller needs and their name, and saves a lead for the calling number. During open hours, saying "representative" connects a live person; a gas, smoke, or flood word connects at any hour and marks the lead URGENT. After hours it only takes a message. Two silent turns end the call politely. Calls are never recorded. A call log shows each call's outcome.
 - With `VOICE_STREAMING_ENABLED=1` plus `OPENAI_API_KEY` and `PUBLIC_BASE_URL`, the same number uses a full-duplex media stream on the API. The caller can interrupt, book a real open slot, leave a message, or be transferred. The stream can only check slots, book, save a lead, or transfer. It cannot see prices, invoices, or the owner's desk. If the stream is off or cannot start, the call stays on the script above.
 - The scripted receptionist is not a language model, so it cannot promise prices or invent answers. The stream is told the same limit.
+- It is not a desk chat. There is no Voice Receptionist orb. Owners configure it in Settings.
 
 ### Operations
 - **Dispatch calendar**: day, week, month. Technician jobs from scheduled visits, owner and dispatcher meetings and quarterly goals, per-company tab order and default tab.

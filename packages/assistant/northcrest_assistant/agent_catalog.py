@@ -1,4 +1,7 @@
-"""Desk agent registry. Adding an agent is a new entry here, not a schema change."""
+"""Desk agent registry. Adding an agent is a new entry here, not a schema change.
+
+The phone receptionist is not a desk agent. It stays on VoiceService and Settings.
+"""
 
 from dataclasses import dataclass
 
@@ -73,12 +76,6 @@ def _specs() -> tuple[AgentSpec, ...]:
     children = {
         "customer-service": (
             ("cs-follow-up", "Follow-up", "You read open appointments that may need a follow-up.", ("list_appointments",)),
-            (
-                "cs-voice-receptionist",
-                "Voice Receptionist",
-                "You describe the receptionist role. You do not place calls from this desk.",
-                ("list_escalations",),
-            ),
             ("cs-reviews", "Reviews", "You read review rows. You do not publish one.", ("list_reviews",)),
         ),
         "marketing": (
