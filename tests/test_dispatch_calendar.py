@@ -122,6 +122,16 @@ def test_owner_board_includes_every_technician() -> None:
     assert board["tabs"]["tabs"] == ["jobs", "meetings", "goals", "personal", "all"]
 
 
+def test_appointments_read_uses_the_same_jobs_query_as_the_board() -> None:
+    store = MemoryStore()
+    calendar = DispatchCalendar(store)
+    board = calendar.board("owner", "user-jordan", "2026-12-13", "day")
+    visits = calendar.appointments("owner", "user-jordan", "2026-12-13", "day")
+    assert visits["appointments"] == board["jobs"]
+    assert visits["timezone"] == board["timezone"]
+    assert store.only_user is None
+
+
 def test_technician_cannot_create_a_meeting() -> None:
     with pytest.raises(DispatchForbidden):
         DispatchCalendar(MemoryStore()).create_meeting("technician", "user-riley", {})
