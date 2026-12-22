@@ -98,7 +98,9 @@ class ReceptionistTurn:
         if needed.kind is DecisionKind.REQUIRE and needed.action == "take_message":
             return _take_required_message(session, needed)
         request = self._request(session, caller_text, history or [], (), ())
-        first = self._stream(request, started)
+        session.start_person_match(caller_text)
+        first = self._stream(request, started, session)
+        session.finish_person_match()
         return self._finish_model_turn(session, caller_text, history or [], first, started)
 
     def _finish_model_turn(
@@ -150,7 +152,7 @@ class ReceptionistTurn:
             plan = session.begin_transfer("repeated tool failures", session.human_summary())
             return SpokenTurn(text=plan.speak, raw_text=plan.speak, code_only="transfer", tool_result=plan.tool_result())
         follow = self._request(session, caller_text, history, (result,), (call,))
-        spoken = self._stream(follow, started)
+        spoken = self._stream(follow, started, session)
         spoken.tool_name = first.tool_name
         spoken.tool_call_id = call.id
         spoken.tool_arguments = first.tool_arguments
@@ -183,7 +185,7 @@ class ReceptionistTurn:
             tool_calls=tool_calls,
         )
 
-    def _stream(self, request: LlmTurnRequest, turn_started: float) -> SpokenTurn:
+    def _stream(self, request: LlmTurnRequest, turn_started: float, session: CallSession) -> SpokenTurn:
         call_started = time.perf_counter()
         raw = ""
         tool_name = ""

@@ -9,7 +9,8 @@ import time
 
 from northcrest_harness.embedding import OpenAIEmbedder
 
-from northcrest_sales.receptionist.person_embed import SentenceBank, choose_threshold
+from northcrest_sales.receptionist.person_embed import SentenceBank, choose_match_limits
+from northcrest_sales.receptionist.person_match import PersonMatcher, TenantSentenceBank
 from northcrest_sales.receptionist.person_sets import DEVELOPMENT, HELD_OUT, LabelledSentence
 from northcrest_sales.receptionist.session import CallSession
 from northcrest_sales.receptionist.transfer import TransferControl
@@ -94,22 +95,25 @@ def _run_live(api_key: str, repeat: int) -> int:
 
     embedder = OpenAIEmbedder(api_key)
     bank = SentenceBank(embedder)
-    threshold = choose_threshold(bank, DEVELOPMENT)
-    print(f"threshold_from_development={threshold:.2f}")
+    threshold, margin, strong_margin = choose_match_limits(bank, DEVELOPMENT)
+    bank.margin = margin
+    bank.strong_margin = strong_margin
+    print(f"threshold_from_development={threshold:.2f} margin={margin:.2f} strong_margin={strong_margin:.2f}")
     llm = build_receptionist_llm(api_key, "gpt-5.6-luna")
     for set_name, rows in (("development", DEVELOPMENT), ("held_out", HELD_OUT)):
         print(f"set={set_name}")
         for arm in ("A", "B", "C", "D"):
-            _run_arm(arm, llm, bank, threshold, repeat, ReceptionistTurn, rows)
+            _run_arm(arm, llm, embedder, bank, threshold, margin, strong_margin, repeat, ReceptionistTurn, rows)
     return 0
 
 
-def _run_arm(arm: str, llm, bank: SentenceBank, threshold: float, repeat: int, turn_cls, rows) -> None:
+def _run_arm(arm: str, llm, embedder, bank: SentenceBank, threshold: float, margin: float, strong_margin: float, repeat: int, turn_cls, rows) -> None:
     """Run one comparison arm and print raw counts.
 
     Args:
         arm: A, B, C, or D.
         llm: The receptionist model.
+        embedder: The embedding provider for arms C and D.
         bank: Embedding bank for arms C and D.
         threshold: Development threshold.
         repeat: Repeat count.
@@ -128,81 +132,126 @@ def _run_arm(arm: str, llm, bank: SentenceBank, threshold: float, repeat: int, t
     valid_labels = 0
     spoken_labels = 0
     labelled_turns = 0
+    match_applied = 0
+    match_timeouts = 0
+    match_errors = 0
+    match_turns = 0
     use_label = arm in {"B", "D"}
     use_embed = arm in {"C", "D"}
     for _ in range(repeat):
         for row in rows:
             started = time.perf_counter()
-            result = _run_row(turn_cls, llm, bank, row, threshold, use_label, use_embed)
+            result = _run_row(turn_cls, llm, embedder, row, threshold, margin, strong_margin, use_label, use_embed)
             if result is None:
                 errors += 1
                 continue
-            session, spoken, transferred = result
+            session, spoken = result
             totals.append((time.perf_counter() - started) * 1000)
             if spoken.timing.first_sentence_ms is not None:
                 first_words.append(spoken.timing.first_sentence_ms)
             input_tokens += spoken.timing.input_tokens
             output_tokens += spoken.timing.output_tokens
             valid_labels, spoken_labels, labelled_turns = _count_label(spoken, use_label, valid_labels, spoken_labels, labelled_turns)
+            match_applied, match_timeouts, match_errors, match_turns = _count_match(
+                session, spoken, use_embed, match_applied, match_timeouts, match_errors, match_turns
+            )
+            transferred = session.machine.state.value == "TRANSFER" or spoken.code_only == "transfer"
             caught, missed, false = _score_row(row.needs_person, transferred, caught, missed, false)
     valid_rate = f"{(valid_labels / labelled_turns):.2f}" if labelled_turns else "none"
+    applied_rate = f"{(match_applied / match_turns):.2f}" if match_turns else "none"
     print(
         f"arm={arm} caught={caught} missed={missed} false={false} errors={errors} "
         f"valid_label_rate={valid_rate} spoken_label_count={spoken_labels} "
+        f"match_applied_rate={applied_rate} match_timeouts={match_timeouts} match_errors={match_errors} "
         f"first_words_p50={_pct(first_words, 0.5)} first_words_p95={_pct(first_words, 0.95)} "
         f"turn_p50={_pct(totals, 0.5)} turn_p95={_pct(totals, 0.95)} "
         f"input_tokens={input_tokens} output_tokens={output_tokens}"
     )
 
 
-def _run_row(turn_cls, llm, bank: SentenceBank, row: LabelledSentence, threshold: float, use_label: bool, use_embed: bool):
+def _count_match(
+    session: CallSession,
+    spoken,
+    use_embed: bool,
+    applied: int,
+    timeouts: int,
+    errors: int,
+    turns: int,
+) -> tuple[int, int, int, int]:
+    """Count applied matches, timeouts, and errors on model turns.
+
+    Args:
+        session: The call after the turn.
+        spoken: The turn result.
+        use_embed: True when this arm started a sentence match.
+        applied: Applied matches so far.
+        timeouts: Match timeouts so far.
+        errors: Match errors so far.
+        turns: Model turns that started a match.
+
+    Returns:
+        Updated applied, timeout, error, and turn counts.
+    """
+    if not use_embed or spoken.code_only in {"emergency", "transfer", "facts"}:
+        return applied, timeouts, errors, turns
+    turns += 1
+    if session.embedding_applied:
+        applied += 1
+    if session.embedding_timed_out:
+        timeouts += 1
+    if session.embedding_failed:
+        errors += 1
+    return applied, timeouts, errors, turns
+
+
+def _run_row(turn_cls, llm, embedder, row: LabelledSentence, threshold: float, margin: float, strong_margin: float, use_label: bool, use_embed: bool):
     """Run one labelled sentence, retrying a read timeout once.
 
     Args:
         turn_cls: ReceptionistTurn class.
         llm: The receptionist model.
-        bank: Example bank for embedding arms.
+        embedder: The embedding provider.
         row: The labelled sentence.
         threshold: Development threshold.
         use_label: True when this arm asks for a label.
-        use_embed: True when this arm scores embeddings.
+        use_embed: True when this arm starts a sentence match.
 
     Returns:
-        The session, spoken turn, and transfer flag, or None after a second timeout.
+        The session and spoken turn, or None after a second timeout.
     """
     try:
-        return _score_live_row(turn_cls, llm, bank, row, threshold, use_label, use_embed)
+        return _score_live_row(turn_cls, llm, embedder, row, threshold, margin, strong_margin, use_label, use_embed)
     except Exception as exc:
         if not _is_timeout(exc):
             raise
     try:
-        return _score_live_row(turn_cls, llm, bank, row, threshold, use_label, use_embed)
+        return _score_live_row(turn_cls, llm, embedder, row, threshold, margin, strong_margin, use_label, use_embed)
     except Exception as exc:
         if not _is_timeout(exc):
             raise
         return None
 
 
-def _score_live_row(turn_cls, llm, bank: SentenceBank, row: LabelledSentence, threshold: float, use_label: bool, use_embed: bool):
+def _score_live_row(turn_cls, llm, embedder, row: LabelledSentence, threshold: float, margin: float, strong_margin: float, use_label: bool, use_embed: bool):
     """Run one live sentence on a fresh call.
 
     Args:
         turn_cls: ReceptionistTurn class.
         llm: The receptionist model.
-        bank: Example bank for embedding arms.
+        embedder: The embedding provider.
         row: The labelled sentence.
         threshold: Development threshold.
         use_label: True when this arm asks for a label.
-        use_embed: True when this arm scores embeddings.
+        use_embed: True when this arm starts a sentence match.
 
     Returns:
-        The session, spoken turn, and whether this arm transferred.
+        The session and spoken turn.
     """
-    session = CallSession(TENANT, published_fee="$89")
+    matcher = PersonMatcher(TenantSentenceBank(TENANT, embedder), threshold, margin=margin, strong_margin=strong_margin) if use_embed else None
+    session = CallSession(TENANT, published_fee="$89", person_matcher=matcher)
     session.hear("hello")
     spoken = turn_cls(llm, ask_label=use_label).run(session, row.text)
-    transferred = _arm_transferred(session, spoken, bank, row.text, threshold, use_embed)
-    return session, spoken, transferred
+    return session, spoken
 
 
 def _is_timeout(exc: BaseException) -> bool:
@@ -240,26 +289,6 @@ def _count_label(spoken, use_label: bool, valid_labels: int, spoken_labels: int,
     if spoken.label_spoken:
         spoken_labels += 1
     return valid_labels, spoken_labels, labelled_turns
-
-
-def _arm_transferred(session: CallSession, spoken, bank: SentenceBank, text: str, threshold: float, use_embed: bool) -> bool:
-    """Return whether this arm transferred, including an offline embedding guess.
-
-    Args:
-        session: The call after the turn.
-        spoken: The spoken turn.
-        bank: Example bank for arms that score embeddings offline.
-        text: The caller sentence.
-        threshold: Development threshold.
-        use_embed: True for arms C and D.
-
-    Returns:
-        True when the turn transferred or the offline embedding flags a person.
-    """
-    transferred = session.machine.state.value == "TRANSFER" or spoken.code_only == "transfer"
-    if use_embed and not transferred:
-        return bank.guess(text, threshold).needs_person
-    return transferred
 
 
 def _score_row(needs_person: bool, transferred: bool, caught: int, missed: int, false: int) -> tuple[int, int, int]:
