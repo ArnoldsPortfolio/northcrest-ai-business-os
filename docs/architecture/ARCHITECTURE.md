@@ -76,7 +76,7 @@ C4Context
     System_Ext(calendar, "Calendar", "Mocked in v1. Port shaped for Google Calendar or Cal.com later")
     System_Ext(stripe, "Stripe", "Mocked in v1. Deposit and invoice links later")
     System_Ext(email, "Email provider", "Mocked in v1")
-    System_Ext(elevenlabs, "ElevenLabs", "Spoken replies for the Personal Assistant Agent when a key is set")
+    System_Ext(elevenlabs, "ElevenLabs", "Spoken replies for the desk and the phone receptionist when a key is set")
 
     Rel(caller, phone, "Calls and texts")
     Rel(phone, os, "Inbound call, SMS, delivery status")
@@ -89,7 +89,7 @@ C4Context
     Rel(os, calendar, "Holds and bookings")
     Rel(os, stripe, "Payment links and results")
     Rel(os, email, "Mail when SMS is not allowed")
-    Rel(os, elevenlabs, "Text to speech for an assistant reply")
+    Rel(os, elevenlabs, "Text to speech for an assistant reply and the phone receptionist")
 ```
 
 Checklist: the system is one box; every person in the requirements is on the diagram; every external system Arnold named is on the diagram; each line says what moves; no databases or classes appear here.
@@ -128,13 +128,14 @@ C4Container
     Rel(api, db, "SQL in a transaction with tenant set")
     Rel(worker, db, "Claims outbox and scheduled work")
     Rel(api, openai, "Personal Assistant Agent model calls when OPENAI_API_KEY is set")
-    Rel(api, elevenlabs, "POST text-to-speech stream for a desk reply")
+    Rel(api, elevenlabs, "POST text-to-speech for a desk reply or a phone prompt")
+    Rel(phone, api, "SignalWire voice webhooks and signed Play audio")
     Rel(voice, openai, "Optional realtime session")
     Rel(worker, vendors, "Delivers through ports")
     Rel(api, vendors, "Reads availability and prices through ports")
 ```
 
-The voice gateway is its own process because it is TypeScript and because it is forbidden to hold a database URL. The API and the worker share Python packages. They are two processes so a slow reminder run does not block a phone turn. Teammate SMS fallback uses the SignalWire adapter inside the API. Inbound texts, including a field tech's reply, hit `POST /v1/webhooks/signalwire/sms` on the API.
+The voice gateway is its own process because it is TypeScript and because it is forbidden to hold a database URL. The API and the worker share Python packages. They are two processes so a slow reminder run does not block a phone turn. Teammate SMS fallback uses the SignalWire adapter inside the API. Inbound texts, including a field tech's reply, hit `POST /v1/webhooks/signalwire/sms` on the API. Inbound phone calls hit `POST /v1/webhooks/signalwire/voice` on the API. Spoken prompts use ElevenLabs from that process when `ELEVENLABS_API_KEY` is set, and SignalWire `<Say>` when it is not.
 
 There is no Redis. Queues are tables. See [ADR 0007](../adr/0007-postgres-outbox-no-redis.md).
 
@@ -209,6 +210,7 @@ C4Component
     Rel(routes, speech, "Speak one assistant reply")
     Rel(speech, eleven, "When ELEVENLABS_API_KEY is set")
     Rel(eleven, elevenlabs, "POST text-to-speech stream")
+    Rel(routes, eleven, "Phone receptionist line, then a signed Play URL")
     Rel(flows, outbox, "Enqueue in the same transaction")
     Rel(outbox, db, "Insert outbox row")
     Rel(worker, db, "claim_pending_outbox, then deliver under RLS")
@@ -358,7 +360,7 @@ Not done: the Apple Developer account and keys, Face ID unlock, in-app account d
 
 Online card payments (migration 0037): sending an invoice with Online payment on gives it a private `pay_token` and a link, `{PUBLIC_BASE_URL}/v1/pay/{token}`. The link is public; `app_resolve_pay_token` (SECURITY DEFINER, ids only) finds the invoice, and each visit makes a fresh Stripe Checkout page for what is still owed, so the link never expires and a part-paid invoice charges the right amount. No card data touches this app. `POST /v1/webhooks/stripe` checks `Stripe-Signature` (HMAC of timestamp plus raw body, five-minute window) and, on `checkout.session.completed` with `payment_status` paid, records a card payment once. Subscription created, updated, and deleted events on the same endpoint update `tenant_entitlements.plan_tier` (`payments.external_id` is unique, so a repeat delivery changes nothing) and lowers the balance through the same `apply_amount` a hand-entered payment uses. A payment larger than the balance is left as an event for a person to review. Without `STRIPE_SECRET_KEY` the pay page still loads with the company name, invoice title and amount owed, and says online payment is not turned on. Needs `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`; Settings, Setup lists both.
 
-Phone receptionist (migration 0038): SignalWire Voice calls the API directly with TwiML; the Node voice gateway is not on the call path. `POST /v1/webhooks/signalwire/voice` (answer), `/voice/turn` (each thing the caller said, from SignalWire's speech recognition), `/voice/dial` (after a transfer attempt) and `/voice/status` (call ended) all check `X-SignalWire-Signature` and find the company from the dialed number (the same number as texting, through `app_resolve_sms_number`). `VoiceService` (`packages/sales/northcrest_sales/voice.py`) is a fixed script, not a model: it says it is automated, asks what the caller needs and their name, and saves a lead for the calling number (`IntakeService.ingest`, source Phone call, id `call:<CallSid>` so a repeat saves nothing). During open hours, saying person or representative dials the owner's transfer number; a gas, smoke or flood word dials it at any hour and marks the lead URGENT. After hours it only takes a message. Two silent turns end the call politely. Audio is never recorded. `voice_settings` (one row per company: on or off, transfer number, open days and hours, greeting, closed message, emergency words) and `call_logs` (one row per call) are tenant-isolated. Owners change settings; owners and dispatchers read the calls at Settings, Phone receptionist. New leads and urgent calls push to office phones.
+Phone receptionist (migration 0038): SignalWire Voice calls the API directly with TwiML; the Node voice gateway is not on the call path. `POST /v1/webhooks/signalwire/voice` (answer), `/voice/turn` (each thing the caller said, from SignalWire's speech recognition), `/voice/dial` (after a transfer attempt) and `/voice/status` (call ended) all check `X-SignalWire-Signature` and find the company from the dialed number (the same number as texting, through `app_resolve_sms_number`). `VoiceService` (`packages/sales/northcrest_sales/voice.py`) is a fixed script, not a model: it says it is automated, asks what the caller needs and their name, and saves a lead for the calling number (`IntakeService.ingest`, source Phone call, id `call:<CallSid>` so a repeat saves nothing). During open hours, saying person or representative dials the owner's transfer number; a gas, smoke or flood word dials it at any hour and marks the lead URGENT. After hours it only takes a message. Two silent turns end the call politely. Caller audio is never recorded. Spoken lines use ElevenLabs when `ELEVENLABS_API_KEY`, `PUBLIC_BASE_URL`, and `SIGNALWIRE_SIGNING_KEY` are all set. The voice is `ELEVENLABS_VOICE_ID` (default Hailey `VrUPKj92idNr4XrmO032`) through the same `ElevenLabsSynthesizer` the desk uses. `VoiceService` does not call the Personal Assistant, its budget, or its browser fallback. The line is synthesized before TwiML is returned, kept in a process-local cache keyed by voice id and a hash of the text, and referenced with `<Play>` at `GET /v1/webhooks/signalwire/voice/audio/{token}`. The token is HMAC-SHA256 over the voice, the text, and a ten-minute expiry, using `SIGNALWIRE_SIGNING_KEY`, so the route is not an open text-to-speech proxy. A missing setting, a timeout, or an ElevenLabs error falls back to `<Say voice="Polly.Joanna">` and the call continues. `voice_settings` (one row per company: on or off, transfer number, open days and hours, greeting, closed message, emergency words) and `call_logs` (one row per call) are tenant-isolated. Owners change settings; owners and dispatchers read the calls at Settings, Phone receptionist. New leads and urgent calls push to office phones.
 
 More connections (migration 0039): Salesforce and Jobber use the same sealed OAuth pattern as HubSpot (`connector_routes.py`: `/v1/connections/{provider}/start|callback|disconnect|export`). Their records are turned into the same CSV a person would export (`records_csv`) so the import wizard's checks, dry run and undo apply unchanged; the wizard shows a Connect panel for HubSpot, Salesforce and Jobber. Salesforce keeps its instance address in `crm_connections.meta`. QuickBooks adds a customer, an invoice and, once an invoice is paid, a payment through `POST /v1/connections/quickbooks/sync` (25 at a time, never twice: `invoices.quickbooks_id` and `quickbooks_paid`); it never edits or deletes anything in QuickBooks, and the company id (`realmId`) rides in `meta`. The Plaid bank feed uses Plaid's hosted sign-in, so the bank login happens on Plaid's page: `POST /v1/bank-feed/link` stores the link token in a pending connection, the signed callback exchanges it for a sealed access token, and `POST /v1/bank-feed/sync` reads settled transactions with a stored cursor, flips Plaid's sign (money out is positive there), and passes them as statement lines through the same import and matching as a pasted statement, so duplicates and uncertain matches behave exactly as before. Settings, Connect your accounts shows a Books and bank panel for QuickBooks and the bank, and a checklist item for each service. Vendor redirects land on `{PUBLIC_BASE_URL}/v1/connections/{salesforce,jobber,quickbooks}/callback` and `{PUBLIC_BASE_URL}/v1/bank-feed/callback`. The desk public proxy forwards only those exact callbacks (plus HubSpot); start, export, sync, link, and disconnect stay on `/api/backend`. The company still comes from the signed 10-minute `state`, never from the query string. None of the five has been run against a live account from this repo.
 
@@ -873,6 +875,7 @@ All of these are ports. v1 implements the mock column. Agents cannot tell which 
 | The rest (`Crm`, `Field`, `Catalog`, `Doc`, `Notify`, `Scheduler`, `Geo`, `Review`, `Ads`, `Social`, `Analytics`, `ATS`, `Audit`, `Storage`, `Trace`, `Consent`, `Payroll`) | In-memory or Postgres fakes that record every call | The real system, one at a time |
 | `ModelPort` (Personal Assistant Agent) | `MockModelAdapter` when `OPENAI_API_KEY` is empty. Replies quote fleet rows | `OpenAIModelAdapter`, Responses API, model from `ASSISTANT_MODEL` (default `gpt-6-luna`) |
 | `VoiceSynthesizer` (Personal Assistant Agent) | `UnavailableSynthesizer` when `ELEVENLABS_API_KEY` is empty. The desk uses browser speech | `ElevenLabsSynthesizer`, streaming text-to-speech, model from `ELEVENLABS_MODEL_ID` (default `eleven_multilingual_v2`), one catalog voice (default Hailey) |
+| Phone receptionist speech | SignalWire `<Say voice="Polly.Joanna">` when the key, `PUBLIC_BASE_URL`, or `SIGNALWIRE_SIGNING_KEY` is missing, or ElevenLabs errors | Same `ElevenLabsSynthesizer` and Hailey voice. `<Play>` of a ten-minute HMAC URL. Process-local cache keyed by voice id and text hash. Not the assistant budget |
 
 `CrmPort` in v1 is the product's own tables. There is no second CRM to sync. The port exists so a future field-service CRM can be added without rewriting F1.
 

@@ -22,13 +22,14 @@ _SMOOTH_VOICE = {
 
 
 class ElevenLabsSynthesizer:
-    def __init__(self, *, api_key: str, model_id: str, client=None) -> None:
+    def __init__(self, *, api_key: str, model_id: str, client=None, timeout: float = _TIMEOUT_SECONDS) -> None:
         cleaned = api_key.strip()
         if not cleaned:
             raise VoiceUnavailable()
         self._api_key = cleaned
         self._model_id = model_id.strip() or DEFAULT_MODEL_ID
         self._client = client
+        self._timeout = timeout if timeout > 0 else _TIMEOUT_SECONDS
 
     def __repr__(self) -> str:
         return f"ElevenLabsSynthesizer(model_id={self._model_id!r})"
@@ -45,10 +46,14 @@ class ElevenLabsSynthesizer:
         except Exception:
             raise VoiceUpstreamError("Could not reach ElevenLabs.") from None
 
+    def mpeg(self, voice_id: str, text: str) -> bytes:
+        """One mp3 clip. The desk calls synthesize; the phone receptionist calls this."""
+        return self.synthesize(SynthesisRequest(text=text, voice_id=voice_id)).content
+
     def _collect(self, request: SynthesisRequest) -> AudioClip:
         if self._client is not None:
             return self._stream(self._client, request)
-        with httpx.Client(timeout=_TIMEOUT_SECONDS) as client:
+        with httpx.Client(timeout=self._timeout) as client:
             return self._stream(client, request)
 
     def _stream(self, client, request: SynthesisRequest) -> AudioClip:

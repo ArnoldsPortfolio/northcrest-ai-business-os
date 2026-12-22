@@ -47,7 +47,7 @@ flowchart LR
   eleven --> elabs["ElevenLabs stream"]
 ```
 
-Confirmed: the API imports the brain, the Personal Assistant Agent, repositories, and tenancy. The assistant package does not import adapters. Agents do not import adapters. The voice gateway does not import the database.
+Confirmed: the API imports the brain, the Personal Assistant Agent, repositories, and tenancy. The assistant package does not import adapters. Agents do not import adapters. The voice gateway does not import the database. `receptionist_voice.py` also imports `elevenlabs_voice.py` for the phone receptionist. It does not import the Personal Assistant service.
 
 ## Runtime: sign in and load the desk
 
@@ -428,7 +428,9 @@ flowchart TD
 | `packages/assistant/northcrest_assistant/speech.py` | Reply speech: catalog, budget, synthesize or unavailable |
 | `packages/assistant/northcrest_assistant/voices.py` | Voice catalog. One entry in this build |
 | `packages/assistant/northcrest_assistant/voice_budget.py` | Character cap and per-tenant speak rate |
-| `packages/adapters/northcrest_adapters/elevenlabs_voice.py` | Streaming text-to-speech. Key stays on the adapter |
+| `packages/adapters/northcrest_adapters/elevenlabs_voice.py` | Streaming text-to-speech. Key stays on the adapter. Desk replies and phone prompts |
+| `packages/sales/northcrest_sales/receptionist_speech.py` | Phone receptionist Play or Say, signed audio token, clip cache |
+| `apps/api/northcrest_api/receptionist_voice.py` | Wires the receptionist to ElevenLabsSynthesizer. Not the desk assistant |
 | `apps/admin-web/features/assistant/voice/` | Player, gain ramps, browser fallback, voice port |
 | `apps/admin-web/features/desk-proxy/forward.ts` | Desk proxy body as bytes |
 | `apps/admin-web/features/desk-proxy/allowlist.ts` | Desk proxy allowlist: `/health` and `/v1/*` |
@@ -601,6 +603,25 @@ flowchart TD
 ```
 
 `GET /health` and `GET /api/health` return `{ok, version}`. Confirmed by `tests/test_public_surface.py` and `apps/admin-web/features/desk-health/__tests__/status.test.ts`. The proxy returns 404 for `/docs`, `/redoc`, and `/openapi.json` without calling the API. Confirmed by `apps/admin-web/features/desk-proxy/__tests__/allowlist.test.ts`. Public form, pay, unsubscribe, SMS policy, and webhook paths keep `X-SignalWire-Signature` and the raw body. Mail OAuth callbacks `/v1/mail/gmail/callback` and `/v1/mail/outlook/callback`, connector OAuth callbacks `/v1/connections/{hubspot,salesforce,jobber,quickbooks}/callback`, and `/v1/bank-feed/callback` are forwarded with the query string; staff mail, connection, and bank-feed paths stay 404. Confirmed by `apps/admin-web/features/desk-proxy/__tests__/public.test.ts`. Docs stay unmounted unless `ENABLE_API_DOCS` is true and `NORTHCREST_ENV` is `local`, `dev`, or `development`.
+
+## Runtime: phone receptionist speech
+
+```mermaid
+flowchart TD
+  sw["SignalWire Voice"] --> answer["POST /v1/webhooks/signalwire/voice"]
+  answer --> routes["apps/api/northcrest_api/voice_routes.py"]
+  routes --> svc["packages/sales/northcrest_sales/voice.py VoiceService"]
+  svc --> wire["apps/api/northcrest_api/receptionist_voice.py"]
+  wire --> speech["packages/sales/northcrest_sales/receptionist_speech.py"]
+  wire --> eleven["packages/adapters/northcrest_adapters/elevenlabs_voice.py"]
+  speech --> cache["in-memory cache voice id + text hash"]
+  speech --> twiml["Play when the clip is ready, else Say Polly.Joanna"]
+  sw --> audio["GET /v1/webhooks/signalwire/voice/audio/token"]
+  audio --> speech
+  eleven --> vendor["POST /v1/text-to-speech/voice_id/stream"]
+```
+
+Confirmed by `tests/test_receptionist_speech.py` and `tests/test_voice.py`. A missing `ELEVENLABS_API_KEY`, `PUBLIC_BASE_URL`, or `SIGNALWIRE_SIGNING_KEY`, or an ElevenLabs error or timeout, returns `<Say voice="Polly.Joanna">`. The Play token is HMAC-SHA256 with `SIGNALWIRE_SIGNING_KEY` and expires in ten minutes. The Personal Assistant `ReplySpeech` path and the Node voice gateway are not on this path.
 
 ## Runtime: self-serve texting number
 

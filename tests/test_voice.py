@@ -16,6 +16,8 @@ os.environ.setdefault("DATABASE_URL_MIGRATE", "postgresql://postgres:postgres@lo
 os.environ.setdefault("DEMO_PASSWORD", "summit-peak-demo")
 
 from northcrest_api.main import app  # noqa: E402
+from northcrest_api.receptionist_voice import PHONE_TTS_TIMEOUT_SECONDS, reset_shared_speech  # noqa: E402
+from northcrest_assistant.voices import HAILEY_VOICE_ID  # noqa: E402
 from northcrest_sales.voice import is_open, is_urgent  # noqa: E402
 
 from staff_login import StaffLogin  # noqa: E402
@@ -47,7 +49,10 @@ def owner() -> TestClient:
 def _clean(monkeypatch):
     monkeypatch.setenv("PUBLIC_BASE_URL", BASE)
     monkeypatch.setenv("SIGNALWIRE_SIGNING_KEY", TOKEN)
+    monkeypatch.setenv("ELEVENLABS_API_KEY", "")
+    reset_shared_speech()
     yield
+    reset_shared_speech()
     with psycopg.connect(MIGRATE, autocommit=True) as conn:
         conn.execute("DELETE FROM leads WHERE external_id LIKE 'call:CAtest%' OR problem LIKE '%voice test%'")
         conn.execute("DELETE FROM call_logs WHERE call_sid LIKE 'CAtest%'")
@@ -157,6 +162,65 @@ def test_only_the_owner_changes_settings_and_numbers_are_checked(owner: TestClie
     owner.put("/v1/texting/settings", json={"from_number": NUMBER, "quiet_start": "00:00", "quiet_end": "23:59"})
     assert owner.put("/v1/voice/settings", json={"transfer_number": "12345"}).status_code == 400
     assert owner.put("/v1/voice/settings", json={"open_start": "18:00", "open_end": "08:00"}).status_code == 400
+
+
+class _Clips:
+    calls: list[tuple[str, str, float]] = []
+    error: Exception | None = None
+
+    def __init__(self, *, api_key: str, model_id: str, client=None, timeout: float = 30.0) -> None:
+        self.timeout = timeout
+
+    def mpeg(self, voice_id: str, text: str) -> bytes:
+        if _Clips.error is not None:
+            raise _Clips.error
+        _Clips.calls.append((voice_id, text, self.timeout))
+        return b"ID3hailey"
+
+
+def _play_path(xml: str) -> str:
+    from urllib.parse import urlparse
+
+    start = xml.index("<Play>") + len("<Play>")
+    url = xml[start : xml.index("</Play>")]
+    return urlparse(url).path
+
+
+def test_a_call_plays_hailey_and_reuses_the_clip(owner: TestClient, monkeypatch) -> None:
+    _Clips.calls = []
+    _Clips.error = None
+    monkeypatch.setenv("ELEVENLABS_API_KEY", "xi-test")
+    monkeypatch.setenv("ELEVENLABS_VOICE_ID", "")
+    monkeypatch.setattr("northcrest_api.receptionist_voice.ElevenLabsSynthesizer", _Clips)
+    reset_shared_speech()
+    _setup(owner)
+    first = _post(ROOT, {"CallSid": "CAtest1"})
+    assert first.status_code == 200 and "<Play>" in first.text and "Polly.Joanna" not in first.text
+    audio = TestClient(app).get(_play_path(first.text))
+    assert audio.status_code == 200 and audio.content == b"ID3hailey" and audio.headers["content-type"].startswith("audio/mpeg")
+    second = _post(ROOT, {"CallSid": "CAtest2"})
+    assert _play_path(second.text) != "" and len(_Clips.calls) == 1
+    assert _Clips.calls[0][0] == HAILEY_VOICE_ID and _Clips.calls[0][2] == PHONE_TTS_TIMEOUT_SECONDS
+    again = TestClient(app).get(_play_path(first.text))
+    assert again.content == b"ID3hailey" and len(_Clips.calls) == 1
+
+
+def test_an_elevenlabs_error_keeps_the_call_on_say(owner: TestClient, monkeypatch) -> None:
+    _Clips.calls = []
+    _Clips.error = TimeoutError("slow")
+    monkeypatch.setenv("ELEVENLABS_API_KEY", "xi-test")
+    monkeypatch.setattr("northcrest_api.receptionist_voice.ElevenLabsSynthesizer", _Clips)
+    reset_shared_speech()
+    _setup(owner)
+    reply = _post(ROOT, {"CallSid": "CAtest1"})
+    assert reply.status_code == 200 and "Polly.Joanna" in reply.text and "<Play>" not in reply.text
+    assert "automated receptionist" in reply.text
+
+
+def test_a_missing_elevenlabs_key_keeps_signalwire_say(owner: TestClient) -> None:
+    _setup(owner)
+    reply = _post(ROOT, {"CallSid": "CAtest1"})
+    assert "Polly.Joanna" in reply.text and "<Play>" not in reply.text and "automated receptionist" in reply.text
 
 
 def test_open_hours_and_emergency_words() -> None:
