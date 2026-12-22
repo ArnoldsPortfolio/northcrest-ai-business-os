@@ -9,13 +9,21 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Protocol
 
+STT_SPEECH_STARTED = "speech_started"
+STT_PARTIAL = "partial"
+STT_LIKELY_END_OF_TURN = "likely_end_of_turn"
+STT_TURN_RESUMED = "turn_resumed"
+STT_END_OF_TURN = "end_of_turn"
+
 
 @dataclass(frozen=True)
 class SttEvent:
-    """One speech event. kind is partial, final, or end_of_turn."""
+    """One speech event. kind is a domain name, never a vendor event name."""
 
     kind: str
     text: str
+    turn_index: int = 0
+    audio_window_end: float | None = None
 
 
 @dataclass(frozen=True)

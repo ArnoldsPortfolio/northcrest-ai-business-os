@@ -690,6 +690,17 @@ flowchart TD
 
 `--fake` uses `FakeReceptionistLlm` and needs no key. A live run needs `OPENAI_API_KEY` and `RECEPTIONIST_MODEL` names from the catalog. `voice_routes.py` does not import this path. Confirmed by `tests/test_receptionist_llm.py`.
 
+## Library: Deepgram Flux speech-to-text (not on the live call path)
+
+```mermaid
+flowchart TD
+  port["packages/ports/northcrest_ports/voice_cascade.py SttPort"] --> adapter["packages/adapters/northcrest_adapters/deepgram_flux.py DeepgramFluxStt"]
+  adapter --> flux["wss://api.deepgram.com/v2/listen"]
+  live["scripts/deepgram_flux_live_check.py"] --> adapter
+```
+
+The adapter maps Flux `TurnInfo` events to domain speech events. `voice_routes.py` does not import it. Confirmed by `tests/test_deepgram_flux.py`. The live check runs only when `DEEPGRAM_LIVE_CHECK=1`.
+
 ## Runtime: self-serve texting number
 
 ```mermaid

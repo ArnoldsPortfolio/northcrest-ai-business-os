@@ -64,6 +64,7 @@ A web desk (and an iPhone shell) for the owner and office staff of a service com
 - It is not a desk chat. There is no Voice Receptionist orb. Owners configure it in Settings.
 - A conversation core (call states, slots, code guards, the four receptionist tools, and shared transfer control) lives in `packages/sales/northcrest_sales/receptionist/`. Live calls still use the Gather script. Booking stays off by default. The core is covered by `tests/test_receptionist_core.py` and `tests/test_receptionist_transfer.py` and does not open a network socket.
 - The receptionist text model is `RECEPTIONIST_MODEL`, not `ASSISTANT_MODEL`. The default is `gpt-5.6-luna`. An unknown name fails and is not mapped to another model. Compare models with `OPENAI_API_KEY` set: `python3 -m northcrest_sales.receptionist.benchmark --models gpt-5.6-luna,gpt-4.1-mini,gpt-6-luna --repeat 8 --min-model-turns 100 --rpm 60`. Without a key, verify the harness with `python3 -m northcrest_sales.receptionist.benchmark --fake`.
+- Deepgram Flux speech-to-text sits behind `SttPort` in `packages/adapters/northcrest_adapters/deepgram_flux.py`. It is not on live calls. The key is `DEEPGRAM_API_KEY`. Every connection sends `mip_opt_out=true`. An opt-in live check is `DEEPGRAM_LIVE_CHECK=1 python3 scripts/deepgram_flux_live_check.py clip.wav` with an 8 kHz mu-law WAV. CI does not run that check.
 
 ### Operations
 - **Dispatch calendar**: day, week, month. Technician jobs from scheduled visits, owner and dispatcher meetings and quarterly goals, per-company tab order and default tab.
@@ -142,6 +143,7 @@ Set these as Railway variables (or in a local `.env`). Never paste keys into cha
 | Seed logins (local) | `DEMO_PASSWORD`, `PLATFORM_ADMIN_PASSWORD` |
 | Assistant | `OPENAI_API_KEY`, `ASSISTANT_MODEL` |
 | Phone receptionist model (not live yet) | `RECEPTIONIST_MODEL` (separate from `ASSISTANT_MODEL`; unknown names fail) |
+| Phone receptionist speech-to-text (not live yet) | `DEEPGRAM_API_KEY` (missing key fails only when the adapter is built) |
 | Voice | `ELEVENLABS_API_KEY`, `ELEVENLABS_MODEL_ID`, `ELEVENLABS_VOICE_ID` (desk replies and the phone receptionist; Hailey by default) |
 | Email | `EMAIL_SMTP_HOST`, `EMAIL_FROM`, `EMAIL_SMTP_PORT`, `EMAIL_SMTP_USER`, `EMAIL_SMTP_PASSWORD`; `APPLICATION_ALERT_EMAIL` (who is emailed when someone applies or sends desk feedback) |
 | Texting and phone (SignalWire) | `SIGNALWIRE_PROJECT_ID`, `SIGNALWIRE_API_TOKEN`, `SIGNALWIRE_SPACE`, `SIGNALWIRE_SIGNING_KEY`, `PUBLIC_BASE_URL`, `SIGNALWIRE_LIVE_PROVISIONING` (set to `1` only to buy real numbers) |
