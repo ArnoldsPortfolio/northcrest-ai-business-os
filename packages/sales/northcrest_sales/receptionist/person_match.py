@@ -51,6 +51,8 @@ class MatchResult:
     message: str
     late: bool = False
     failed: bool = False
+    timed_out: bool = False
+    elapsed_s: float = 0.0
 
 
 DEFAULT_PERSON_EXAMPLES = PersonExamples(TRANSFER_EXAMPLES, NON_TRANSFER_EXAMPLES)
@@ -118,26 +120,94 @@ class PersonMatcher:
         Returns:
             A future for the match.
         """
-        return _POOL.submit(self._bank.guess, tenant_id, sentence, self._threshold)
+        future = _POOL.submit(self._bank.guess, tenant_id, sentence, self._threshold)
+        future.add_done_callback(_record_finish)
+        return future
 
-    def finish(self, future: Future, *, speech_started: bool, started: float) -> MatchResult:
-        """Collect the match if it arrived before the limit and before a late cutoff.
+    def finish(self, future: Future, *, started: float) -> MatchResult:
+        """Collect the match if the match itself finished within its time limit.
 
         Args:
             future: The running match.
-            speech_started: True when Luna has already produced a spoken sentence.
             started: Match start time.
 
         Returns:
-            The match, or a failed or late result that must not change the turn alone.
+            The match, or a timeout or error result that must not change the turn alone.
+            A match that finished within the limit is used even when Luna took longer.
         """
-        remaining = self._timeout_s - (time.perf_counter() - started)
-        if remaining <= 0:
-            return MatchResult(False, "none", 0.0, "The embedding match passed its time limit and was ignored.", True, True)
+        if not future.done():
+            remaining = self._timeout_s - (time.perf_counter() - started)
+            if remaining <= 0:
+                return _timeout_result(time.perf_counter() - started)
+            try:
+                future.result(timeout=remaining)
+            except TimeoutError:
+                return _timeout_result(time.perf_counter() - started)
+            except Exception:
+                return MatchResult(False, "none", 0.0, "The embedding match failed and was ignored.", False, True)
+        elapsed = _elapsed(future, started)
+        if elapsed > self._timeout_s:
+            return _timeout_result(elapsed)
         try:
-            guess = future.result(timeout=remaining)
+            guess = future.result(timeout=0)
         except Exception:
-            return MatchResult(False, "none", 0.0, "The embedding match failed and was ignored.", False, True)
-        if speech_started:
-            return MatchResult(False, "none", 0.0, "The embedding match arrived after speech started and was ignored.", True, False)
-        return MatchResult(guess.needs_person, guess.reason, guess.score, guess.message)
+            return MatchResult(
+                False,
+                "none",
+                0.0,
+                "The embedding match failed and was ignored.",
+                False,
+                True,
+                False,
+                elapsed,
+            )
+        return MatchResult(guess.needs_person, guess.reason, guess.score, guess.message, False, False, False, elapsed)
+
+
+def _record_finish(future: Future) -> None:
+    """Store the match completion time on the future.
+
+    Args:
+        future: The finished match.
+
+    Returns:
+        None.
+    """
+    future.finished_at = time.perf_counter()  # type: ignore[attr-defined]
+
+
+def _elapsed(future: Future, started: float) -> float:
+    """Return how long the match itself took.
+
+    Args:
+        future: The finished match.
+        started: Match start time.
+
+    Returns:
+        Seconds from start to the recorded completion, or to now if none was stored.
+    """
+    finished_at = getattr(future, "finished_at", None)
+    if finished_at is None:
+        return time.perf_counter() - started
+    return float(finished_at) - started
+
+
+def _timeout_result(elapsed: float) -> MatchResult:
+    """Build the ignored result for a match that passed its time limit.
+
+    Args:
+        elapsed: Seconds the match ran.
+
+    Returns:
+        A timed-out match result.
+    """
+    return MatchResult(
+        False,
+        "none",
+        0.0,
+        "The embedding match passed its time limit and was ignored.",
+        True,
+        True,
+        True,
+        elapsed,
+    )

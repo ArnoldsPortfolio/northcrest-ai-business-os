@@ -64,20 +64,20 @@ def test_company_examples_stay_on_that_company() -> None:
 def test_embedding_timeout_leaves_label_and_rules_in_place() -> None:
     session = CallSession(TENANT, person_matcher=_matcher(delay_s=0.2, timeout_s=0.01))
     session.start_person_match("I need a refund")
-    session.finish_person_match(speech_started=False)
+    session.finish_person_match()
     assert session.embedding_needs_person is False
-    assert "time limit" in session.embedding_message or "failed" in session.embedding_message
+    assert session.embedding_timed_out is True
+    assert "time limit" in session.embedding_message
 
 
-def test_match_after_speech_started_is_ignored() -> None:
-    session = CallSession(TENANT, person_matcher=_matcher(delay_s=0.15, timeout_s=0.4))
-    session.start_person_match("I need a refund")
-    time.sleep(0.02)
-    session.note_speech_started()
-    time.sleep(0.2)
-    session.finish_person_match(speech_started=True)
-    assert session.embedding_needs_person is False
-    assert "after speech" in session.embedding_message
+def test_fast_match_is_used_after_a_slow_model_reply() -> None:
+    session = CallSession(TENANT, person_matcher=_matcher(delay_s=0.05, timeout_s=0.4))
+    session.start_person_match("I want my money back.")
+    time.sleep(0.55)
+    session.finish_person_match()
+    assert session.embedding_applied is True
+    assert session.embedding_needs_person is True
+    assert session.embedding_timed_out is False
 
 
 def test_either_label_or_embedding_can_require_a_transfer() -> None:
@@ -118,8 +118,27 @@ def test_either_label_or_embedding_can_require_a_transfer() -> None:
 
 
 def test_turn_transfers_when_embedding_flags_a_person_and_the_label_does_not() -> None:
-    llm = FakeReceptionistLlm(script=[[LlmEvent(kind="text", text="LABEL needs_person=no reason=none summary="), LlmEvent(kind="done")]])
+    llm = FakeReceptionistLlm(script=[[LlmEvent(kind="text", text="LABEL needs_person=no, reason=none, summary=\nI can help."), LlmEvent(kind="done")]])
     session = CallSession(TENANT, person_matcher=_matcher())
     session.hear("hello")
     spoken = ReceptionistTurn(llm).run(session, "I want my money back.")
     assert spoken.code_only == "transfer" or session.machine.state is CallState.TRANSFER
+    assert session.embedding_applied is True
+
+
+def test_turn_loop_uses_a_fast_match_when_the_reply_takes_over_half_a_second() -> None:
+    llm = FakeReceptionistLlm(
+        delay_s=0.55,
+        script=[
+            [
+                LlmEvent(kind="text", text="LABEL needs_person=no, reason=none, summary=\nI can help."),
+                LlmEvent(kind="done"),
+            ]
+        ],
+    )
+    session = CallSession(TENANT, person_matcher=_matcher(delay_s=0.05, timeout_s=0.4))
+    session.hear("hello")
+    spoken = ReceptionistTurn(llm).run(session, "I want my money back.")
+    assert session.embedding_applied is True
+    assert spoken.code_only == "transfer" or session.machine.state is CallState.TRANSFER
+    assert "needs_person" not in spoken.text

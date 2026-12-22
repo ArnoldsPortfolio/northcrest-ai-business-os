@@ -96,9 +96,11 @@ class CallSession:
         self.embedding_needs_person = False
         self.embedding_reason = ""
         self.embedding_message = ""
+        self.embedding_applied = False
+        self.embedding_timed_out = False
+        self.embedding_failed = False
         self._match_future = None
         self._match_started = 0.0
-        self.speech_before_match = False
         self.transfer_summary = ""
         self.urgent_callback = False
         self._emergency = EmergencyGate()
@@ -394,43 +396,37 @@ class CallSession:
         self.embedding_needs_person = False
         self.embedding_reason = ""
         self.embedding_message = ""
+        self.embedding_applied = False
+        self.embedding_timed_out = False
+        self.embedding_failed = False
         self._match_future = None
-        self.speech_before_match = False
         if self.person_matcher is None:
             return
         self._match_started = time.perf_counter()
         self._match_future = self.person_matcher.start(self.tenant_id, sentence)
 
-    def note_speech_started(self) -> None:
-        """Record that Luna produced a spoken sentence before the match finished.
+    def finish_person_match(self) -> None:
+        """Apply the match when the match itself finished within its time limit.
 
         Args:
             None.
 
         Returns:
-            None. A match that finishes after this point is ignored for this turn.
-        """
-        if self._match_future is not None and not self._match_future.done():
-            self.speech_before_match = True
-
-    def finish_person_match(self, *, speech_started: bool) -> None:
-        """Apply the match only when it arrived in time and before speech.
-
-        Args:
-            speech_started: True when Luna already produced a spoken sentence.
-
-        Returns:
-            None. Timeout, error, or a late match records an operator message and is ignored.
+            None. A timeout or error records an operator message and is ignored.
+            A match that finished within the limit is used even when Luna took longer.
         """
         if self._match_future is None or self.person_matcher is None:
             return
-        late_for_speech = speech_started and self.speech_before_match
-        result = self.person_matcher.finish(self._match_future, speech_started=late_for_speech, started=self._match_started)
+        result = self.person_matcher.finish(self._match_future, started=self._match_started)
         self.embedding_message = result.message
         self._match_future = None
-        if result.late or result.failed or not result.needs_person:
-            if result.late or result.failed:
-                _LOG.info("receptionist verifier embedding_ignored %s", result.message)
+        self.embedding_timed_out = result.timed_out
+        self.embedding_failed = result.failed and not result.timed_out
+        if result.timed_out or result.failed:
+            _LOG.info("receptionist verifier embedding_ignored %s", result.message)
+            return
+        self.embedding_applied = True
+        if not result.needs_person:
             return
         self.embedding_needs_person = True
         self.embedding_reason = result.reason

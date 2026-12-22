@@ -88,7 +88,7 @@ class ReceptionistTurn:
         request = self._request(session, caller_text, history or [], (), ())
         session.start_person_match(caller_text)
         first = self._stream(request, started, session)
-        session.finish_person_match(speech_started=bool(first.handed_sentences or first.text))
+        session.finish_person_match()
         return self._finish_model_turn(session, caller_text, history or [], first, started)
 
     def _finish_model_turn(
@@ -188,10 +188,7 @@ class ReceptionistTurn:
             if event.kind == "text":
                 spoken_piece, pending = speakable_chunk(event.text, pending)
                 if spoken_piece:
-                    before = len(sentences.handed)
                     sentences.feed(spoken_piece)
-                    if len(sentences.handed) > before:
-                        session.note_speech_started()
             _mark(timing, turn_started, raw)
             _mark_call(call_timing, call_started, raw)
             if event.kind == "usage":

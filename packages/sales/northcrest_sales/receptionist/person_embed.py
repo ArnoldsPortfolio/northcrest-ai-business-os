@@ -1,6 +1,6 @@
-"""Benchmark-only sentence embeddings for person-needed comparison.
+"""In-memory sentence embeddings for the person-needed match.
 
-This module is not imported by the conversation turn, the session, or the verifier.
+Example vectors are precomputed once. A turn does not query the database.
 """
 
 from __future__ import annotations

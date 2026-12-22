@@ -125,6 +125,10 @@ def _run_arm(arm: str, llm, embedder, bank: SentenceBank, threshold: float, repe
     valid_labels = 0
     spoken_labels = 0
     labelled_turns = 0
+    match_applied = 0
+    match_timeouts = 0
+    match_errors = 0
+    match_turns = 0
     use_label = arm in {"B", "D"}
     use_embed = arm in {"C", "D"}
     for _ in range(repeat):
@@ -140,16 +144,56 @@ def _run_arm(arm: str, llm, embedder, bank: SentenceBank, threshold: float, repe
             input_tokens += spoken.timing.input_tokens
             output_tokens += spoken.timing.output_tokens
             valid_labels, spoken_labels, labelled_turns = _count_label(spoken, use_label, valid_labels, spoken_labels, labelled_turns)
+            match_applied, match_timeouts, match_errors, match_turns = _count_match(
+                session, spoken, use_embed, match_applied, match_timeouts, match_errors, match_turns
+            )
             transferred = session.machine.state.value == "TRANSFER" or spoken.code_only == "transfer"
             caught, missed, false = _score_row(row.needs_person, transferred, caught, missed, false)
     valid_rate = f"{(valid_labels / labelled_turns):.2f}" if labelled_turns else "none"
+    applied_rate = f"{(match_applied / match_turns):.2f}" if match_turns else "none"
     print(
         f"arm={arm} caught={caught} missed={missed} false={false} "
         f"valid_label_rate={valid_rate} spoken_label_count={spoken_labels} "
+        f"match_applied_rate={applied_rate} match_timeouts={match_timeouts} match_errors={match_errors} "
         f"first_words_p50={_pct(first_words, 0.5)} first_words_p95={_pct(first_words, 0.95)} "
         f"turn_p50={_pct(totals, 0.5)} turn_p95={_pct(totals, 0.95)} "
         f"input_tokens={input_tokens} output_tokens={output_tokens}"
     )
+
+
+def _count_match(
+    session: CallSession,
+    spoken,
+    use_embed: bool,
+    applied: int,
+    timeouts: int,
+    errors: int,
+    turns: int,
+) -> tuple[int, int, int, int]:
+    """Count applied matches, timeouts, and errors on model turns.
+
+    Args:
+        session: The call after the turn.
+        spoken: The turn result.
+        use_embed: True when this arm started a sentence match.
+        applied: Applied matches so far.
+        timeouts: Match timeouts so far.
+        errors: Match errors so far.
+        turns: Model turns that started a match.
+
+    Returns:
+        Updated applied, timeout, error, and turn counts.
+    """
+    if not use_embed or spoken.code_only in {"emergency", "transfer", "facts"}:
+        return applied, timeouts, errors, turns
+    turns += 1
+    if session.embedding_applied:
+        applied += 1
+    if session.embedding_timed_out:
+        timeouts += 1
+    if session.embedding_failed:
+        errors += 1
+    return applied, timeouts, errors, turns
 
 
 def _count_label(spoken, use_label: bool, valid_labels: int, spoken_labels: int, labelled_turns: int) -> tuple[int, int, int]:
