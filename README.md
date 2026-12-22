@@ -58,7 +58,7 @@ A web desk (and an iPhone shell) for the owner and office staff of a service com
 - **Setup checklist** (Settings → Setup): "Connect your accounts", with a Books and bank panel, shows which env var names are set or missing (never values) and the webhook URLs to paste into SignalWire, Meta, HubSpot, and Apple.
 
 ### Phone receptionist
-- **Automated receptionist on SignalWire Voice** (Settings → Phone receptionist): answers the company's number, says it is automated, asks what the caller needs and their name, and saves a lead for the calling number. During open hours, saying "representative" connects a live person; a gas, smoke, or flood word connects at any hour and marks the lead URGENT. After hours it only takes a message. Two silent turns end the call politely. Calls are never recorded. A call log shows each call's outcome.
+- **Automated receptionist on SignalWire Voice** (Settings → Phone receptionist): answers the company's number, says it is automated, asks what the caller needs and their name, and saves a lead for the calling number. During open hours, saying "representative" connects a live person; a gas, smoke, or flood word connects at any hour and marks the lead URGENT. After hours it only takes a message. Two silent turns end the call politely. Spoken prompts use ElevenLabs Hailey when `ELEVENLABS_API_KEY`, `PUBLIC_BASE_URL`, and `SIGNALWIRE_SIGNING_KEY` are set, and SignalWire's built-in voice when they are not. Calls are never recorded. A call log shows each call's outcome.
 - Fixed script, not a language model, so it cannot promise prices or invent answers.
 - It is not a desk chat. There is no Voice Receptionist orb. Owners configure it in Settings.
 
@@ -138,7 +138,7 @@ Set these as Railway variables (or in a local `.env`). Never paste keys into cha
 | Observability | `OBSERVABILITY_RETENTION_DAYS` (default 21, clamped to 14–30). Optional `RAILWAY_API_TOKEN` plus Railway project, service, and environment ids for deploy status |
 | Seed logins (local) | `DEMO_PASSWORD`, `PLATFORM_ADMIN_PASSWORD` |
 | Assistant | `OPENAI_API_KEY`, `ASSISTANT_MODEL` |
-| Voice | `ELEVENLABS_API_KEY`, `ELEVENLABS_MODEL_ID`, `ELEVENLABS_VOICE_ID` |
+| Voice | `ELEVENLABS_API_KEY`, `ELEVENLABS_MODEL_ID`, `ELEVENLABS_VOICE_ID` (desk replies and the phone receptionist; Hailey by default) |
 | Email | `EMAIL_SMTP_HOST`, `EMAIL_FROM`, `EMAIL_SMTP_PORT`, `EMAIL_SMTP_USER`, `EMAIL_SMTP_PASSWORD`; `APPLICATION_ALERT_EMAIL` (who is emailed when someone applies or sends desk feedback) |
 | Texting and phone (SignalWire) | `SIGNALWIRE_PROJECT_ID`, `SIGNALWIRE_API_TOKEN`, `SIGNALWIRE_SPACE`, `SIGNALWIRE_SIGNING_KEY`, `PUBLIC_BASE_URL`, `SIGNALWIRE_LIVE_PROVISIONING` (set to `1` only to buy real numbers) |
 | Card payments | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` |
