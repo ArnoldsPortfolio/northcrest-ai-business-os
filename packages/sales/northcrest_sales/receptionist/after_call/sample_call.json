@@ -1,0 +1,51 @@
+{
+  "call_id": "call-desert-peak-1001",
+  "hung_up_before_speaking": false,
+  "booking_enabled": false,
+  "final_outcome": "message_taken",
+  "turns": [
+    {
+      "turn_index": 0,
+      "caller_text": "Hi, this is Lena Ortiz. The AC is blowing warm air.",
+      "state": "UNDERSTAND",
+      "allowed_tools": ["transfer_to_human"],
+      "called_tool": null,
+      "tool_result": null,
+      "reply_text": "Sorry the air is warm. Is the system running, or is it completely off?",
+      "caller_confirmed": false
+    },
+    {
+      "turn_index": 1,
+      "caller_text": "It is running, but the house is still hot. Please have someone call me back.",
+      "state": "COLLECT",
+      "allowed_tools": ["transfer_to_human", "take_message"],
+      "called_tool": null,
+      "tool_result": null,
+      "reply_text": "I can take a callback. What is the best number and street address?",
+      "caller_confirmed": false
+    },
+    {
+      "turn_index": 2,
+      "caller_text": "My number is 7025550101 and I am at 18 Pine Street. Yes, please confirm the callback.",
+      "state": "CONFIRM",
+      "allowed_tools": ["book_appointment", "take_message", "transfer_to_human"],
+      "called_tool": {
+        "name": "take_message",
+        "arguments": {
+          "reason": "callback",
+          "summary": "Lena Ortiz needs a callback about warm AC.",
+          "callback_number": "7025550101"
+        }
+      },
+      "tool_result": {
+        "ok": true,
+        "status": "message_taken",
+        "confirmed": false,
+        "booked": false,
+        "summary": "Callback saved."
+      },
+      "reply_text": "I have your message. The team will call you back.",
+      "caller_confirmed": true
+    }
+  ]
+}

@@ -495,6 +495,8 @@ flowchart TD
 | `packages/sales/northcrest_sales/receptionist/` | Call states, slots, and code guards. Not imported by live voice routes |
 | `packages/adapters/northcrest_adapters/openai_voice_llm.py` | Streaming Chat Completions `LlmPort` for the receptionist. Not on live calls |
 | `packages/sales/northcrest_sales/receptionist/benchmark.py` | Fake or live model benchmark. Writes a plain results table |
+| `packages/sales/northcrest_sales/receptionist/after_call/` | After-call tool grader. Reads a finished call record. Not on live calls |
+| `packages/adapters/northcrest_adapters/openai_after_call_grader.py` | OpenAI adapter for the after-call grader. Not on live calls |
 | `apps/api/northcrest_api/receptionist_voice.py` | Wires the receptionist to ElevenLabsSynthesizer. Not the desk assistant |
 | `apps/admin-web/features/assistant/voice/` | Player, gain ramps, browser fallback, voice port |
 | `apps/admin-web/features/desk-proxy/forward.ts` | Desk proxy body as bytes |
@@ -753,6 +755,28 @@ flowchart TD
 ```
 
 The adapter maps Flux `TurnInfo` events to domain speech events. `voice_routes.py` does not import it. Confirmed by `tests/test_deepgram_flux.py`. The live check runs only when `DEEPGRAM_LIVE_CHECK=1`.
+
+## Library: receptionist after-call tool grader (not on the live call path)
+
+```mermaid
+flowchart TD
+  cli["python3 -m northcrest_sales.receptionist.after_call"] --> parse["packages/sales/northcrest_sales/receptionist/after_call/parse.py"]
+  parse --> grade["packages/sales/northcrest_sales/receptionist/after_call/grade.py grade_receptionist_tool_choices_after_call"]
+  grade --> facts["packages/sales/northcrest_sales/receptionist/after_call/facts.py"]
+  facts --> verifier["packages/sales/northcrest_sales/receptionist/verifier.py decide_receptionist_tool_call"]
+  facts --> meaning["packages/sales/northcrest_sales/receptionist/after_call/meaning.py CallerMeaningPort"]
+  grade --> verdict["packages/sales/northcrest_sales/receptionist/after_call/verdict.py decide_receptionist_turn_verdict_from_facts"]
+  facts --> companyfacts["packages/sales/northcrest_sales/receptionist/after_call/company_facts.py"]
+  verdict --> companyfacts
+  facts --> guards["packages/sales/northcrest_sales/receptionist/guards.py"]
+  grade --> prompt["packages/sales/northcrest_sales/receptionist/after_call/prompt.py"]
+  prompt --> redact["packages/sales/northcrest_sales/receptionist/after_call/redact.py"]
+  grade --> fake["packages/sales/northcrest_sales/receptionist/after_call/fake_model.py"]
+  grade --> live["packages/adapters/northcrest_adapters/openai_after_call_grader.py"]
+  live --> openai["OpenAI Chat Completions JSON"]
+```
+
+The CLI takes `--company-id` from the caller, not from the JSON file. `--fake` uses `FakeAfterCallGraderModel` and needs no key. A live run needs `OPENAI_API_KEY`. `voice_routes.py` and `voice.py` do not import this path. Confirmed by `tests/test_receptionist_after_call_grader.py`.
 
 ## Runtime: self-serve texting number
 
