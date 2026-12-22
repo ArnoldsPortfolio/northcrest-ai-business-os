@@ -68,20 +68,20 @@ SPECS: dict[CallState, StateSpec] = {
         state=CallState.UNDERSTAND,
         goal="Identify intent and trade.",
         required_slots=("problem_summary", "trade"),
-        allowed_tools=("search_knowledge",),
+        allowed_tools=("transfer_to_human",),
         exits=(
             "service issue -> TRIAGE",
             "FAQ answered and done -> CLOSE",
             "out of scope or 2 misses -> TRANSFER",
             "emergency -> EMERGENCY",
         ),
-        instructions=(f"Find out what the caller needs and which trade it is. Use search_knowledge only when they ask a company fact. {_STYLE}"),
+        instructions=(f"Find out what the caller needs and which trade it is. If they need a person, call transfer_to_human. {_STYLE}"),
     ),
     CallState.TRIAGE: StateSpec(
         state=CallState.TRIAGE,
         goal="Acknowledge the issue, ask dispatcher questions, check urgency and service area.",
         required_slots=("problem_summary", "urgency", "zip_or_area"),
-        allowed_tools=("check_service_area", "search_knowledge"),
+        allowed_tools=("transfer_to_human",),
         exits=("in area -> COLLECT", "out of area -> CLOSE", "safety cue -> EMERGENCY"),
         instructions=(
             f"Acknowledge the problem, then ask one trade-specific dispatcher question. Collect urgency and the ZIP or area. Never diagnose. {_STYLE}"
@@ -91,7 +91,7 @@ SPECS: dict[CallState, StateSpec] = {
         state=CallState.COLLECT,
         goal="Gather missing caller details in any order. Never re-ask a filled slot.",
         required_slots=("caller_name", "callback_phone", "street_address"),
-        allowed_tools=("search_knowledge",),
+        allowed_tools=("transfer_to_human", "take_message"),
         exits=(
             "all required slots filled and wants booking -> OFFER_TIMES",
             "callback only -> CONFIRM",
@@ -106,21 +106,21 @@ SPECS: dict[CallState, StateSpec] = {
     ),
     CallState.OFFER_TIMES: StateSpec(
         state=CallState.OFFER_TIMES,
-        goal="Offer real open times from check_slots.",
+        goal="Offer real open times from get_availability.",
         required_slots=("selected_slot_id",),
-        allowed_tools=("check_slots",),
+        allowed_tools=("get_availability", "transfer_to_human"),
         exits=("valid slot_id -> CONFIRM", "no slots fit -> CONFIRM"),
-        instructions=(f"Call check_slots, then offer at most three times the tool returned. Do not invent a time. {_STYLE}"),
+        instructions=(f"Call get_availability, then offer at most two slots the tool returned. Do not invent a time. {_STYLE}"),
     ),
     CallState.CONFIRM: StateSpec(
         state=CallState.CONFIRM,
         goal="Read back name, phone, address, and time once. Commit only after the caller confirms.",
         required_slots=("caller_confirmed",),
-        allowed_tools=("book_appointment", "capture_lead"),
+        allowed_tools=("book_appointment", "take_message", "transfer_to_human"),
         exits=("tool confirmed -> CLOSE", "slot taken -> OFFER_TIMES"),
         instructions=(
             "Read back the collected details once. If they correct one field, change only that field. "
-            "Call capture_lead or book_appointment only after they confirm. "
+            "Call take_message or book_appointment only after they confirm. "
             "Never say booked until the tool confirms it. "
             f"{_STYLE}"
         ),
@@ -137,7 +137,7 @@ SPECS: dict[CallState, StateSpec] = {
         state=CallState.TRANSFER,
         goal="Hand the caller to a person, or take an urgent callback if nobody answers.",
         required_slots=(),
-        allowed_tools=("transfer_call", "capture_lead"),
+        allowed_tools=("transfer_to_human", "take_message"),
         exits=("answered -> CLOSE", "unanswered or no number -> capture callback -> CLOSE"),
         instructions=(f"Tell the caller you are connecting them. If nobody answers, take a callback message. {_STYLE}"),
     ),
@@ -145,7 +145,7 @@ SPECS: dict[CallState, StateSpec] = {
         state=CallState.EMERGENCY,
         goal="Tell the caller to get safe and call 911 or the utility, then alert the on-call human.",
         required_slots=(),
-        allowed_tools=("trigger_emergency_alert",),
+        allowed_tools=(),
         exits=("always speak the safety line first", "then transfer or alert and close"),
         instructions=(f"This is an emergency. Tell the caller to get to safety and call 911 or the utility. Do not collect booking details. {_STYLE}"),
     ),

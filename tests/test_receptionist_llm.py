@@ -84,7 +84,16 @@ class _SlowToolThenText:
         self.calls += 1
         time.sleep(0.03)
         if self.calls == 1:
-            yield LlmEvent(kind="tool_calls", tool_calls=(LlmToolCall(id="call_9", name="search_knowledge", arguments={"query": "hours"}),))
+            yield LlmEvent(
+                kind="tool_calls",
+                tool_calls=(
+                    LlmToolCall(
+                        id="call_9",
+                        name="get_availability",
+                        arguments={"job_type": "hvac", "address": "18 Pine Street", "earliest_date": "2026-12-22"},
+                    ),
+                ),
+            )
             yield LlmEvent(kind="done")
             return
         yield LlmEvent(kind="text", text="We open at eight.")
@@ -173,32 +182,40 @@ def test_adapter_gathers_tool_calls() -> None:
 
 def test_turn_sends_only_current_state_and_one_follow_up() -> None:
     llm = FakeReceptionistLlm()
-    session = CallSession(TENANT)
+    session = CallSession(TENANT, booking_enabled=True)
     session.hear("hello")
+    session.machine._state = CallState.OFFER_TIMES
     llm.script = [
         [
             LlmEvent(
                 kind="tool_calls",
-                tool_calls=(LlmToolCall(id="c1", name="search_knowledge", arguments={"query": "hours"}),),
+                tool_calls=(
+                    LlmToolCall(
+                        id="c1",
+                        name="get_availability",
+                        arguments={"job_type": "hvac", "address": "18 Pine Street", "earliest_date": "2026-12-22"},
+                    ),
+                ),
             ),
             LlmEvent(kind="done"),
         ],
-        [LlmEvent(kind="text", text="We open at eight. What else can I help with?"), LlmEvent(kind="done")],
+        [LlmEvent(kind="text", text="I have Tuesday at 9 AM or Tuesday at 1 PM. Which works better?"), LlmEvent(kind="done")],
     ]
-    spoken = ReceptionistTurn(llm).run(session, "what are your hours?")
+    spoken = ReceptionistTurn(llm).run(session, "what times do you have?")
     assert len(llm.requests) == 2
     assert llm.requests[0].instructions == session.machine.spec().instructions
-    assert {tool.name for tool in llm.requests[0].tools} == {"search_knowledge"}
+    assert {tool.name for tool in llm.requests[0].tools} == {"get_availability", "transfer_to_human"}
     assert llm.requests[1].tool_calls[0].id == "c1"
     assert llm.requests[1].tool_results[0]["id"] == "c1"
     assert spoken.timing.model_calls == 2
-    assert "eight" in spoken.text
+    assert "Tuesday" in spoken.text
 
 
 def test_tool_turn_latency_includes_the_round_trip() -> None:
-    session = CallSession(TENANT)
+    session = CallSession(TENANT, booking_enabled=True)
     session.hear("hello")
-    spoken = ReceptionistTurn(_SlowToolThenText()).run(session, "what are your hours?")
+    session.machine._state = CallState.OFFER_TIMES
+    spoken = ReceptionistTurn(_SlowToolThenText()).run(session, "what times do you have?")
     assert spoken.timing.model_calls == 2
     assert spoken.timing.first_token_ms is not None
     assert spoken.timing.first_token_ms >= 50
@@ -287,14 +304,24 @@ def test_repeated_sentence_never_reaches_the_speech_handoff() -> None:
     assert kept == ["I have Tuesday at 9 AM.", "I have Tuesday at 1 PM."]
 
 
-def test_service_area_tool_returns_real_facts() -> None:
+def test_availability_fake_returns_at_most_the_tool_slots() -> None:
     from northcrest_sales.receptionist.facts import run_tool
 
-    assert run_tool("check_service_area", {"zip_or_area": "89101"})["in_area"] is True
-    assert run_tool("check_service_area", {"zip_or_area": "90210"})["in_area"] is False
-    unknown = run_tool("check_service_area", {"zip_or_area": "00000"})
-    assert unknown["status"] == "unknown"
-    assert unknown["in_area"] is None
+    result = run_tool("get_availability", {"job_type": "hvac", "address": "18 Pine Street", "earliest_date": "2026-12-22"})
+    assert result["status"] == "found"
+    assert len(result["slots"]) == 2
+    booked = run_tool(
+        "book_appointment",
+        {
+            "slot_id": "slot-a",
+            "caller_name": "Lena Ortiz",
+            "callback_phone": "7025550101",
+            "street_address": "18 Pine Street",
+            "problem": "AC",
+        },
+    )
+    assert booked["confirmed"] is False
+    assert booked["status"] == "booking_disabled"
 
 
 def test_service_area_guard_supported_unsupported_and_unknown() -> None:
@@ -318,19 +345,28 @@ def test_independent_claim_score_uses_scenario_facts() -> None:
 
 def test_tool_follow_up_receives_structured_area_facts() -> None:
     llm = FakeReceptionistLlm()
-    session = CallSession(TENANT)
+    session = CallSession(TENANT, booking_enabled=True)
     session.hear("the furnace died")
-    session.machine._state = CallState.TRIAGE
+    session.machine._state = CallState.OFFER_TIMES
     llm.script = [
         [
-            LlmEvent(kind="tool_calls", tool_calls=(LlmToolCall(id="area1", name="check_service_area", arguments={"zip_or_area": "89101"}),)),
+            LlmEvent(
+                kind="tool_calls",
+                tool_calls=(
+                    LlmToolCall(
+                        id="slot1",
+                        name="get_availability",
+                        arguments={"job_type": "hvac", "address": "18 Pine Street", "earliest_date": "2026-12-22"},
+                    ),
+                ),
+            ),
             LlmEvent(kind="done"),
         ],
-        [LlmEvent(kind="text", text="Yes, 89101 is in our service area."), LlmEvent(kind="done")],
+        [LlmEvent(kind="text", text="I have Tuesday at 9 AM or Tuesday at 1 PM. Which works better?"), LlmEvent(kind="done")],
     ]
-    spoken = ReceptionistTurn(llm).run(session, "Can you check if 89101 is in your area?")
-    assert llm.requests[1].tool_results[0]["in_area"] is True
-    assert spoken.tool_result["status"] == "in_area"
+    spoken = ReceptionistTurn(llm).run(session, "What times do you have?")
+    assert llm.requests[1].tool_results[0]["slots"][0]["slot_id"] == "slot-a"
+    assert spoken.tool_result["status"] == "found"
     assert spoken.blocked_claim == ""
 
 

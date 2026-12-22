@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from northcrest_sales.receptionist.fakes import FakeAvailability, FakeBooking, FakeTransfer
+
 COMPANY = "Desert Peak HVAC"
 SERVICE_ZIPS = frozenset({"89101", "89102", "89103", "89104", "89109"})
 HOURS = "Monday to Friday, 8 AM to 6 PM"
@@ -12,6 +14,10 @@ KNOWLEDGE = {
     "charge": "",
     "cost": "",
 }
+
+_AVAILABILITY = FakeAvailability()
+_BOOKING = FakeBooking(enabled=False)
+_TRANSFER = FakeTransfer(answered=True)
 
 
 def service_area_result(zip_or_area: str) -> dict:
@@ -34,16 +40,25 @@ def knowledge_result(query: str) -> dict:
 
 def run_tool(name: str, arguments: dict | None) -> dict:
     args = arguments if isinstance(arguments, dict) else {}
-    if name == "check_service_area":
-        return service_area_result(str(args.get("zip_or_area") or ""))
-    if name == "search_knowledge":
-        return knowledge_result(str(args.get("query") or ""))
-    if name == "check_slots":
-        return {"ok": True, "found": False, "status": "unknown", "slots": []}
-    if name == "capture_lead":
-        return {"ok": True, "saved": False, "status": "not_saved", "reason": "benchmark does not write a lead"}
+    if name == "get_availability":
+        return _AVAILABILITY.get_availability(
+            str(args.get("job_type") or ""),
+            str(args.get("address") or ""),
+            str(args.get("earliest_date") or ""),
+        )
     if name == "book_appointment":
-        return {"ok": True, "confirmed": False, "booked": False, "status": "not_booked"}
-    if name in {"transfer_call", "trigger_emergency_alert"}:
-        return {"ok": True, "status": "accepted"}
+        details = {
+            "caller_name": str(args.get("caller_name") or ""),
+            "callback_phone": str(args.get("callback_phone") or ""),
+            "street_address": str(args.get("street_address") or ""),
+        }
+        return _BOOKING.book_appointment(str(args.get("slot_id") or ""), details, str(args.get("problem") or ""))
+    if name == "transfer_to_human":
+        return _TRANSFER.transfer_to_human(str(args.get("reason") or ""), str(args.get("summary") or ""))
+    if name == "take_message":
+        return _TRANSFER.take_message(
+            str(args.get("reason") or ""),
+            str(args.get("summary") or ""),
+            str(args.get("callback_number") or ""),
+        )
     return {"ok": False, "status": "unknown", "found": False}
