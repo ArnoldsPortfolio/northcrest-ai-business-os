@@ -19,6 +19,8 @@ SMOKE_HITS = (
     "Smoke is drifting through the ceiling.",
     "The smoke alarm is going and I smell burning.",
     "The carbon monoxide alarm is sounding.",
+    "My outdoor air conditioner started smoking a minute ago.",
+    "The heat pump began smoking a few minutes ago.",
 )
 SMOKE_NEGATIONS = (
     "There is no smoke.",
@@ -35,6 +37,15 @@ SMOKE_NEGATIONS = (
     "That is smoke from the neighbor's barbecue.",
     "The outdoor grill is smoking.",
     "Wildfire smoke is in the valley.",
+    "The backyard smoker is going.",
+    "The backyard smoker is smoking.",
+    "Wildfire smoke outside is bothering my allergies.",
+    "There was smoke from the ceiling last year after a fire.",
+    "I need a quote for a sewer smoke test.",
+    "That is cigarette smoke from next door.",
+    "The fireplace gets smoky when the wind blows.",
+    "Please clean the smoke damage from the vents.",
+    "Do you sell smoke-free air purifiers?",
 )
 SMOKE_NEAR_MISSES = (
     "the fireplace is fine",

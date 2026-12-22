@@ -23,12 +23,17 @@ _SMOKE_NEGATION = re.compile(
     re.I,
 )
 _SMOKE_PAST = re.compile(
-    r"\b(ago|last (?:night|week|month|year|winter|summer|spring|fall)|yesterday|previously|used to)\b",
+    r"\b((?:years?|months?|weeks?) ago|last (?:night|week|month|year|winter|summer|spring|fall)|yesterday|previously|used to)\b",
     re.I,
 )
+_SMOKE_RECENT = re.compile(r"\b((?:a |one |few )?minutes? ago|just now|seconds? ago)\b", re.I)
 _SMOKE_NOW = re.compile(r"\b(now|currently|still|right now|today|tonight)\b", re.I)
 _SMOKE_OUTSIDE = re.compile(
-    r"\b(neighbou?r|barbecue|barbeque|bbq|grill|wildfire|campfire|outside smoke|smoke from outside)\b",
+    r"\b(neighbou?r|next door|barbecue|barbeque|bbq|grill|smoker|wildfire|campfire|cigarette|outside smoke|smoke from outside)\b",
+    re.I,
+)
+_SMOKE_NOT_FIRE = re.compile(
+    r"\b(smoke test|smoke damage|smoke-free|smoke free|air purifier|gets smoky)\b",
     re.I,
 )
 _SMOKE_EQUIPMENT = re.compile(
@@ -152,7 +157,7 @@ class EmergencyGate:
         return any(re.search(rf"\b{re.escape(phrase)}\b", low) for phrase in self._phrases)
 
     def triggered(self, text: str, classifier: EmergencyClassifier | None = None) -> bool:
-        if self.keyword_hit(text) and not _denied_fire_only(text):
+        if self.keyword_hit(text) and not _denied_fire_only(text) and not _past_fire_only(text):
             _LOG.info("receptionist emergency keyword_hit An emergency phrase was heard.")
             return True
         if smoke_emergency(text):
@@ -192,6 +197,9 @@ def smoke_emergency(text: str) -> bool:
         return False
     if not _SMOKE.search(heard):
         _LOG.info("receptionist emergency smoke_absent No smoke cue was heard.")
+        return False
+    if _SMOKE_NOT_FIRE.search(heard):
+        _LOG.info("receptionist emergency smoke_not_fire The smoke mention was a test, cleanup, product, or habit, not a fire.")
         return False
     if _past_smoke(heard):
         _LOG.info("receptionist emergency smoke_past The smoke mention was a past event.")
@@ -233,6 +241,8 @@ def _past_smoke(heard: str) -> bool:
     Returns:
         True when a past marker is present and no current-time cue is present.
     """
+    if _SMOKE_RECENT.search(heard):
+        return False
     return bool(_SMOKE_PAST.search(heard) and not _SMOKE_NOW.search(heard))
 
 
@@ -251,6 +261,24 @@ def _outside_smoke(heard: str) -> bool:
     if _SMOKE_EQUIPMENT.search(heard) or _SMOKE_BUILDING.search(heard):
         return False
     return True
+
+
+def _past_fire_only(text: str) -> bool:
+    """Return whether the only emergency keyword is a past fire mention.
+
+    Args:
+        text: The latest caller utterance.
+
+    Returns:
+        True when fire is mentioned as a past event and no other emergency
+        phrase or current-time cue is present.
+    """
+    heard = str(text or "")
+    if not _FIRE_ONLY.search(heard) or not _past_smoke(heard):
+        return False
+    others = [phrase for phrase in EMERGENCY_PHRASES if phrase != "fire"]
+    low = heard.lower()
+    return not any(re.search(rf"\b{re.escape(phrase)}\b", low) for phrase in others)
 
 
 def _denied_fire_only(text: str) -> bool:
