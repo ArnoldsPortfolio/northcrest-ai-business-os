@@ -44,6 +44,7 @@ _SMOKE_BUILDING = re.compile(
     r"\b(house|home|attic|kitchen|ceiling|wall|vent|hallway|basement|inside|coming through|coming from|coming out)\b",
     re.I,
 )
+_CLAUSE_SPLIT = re.compile(r"[.,;?!]|\b(?:but|however|although|though|except)\b", re.I)
 _DETECTOR = re.compile(r"\b(smoke detectors?|smoke alarms?)\b", re.I)
 _DETECTOR_DANGER = re.compile(r"\b(smoke|smoking|smoky|heat|burning)\b", re.I)
 _FIRE_ONLY = re.compile(r"\bfire\b", re.I)
@@ -196,7 +197,7 @@ def smoke_emergency(text: str) -> bool:
     decided = _detector_decision(heard)
     if decided is not None:
         return decided
-    if _SMOKE_NEGATION.search(heard):
+    if _SMOKE_NEGATION.search(heard) and not _live_smoke_clause(heard):
         _LOG.info("receptionist emergency smoke_negated The smoke or fire mention was negated.")
         return False
     if not _SMOKE.search(heard):
@@ -213,6 +214,21 @@ def smoke_emergency(text: str) -> bool:
         return False
     _LOG.info("receptionist emergency smoke_hit Current smoke was reported or the location is unclear.")
     return True
+
+
+def _live_smoke_clause(heard: str) -> bool:
+    """Return whether a smoke mention stands un-negated in a clause of its own.
+
+    A denial only cancels its own clause. "No smoke yesterday, but now there is
+    smoke" is still a smoke report, so one negated clause must not hide it.
+
+    Args:
+        heard: The latest caller utterance.
+
+    Returns:
+        True when some clause names smoke and carries no negation.
+    """
+    return any(_SMOKE.search(clause) and not _SMOKE_NEGATION.search(clause) for clause in _CLAUSE_SPLIT.split(heard))
 
 
 def _detector_decision(heard: str) -> bool | None:
@@ -297,6 +313,9 @@ def _denied_fire_only(text: str) -> bool:
     """
     heard = str(text or "")
     if not _FIRE_ONLY.search(heard) or not _SMOKE_NEGATION.search(heard):
+        return False
+    # A denial only covers its own clause: "no smoke, but my attic is on fire" still reports a fire.
+    if any(_FIRE_ONLY.search(clause) and not _SMOKE_NEGATION.search(clause) for clause in _CLAUSE_SPLIT.split(heard)):
         return False
     others = [phrase for phrase in EMERGENCY_PHRASES if phrase != "fire"]
     low = heard.lower()

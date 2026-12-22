@@ -12,6 +12,7 @@ The conversation-core emergency gate matches a fixed phrase list. "Smoke coming 
 - Code treats current smoke from equipment or the building as an emergency. When it is unclear whether smoke is happening now inside the building, the call is treated as an emergency.
 - A negated smoke or fire mention, a past smoke event, an outside source such as a grill or wildfire, and a detector sounding with no smoke, heat, or burning cue stay ordinary turns.
 - A detector sounding with smoke, heat, or a burning smell stays an emergency. A carbon monoxide alarm stays an emergency.
+- A denial covers only its own clause. "No smoke, but my attic is on fire" and "no smoke yesterday but now there is smoke" stay emergencies.
 - The spoken safety line is unchanged. This change only affects detection in the conversation core.
 
 ## Consequences
