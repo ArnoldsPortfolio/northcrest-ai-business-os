@@ -164,7 +164,7 @@ C4Component
         Component(repos, "Repositories", "Module", "One aggregate each. Tenant from the session setting")
         Component(outbox, "Outbox publisher", "Module", "Writes the side effect in the same transaction")
         Component(assistant, "Personal Assistant Agent", "Python package", "Default desk chat streams one harness turn through the OpenAI port. The LangGraph route stays behind ASSISTANT_LEGACY_GRAPH. Each company has a personal-assistant row. Not F1 to F23")
-        Component(dispatchcal, "Dispatch calendar", "Python package", "Technician jobs from appointments, team meetings, quarterly goals, tenant tab layout")
+        Component(dispatchcal, "Dispatch calendar", "Python package", "Technician jobs from appointments, team meetings, quarterly goals, tenant tab layout. Sales calendar reads the same visits")
         Component(governance, "Governance", "Python package", "Versioned policy from packaged docs/agents, shared decisions, verifier, threat screen, retraction, lessons")
         Component(workflows, "Workflow engine", "Python package", "F-node contract, tenant DAG, F1 graph, F2 to F23 module entitlements")
         Component(onboarding, "Client first-run", "Python package", "Owner setup for one company. Creates the first draft through the workflow engine")
@@ -192,6 +192,7 @@ C4Component
     Rel(repos, db, "SQL")
     Rel(routes, assistant, "Chat turn and thread history")
     Rel(routes, dispatchcal, "Dispatch calendar reads and writes")
+    Rel(routes, dispatchcal, "Sales calendar reads the same appointments")
     Rel(dispatchcal, repos, "Appointments, jobs, meetings, goals, tenant config")
     Rel(assistant, ports, "ModelPort and FleetReadPort")
     Rel(routes, team, "Invite, accept, change role, remove")
@@ -902,6 +903,7 @@ Consent sits in front of Telephony, SMS, and Email. The mock records a blocked s
 - An owner invites a person by email. The link is single-use and expires in seven days. Creating the invite writes the outbox row, returns `accept_url` to the Team screen, and sends the invite over SMTP when `EMAIL_*` is set. Accepting it sets a password and opens the same company. Admin can manage leads and the schedule and cannot open money records or change the team. A technician sees assigned jobs and can update job status. The last owner cannot be removed or demoted. The company id still comes from the user row, re-read on each request.
 - The Personal Assistant Agent: owner and dispatcher may chat and read. The owner will decide suggestions and memory in a later phase. Technician and platform admin receive 403. See [ADR 0015](../adr/0015-personal-assistant-agent.md).
 - Dispatch calendar: owner and dispatcher create and edit meetings and goals, and save the company tab layout. A technician reads the tabs the company turned on and sees only appointments linked to their user. A platform admin can read the tenant they are bound to and cannot change the board. See [ADR 0018](../adr/0018-dispatch-calendar.md).
+- Sales calendar: the owner and the dispatcher open Calendar on Sales and see the same appointment rows Dispatch shows, with the contact, company-zone time, job type, and technician. `GET /v1/sales/calendar` checks Sales access, then `DispatchCalendar.appointments`. A technician, an admin, and a platform admin still cannot open Sales. See [ADR 0038](../adr/0038-sales-calendar.md).
 - Callers are not staff users. Changing a booking requires two verification facts and two tries, then a person if that fails.
 - Webhooks are signed. Replay outside the timestamp window fails.
 - Logs and events are redacted. Phone numbers in logs are masked. Prompts and traces do not store secrets or raw payment data.
@@ -1051,6 +1053,7 @@ This design copies no third-party source. When the build starts, MIT, Apache-2.0
 | [0034](../adr/0034-automation-schedule-and-send-window.md) | Per-company briefing hours, reminder offsets, and a 9:00–19:00 send window |
 | [0035](../adr/0035-team-channels-and-sms-fallback.md) | Department channels, job threads, and teammate SMS fallback |
 | [0036](../adr/0036-platform-observability.md) | Platform-admin observability dashboard, structured logs, and retention |
+| [0038](../adr/0038-sales-calendar.md) | Sales calendar reads the same appointments as Dispatch |
 
 ## 21. Agent governing documents
 

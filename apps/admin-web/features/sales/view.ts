@@ -1,8 +1,9 @@
-export type SalesView = "leads" | "pipeline";
+export type SalesView = "leads" | "pipeline" | "calendar";
 
 /** Sales opens on Leads and companies together. Old links to ?view=companies land there too. */
 export function salesView(value: string | null): SalesView {
-  return value === "pipeline" ? "pipeline" : "leads";
+  if (value === "pipeline" || value === "calendar") return value;
+  return "leads";
 }
 
 export function salesHref(view: SalesView): string {
