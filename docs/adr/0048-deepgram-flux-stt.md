@@ -1,4 +1,4 @@
-# ADR 0040: Deepgram Flux speech-to-text for the phone receptionist
+# ADR 0048: Deepgram Flux speech-to-text for the phone receptionist
 
 Date: 2026-12-22
 Status: Proposed — waiting for Arnold's review

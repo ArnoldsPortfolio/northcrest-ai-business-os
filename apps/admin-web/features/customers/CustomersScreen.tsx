@@ -5,6 +5,8 @@ import { useSession } from "@/features/shell/session-context";
 import { TeamThreadPanel } from "@/features/team-channels/TeamThreadPanel";
 import { api } from "@/lib/api";
 import { usePorts } from "@/lib/ports";
+import { cn } from "@/lib/utils";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { type CustomerDto, SAMPLE_CUSTOMERS, balanceNote, dollars, lastSeen, matches } from "./customers";
 
@@ -14,6 +16,8 @@ const COLUMNS = ["Customer", "Email", "Phone", "Jobs", "Invoiced", "Balance", "L
 export function CustomersScreen() {
   const { mock } = usePorts();
   const { session } = useSession();
+  const params = useSearchParams();
+  const focusContact = params.get("contact");
   const [rows, setRows] = useState<CustomerDto[] | null>(mock ? SAMPLE_CUSTOMERS : null);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
@@ -29,7 +33,7 @@ export function CustomersScreen() {
       );
   }, [mock]);
 
-  const shown = (rows ?? []).filter((customer) => matches(customer, search));
+  const shown = (rows ?? []).filter((customer) => matches(customer, search) && (!focusContact || customer.id === focusContact));
   const owed = (rows ?? []).reduce((sum, customer) => sum + Number(customer.outstanding), 0);
 
   return (
@@ -74,7 +78,11 @@ export function CustomersScreen() {
                 </thead>
                 <tbody>
                   {shown.map((customer) => (
-                    <tr key={customer.id} className="border-t border-ink/10">
+                    <tr
+                      key={customer.id}
+                      id={`customer-${customer.id}`}
+                      className={cn("border-t border-ink/10", focusContact === customer.id ? "bg-accent/10" : "")}
+                    >
                       <td className="whitespace-nowrap px-4 py-3 font-medium">
                         {customer.full_name}
                         {threads ? (

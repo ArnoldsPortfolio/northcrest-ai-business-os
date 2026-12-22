@@ -1,4 +1,4 @@
-# ADR 0045: In-memory sentence match for a caller who needs a person
+# ADR 0053: In-memory sentence match for a caller who needs a person
 
 Date: 2026-12-22
 Status: Proposed — waiting for Arnold's review

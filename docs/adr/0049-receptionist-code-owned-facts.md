@@ -1,4 +1,4 @@
-# ADR 0041: Code answers hours, visit fees, and service areas
+# ADR 0049: Code answers hours, visit fees, and service areas
 
 Date: 2026-12-22
 Status: Proposed — waiting for Arnold's review
