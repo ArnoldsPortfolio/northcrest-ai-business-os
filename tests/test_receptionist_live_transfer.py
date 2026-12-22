@@ -201,7 +201,7 @@ def test_disabled_flag_does_not_dial() -> None:
 def test_call_control_refuses_a_number_that_is_not_the_tenant_setting() -> None:
     live = _live()
     adapter = SignalWireLiveTransfer(live)
-    adapter.transfer(CALL, "+15555550999")
+    adapter.transfer(CALL, "+15555550188")
     assert live.store.get(TENANT, CALL) is None
     adapter.transfer(CALL, NUMBER)
     row = live.store.get(TENANT, CALL)
@@ -252,6 +252,7 @@ def test_core_transfer_webhooks_stay_off_by_default(owner: TestClient) -> None:
 
 
 def test_live_gather_dial_path_is_unchanged(owner: TestClient) -> None:
+    """With the live-transfer flag off, Gather calls still use the existing script."""
     owner.put("/v1/texting/settings", json={"from_number": VOICE_NUMBER, "quiet_start": "00:00", "quiet_end": "23:59"})
     saved = owner.put(
         "/v1/voice/settings",
@@ -261,12 +262,20 @@ def test_live_gather_dial_path_is_unchanged(owner: TestClient) -> None:
     from northcrest_api.main import app
 
     root = "/v1/webhooks/signalwire/voice"
-    TestClient(app).post(root, **_sign(root, {"CallSid": "CAtestlive"}))
+    answered = TestClient(app).post(root, **_sign(root, {"CallSid": "CAtestlive"}))
+    assert answered.status_code == 200
+    assert "<Gather" in answered.text
+    assert "core-transfer" not in answered.text
     reply = TestClient(app).post(root + "/turn", **_sign(root + "/turn", {"CallSid": "CAtestlive", "SpeechResult": "can I talk to a real person"}))
     assert "<Dial" in reply.text and NUMBER in reply.text
     assert "core-transfer" not in reply.text
+    emergency = TestClient(app).post(root, **_sign(root, {"CallSid": "CAtestgas"}))
+    assert emergency.status_code == 200
+    gas = TestClient(app).post(root + "/turn", **_sign(root + "/turn", {"CallSid": "CAtestgas", "SpeechResult": "I smell gas in my kitchen"}))
+    assert "<Dial" in gas.text and NUMBER in gas.text
+    assert "core-transfer" not in gas.text
     with psycopg.connect(MIGRATE, autocommit=True) as conn:
-        conn.execute("DELETE FROM call_logs WHERE call_sid = 'CAtestlive'")
+        conn.execute("DELETE FROM call_logs WHERE call_sid IN ('CAtestlive', 'CAtestgas')")
         conn.execute("UPDATE voice_settings SET enabled = false, transfer_number = ''")
         conn.execute("UPDATE texting_settings SET from_number = ''")
 

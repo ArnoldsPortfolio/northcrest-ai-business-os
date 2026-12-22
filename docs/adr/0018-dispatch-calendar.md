@@ -27,3 +27,4 @@ Dispatch listed appointments as a flat list. The desk needs a calendar with thre
 - Existing technician rows whose name matches a technician user are linked by the migration.
 - The agent calendar port (holds and bookings for a later Google Calendar or Cal.com adapter) is unchanged. This screen reads the product's own tables.
 - Settings on the desk edits this one slice of tenant config and leaves the other keys in place.
+- Sales reads the same appointment rows through `DispatchCalendar.appointments`. See [ADR 0038](0038-sales-calendar.md).

@@ -1,4 +1,4 @@
-# ADR 0042: Anthropic models in the receptionist benchmark
+# ADR 0050: Anthropic models in the receptionist benchmark
 
 Date: 2026-12-22
 Status: Proposed — waiting for Arnold's review

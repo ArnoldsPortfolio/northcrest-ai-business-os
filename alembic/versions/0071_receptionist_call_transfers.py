@@ -1,17 +1,13 @@
 """Conversation-core transfer status, one row per call id.
 
 Revision ID: 0071_receptionist_call_transfers
-Revises: 0065_user_avatars
-
-This stack's migration head is 0065. The number is after 0070 so it does not
-collide with open Stripe checkout migrations. When this stack rebases onto
-main, point down_revision at the then-current head.
+Revises: 0070_sub_checkout_sessions
 """
 
 from alembic import op
 
 revision = "0071_receptionist_call_transfers"
-down_revision = "0065_user_avatars"
+down_revision = "0070_sub_checkout_sessions"
 branch_labels = None
 depends_on = None
 

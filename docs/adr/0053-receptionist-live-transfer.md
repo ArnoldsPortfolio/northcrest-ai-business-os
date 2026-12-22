@@ -1,4 +1,4 @@
-# ADR 0045: SignalWire live transfer behind receptionist ports
+# ADR 0053: SignalWire live transfer behind receptionist ports
 
 Date: 2026-12-22
 Status: Proposed — waiting for Arnold's review
@@ -21,4 +21,4 @@ The conversation core can start a transfer, but the transfer port was still an i
 
 - A later cutover can turn the flag on without rewriting transfer control.
 - Without a real phone call, press-1, voicemail, and the audio bridge remain unproven on the carrier.
-- Migration `0071_receptionist_call_transfers` is numbered after 0070 to avoid open Stripe checkout revisions. This stack's previous head is `0065_user_avatars`.
+- Migration `0071_receptionist_call_transfers` revises `0070_sub_checkout_sessions`, the current head on main.
