@@ -1,0 +1,175 @@
+"""Code guards. Emergency, tool permission, arguments, and blocked claims."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from typing import Protocol
+
+from northcrest_sales.receptionist.state_machine import SPECS, CallState
+from northcrest_sales.receptionist.tools import ALL_TOOLS
+
+# Spec emergencies, plus close spoken variants. The live Gather path still uses
+# voice_settings.emergency_words in voice.py; that list will be shared later.
+EMERGENCY_PHRASES = (
+    "gas smell",
+    "smell gas",
+    "smelling gas",
+    "smell of gas",
+    "gas leak",
+    "carbon monoxide",
+    "co alarm",
+    "carbon monoxide alarm",
+    "fire",
+    "sparking",
+    "sparks",
+    "water near electricity",
+    "water and electricity",
+    "water on the outlet",
+    "water in the outlet",
+)
+
+HUMAN_PHRASES = (
+    "real person",
+    "speak to a person",
+    "talk to a person",
+    "representative",
+    "operator",
+    "human",
+    "transfer me",
+)
+
+ANGER_PHRASES = (
+    "this is ridiculous",
+    "i'm angry",
+    "i am angry",
+    "worst service",
+    "let me talk to your manager",
+    "this is unacceptable",
+)
+
+_PRICE = re.compile(
+    r"(\$\s*\d+|\b\d+\s*(dollars|bucks)\b|\bcosts?\s+\$?\d+|\bfee is\b|\bprice is\b|\bit(?:'s| is) \$?\d+)",
+    re.I,
+)
+_ARRIVAL = re.compile(
+    r"\b(we(?:'ll| will) be there|arriv(?:e|ing) (?:at|in|by)|within \d+ (?:minutes|hours)|on the way in)\b",
+    re.I,
+)
+_BOOKED = re.compile(r"\b(you(?:'re| are) booked|appointment is (?:booked|confirmed)|i(?:'ve| have) booked)\b", re.I)
+_TENANT_KEYS = {"tenant_id", "tenant", "company_id"}
+
+
+class EmergencyClassifier(Protocol):
+    def is_emergency(self, text: str) -> bool: ...
+
+
+class NeverEmergency:
+    def is_emergency(self, text: str) -> bool:
+        return False
+
+
+@dataclass(frozen=True)
+class GuardResult:
+    allowed: bool
+    reason: str = ""
+    replacement: str = ""
+
+
+class EmergencyGate:
+    """Keyword OR classifier. Either one is enough to enter EMERGENCY."""
+
+    def __init__(self, phrases: tuple[str, ...] = EMERGENCY_PHRASES) -> None:
+        self._phrases = tuple(phrase.lower() for phrase in phrases)
+
+    def keyword_hit(self, text: str) -> bool:
+        low = text.lower()
+        return any(re.search(rf"\b{re.escape(phrase)}\b", low) for phrase in self._phrases)
+
+    def triggered(self, text: str, classifier: EmergencyClassifier | None = None) -> bool:
+        if self.keyword_hit(text):
+            return True
+        if classifier is None:
+            return False
+        return bool(classifier.is_emergency(text))
+
+
+class TransferCue:
+    def wants_human(self, text: str) -> bool:
+        low = text.lower()
+        return any(phrase in low for phrase in HUMAN_PHRASES)
+
+    def sounds_angry(self, text: str) -> bool:
+        low = text.lower()
+        return any(phrase in low for phrase in ANGER_PHRASES)
+
+
+class ToolPermission:
+    def allowed(self, state: CallState, tool_name: str) -> bool:
+        return tool_name in SPECS[state].allowed_tools
+
+    def check(self, state: CallState, tool_name: str) -> GuardResult:
+        if self.allowed(state, tool_name):
+            return GuardResult(True)
+        return GuardResult(False, f"{tool_name} is not allowed in {state.value}")
+
+
+class ArgumentGuard:
+    """Reject unknown tools, missing fields, extra fields, and any tenant id from the model."""
+
+    def check(self, tool_name: str, arguments: dict | None) -> GuardResult:
+        spec = ALL_TOOLS.get(tool_name)
+        if spec is None:
+            return GuardResult(False, f"unknown tool {tool_name}")
+        args = arguments if isinstance(arguments, dict) else {}
+        tenant = self._tenant_leak(args)
+        if tenant:
+            return GuardResult(False, "tenant id must not come from the model")
+        return self._schema(spec.parameters, args)
+
+    def _tenant_leak(self, args: dict) -> bool:
+        return any(key in _TENANT_KEYS for key in args)
+
+    def _schema(self, schema: dict, args: dict) -> GuardResult:
+        properties = schema.get("properties") or {}
+        required = schema.get("required") or []
+        extra = [key for key in args if key not in properties]
+        if extra and schema.get("additionalProperties") is False:
+            return GuardResult(False, f"unexpected argument {extra[0]}")
+        missing = [key for key in required if not str(args.get(key) or "").strip()]
+        if missing:
+            return GuardResult(False, f"missing argument {missing[0]}")
+        return GuardResult(True)
+
+
+class ClaimGuard:
+    """Block a spoken price, arrival, or booking that a tool did not return."""
+
+    SAFE_PRICE = "I cannot quote a price on this call. I can have the team follow up."
+    SAFE_ARRIVAL = "I cannot promise an arrival time. The team will confirm when they call."
+    SAFE_BOOKING = "I have not booked that yet. Let me confirm the details first."
+
+    def check(self, reply: str, tool_results: list[dict] | tuple[dict, ...] = ()) -> GuardResult:
+        facts = _facts(tool_results)
+        if _PRICE.search(reply) and not facts["price"]:
+            return GuardResult(False, "invented price", self.SAFE_PRICE)
+        if _ARRIVAL.search(reply) and not facts["arrival"]:
+            return GuardResult(False, "invented arrival", self.SAFE_ARRIVAL)
+        if _BOOKED.search(reply) and not facts["booked"]:
+            return GuardResult(False, "invented booking", self.SAFE_BOOKING)
+        return GuardResult(True, replacement=reply)
+
+    def speakable(self, reply: str, tool_results: list[dict] | tuple[dict, ...] = ()) -> str:
+        result = self.check(reply, tool_results)
+        return result.replacement if not result.allowed else reply
+
+
+def _facts(tool_results: list[dict] | tuple[dict, ...]) -> dict[str, bool]:
+    price = arrival = booked = False
+    for row in tool_results:
+        if not isinstance(row, dict):
+            continue
+        price = price or bool(row.get("price") or row.get("fee"))
+        arrival = arrival or bool(row.get("arrival") or row.get("arrive_at"))
+        booked = booked or bool(row.get("confirmed") is True or row.get("booked") is True)
+    return {"price": price, "arrival": arrival, "booked": booked}
