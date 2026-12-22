@@ -1,13 +1,12 @@
 /** Which mascot, and how it is moving. No drawing here. */
 
-export type OrbAgent = "receptionist" | "assistant" | "sales";
+export type OrbAgent = "assistant" | "sales";
 
 export type OrbState = "idle" | "listening" | "speaking";
 
 export type OrbSize = 24 | 40 | 56 | 96;
 
 const ORBS: Record<OrbAgent, { label: string; src: string }> = {
-  receptionist: { label: "Receptionist Agent", src: "/agents/receptionist-orb.svg" },
   assistant: { label: "Personal Assistant Agent", src: "/agents/assistant-orb.svg" },
   sales: { label: "Sales Agent", src: "/agents/sales-orb.svg" },
 };
@@ -20,8 +19,6 @@ const STATE_WORD: Record<OrbState, string> = {
 
 const BY_KEY: Record<string, OrbAgent> = {
   "personal-assistant": "assistant",
-  "cs-voice-receptionist": "receptionist",
-  voice: "receptionist",
   "sales-lead-follow-up": "sales",
   follow_up: "sales",
 };
@@ -41,7 +38,7 @@ export function orbStateFrom(listening: boolean, speaking: boolean): OrbState {
   return "idle";
 }
 
-/** The three product agents. Other keys have no mascot yet. */
+/** Desk agents with a mascot. The phone receptionist is not one of them. */
 export function orbForAgentKey(key: string | null | undefined): OrbAgent | null {
   if (!key) return null;
   return BY_KEY[key] ?? null;

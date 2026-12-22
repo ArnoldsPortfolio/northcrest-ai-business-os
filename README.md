@@ -58,6 +58,7 @@ A web desk (and an iPhone shell) for the owner and office staff of a service com
 
 ### Phone receptionist
 - **Automated receptionist on SignalWire Voice** (Settings → Phone receptionist): answers the company's number and says it is automated. A gas, smoke, or flood word connects a live person at any hour. During open hours, saying "representative" connects too. Otherwise the caller can book a real visit or leave a callback. Booking reads this company's technicians and open appointments, offers up to three times, and saves the visit, the contact, and the lead. With `OPENAI_API_KEY` set, a scoped receptionist turn can answer a basic question and book in conversation. Without that key, or if the model fails, a fixed script does the same booking and callback. Calls are never recorded. The receptionist cannot see revenue, invoices, payments, the customer list, or the inbox.
+- It is not a desk chat. There is no Voice Receptionist orb. Owners configure it in Settings.
 
 ### Operations
 - **Dispatch calendar**: day, week, month. Technician jobs from scheduled visits, owner and dispatcher meetings and quarterly goals, per-company tab order and default tab.

@@ -2,12 +2,10 @@ import { HOME_CHIPS } from "@/features/assistant/home/actions";
 
 const CHIPS: Record<string, readonly string[]> = {
   "personal-assistant": HOME_CHIPS,
-  "cs-voice-receptionist": ["Summarize the calls you handled", "Role-play a caller about a leak", "List the messages waiting"],
   "sales-lead-follow-up": ["List the leads that need a follow-up", "Draft a quote check-in", "Show the quotes waiting"],
 };
 
 const PARENT: Record<string, string> = {
-  "cs-voice-receptionist": "customer-service",
   "cs-follow-up": "customer-service",
   "cs-reviews": "customer-service",
   "sales-lead-follow-up": "sales",
@@ -23,8 +21,8 @@ const DEPARTMENT_NAME: Record<string, string> = {
   finance: "Finance",
 };
 
-/** Reviews left the desk. The code stays. The chat is not offered. */
-const HIDDEN_CHATS = new Set(["cs-reviews", "reviews"]);
+/** Reviews and the old Voice Receptionist desk chat are not offered. Phone receptionist settings stay in Settings. */
+const HIDDEN_CHATS = new Set(["cs-reviews", "reviews", "cs-voice-receptionist"]);
 
 export function agentChips(agentKey: string): readonly string[] {
   if (HIDDEN_CHATS.has(agentKey)) return [];

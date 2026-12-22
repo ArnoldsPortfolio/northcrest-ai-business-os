@@ -4,8 +4,8 @@ import { describe, expect, it } from "vitest";
 import { activeLine, activityFeed } from "./activity";
 
 const metric = {
-  agentKey: "cs-voice-receptionist",
-  displayName: "Voice Receptionist",
+  agentKey: "sales-lead-follow-up",
+  displayName: "Sales Agent",
   sector: "Customer Service",
   status: "attention",
   tasksRun: 2,
@@ -38,9 +38,9 @@ describe("agent hub activity", () => {
   });
 
   it("names the agent that is not idle", () => {
-    const line = activeLine([metric], [{ ...update, actorKind: "agent", actorName: "Voice Receptionist", summary: "Taking a message" }]);
-    expect(line.orb).toBe("receptionist");
-    expect(line.text).toContain("Taking a message");
+    const line = activeLine([metric], [{ ...update, actorKind: "agent", actorName: "Sales Agent", summary: "Checking a quote" }]);
+    expect(line.orb).toBe("sales");
+    expect(line.text).toContain("Checking a quote");
     expect(activeLine([], []).text).toBe("Nothing is running");
   });
 });
