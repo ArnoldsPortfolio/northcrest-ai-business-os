@@ -112,15 +112,29 @@ flowchart TD
   gate["staff request to a gated /v1 path"] --> guard["apps/api/northcrest_api/feature_guard.py FeatureGuard"]
   guard --> catalog
   guard --> forbid["HTTP 403 when the flag is off"]
-  hook["POST /v1/webhooks/stripe subscription events"] --> verify["valid_stripe_signature"]
-  verify --> map["STRIPE_PRICE_TIER_1/2/3"]
-  map --> write["PlatformEntitlementStore.apply_subscription"]
+  panel["apps/admin-web/features/billing/PlanBillingPanel.tsx"] --> view["GET /v1/subscription"]
+  panel --> checkout["POST /v1/subscription/checkout"]
+  panel --> portal["POST /v1/subscription/portal"]
+  view --> routes["apps/api/northcrest_api/subscription_routes.py"]
+  checkout --> routes
+  portal --> routes
+  routes --> session
+  routes --> saas["packages/adapters/northcrest_adapters/saas_subscription.py SaasSubscription"]
+  saas --> billing["packages/adapters/northcrest_adapters/stripe_billing.py ProductSubscriptionBilling"]
+  billing --> stripe["Stripe Checkout or Billing Portal"]
+  hook["POST /v1/webhooks/stripe"] --> verify["packages/adapters/northcrest_adapters/stripe_pay.py valid_stripe_signature"]
+  verify --> claim["packages/db/northcrest_db/stripe_event_log.py StripeEventLog"]
+  verify --> parse["stripe_pay.py subscription parsers"]
+  parse --> life["packages/adapters/northcrest_adapters/subscription_lifecycle.py SubscriptionLifecycle"]
+  life --> decide["packages/core-domain/northcrest_core/subscription.py decide"]
+  life --> map["STRIPE_PRICE_TIER_1/2/3"]
+  life --> write["PlatformEntitlementStore.apply_subscription"]
   write --> table
   admin["PUT /v1/platform/quotas/{tenant_id}"] --> write
   desk["apps/admin-web/features/shell/nav.ts"] --> me
 ```
 
-Confirmed by `tests/test_entitlements.py` and `apps/admin-web/features/shell/nav-features.test.ts`. The company comes from the session. A missing entitlements row resolves as `pilot`.
+Confirmed by `tests/test_entitlements.py`, `tests/test_saas_subscription.py`, `apps/admin-web/features/shell/nav-features.test.ts`, and `apps/admin-web/features/billing/plan.test.ts`. The company comes from the session. A missing entitlements row resolves as `pilot`. `/settings/plan?plan=tier_2` (or `tier`) is the pricing-page handoff. Invoice Checkout payments stay on the same webhook and still record a card payment.
 
 ## Runtime: desk feedback
 

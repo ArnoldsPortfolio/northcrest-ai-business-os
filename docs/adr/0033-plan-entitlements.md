@@ -24,5 +24,5 @@ Self-signup companies start on a pilot. Paid companies need more modules and hig
 
 ## Consequences
 
-- Product Checkout for our own subscription is still a later step. Until then the platform admin sets the tier, and webhooks work once Stripe sends a mapped price and a tenant id or stored customer id.
+- Self-serve Checkout and the billing portal are [ADR 0037](0037-saas-subscription-checkout.md). Until those price ids are set, the platform admin can still set the tier, and webhooks apply once Stripe sends a mapped price and a tenant id or stored customer id.
 - `prototype_features` stays off on every tier unless the platform admin turns it on for that company.

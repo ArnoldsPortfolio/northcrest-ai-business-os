@@ -367,20 +367,32 @@ def setup_status(request: Request) -> dict:
                 "steps": steps,
             }
         )
-    stripe = _env(["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "PUBLIC_BASE_URL"])
+    stripe = _env(
+        [
+            "STRIPE_SECRET_KEY",
+            "STRIPE_WEBHOOK_SECRET",
+            "PUBLIC_BASE_URL",
+            "STRIPE_PRICE_TIER_1",
+            "STRIPE_PRICE_TIER_2",
+            "STRIPE_PRICE_TIER_3",
+        ],
+        ("STRIPE_PRICE_TIER_1", "STRIPE_PRICE_TIER_2", "STRIPE_PRICE_TIER_3"),
+    )
     items.append(
         {
             "id": "stripe",
             "name": "Card payments (Stripe)",
-            "purpose": "Let customers pay an invoice by card from the link in the invoice email.",
+            "purpose": "Let customers pay an invoice by card, and let the owner subscribe to Starter, Growth, or Pro.",
             "env": stripe,
             "ready": _ready(stripe),
             "urls": [{"label": "Webhook address", "value": f"{base}/v1/webhooks/stripe"}],
             "steps": [
                 "Create a Stripe account and finish activating it with your business details.",
                 "In Stripe, Developers, API keys, copy the secret key and add it to Railway as STRIPE_SECRET_KEY.",
-                "Add the webhook address below. Send checkout.session.completed and subscription created, updated, and deleted.",
+                "Add the webhook address below. Send checkout.session.completed, invoice.payment_failed, and subscription created, updated, and deleted.",
                 "Copy that webhook's signing secret into Railway as STRIPE_WEBHOOK_SECRET.",
+                "Add the Price ids for Starter, Growth, and Pro as STRIPE_PRICE_TIER_1, STRIPE_PRICE_TIER_2, and STRIPE_PRICE_TIER_3.",
+                "In Stripe, turn on the customer billing portal so owners can change card, plan, and cancellation.",
                 "Send an invoice with Online payment on and pay it with Stripe's test card 4242 4242 4242 4242.",
             ],
         }
