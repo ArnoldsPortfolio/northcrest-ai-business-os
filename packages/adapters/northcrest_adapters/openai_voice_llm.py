@@ -27,6 +27,8 @@ class OpenAIVoiceLlm:
     ) -> None:
         self._api_key = api_key
         self._spec = resolve_receptionist_model(model)
+        if self._spec.provider != "openai":
+            raise ValueError(f"{model} is not an OpenAI receptionist model")
         self._client = client
         self._timeout = timeout
         self._max_retries = max_retries

@@ -28,6 +28,8 @@ PRICES = {
     "gpt-4.1-mini": (0.40, 1.60),
     "gpt-5.6-luna": (0.20, 1.20),
     "gpt-6-luna": (0.10, 0.50),
+    "claude-haiku-5-5": (0.10, 0.50),
+    "claude-sonnet-5-5": (2.00, 10.00),
 }
 
 
@@ -334,12 +336,18 @@ def render_table(scores: list[ModelScore], *, fake: bool) -> str:
 
 
 def _live_factory(model: str):
+    spec = resolve_receptionist_model(model)
+    if spec.provider == "anthropic":
+        return _anthropic_factory(model)
+    return _openai_factory(model)
+
+
+def _openai_factory(model: str):
     from northcrest_adapters.openai_voice_llm import OpenAIVoiceLlm
 
     key = os.environ.get("OPENAI_API_KEY", "").strip()
     if not key:
-        raise SystemExit("OPENAI_API_KEY is required for a live benchmark. Use --fake to verify the harness.")
-    resolve_receptionist_model(model)
+        raise SystemExit("OPENAI_API_KEY is required for a live OpenAI benchmark. Use --fake to verify the harness.")
     client_holder: dict = {}
 
     def factory():
@@ -350,10 +358,26 @@ def _live_factory(model: str):
     return factory
 
 
+def _anthropic_factory(model: str):
+    from northcrest_adapters.anthropic_voice_llm import AnthropicConfigError, build_anthropic_llm
+
+    client_holder: dict = {}
+
+    def factory():
+        if "llm" not in client_holder:
+            try:
+                client_holder["llm"] = build_anthropic_llm(model, timeout=4.0)
+            except AnthropicConfigError as exc:
+                raise SystemExit(str(exc)) from exc
+        return client_holder["llm"]
+
+    return factory
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Benchmark receptionist text models.")
     parser.add_argument("--fake", action="store_true", help="Use the in-process fake model. No network.")
-    parser.add_argument("--models", default="gpt-5.6-luna,gpt-4.1-mini,gpt-6-luna")
+    parser.add_argument("--models", default="gpt-5.6-luna,gpt-4.1-mini,gpt-6-luna,claude-haiku-5-5,claude-sonnet-5-5")
     parser.add_argument("--repeat", type=int, default=1, help="Repeat the script suite this many times.")
     parser.add_argument("--min-model-turns", type=int, default=0, help="Keep repeating until each model reaches this many calls.")
     parser.add_argument("--rpm", type=int, default=0, help="Optional requests-per-minute cap. 0 means no cap.")

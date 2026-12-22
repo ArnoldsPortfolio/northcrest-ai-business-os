@@ -723,10 +723,12 @@ flowchart TD
   bench --> turn["packages/sales/northcrest_sales/receptionist/turn.py ReceptionistTurn"]
   turn --> fake["packages/sales/northcrest_sales/receptionist/fake_llm.py"]
   turn --> live["packages/adapters/northcrest_adapters/openai_voice_llm.py"]
+  turn --> claude["packages/adapters/northcrest_adapters/anthropic_voice_llm.py"]
   live --> openai["OpenAI Chat Completions stream"]
+  claude --> anthropic["Anthropic Messages stream"]
 ```
 
-`--fake` uses `FakeReceptionistLlm` and needs no key. A live run needs `OPENAI_API_KEY` and `RECEPTIONIST_MODEL` names from the catalog. `voice_routes.py` does not import this path. Confirmed by `tests/test_receptionist_llm.py`.
+`--fake` uses `FakeReceptionistLlm` and needs no key. A live OpenAI run needs `OPENAI_API_KEY`. A live Claude run needs `ANTHROPIC_API_KEY`. `voice_routes.py` does not import this path. Confirmed by `tests/test_receptionist_llm.py`.
 
 ## Library: Deepgram Flux speech-to-text (not on the live call path)
 
