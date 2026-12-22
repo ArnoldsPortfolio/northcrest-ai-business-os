@@ -1,4 +1,4 @@
-# ADR 0053: Code treats reported smoke as a receptionist emergency
+# ADR 0055: Code treats reported smoke as a receptionist emergency
 
 Date: 2026-12-22
 Status: Proposed — waiting for Arnold's review
