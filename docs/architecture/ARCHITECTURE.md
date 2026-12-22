@@ -1341,3 +1341,7 @@ Approvals moved out of the work menu to the bottom of the Agents list, labelled 
 ## Finance tab replaces Invoices, Vendors and Insights in the menu
 
 The menu item "Finance" opens `/invoices` (page title Finance); Vendors is now a tab on that page (`features/vendors/VendorsPanel.tsx`, `/vendors` still works). The Insights item is gone from the menu because the Personal Assistant covers it; the `/insights` page and its API stay for now.
+
+## Phone receptionist: CRM save and per-company engine switch
+
+`voice_settings.engine` (migration 0072) is `gather` (default, the script that answers today) or `cascade` (the new conversation core). Only an owner changes it, through the same settings call; leaving it out of a save keeps the current choice. `VoiceService.answer` hands the call to a connected cascade runtime only when the company chose `cascade`; if no runtime is connected, it raises, or it returns nothing, the Gather script answers, so the caller never hears silence. No cascade runtime is connected yet, so `cascade` currently behaves like `gather`. In the core, `CallSession.save_lead` writes the collected slots through a `LeadSink` (`IntakeLeadSink` uses `IntakeService.ingest`, source Phone call, id `call:<sid>`, the same shape the Gather script saves); `take_message` reports saved only when the lead saved, and an unconfirmed call is marked for the callback. See `docs/plans/receptionist-cutover.md`.
