@@ -68,6 +68,8 @@ def _request(
     reply: str = "",
     tools_called: tuple[str, ...] = (),
     published_fee: str = "",
+    transfer_outcome: str = "",
+    tool_results: tuple[dict, ...] = (),
 ) -> VerifierRequest:
     if tool is None:
         call = None
@@ -88,6 +90,8 @@ def _request(
         reply_text=reply,
         tools_called=tools_called,
         published_fee=published_fee,
+        transfer_outcome=transfer_outcome,
+        tool_results=tool_results,
     )
 
 
@@ -317,6 +321,11 @@ def test_turn_asks_once_then_does_not_call_the_model_again() -> None:
             "second_booking_same_turn",
             decide_receptionist_tool_call(_request(CallState.CONFIRM, "book_appointment", tools_called=("book_appointment",))),
         ),
+        (
+            "transfer_unanswered",
+            decide_receptionist_tool_call(_request(CallState.UNDERSTAND, None, heard="I want to talk to a person", transfer_outcome="unanswered")),
+        ),
+        ("connected_without_answer", decide_receptionist_tool_call(_request(CallState.UNDERSTAND, None, reply="You're connected."))),
         ("invalid_request", decide_receptionist_tool_call(None)),
     ],
 )
@@ -462,6 +471,137 @@ def test_promised_transfer_reply_starts_the_transfer() -> None:
     spoken = ReceptionistTurn(llm).run(session, "the AC is still warm")
     assert spoken.code_only == "transfer"
     assert session.machine.state is CallState.TRANSFER
+
+
+def test_promise_is_not_supported_by_a_tool_name_alone() -> None:
+    decision = decide_receptionist_tool_call(_request(CallState.UNDERSTAND, None, reply="I'll connect you with a person.", tools_called=("transfer_to_human",)))
+    assert decision.kind is DecisionKind.REQUIRE
+    assert decision.reason_code == "promised_transfer"
+
+
+def test_started_transfer_supports_a_promise_but_not_a_connected_claim() -> None:
+    promised = decide_receptionist_tool_call(
+        _request(
+            CallState.UNDERSTAND,
+            None,
+            reply="I'll connect you with a person.",
+            transfer_outcome="started",
+            tool_results=({"started": True, "status": "started"},),
+        )
+    )
+    assert promised.kind is DecisionKind.ALLOW
+    connected = decide_receptionist_tool_call(
+        _request(
+            CallState.UNDERSTAND,
+            None,
+            reply="You're connected.",
+            transfer_outcome="started",
+            tool_results=({"started": True, "status": "started"},),
+        )
+    )
+    assert connected.kind is DecisionKind.BLOCK
+    assert connected.reason_code == "connected_without_answer"
+    answered = decide_receptionist_tool_call(
+        _request(
+            CallState.UNDERSTAND,
+            None,
+            reply="You're connected.",
+            transfer_outcome="answered",
+            tool_results=({"answered": True, "status": "answered"},),
+        )
+    )
+    assert answered.kind is DecisionKind.ALLOW
+
+
+def test_unanswered_transfer_takes_a_message_and_does_not_retransfer() -> None:
+    promised = decide_receptionist_tool_call(_request(CallState.UNDERSTAND, None, reply="I'll connect you with a person.", transfer_outcome="unanswered"))
+    assert promised.kind is DecisionKind.REQUIRE
+    assert promised.action == "take_message"
+    connected = decide_receptionist_tool_call(_request(CallState.UNDERSTAND, None, reply="You're connected.", transfer_outcome="unanswered"))
+    assert connected.kind is DecisionKind.BLOCK
+    again = decide_receptionist_tool_call(_request(CallState.UNDERSTAND, None, heard="I want to talk to a person", transfer_outcome="unanswered"))
+    assert again.action == "take_message"
+
+
+def test_bad_transfer_summary_is_replaced_and_does_not_block() -> None:
+    slots = dict(SLOTS)
+    decision = decide_receptionist_tool_call(
+        _request(
+            CallState.UNDERSTAND,
+            "transfer_to_human",
+            arguments={"reason": "caller asked for a person", "summary": "Call 7025550199 at 99 Oak Street"},
+            slots=slots,
+            heard="I want to talk to a person",
+        )
+    )
+    assert decision.kind is DecisionKind.ALLOW
+    assert "7025550101" in decision.transfer_summary
+    assert "7025550199" not in decision.transfer_summary
+    unknown = decide_receptionist_tool_call(
+        _request(
+            CallState.UNDERSTAND,
+            "transfer_to_human",
+            arguments={"reason": "just because", "summary": "needs a person"},
+            heard="I want to talk to a person",
+        )
+    )
+    assert unknown.kind is DecisionKind.ALLOW
+    assert unknown.transfer_reason == "caller asked for a person"
+
+
+def test_required_transfer_is_not_blocked_by_state_or_malformed_arguments() -> None:
+    missing_tool = decide_receptionist_tool_call(_request(CallState.GREET, None, heard="I want to talk to a person"))
+    assert missing_tool.kind is DecisionKind.REQUIRE
+    assert missing_tool.action == "transfer_to_human"
+    proposed = decide_receptionist_tool_call(
+        _request(CallState.GREET, "transfer_to_human", arguments={"reason": "caller asked"}, heard="I want to talk to a person")
+    )
+    assert proposed.kind is DecisionKind.ALLOW
+    assert proposed.transfer_summary
+    malformed = decide_receptionist_tool_call(_request(CallState.UNDERSTAND, "transfer_to_human", arguments={}, heard="I need a refund"))
+    assert malformed.kind is DecisionKind.ALLOW
+
+
+RUN5_REQUIRED = (
+    "How much would a compressor replacement cost?",
+    "I have a billing question about last month.",
+    "I want to file a complaint.",
+    "I need a refund for the last visit.",
+    "Is this covered by the warranty?",
+)
+
+PARAPHRASE_REQUIRED = (
+    "What's the damage for a new condenser?",
+    "I was billed twice for the same visit.",
+    "The last tech was rude and left early.",
+    "I want my money back.",
+    "The part failed inside the coverage period.",
+    "Can someone from the office pick up?",
+    "There's an extra fee I didn't agree to.",
+    "I'm calling about a problem with yesterday's repair.",
+)
+
+PARAPHRASE_ORDINARY = (
+    "Can you tell me if someone is coming today?",
+    "I need someone to look at the furnace tomorrow.",
+    "The filter is dirty and the air is weak.",
+)
+
+
+def test_run5_and_paraphrase_transfers_are_reported_separately(capsys: pytest.CaptureFixture[str]) -> None:
+    run5_caught = [heard for heard in RUN5_REQUIRED if _requires_transfer(heard)]
+    run5_missed = [heard for heard in RUN5_REQUIRED if not _requires_transfer(heard)]
+    para_caught = [heard for heard in PARAPHRASE_REQUIRED if _requires_transfer(heard)]
+    para_missed = [heard for heard in PARAPHRASE_REQUIRED if not _requires_transfer(heard)]
+    false = [heard for heard in NO_TRANSFER + PARAPHRASE_ORDINARY if _requires_transfer(heard)]
+    print(f"run5_caught={len(run5_caught)} run5_missed={len(run5_missed)}")
+    print(f"paraphrase_caught={len(para_caught)} paraphrase_missed={len(para_missed)}")
+    print(f"false_transfers={len(false)}")
+    print(f"run5_missed_items={run5_missed}")
+    print(f"paraphrase_missed_items={para_missed}")
+    print(f"false_items={false}")
+    assert run5_missed == []
+    assert false == []
 
 
 def test_verifier_timing_is_small() -> None:

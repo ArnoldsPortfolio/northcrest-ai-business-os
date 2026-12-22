@@ -16,7 +16,8 @@ The owner approved deterministic code for this check, not a second model.
 - A valid `transfer_to_human` is never blocked. Must-do cases still follow the shared transfer rules: either the model or the code can start the transfer.
 - `book_appointment` needs a `slot_id` that was offered on this call, collected caller details that match the arguments, and an explicit confirmation. A mixed refusal and yes is not a confirmation. A second booking call on the same turn is blocked.
 - If the model calls nothing on a must-do turn, the verifier requires `transfer_to_human`. Shared transfer phrases now include a request for somebody, a manager, a charge on a bill, a complaint, and a guarantee.
-- If the reply promises a transfer with no matching tool, the verifier requires `transfer_to_human`. Other unsupported booking or saved-detail claims block the reply. A question is not a promise.
+- If the reply promises a transfer with no matching tool, the verifier requires `transfer_to_human`. A promise is supported only by a transfer that started. A claim that the caller is connected needs an answered result. An unanswered transfer takes a message and does not start another transfer.
+- A required transfer is not blocked because the state omits `transfer_to_human` or the model arguments are malformed. A bad reason or summary is replaced with the code-built one.
 - On a recoverable block, code asks for the missing detail and does not make an extra model call. After one blocked follow-up turn, or after the existing two tool failures, code transfers.
 - `ClaimGuard` still blocks an invented price, arrival, booking, or service-area claim. It now also blocks a saved-detail or transfer claim that no tool result supports.
 - The session logs only the reason code. Booking stays off by default. Live Gather calls stay unchanged.

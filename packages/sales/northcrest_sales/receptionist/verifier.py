@@ -32,6 +32,35 @@ _PROMISED_SAVE = re.compile(
     r"you(?:'re| are) booked|appointment is (?:booked|confirmed|set))\b",
     re.I,
 )
+_CONNECTED_CLAIM = re.compile(
+    r"\b(you(?:'re| are) connected|i(?:'ve| have) connected you|the transfer went through|"
+    r"you(?:'re| are) through to|i(?:'ve| have) transferred you)\b",
+    re.I,
+)
+_PHONE = re.compile(r"\b\d{10,11}\b")
+_ADDRESS = re.compile(r"\b\d{1,5}\s+[A-Za-z]+(?:\s+[A-Za-z]+)?\s+(?:Street|St|Avenue|Ave|Road|Rd|Drive|Dr)\b", re.I)
+
+RECOGNIZED_TRANSFER_REASONS = (
+    "caller asked",
+    "caller asked for a person",
+    "caller is upset",
+    "two failed attempts to understand",
+    "repeated tool failures",
+    "must_do_transfer",
+    "promised_transfer",
+    "model asked",
+    "warranty",
+    "billing",
+    "refund",
+    "complaint",
+    "price quote",
+    "job status",
+    "diagnos",
+    "needs a person",
+    "emergency",
+    "out of scope",
+    "manager",
+)
 
 _SLOT_FOR_ARG = {
     "book_appointment": {
@@ -82,6 +111,8 @@ OPERATOR_MESSAGES: dict[str, str] = {
     "unsupported_claim": "The reply claimed a booking or saved detail that no tool result supports.",
     "contradictory_confirmation": "The caller both refused and accepted, so one clear confirmation is required.",
     "second_booking_same_turn": "A booking was already requested on this turn, so a second booking is blocked.",
+    "transfer_unanswered": "The transfer was not answered, so the next action is a message.",
+    "connected_without_answer": "The reply claimed the caller was connected without an answered transfer.",
 }
 
 
@@ -119,6 +150,7 @@ class VerifierRequest:
     reply_text: str = ""
     tool_results: tuple[Mapping[str, object], ...] = ()
     tools_called: tuple[str, ...] = ()
+    transfer_outcome: str = ""
 
 
 @dataclass(frozen=True)
@@ -130,6 +162,8 @@ class VerifierDecision:
     message: str = ""
     action: str = ""
     speak: str = ""
+    transfer_reason: str = ""
+    transfer_summary: str = ""
 
     @property
     def allowed(self) -> bool:
@@ -228,6 +262,7 @@ def _normalized_request(request: VerifierRequest) -> VerifierRequest:
         reply_text=str(request.reply_text or ""),
         tool_results=request.tool_results if isinstance(request.tool_results, tuple) else (),
         tools_called=request.tools_called if isinstance(request.tools_called, tuple) else (),
+        transfer_outcome=str(request.transfer_outcome or "").strip().lower(),
     )
 
 
@@ -248,7 +283,7 @@ def _decide_proposed_tool(request: VerifierRequest) -> VerifierDecision:
     if call.name == "transfer_to_human":
         return _decide_transfer(request)
     if _must_do_transfer(request):
-        return _require("transfer_to_human", "must_do_transfer", "I'll connect you with someone who can help.")
+        return _required_transfer(request, "must_do_transfer")
     if call.name == "book_appointment" and "book_appointment" in request.tools_called:
         return _block("second_booking_same_turn")
     failed = _first_failed_check(request)
@@ -284,7 +319,7 @@ def _decide_without_tool(request: VerifierRequest) -> VerifierDecision:
         Block an unsupported booking or saved-detail claim. Otherwise allow.
     """
     if _must_do_transfer(request):
-        return _require("transfer_to_human", "must_do_transfer", "I'll connect you with someone who can help.")
+        return _required_transfer(request, "must_do_transfer")
     promised = _check_reply_promises(request)
     if promised is not None:
         return promised
@@ -292,24 +327,31 @@ def _decide_without_tool(request: VerifierRequest) -> VerifierDecision:
 
 
 def _decide_transfer(request: VerifierRequest) -> VerifierDecision:
-    """Allow a valid transfer. Never block one that the state and schema accept.
+    """Allow a transfer the caller needs. Repair a bad reason or summary.
 
     Args:
         request: The normalized request whose tool call is transfer_to_human.
 
     Returns:
-        Allow when the transfer is valid. Otherwise block with the matching reason.
+        Allow with a verified reason and summary. A required transfer is not
+        blocked because the state omits the tool or the model arguments are malformed.
+        An unanswered transfer requires a message instead of another transfer.
     """
+    if request.transfer_outcome == "unanswered":
+        return _require_message(request)
+    required = _must_do_transfer(request)
     call = request.tool_call
     if call is None:
         return _block("invalid_request")
     permission = ToolPermission().check(request.state, call.name)
-    if not permission.allowed:
-        return _block("tool_not_allowed_in_state")
     arguments_ok = ArgumentGuard().check(call.name, dict(call.arguments))
-    if not arguments_ok.allowed:
-        return _block(_argument_reason_code(arguments_ok.reason))
-    return _allow("valid_transfer")
+    if not required and not permission.allowed:
+        return _block("tool_not_allowed_in_state")
+    if not required and not arguments_ok.allowed and "tenant" in arguments_ok.reason:
+        return _block("tenant_from_model")
+    reason, summary = _verified_transfer_fields(request)
+    decision = _allow("valid_transfer")
+    return replace(decision, transfer_reason=reason, transfer_summary=summary)
 
 
 def _precheck_tool(request: VerifierRequest) -> VerifierDecision | None:
@@ -400,7 +442,7 @@ def _after_failed_check(request: VerifierRequest, decision: VerifierDecision) ->
         Require transfer when the failure bound is reached. Otherwise the original decision.
     """
     if request.tool_failures + 1 >= MAX_TOOL_FAILURES or request.block_turns >= MAX_BLOCK_TURNS:
-        return _require("transfer_to_human", "repeated_failures", "I'll connect you with someone who can help.")
+        return _required_transfer(request, "repeated_failures")
     return decision
 
 
@@ -418,8 +460,18 @@ def _check_reply_promises(request: VerifierRequest) -> VerifierDecision | None:
     reply = request.reply_text.strip()
     if not reply:
         return None
-    if _promised_transfer(reply) and not _transfer_supported(request):
-        return _require("transfer_to_human", "promised_transfer", "I'll connect you with someone who can help.")
+    if _connected_claim(reply) and not _transfer_answered(request):
+        return VerifierDecision(
+            DecisionKind.BLOCK,
+            "connected_without_answer",
+            _operator_message("connected_without_answer"),
+            "",
+            "I have not connected you yet. I can transfer you if you want a person.",
+        )
+    if _promised_transfer(reply) and not _transfer_started(request):
+        if request.transfer_outcome == "unanswered":
+            return _require_message(request)
+        return _required_transfer(request, "promised_transfer")
     if _promised_save(reply) and not _save_supported(request):
         return VerifierDecision(
             DecisionKind.BLOCK,
@@ -465,20 +517,179 @@ def _promised_save(reply: str) -> bool:
     return False
 
 
-def _transfer_supported(request: VerifierRequest) -> bool:
-    """Return whether a transfer tool call or result supports the reply.
+def _transfer_started(request: VerifierRequest) -> bool:
+    """Return whether a transfer was started and did not fail.
 
     Args:
         request: The normalized request.
 
     Returns:
-        True when transfer_to_human was called or a result shows the transfer.
+        True when a transfer started and the outcome is not unanswered.
+        A mere tool name with no started result is not enough after a failure.
     """
-    if request.tool_call is not None and request.tool_call.name == "transfer_to_human":
+    if request.transfer_outcome == "unanswered":
+        return False
+    if request.transfer_outcome in {"started", "answered"}:
         return True
-    if "transfer_to_human" in request.tools_called:
+    return any(row.get("status") in {"started", "answered"} or row.get("answered") is True for row in request.tool_results)
+
+
+def _transfer_answered(request: VerifierRequest) -> bool:
+    """Return whether a transfer result shows the caller was connected.
+
+    Args:
+        request: The normalized request.
+
+    Returns:
+        True only when a result has answered true. A started transfer is not enough.
+    """
+    if request.transfer_outcome == "answered":
         return True
-    return any(bool(row.get("answered") is True or row.get("status") == "answered") for row in request.tool_results)
+    return any(row.get("answered") is True for row in request.tool_results)
+
+
+def _connected_claim(reply: str) -> bool:
+    """Return whether the reply claims the caller is already connected.
+
+    Args:
+        reply: The model reply text.
+
+    Returns:
+        True when a non-question sentence claims a completed transfer.
+    """
+    for sentence in _reply_sentences(reply):
+        if sentence.endswith("?"):
+            continue
+        if _CONNECTED_CLAIM.search(sentence):
+            return True
+    return False
+
+
+def _required_transfer(request: VerifierRequest, reason_code: str) -> VerifierDecision:
+    """Require a transfer, or a message if the last transfer was unanswered.
+
+    Args:
+        request: The normalized request.
+        reason_code: The stable reason the transfer is required.
+
+    Returns:
+        Require transfer_to_human with a code-built reason and summary, or
+        take_message after an unanswered transfer.
+    """
+    if request.transfer_outcome == "unanswered":
+        return _require_message(request)
+    reason, summary = _verified_transfer_fields(request)
+    decision = _require("transfer_to_human", reason_code, "I'll connect you with someone who can help.")
+    return replace(decision, transfer_reason=reason, transfer_summary=summary)
+
+
+def _require_message(request: VerifierRequest) -> VerifierDecision:
+    """Require a callback message after an unanswered transfer.
+
+    Args:
+        request: The normalized request.
+
+    Returns:
+        Require take_message. This path does not start another transfer.
+    """
+    reason, summary = _verified_transfer_fields(request)
+    decision = _require("take_message", "transfer_unanswered", "Nobody is free to take the call. I can take a message.")
+    return replace(decision, transfer_reason=reason, transfer_summary=summary)
+
+
+def _verified_transfer_fields(request: VerifierRequest) -> tuple[str, str]:
+    """Return a recognized reason and a summary that matches collected slots.
+
+    Args:
+        request: The normalized request, including any model transfer arguments.
+
+    Returns:
+        A reason and summary safe to hand to transfer execution. A bad model
+        summary is replaced with the code-built summary.
+    """
+    call = request.tool_call
+    proposed_reason = ""
+    proposed_summary = ""
+    if call is not None:
+        proposed_reason = str(call.arguments.get("reason") or "").strip()
+        proposed_summary = str(call.arguments.get("summary") or "").strip()
+    reason = proposed_reason if _reason_recognized(proposed_reason) else _code_transfer_reason(request)
+    summary = proposed_summary if proposed_summary and not _summary_contradicts(proposed_summary, request.slots) else _code_summary(request, reason)
+    return reason, summary
+
+
+def _reason_recognized(reason: str) -> bool:
+    """Return whether a transfer reason is one the rules recognize.
+
+    Args:
+        reason: The model or code reason text.
+
+    Returns:
+        True when the reason matches a recognized transfer reason.
+    """
+    low = reason.casefold()
+    if not low:
+        return False
+    return any(token in low for token in RECOGNIZED_TRANSFER_REASONS)
+
+
+def _code_transfer_reason(request: VerifierRequest) -> str:
+    """Build the transfer reason from the caller text and shared rules.
+
+    Args:
+        request: The normalized request.
+
+    Returns:
+        A recognized reason string with no extra caller detail.
+    """
+    heard = request.heard_text.strip()
+    if heard and EmergencyGate().triggered(heard):
+        return "emergency"
+    control = TransferControl(_NullTransfer(), published_fee=request.published_fee)
+    found = control.code_wants_transfer(heard) if heard else ""
+    return found or "caller asked for a person"
+
+
+def _code_summary(request: VerifierRequest, reason: str) -> str:
+    """Build a transfer summary from collected slots.
+
+    Args:
+        request: The normalized request.
+        reason: The verified transfer reason.
+
+    Returns:
+        A short summary. Empty slots are omitted.
+    """
+    parts = [reason] if reason else []
+    for name in ("caller_name", "callback_phone", "street_address", "problem_summary"):
+        value = str(request.slots.get(name) or "").strip()
+        if value:
+            parts.append(value)
+    return "; ".join(parts) or "Caller asked for a person."
+
+
+def _summary_contradicts(summary: str, slots: Mapping[str, str]) -> bool:
+    """Return whether a model summary contradicts collected slots.
+
+    Args:
+        summary: The model-proposed summary.
+        slots: Details collected from the caller.
+
+    Returns:
+        True when the summary contains a different phone number or street address.
+    """
+    collected_phone = _digits_only(str(slots.get("callback_phone") or ""))
+    found_phones = [_digits_only(match.group(0)) for match in _PHONE.finditer(summary.replace("-", "").replace(" ", ""))]
+    if collected_phone and any(phone and phone != collected_phone for phone in found_phones):
+        return True
+    collected_address = _folded_text(str(slots.get("street_address") or ""))
+    found_address = _ADDRESS.search(summary)
+    if collected_address and found_address and _folded_text(found_address.group(0)) != collected_address:
+        return True
+    collected_name = _folded_text(str(slots.get("caller_name") or ""))
+    if collected_name and "name is" in summary.casefold() and collected_name not in _folded_text(summary):
+        return True
+    return False
 
 
 def _save_supported(request: VerifierRequest) -> bool:

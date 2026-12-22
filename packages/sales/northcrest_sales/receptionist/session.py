@@ -87,6 +87,7 @@ class CallSession:
         self.offered_slot_ids: tuple[str, ...] = ()
         self.verifier_blocks = 0
         self.tools_called_this_turn: tuple[str, ...] = ()
+        self.transfer_outcome = ""
         self.transfer_summary = ""
         self.urgent_callback = False
         self._emergency = EmergencyGate()
@@ -216,6 +217,8 @@ class CallSession:
             published_fee=request.published_fee,
             reply_text=reply_text,
             tool_results=results,
+            tools_called=self.tools_called_this_turn,
+            transfer_outcome=self.transfer_outcome,
         )
         decision = decide_receptionist_tool_call(request)
         if not decision.allowed:
@@ -247,8 +250,12 @@ class CallSession:
                 str(args.get("callback_number") or ""),
             )
         if name == "transfer_to_human":
-            plan = self.begin_transfer(str(args.get("reason") or "model asked"), str(args.get("summary") or self.human_summary()))
-            return {"ok": True, "answered": plan.answered, "status": "answered" if plan.answered else "unanswered", "summary": plan.summary}
+            reason = str(args.get("reason") or "model asked")
+            summary = str(args.get("summary") or self.human_summary())
+            plan = self.begin_transfer(reason, summary)
+            status = "answered" if plan.answered else "unanswered"
+            self.transfer_outcome = status
+            return {"ok": True, "answered": plan.answered, "status": status, "summary": plan.summary, "started": True}
         return {"ok": False, "status": "unknown", "found": False}
 
     def begin_transfer(self, reason: str, summary: str):
@@ -257,6 +264,7 @@ class CallSession:
         plan = self.transfer.start(reason, summary or self.human_summary(reason), callback)
         self.transfer_summary = plan.summary
         self.urgent_callback = plan.urgent_callback
+        self.transfer_outcome = "answered" if plan.answered else "unanswered"
         if not plan.answered:
             self.machine.apply(CallEvent.TRANSFER_FAILED)
         return plan
@@ -352,6 +360,7 @@ class CallSession:
             published_fee=self.published_fee,
             tool_call=call,
             tools_called=self.tools_called_this_turn,
+            transfer_outcome=self.transfer_outcome,
         )
 
     def _advance(
