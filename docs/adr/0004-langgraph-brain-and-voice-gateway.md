@@ -1,7 +1,7 @@
 # ADR 0004: LangGraph is the brain, the OpenAI Agents SDK speaks
 
 Date: 2026-12-12
-Status: Proposed — waiting for Arnold's design review
+Status: Proposed — waiting for Arnold's design review. The live SignalWire receptionist does not follow the TypeScript gateway in this ADR. That path is [ADR 0037](0037-streaming-voice-receptionist.md): the media stream runs inside the API, with four caller tools and no Personal Assistant access.
 
 ## Context
 

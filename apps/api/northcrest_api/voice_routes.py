@@ -1,7 +1,7 @@
 """Phone receptionist HTTP. Staff routes use the session cookie. SignalWire's calls are public and must carry SignalWire's signature."""
 
 import psycopg
-from fastapi import APIRouter, Body, HTTPException, Request, Response
+from fastapi import APIRouter, Body, HTTPException, Request, Response, WebSocket
 from northcrest_adapters.signalwire_sms import SignalWireSms
 from northcrest_db.intake_store import IntakeStore, resolve_sms_number
 from northcrest_db.session import tenant_connection
@@ -26,6 +26,12 @@ def _service(conn) -> VoiceService:
 
 def _xml(body: str) -> Response:
     return Response(content=body, media_type="application/xml")
+
+
+def build_stream_provider():
+    from northcrest_sales.streaming.openai_realtime import OpenAIRealtimeVoiceProvider
+
+    return OpenAIRealtimeVoiceProvider()
 
 
 def _staff(request: Request, action) -> dict:
@@ -82,6 +88,14 @@ async def voice_turn(request: Request) -> Response:
 @router.post("/v1/webhooks/signalwire/voice/dial")
 async def voice_dial(request: Request) -> Response:
     return await _call(request, "/v1/webhooks/signalwire/voice/dial", lambda svc, p: svc.dial_result(p.get("CallSid", ""), p.get("DialCallStatus", "")))
+
+
+@router.websocket("/v1/webhooks/signalwire/voice/stream")
+async def voice_stream(websocket: WebSocket) -> None:
+    await websocket.accept()
+    from northcrest_api.voice_stream_wiring import serve_voice_stream
+
+    await serve_voice_stream(websocket)
 
 
 @router.post("/v1/webhooks/signalwire/voice/status")

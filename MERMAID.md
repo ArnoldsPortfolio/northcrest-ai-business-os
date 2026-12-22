@@ -698,6 +698,30 @@ flowchart TD
 
 Confirmed by `tests/test_observability.py` and `apps/admin-web/features/observability/observability.test.ts`. A company owner receives 403. With no `RAILWAY_API_TOKEN`, railway status is `not_configured`.
 
+## Runtime: streaming phone receptionist
+
+```mermaid
+flowchart TD
+  sw["SignalWire Voice POST /v1/webhooks/signalwire/voice"] --> routes["apps/api/northcrest_api/voice_routes.py"]
+  routes --> svc["packages/sales/northcrest_sales/voice.py VoiceService.answer"]
+  svc --> gate["packages/sales/northcrest_sales/streaming/gate.py"]
+  gate -->|flag off or setup fails| gather["Gather TwiML voice/turn"]
+  gate -->|VOICE_STREAMING_ENABLED and key and URL| connect["Connect Stream plus HMAC token"]
+  sock["WebSocket /v1/webhooks/signalwire/voice/stream"] --> bridge["packages/sales/northcrest_sales/streaming/bridge.py"]
+  bridge --> token["packages/sales/northcrest_sales/streaming/token.py"]
+  token -->|invalid or expired| close["close 1008"]
+  bridge --> provider["packages/sales/northcrest_sales/streaming/openai_realtime.py"]
+  provider --> openai["OpenAI Realtime audio/pcmu"]
+  bridge --> tools["packages/sales/northcrest_sales/streaming/tools.py"]
+  tools --> slots["packages/sales/northcrest_sales/streaming/slots.py"]
+  tools --> book["packages/db/northcrest_db/voice_booking.py"]
+  tools --> intake["packages/sales/northcrest_sales/intake_service.py"]
+  tools --> calls["packages/adapters/northcrest_adapters/signalwire_calls.py"]
+  bridge --> logs["packages/db/northcrest_db/voice_store.py call_logs"]
+```
+
+Confirmed by `tests/test_voice_stream.py` and `tests/test_voice.py`. The company id is the signed token. The four tools are check_slots, book_appointment, capture_lead, and transfer_call. The Personal Assistant is not imported. A failed upstream asks SignalWire for the Gather script when call credentials exist.
+
 ## Maintenance
 
 When a route, table, or agent container is added, update this file and `docs/architecture/ARCHITECTURE.md` in the same change. Do not invent a path that has no file.

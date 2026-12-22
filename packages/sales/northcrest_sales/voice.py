@@ -5,12 +5,16 @@ for the number that called, and offers a live person when the office is open and
 sends the call straight to the transfer number at any hour.
 """
 
+import logging
 import re
 from datetime import datetime, time, timezone
 from xml.sax.saxutils import escape
 from zoneinfo import ZoneInfo
 
 from northcrest_sales.errors import SalesForbidden, SalesRejected
+from northcrest_sales.streaming.gate import connect_response
+
+logger = logging.getLogger(__name__)
 
 BASE = "/v1/webhooks/signalwire/voice"
 VOICE = "Polly.Joanna"
@@ -29,6 +33,19 @@ def _response(*parts: str) -> str:
 
 def _gather(prompt: str, action: str = f"{BASE}/turn") -> str:
     return f'<Gather input="speech" action="{action}" method="POST" speechTimeout="auto" timeout="6" language="en-US">{_say(prompt)}</Gather>'
+
+
+def continue_with_gather(prompt: str) -> str:
+    """The scripted receptionist, used when the live stream cannot start."""
+    return _response(_gather(prompt), f'<Redirect method="POST">{BASE}/turn</Redirect>')
+
+
+def _streamed_answer(sid: str, tenant_id: str, caller: str, dialed: str, after_hours: bool) -> str:
+    try:
+        return connect_response(sid, tenant_id, caller, dialed, after_hours)
+    except Exception:  # noqa: BLE001 — a setup bug must fall back to the script, not drop the call
+        logger.exception("voice stream setup failed")
+        return ""
 
 
 def is_open(now: datetime, zone: str, settings: dict) -> bool:
@@ -109,7 +126,11 @@ class VoiceService:
         if not settings["enabled"]:
             return _response(_say(f"Thanks for calling {tenant['name']}. We cannot take calls on this line right now. Try again later."), "<Hangup/>")
         open_now = is_open(self._now(), tenant["timezone"], settings)
-        self._store.open_call(sid, clean_number(caller), clean_number(to), not open_now)
+        caller_number, dialed = clean_number(caller), clean_number(to)
+        self._store.open_call(sid, caller_number, dialed, not open_now)
+        streamed = _streamed_answer(sid, str(tenant.get("id") or ""), caller_number, dialed, not open_now)
+        if streamed:
+            return streamed
         if open_now:
             hello = settings["greeting"] or (
                 f"Thanks for calling {tenant['name']}. This is the automated receptionist. "

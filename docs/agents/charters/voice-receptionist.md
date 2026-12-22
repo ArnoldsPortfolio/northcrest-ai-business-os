@@ -1,6 +1,18 @@
 # Charter: Voice receptionist
 
-The voice receptionist is the chat supervisor in the voice gateway. It is the only agent that speaks on a live call. It is thin on purpose.
+The voice receptionist is the only agent that speaks on a live call. It is thin on purpose.
+
+## Live SignalWire call
+
+This is the path that answers the company's number. It runs inside the API. See ADR 0037.
+
+- The company id comes from the HMAC stream token. That token is issued only after SignalWire's signature matches the dialed number.
+- The session may call only `check_slots`, `book_appointment`, `capture_lead`, and `transfer_call`.
+- It does not call the Personal Assistant. It does not see revenue, invoices, payments, the customer list, the inbox, or an owner session.
+- It says it is automated. It does not quote a price. It offers only appointment times the calendar returned.
+- Barge-in stops its own audio immediately. Audio is not stored.
+
+The sections below describe the earlier TypeScript gateway design. That process is not on this call.
 
 ## Scope
 
@@ -15,7 +27,7 @@ The voice receptionist is the chat supervisor in the voice gateway. It is the on
 
 ## Out of scope
 
-- Database access of any kind.
+- Database access of any kind on the TypeScript gateway. The live call's database use is only the four tools in Live SignalWire call.
 - Pricing, scoring, or consent decisions.
 - Continuing to talk after `handoff_state` is human.
 - Holding an OpenAI API key in the browser. The browser receives a short-lived session token.

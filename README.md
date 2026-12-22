@@ -58,7 +58,8 @@ A web desk (and an iPhone shell) for the owner and office staff of a service com
 
 ### Phone receptionist
 - **Automated receptionist on SignalWire Voice** (Settings → Phone receptionist): answers the company's number, says it is automated, asks what the caller needs and their name, and saves a lead for the calling number. During open hours, saying "representative" connects a live person; a gas, smoke, or flood word connects at any hour and marks the lead URGENT. After hours it only takes a message. Two silent turns end the call politely. Calls are never recorded. A call log shows each call's outcome.
-- Fixed script, not a language model, so it cannot promise prices or invent answers.
+- With `VOICE_STREAMING_ENABLED=1` plus `OPENAI_API_KEY` and `PUBLIC_BASE_URL`, the same number uses a full-duplex media stream on the API. The caller can interrupt, book a real open slot, leave a message, or be transferred. The stream can only check slots, book, save a lead, or transfer. It cannot see prices, invoices, or the owner's desk. If the stream is off or cannot start, the call stays on the script above.
+- The scripted receptionist is not a language model, so it cannot promise prices or invent answers. The stream is told the same limit.
 
 ### Operations
 - **Dispatch calendar**: day, week, month. Technician jobs from scheduled visits, owner and dispatcher meetings and quarterly goals, per-company tab order and default tab.
@@ -124,7 +125,7 @@ A web desk (and an iPhone shell) for the owner and office staff of a service com
 
 **Security**: hashed passwords, httpOnly session cookies (`Secure` in production or on HTTPS), login, password-reset, signup, and desk feedback rate limits (login also caps failures per email when the client IP rotates), a forgot-password flow that does not reveal whether the email exists, staff desk proxy allows only `/health` and `/v1/*` under `/api/backend`, public `/v1/f`, `/v1/pay`, `/v1/unsubscribe`, `/v1/webhooks`, `/v1/sms-policy`, mail OAuth callback paths (`/v1/mail/gmail/callback`, `/v1/mail/outlook/callback`), connector OAuth callback paths (`/v1/connections/hubspot/callback`, `/v1/connections/salesforce/callback`, `/v1/connections/jobber/callback`, `/v1/connections/quickbooks/callback`), and `/v1/bank-feed/callback` are forwarded to the API with signature headers kept, secrets only in environment variables, connector tokens encrypted at rest, OAuth state HMAC-signed with a 10-minute life.
 
-**Tests (last full run)**: 976 pytest, 456 Vitest. CI runs image build, Vitest, and pytest with Postgres.
+**Tests (last full run)**: 987 pytest, 456 Vitest. CI runs image build, Vitest, and pytest with Postgres.
 
 ## Environment variables
 
