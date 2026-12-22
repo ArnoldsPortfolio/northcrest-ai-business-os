@@ -18,6 +18,7 @@ from northcrest_sales.receptionist.reported import (
 )
 from northcrest_sales.receptionist.session import CallSession
 from northcrest_sales.receptionist.stream import SentenceStream
+from northcrest_sales.receptionist.transfer import CALLBACK_LINE, EMERGENCY_FOLLOW_UP_LINE, FOLLOW_UP_LINE, HOLD_LINE
 from northcrest_sales.receptionist.verifier import DecisionKind, VerifierDecision
 
 MAX_MODEL_CALLS = 2
@@ -69,9 +70,19 @@ class ReceptionistTurn:
         # from the caller utterance. Unknown stays unknown. The model does not set these.
         decision = session.hear(caller_text)
         if decision.emergency:
-            return SpokenTurn(text=decision.speak, raw_text=decision.speak, code_only="emergency")
+            return SpokenTurn(
+                text=decision.speak,
+                raw_text=decision.speak,
+                code_only="emergency",
+                tool_result=_plan_result(session),
+            )
         if decision.transfer:
-            return SpokenTurn(text=decision.speak, raw_text=decision.speak, code_only="transfer")
+            return SpokenTurn(
+                text=decision.speak,
+                raw_text=decision.speak,
+                code_only="transfer",
+                tool_result=_plan_result(session),
+            )
         if decision.facts:
             return SpokenTurn(text=decision.speak, raw_text=decision.speak, code_only="facts")
         needed = session.verify_no_tool(caller_text)
@@ -131,7 +142,7 @@ class ReceptionistTurn:
             return spoken_transfer
         if session.transfer.tool_failures >= 2:
             plan = session.begin_transfer("repeated tool failures", session.human_summary())
-            return SpokenTurn(text=plan.speak, raw_text=plan.speak, code_only="transfer", tool_result=result)
+            return SpokenTurn(text=plan.speak, raw_text=plan.speak, code_only="transfer", tool_result=plan.tool_result())
         follow = self._request(session, caller_text, history, (result,), (call,))
         spoken = self._stream(follow, started)
         spoken.tool_name = first.tool_name
@@ -275,11 +286,11 @@ def _blocked_turn(
     result = {"id": call.id, "name": first.tool_name, "ok": False, "reason": decision.reason_code}
     if decision.kind is DecisionKind.REQUIRE and decision.action == "transfer_to_human":
         started = _start_required_transfer(session, decision)
-        started.tool_result = result
+        started.tool_result = {**result, **started.tool_result}
         return started
     if decision.kind is DecisionKind.REQUIRE and decision.action == "take_message":
         taken = _take_required_message(session, decision)
-        taken.tool_result = result
+        taken.tool_result = {**result, **taken.tool_result}
         return taken
     if decision.kind is DecisionKind.REQUIRE:
         return SpokenTurn(
@@ -376,7 +387,7 @@ def _start_required_transfer(session: CallSession, decision: VerifierDecision) -
     reason = decision.transfer_reason or decision.reason_code
     summary = decision.transfer_summary or session.human_summary(reason)
     plan = session.begin_transfer(reason, summary)
-    return SpokenTurn(text=plan.speak, raw_text=plan.speak, code_only="transfer")
+    return SpokenTurn(text=plan.speak, raw_text=plan.speak, code_only="transfer", tool_result=plan.tool_result())
 
 
 def _take_required_message(session: CallSession, decision: VerifierDecision) -> SpokenTurn:
@@ -392,15 +403,48 @@ def _take_required_message(session: CallSession, decision: VerifierDecision) -> 
     reason = decision.transfer_reason or decision.reason_code
     summary = decision.transfer_summary or session.human_summary(reason)
     callback = session.slots.get("callback_phone") if session.slots.filled("callback_phone") else ""
-    session.transfer_port.take_message(reason, summary, callback)
+    plan = session.last_transfer_plan
+    if plan is not None and (plan.saved or plan.needs_follow_up):
+        speak = plan.speak or decision.speak
+        return SpokenTurn(text=speak, raw_text=speak, code_only="message", tool_result=plan.tool_result())
+    saved = session.transfer_port.take_message(reason, summary, callback)
     speak = decision.speak or "Nobody is free to take the call. I can take a message."
-    return SpokenTurn(text=speak, raw_text=speak, code_only="message")
+    if not (isinstance(saved, dict) and saved.get("saved")):
+        speak = EMERGENCY_FOLLOW_UP_LINE if session.emergency_active else FOLLOW_UP_LINE
+        session.needs_follow_up = True
+    return SpokenTurn(text=speak, raw_text=speak, code_only="message", tool_result=saved if isinstance(saved, dict) else {})
 
 
 def _transfer_speak(result: dict) -> str:
+    """Speak the hold line first, then the honest unanswered outcome.
+
+    Args:
+        result: The structured transfer tool result.
+
+    Returns:
+        The hold line when a person accepted. After a failed dial, the hold line
+        plus the saved-callback line or the follow-up line when the save failed.
+    """
     if result.get("answered"):
-        return "I'll connect you with someone who can help. Please hold."
-    return "Nobody is free to take the call. I have your message and the team will call you back."
+        return HOLD_LINE
+    if result.get("saved"):
+        return f"{HOLD_LINE} {CALLBACK_LINE}"
+    return f"{HOLD_LINE} {FOLLOW_UP_LINE}"
+
+
+def _plan_result(session: CallSession) -> dict:
+    """Return the last transfer result for this call, if any.
+
+    Args:
+        session: The current call.
+
+    Returns:
+        The structured transfer result, or an empty dict when none ran.
+    """
+    plan = session.last_transfer_plan
+    if plan is None:
+        return {}
+    return plan.tool_result()
 
 
 def _apply(

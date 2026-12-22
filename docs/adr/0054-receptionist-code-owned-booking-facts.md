@@ -1,4 +1,4 @@
-# ADR 0052: Code sets service area and booking intent on the receptionist turn
+# ADR 0054: Code sets service area and booking intent on the receptionist turn
 
 Date: 2026-12-22
 Status: Proposed — waiting for Arnold's review

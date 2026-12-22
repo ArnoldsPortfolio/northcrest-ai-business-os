@@ -4,9 +4,10 @@ from northcrest_ports.voice_cascade import LlmEvent, LlmToolCall
 from northcrest_sales.receptionist.fake_llm import FakeReceptionistLlm
 from northcrest_sales.receptionist.fakes import FakeTransfer
 from northcrest_sales.receptionist.offers import OfferGuard
-from northcrest_sales.receptionist.session import CallSession
+from northcrest_sales.receptionist.session import SAFETY_LINE, CallSession
 from northcrest_sales.receptionist.state_machine import CallState
 from northcrest_sales.receptionist.stream import SentenceStream
+from northcrest_sales.receptionist.transfer import HOLD_LINE
 from northcrest_sales.receptionist.turn import ReceptionistTurn
 
 TENANT = "tenant-desert-peak"
@@ -84,10 +85,22 @@ def test_repeated_tool_failures_force_a_transfer() -> None:
 
 
 def test_emergency_still_overrides_a_transfer_request() -> None:
-    session = CallSession(TENANT)
+    port = FakeTransfer(answered=True)
+    session = CallSession(TENANT, transfer_port=port)
     decision = session.hear("I smell gas, transfer me to a person")
+    assert decision.speak == SAFETY_LINE
+    assert HOLD_LINE not in decision.speak
+    assert decision.allowed_tools == ()
     assert decision.emergency is True
-    assert decision.state is CallState.EMERGENCY
+    assert decision.transfer is True
+    assert session.safety_announced is True
+    assert session.transfer.hold_announced is False
+    assert port.dials == 1
+    assert decision.state is CallState.TRANSFER
+    later = session.hear("please book me for tomorrow", wants_booking=True)
+    assert later.emergency is True
+    assert later.allowed_tools == ()
+    assert port.dials == 1
 
 
 def test_offer_guard_keeps_at_most_two_returned_slots() -> None:

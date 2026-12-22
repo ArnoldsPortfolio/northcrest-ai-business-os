@@ -717,12 +717,13 @@ flowchart TD
   session --> choice["packages/sales/northcrest_sales/receptionist/choice.py"]
   session --> availability["packages/sales/northcrest_sales/receptionist/availability.py"]
   session --> booking["packages/sales/northcrest_sales/receptionist/booking.py"]
+  session --> transfer["packages/sales/northcrest_sales/receptionist/transfer.py TransferControl"]
   turn["packages/sales/northcrest_sales/receptionist/turn.py ReceptionistTurn"] --> session
   turn --> verifier
   turn --> reported["packages/sales/northcrest_sales/receptionist/reported.py"]
 ```
 
-`CallSession` takes the tenant id from the verified call. `area.py` checks that tenant's ZIP list. `intent.py` records a booking request from the caller utterance. `availability.py` and `booking.py` fill tool arguments from the session after a contradiction check. `reported.py` reads unspoken FACTS from the same model call and accepts a field only when the caller's quoted words are in that turn. `voice_routes.py` and `voice.py` do not import this core. Confirmed by `tests/test_receptionist_core.py`, `tests/test_receptionist_booking_path.py`, and `tests/test_receptionist_booking_facts.py`.
+`CallSession` takes the tenant id from the verified call. `area.py` checks that tenant's ZIP list. `intent.py` records a booking request from the caller utterance. `availability.py` and `booking.py` fill tool arguments from the session after a contradiction check. `reported.py` reads unspoken FACTS from the same model call and accepts a field only when the caller's quoted words are in that turn. `begin_transfer` announces the hold line, then calls the transfer port. An emergency skips the hold line, speaks the safety line first, and uses an emergency follow-up if the callback message does not save. `run_tool` refuses model-requested tools while the emergency flag is set. `voice_routes.py` and `voice.py` do not import this core. Confirmed by `tests/test_receptionist_core.py`, `tests/test_receptionist_booking_path.py`, `tests/test_receptionist_booking_facts.py`, and `tests/test_receptionist_transfer_outcome.py`.
 
 ## Library: receptionist LLM benchmark (not on the live call path)
 

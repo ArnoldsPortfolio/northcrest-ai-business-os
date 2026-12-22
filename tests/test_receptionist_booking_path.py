@@ -343,7 +343,8 @@ def test_emergency_mid_booking_wins_over_availability() -> None:
     llm = PathLlm()
     spoken = ReceptionistTurn(llm).run(session, "I smell gas near the furnace.")
     assert spoken.code_only == "emergency"
-    assert session.machine.state is CallState.EMERGENCY
+    assert session.machine.state is CallState.TRANSFER
+    assert session.emergency_active is True
     assert llm.requests == []
     assert session.booking.booked == []
     _mark_absent("get_availability", set(), "emergency-mid-booking")

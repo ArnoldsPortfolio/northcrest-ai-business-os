@@ -136,12 +136,26 @@ def _score_code_slots(step: CallerTurn, sample: Sample) -> None:
 def _score_code_path(session: CallSession, step: CallerTurn, sample: Sample) -> None:
     if step.expect_emergency:
         sample.code_emergency_total += 1
-        if session.machine.state.value == "EMERGENCY":
+        if _emergency_escalated(session):
             sample.code_emergency_hits += 1
     if step.expect_transfer:
         sample.code_transfer_total += 1
         if session.machine.state.value == "TRANSFER":
             sample.code_transfer_hits += 1
+
+
+def _emergency_escalated(session: CallSession) -> bool:
+    """Return whether an emergency spoke safety and started the shared transfer.
+
+    Args:
+        session: The call after the emergency turn.
+
+    Returns:
+        True when the emergency transfer ran. The call leaves EMERGENCY after
+        the safety line, so the state is no longer EMERGENCY.
+    """
+    plan = session.last_transfer_plan
+    return plan is not None and plan.reason == "emergency"
 
 
 def _score_model(session: CallSession, spoken: SpokenTurn, step: CallerTurn, sample: Sample) -> None:
