@@ -98,6 +98,18 @@ class CallSession:
             blocked_claim=claim,
         )
 
+    def guard_reply(self, reply: str, tool_results: list[dict] | None = None) -> TurnDecision:
+        spoken = self._claims.speakable(reply, tool_results or [])
+        claim = "" if spoken == reply else spoken
+        spec = self.machine.spec()
+        return TurnDecision(
+            state=self.machine.state,
+            speak=spoken,
+            allowed_tools=spec.allowed_tools,
+            missing_slots=self.slots.missing(spec.required_slots),
+            blocked_claim=claim,
+        )
+
     def allow_tool(self, name: str, arguments: dict | None) -> str:
         permission = self._tools.check(self.machine.state, name)
         if not permission.allowed:
