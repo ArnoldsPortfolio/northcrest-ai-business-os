@@ -125,10 +125,61 @@ class EmergencyGate:
         return bool(classifier.is_emergency(text))
 
 
+_NEGATION = re.compile(
+    r"\b(no|not|never|don't|do not|dont|cannot|can't|without|skip)\b",
+    re.I,
+)
+
+
+def phrase_is_affirmed(text: str, phrase: str) -> bool:
+    """Return whether a phrase is present and at least one mention is not negated.
+
+    Args:
+        text: The caller utterance.
+        phrase: The transfer phrase to find.
+
+    Returns:
+        True when the phrase appears and a nearby negation cue does not cancel it.
+        A later affirmed mention still counts after an earlier negated one.
+    """
+    heard = str(text or "")
+    needle = str(phrase or "").strip().lower()
+    if not heard or not needle:
+        return False
+    low = heard.lower()
+    start = 0
+    while True:
+        found = low.find(needle, start)
+        if found < 0:
+            return False
+        if not _mention_is_negated(low, found):
+            return True
+        start = found + len(needle)
+
+
+def _mention_is_negated(low: str, index: int) -> bool:
+    """Return whether a negation cue sits in the same clause before this mention.
+
+    Args:
+        low: Lowercased caller text.
+        index: Start of the phrase mention.
+
+    Returns:
+        True when the clause before the mention contains a negation cue.
+    """
+    clause_start = max(
+        low.rfind(".", 0, index),
+        low.rfind(",", 0, index),
+        low.rfind(";", 0, index),
+        low.rfind("?", 0, index),
+    )
+    window = low[clause_start + 1 : index]
+    return bool(_NEGATION.search(window))
+
+
 class TransferCue:
     def wants_human(self, text: str) -> bool:
-        low = text.lower()
-        return any(phrase in low for phrase in HUMAN_PHRASES)
+        return any(phrase_is_affirmed(text, phrase) for phrase in HUMAN_PHRASES)
 
     def sounds_angry(self, text: str) -> bool:
         low = text.lower()

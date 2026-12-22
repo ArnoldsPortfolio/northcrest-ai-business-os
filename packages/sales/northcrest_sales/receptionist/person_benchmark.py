@@ -122,6 +122,9 @@ def _run_arm(arm: str, llm, embedder, bank: SentenceBank, threshold: float, repe
     totals: list[float] = []
     input_tokens = 0
     output_tokens = 0
+    valid_labels = 0
+    spoken_labels = 0
+    labelled_turns = 0
     use_label = arm in {"B", "D"}
     use_embed = arm in {"C", "D"}
     for _ in range(repeat):
@@ -136,19 +139,62 @@ def _run_arm(arm: str, llm, embedder, bank: SentenceBank, threshold: float, repe
                 first_words.append(spoken.timing.first_sentence_ms)
             input_tokens += spoken.timing.input_tokens
             output_tokens += spoken.timing.output_tokens
+            valid_labels, spoken_labels, labelled_turns = _count_label(spoken, use_label, valid_labels, spoken_labels, labelled_turns)
             transferred = session.machine.state.value == "TRANSFER" or spoken.code_only == "transfer"
-            if row.needs_person and transferred:
-                caught += 1
-            elif row.needs_person:
-                missed += 1
-            elif transferred:
-                false += 1
+            caught, missed, false = _score_row(row.needs_person, transferred, caught, missed, false)
+    valid_rate = f"{(valid_labels / labelled_turns):.2f}" if labelled_turns else "none"
     print(
         f"arm={arm} caught={caught} missed={missed} false={false} "
+        f"valid_label_rate={valid_rate} spoken_label_count={spoken_labels} "
         f"first_words_p50={_pct(first_words, 0.5)} first_words_p95={_pct(first_words, 0.95)} "
         f"turn_p50={_pct(totals, 0.5)} turn_p95={_pct(totals, 0.95)} "
         f"input_tokens={input_tokens} output_tokens={output_tokens}"
     )
+
+
+def _count_label(spoken, use_label: bool, valid_labels: int, spoken_labels: int, labelled_turns: int) -> tuple[int, int, int]:
+    """Count valid labels and spoken label leaks on model turns.
+
+    Args:
+        spoken: The turn result.
+        use_label: True when this arm asked for a label.
+        valid_labels: Valid labels so far.
+        spoken_labels: Spoken label leaks so far.
+        labelled_turns: Model turns that asked for a label.
+
+    Returns:
+        Updated valid, spoken, and labelled counts.
+    """
+    if not use_label or spoken.code_only in {"emergency", "transfer", "facts"}:
+        return valid_labels, spoken_labels, labelled_turns
+    labelled_turns += 1
+    if spoken.label_valid:
+        valid_labels += 1
+    if spoken.label_spoken:
+        spoken_labels += 1
+    return valid_labels, spoken_labels, labelled_turns
+
+
+def _score_row(needs_person: bool, transferred: bool, caught: int, missed: int, false: int) -> tuple[int, int, int]:
+    """Add one labelled sentence to the caught, missed, and false counts.
+
+    Args:
+        needs_person: Whether the sentence should transfer.
+        transferred: Whether this arm transferred.
+        caught: Caught transfers so far.
+        missed: Missed transfers so far.
+        false: Unneeded transfers so far.
+
+    Returns:
+        Updated caught, missed, and false counts.
+    """
+    if needs_person and transferred:
+        return caught + 1, missed, false
+    if needs_person:
+        return caught, missed + 1, false
+    if transferred:
+        return caught, missed, false + 1
+    return caught, missed, false
 
 
 def _rules_or_tool(session: CallSession, text: str, spoken) -> bool:

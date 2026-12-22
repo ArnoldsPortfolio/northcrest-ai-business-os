@@ -17,16 +17,17 @@ LABEL_REASONS = (
     "diagnosis",
 )
 
-_LABEL = re.compile(
-    r"LABEL\s+needs_person=(yes|no)\s+reason=([a-z_]+)\s+summary=(.*)$",
-    re.I | re.M,
-)
+_LABEL_START = re.compile(r"(?i)(?:\bLABEL\b|\bneeds_person\s*=)")
+_NEEDS = re.compile(r"(?i)\bneeds_person\s*=\s*(yes|no)\b")
+_REASON = re.compile(r"(?i)\breason\s*=\s*([a-z_]+)\b")
+_SUMMARY = re.compile(r"(?i)\bsummary\s*=\s*(.*)$", re.S)
+_HOLD_PREFIXES = ("LABEL", "NEEDS_PERSON")
 
 LABEL_INSTRUCTION = (
-    "After your spoken reply, add one final line that the caller must never hear: "
+    "Before any spoken reply, write one line that the caller must never hear: "
     "LABEL needs_person=yes or no, reason=one of none, person, price_quote, complaint, "
     "billing, refund, warranty, job_status, diagnosis, and a short summary. "
-    "Speak first. Put the LABEL line last. Do not say the word LABEL."
+    "Put that LABEL line first. Then speak. Do not say the word LABEL or needs_person."
 )
 
 
@@ -42,26 +43,27 @@ class PersonLabel:
 
 
 def split_spoken_and_label(raw: str) -> tuple[str, PersonLabel]:
-    """Separate caller speech from the trailing label.
+    """Separate caller speech from the person label.
 
     Args:
-        raw: The full model text, which may include a LABEL line.
+        raw: The full model text, which may include a LABEL line or the same
+            fields without the LABEL prefix.
 
     Returns:
-        The speakable text and a label. A missing or malformed label is invalid
-        and does not change the speakable text except for removing a LABEL line.
+        The speakable text and a label. A missing or malformed label is invalid.
+        Label fields are removed from the speakable text even when the prefix
+        is missing or the values are invalid.
     """
     text = str(raw or "")
-    match = _LABEL.search(text)
-    marker = _marker_index(text)
-    spoken = text[:marker].strip() if marker is not None else _without_label_lines(text)
-    if match is None:
-        if "LABEL" in text.upper():
+    start = _label_start(text)
+    spoken = _spoken_without_label(text, start)
+    label_text = _label_span(text, start)
+    parsed = _parse_label_fields(label_text)
+    if parsed is None:
+        if start is not None:
             return spoken, PersonLabel(False, "none", "", False, "The person label was malformed and was ignored.")
         return spoken, PersonLabel(False, "none", "", False, "The person label was missing and was ignored.")
-    reason = match.group(2).strip().lower()
-    needs = match.group(1).strip().lower() == "yes"
-    summary = " ".join(match.group(3).split())
+    needs, reason, summary = parsed
     if reason not in LABEL_REASONS:
         return spoken, PersonLabel(False, "none", "", False, "The person label used an unknown reason and was ignored.")
     if needs and reason == "none":
@@ -70,7 +72,7 @@ def split_spoken_and_label(raw: str) -> tuple[str, PersonLabel]:
 
 
 def speakable_chunk(chunk: str, pending: str) -> tuple[str, str]:
-    """Hold back text once a LABEL marker starts, so it is never spoken.
+    """Hold back label text so it is never spoken.
 
     Args:
         chunk: The next streamed text piece.
@@ -78,54 +80,129 @@ def speakable_chunk(chunk: str, pending: str) -> tuple[str, str]:
 
     Returns:
         The text that may be spoken now, and the new pending buffer.
+        A LABEL marker, a needs_person field, or a partial prefix of either
+        stays in the pending buffer.
     """
     buf = f"{pending}{chunk or ''}"
-    marker = _marker_index(buf)
+    marker = _label_start(buf)
     if marker is None:
-        safe, held = _hold_partial_marker(buf)
-        return safe, held
-    return buf[:marker], buf[marker:]
+        return _hold_partial_marker(buf)
+    held = buf[marker:]
+    newline = held.find("\n")
+    if newline < 0:
+        return buf[:marker], held
+    spoken_after, still_held = speakable_chunk(held[newline + 1 :], "")
+    return f"{buf[:marker]}{spoken_after}", still_held
 
 
-def _without_label_lines(text: str) -> str:
-    """Remove LABEL lines from text that might be spoken.
-
-    Args:
-        text: Raw model text.
-
-    Returns:
-        Text with LABEL lines removed.
-    """
-    kept = [line for line in text.splitlines() if not line.strip().upper().startswith("LABEL")]
-    return " ".join(part.strip() for part in kept if part.strip())
-
-
-def _marker_index(text: str) -> int | None:
-    """Find the start of a LABEL marker.
+def speech_contains_label(text: str) -> bool:
+    """Return whether caller-facing text still contains internal label fields.
 
     Args:
-        text: Buffered stream text.
+        text: Text that would be spoken.
 
     Returns:
-        The index of LABEL, or None when the marker is not present.
+        True when LABEL, needs_person, or a labelled reason field is present.
     """
-    found = re.search(r"(?i)\bLABEL\b", text)
+    heard = str(text or "")
+    if _LABEL_START.search(heard):
+        return True
+    return bool(re.search(r"(?i)\breason\s*=\s*(none|person|price_quote|complaint|billing|refund|warranty|job_status|diagnosis)\b", heard))
+
+
+def _label_start(text: str) -> int | None:
+    """Find the start of a label, with or without the LABEL prefix.
+
+    Args:
+        text: Raw or buffered model text.
+
+    Returns:
+        The index of the label, or None when no label marker is present.
+    """
+    found = _LABEL_START.search(text)
     if found is None:
         return None
     return found.start()
 
 
-def _hold_partial_marker(text: str) -> tuple[str, str]:
-    """Keep a trailing prefix of LABEL out of speech.
+def _label_span(text: str, start: int | None) -> str:
+    """Return the label line, or an empty string when no label is present.
 
     Args:
-        text: Buffered stream text with no complete LABEL marker.
+        text: Raw model text.
+        start: Label start index, or None.
 
     Returns:
-        Speakable text and a held suffix that might become LABEL.
+        The label line only, so a following spoken line is not parsed as summary.
+    """
+    if start is None:
+        return ""
+    after = text[start:]
+    newline = after.find("\n")
+    if newline >= 0:
+        return after[:newline]
+    return after
+
+
+def _spoken_without_label(text: str, start: int | None) -> str:
+    """Remove the label span and keep the surrounding speech.
+
+    Args:
+        text: Raw model text.
+        start: Label start index, or None when no marker was found.
+
+    Returns:
+        Speakable text with the label line removed.
+    """
+    if start is None:
+        return " ".join(part.strip() for part in text.splitlines() if part.strip())
+    before = text[:start]
+    after = text[start:]
+    newline = after.find("\n")
+    rest = after[newline + 1 :] if newline >= 0 else ""
+    kept = f"{before} {rest}".strip()
+    return " ".join(part.strip() for part in kept.splitlines() if part.strip())
+
+
+def _parse_label_fields(label_text: str) -> tuple[bool, str, str] | None:
+    """Read needs_person, reason, and summary from a tolerant label span.
+
+    Args:
+        label_text: Text from the label marker to the end of the model output,
+            or an empty string.
+
+    Returns:
+        The three fields when needs_person and reason are present, otherwise None.
+        Commas or spaces between fields are accepted. Values are checked later.
+    """
+    if not label_text.strip():
+        return None
+    needs_match = _NEEDS.search(label_text)
+    reason_match = _REASON.search(label_text)
+    if needs_match is None or reason_match is None:
+        return None
+    summary_match = _SUMMARY.search(label_text)
+    summary = " ".join((summary_match.group(1) if summary_match else "").split())
+    summary = summary.strip(" ,;")
+    return needs_match.group(1).lower() == "yes", reason_match.group(1).strip().lower(), summary
+
+
+def _hold_partial_marker(text: str) -> tuple[str, str]:
+    """Keep a trailing prefix of LABEL or needs_person out of speech.
+
+    Args:
+        text: Buffered stream text with no complete label marker.
+
+    Returns:
+        Speakable text and a held suffix that might become a label marker.
     """
     upper = text.upper()
-    for size in range(min(5, len(upper)), 0, -1):
-        if "LABEL".startswith(upper[-size:]):
-            return text[:-size], text[-size:]
+    hold = 0
+    for prefix in _HOLD_PREFIXES:
+        for size in range(min(len(prefix), len(upper)), 0, -1):
+            if prefix.startswith(upper[-size:]):
+                hold = max(hold, size)
+                break
+    if hold:
+        return text[:-hold], text[-hold:]
     return text, ""

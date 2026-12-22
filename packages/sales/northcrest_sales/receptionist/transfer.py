@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from northcrest_sales.receptionist.guards import TransferCue
+from northcrest_sales.receptionist.guards import TransferCue, phrase_is_affirmed
 
 JUDGMENT_PHRASES = (
     "price quote",
@@ -96,6 +96,6 @@ class TransferControl:
         if any(phrase in low for phrase in ("how much", "what do you charge")) and "visit" in low:
             return ""
         for phrase in JUDGMENT_PHRASES:
-            if phrase in low:
+            if phrase_is_affirmed(text, phrase):
                 return f"needs a person for {phrase}"
         return ""
