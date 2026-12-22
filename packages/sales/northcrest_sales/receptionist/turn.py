@@ -59,6 +59,8 @@ class ReceptionistTurn:
         started = time.perf_counter()
         session.tools_called_this_turn = ()
         apply_speech(session.slots, caller_text)
+        # hear() sets in_area from this session's tenant ZIP check and wants_booking
+        # from the caller utterance. Unknown stays unknown. The model does not set these.
         decision = session.hear(caller_text)
         if decision.emergency:
             return SpokenTurn(text=decision.speak, raw_text=decision.speak, code_only="emergency")

@@ -5,7 +5,10 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 
+from northcrest_sales.receptionist.area import AreaLookup, ServiceAreaCheck, SettingsAreaLookup
+from northcrest_sales.receptionist.choice import offered_slot_id
 from northcrest_sales.receptionist.company import CompanySettings, FactDesk
+from northcrest_sales.receptionist.extract import apply_speech
 from northcrest_sales.receptionist.fakes import FakeAvailability, FakeBooking, FakeTransfer
 from northcrest_sales.receptionist.guards import (
     ClaimGuard,
@@ -13,10 +16,11 @@ from northcrest_sales.receptionist.guards import (
     EmergencyGate,
     NeverEmergency,
 )
+from northcrest_sales.receptionist.intent import booking_intent
 from northcrest_sales.receptionist.offers import OfferGuard
 from northcrest_sales.receptionist.slots import CallerSlots, SpeechFormatter
 from northcrest_sales.receptionist.state_machine import CallEvent, CallState, CallStateMachine
-from northcrest_sales.receptionist.tools import tools_for
+from northcrest_sales.receptionist.tools import BOOKING_TOOLS, tools_for
 from northcrest_sales.receptionist.transfer import TransferControl
 from northcrest_sales.receptionist.verifier import (
     ProposedToolCall,
@@ -27,6 +31,8 @@ from northcrest_sales.receptionist.verifier import (
 )
 
 _LOG = logging.getLogger("northcrest.receptionist.verifier")
+_AREA_LOG = logging.getLogger("northcrest.receptionist.area")
+_INTENT_LOG = logging.getLogger("northcrest.receptionist.intent")
 
 SAFETY_LINE = "Please get to a safe place and call 911 or your utility now. I am alerting the on-call team."
 # Placeholder for Arnold or counsel. NV and CA recording and AI wording is not confirmed.
@@ -65,6 +71,7 @@ class CallSession:
         transfer_port=None,
         availability=None,
         booking=None,
+        area_lookup: AreaLookup | None = None,
     ) -> None:
         if not str(tenant_id or "").strip():
             raise ValueError("tenant_id must come from the verified call")
@@ -73,6 +80,11 @@ class CallSession:
         self.transfer_number = transfer_number
         self.booking_enabled = booking_enabled
         self.settings = settings or CompanySettings(visit_fee=published_fee)
+        self.area_lookup = area_lookup or SettingsAreaLookup(self.settings)
+        self.area_check = ServiceAreaCheck(self.area_lookup)
+        self.in_area: bool | None = None
+        self.area_status = "unknown"
+        self.wants_booking = False
         self.published_fee = published_fee or self.settings.visit_fee
         self.facts = FactDesk()
         self.slots = CallerSlots()
@@ -115,13 +127,17 @@ class CallSession:
         blocked = self._override(heard, out_of_scope)
         if blocked is not None:
             return blocked
+        apply_speech(self.slots, heard)
+        self._collect(slots, correction)
+        resolved_area = self._resolve_area(in_area)
+        resolved_booking = self._resolve_booking(heard, wants_booking)
         fact = self.facts.answer(heard, self.settings)
         if fact:
-            self._collect(slots, correction)
+            self._advance(heard, service_issue, faq_done, resolved_area, resolved_booking)
             return self._fact_decision(fact)
-        self._collect(slots, correction)
         self._note_confirmation(heard)
-        self._advance(heard, service_issue, faq_done, in_area, wants_booking)
+        self._note_slot_choice(heard)
+        self._advance(heard, service_issue, faq_done, resolved_area, resolved_booking)
         spoken = self._claims.speakable(reply, tool_results or [])
         spoken = self.offers.check(spoken, self.last_availability)
         claim = "" if spoken == reply or not reply else spoken
@@ -292,7 +308,10 @@ class CallSession:
         return tools_for(self.machine.spec().allowed_tools, booking_enabled=self.booking_enabled)
 
     def _allowed(self, names: tuple[str, ...]) -> tuple[str, ...]:
-        return tuple(tool.name for tool in tools_for(names, booking_enabled=self.booking_enabled))
+        allowed = tuple(tool.name for tool in tools_for(names, booking_enabled=self.booking_enabled))
+        if self.in_area is False:
+            return tuple(name for name in allowed if name not in BOOKING_TOOLS)
+        return allowed
 
     def _override(self, heard: str, out_of_scope: bool) -> TurnDecision | None:
         if heard and self._emergency.triggered(heard, self._classifier):
@@ -371,18 +390,55 @@ class CallSession:
         in_area: bool | None,
         wants_booking: bool,
     ) -> None:
-        state = self.machine.state
-        if state is CallState.GREET and heard:
+        self._leave_greet(heard)
+        self._leave_understand_if_needed(service_issue, faq_done)
+        self._apply_area(in_area)
+        self._leave_collect_if_needed(wants_booking)
+        self._leave_offer_if_needed()
+        self._leave_confirm_for_booking(wants_booking)
+
+    def _leave_greet(self, heard: str) -> None:
+        """Move from GREET to UNDERSTAND after the caller speaks.
+
+        Args:
+            heard: The latest caller utterance.
+
+        Returns:
+            None. An empty greeting turn stays in GREET.
+        """
+        if self.machine.state is CallState.GREET and heard:
             self.machine.apply(CallEvent.CALLER_SPOKE)
-            state = self.machine.state
-        if state is CallState.UNDERSTAND:
+
+    def _leave_understand_if_needed(self, service_issue: bool, faq_done: bool) -> None:
+        """Leave UNDERSTAND when the trade is known or the FAQ is done.
+
+        Args:
+            service_issue: True when the caller already named a service problem.
+            faq_done: True when a fact answer finished the call.
+
+        Returns:
+            None. Other states are left unchanged.
+        """
+        if self.machine.state is CallState.UNDERSTAND:
             self._leave_understand(service_issue, faq_done)
-            state = self.machine.state
-        if state is CallState.TRIAGE and in_area is not None:
+
+    def _apply_area(self, in_area: bool | None) -> None:
+        """Leave TRIAGE, or close a later booking state, from the area check.
+
+        Args:
+            in_area: True, False, or None when the ZIP is unknown.
+
+        Returns:
+            None. Unknown stays in the current state.
+        """
+        if in_area is None:
+            return
+        state = self.machine.state
+        if state is CallState.TRIAGE:
             self.machine.apply(CallEvent.IN_AREA if in_area else CallEvent.OUT_OF_AREA)
-            state = self.machine.state
-        if state is CallState.COLLECT:
-            self._leave_collect(wants_booking)
+            return
+        if in_area is False and state in {CallState.COLLECT, CallState.OFFER_TIMES, CallState.CONFIRM}:
+            self.machine.apply(CallEvent.OUT_OF_AREA)
 
     def _leave_understand(self, service_issue: bool, faq_done: bool) -> None:
         if faq_done:
@@ -392,13 +448,114 @@ class CallSession:
         if service_issue or ready:
             self.machine.apply(CallEvent.SERVICE_ISSUE)
 
+    def _leave_collect_if_needed(self, wants_booking: bool) -> None:
+        """Leave COLLECT when the required caller details are filled.
+
+        Args:
+            wants_booking: True when the caller asked to book.
+
+        Returns:
+            None. Missing details keep the call in COLLECT.
+        """
+        if self.machine.state is CallState.COLLECT:
+            self._leave_collect(wants_booking)
+
     def _leave_collect(self, wants_booking: bool) -> None:
         if self.slots.missing(("caller_name", "callback_phone", "street_address")):
             return
-        if wants_booking:
+        if wants_booking and self.in_area is True:
             self.machine.apply(CallEvent.WANTS_BOOKING)
             return
+        if wants_booking:
+            return
         self.machine.apply(CallEvent.CALLBACK_ONLY)
+
+    def _leave_offer_if_needed(self) -> None:
+        """Move to CONFIRM after the caller picks an offered time.
+
+        Args:
+            None.
+
+        Returns:
+            None. The call stays in OFFER_TIMES until a real offered slot is chosen.
+        """
+        if self.machine.state is not CallState.OFFER_TIMES:
+            return
+        if self.slots.filled("selected_slot_id"):
+            self.machine.apply(CallEvent.SLOT_SELECTED)
+
+    def _leave_confirm_for_booking(self, wants_booking: bool) -> None:
+        """Return to OFFER_TIMES when a callback confirm later asks to book.
+
+        Args:
+            wants_booking: True when the caller asked to book.
+
+        Returns:
+            None. Booking stays closed unless this tenant is in area and booking is on.
+        """
+        if self.machine.state is not CallState.CONFIRM:
+            return
+        if not wants_booking or not self.booking_enabled or self.in_area is not True:
+            return
+        if self.offered_slot_ids:
+            return
+        self.machine.apply(CallEvent.WANTS_BOOKING)
+
+    def _resolve_area(self, passed: bool | None) -> bool | None:
+        """Set in_area from the session tenant's service-area check.
+
+        Args:
+            passed: An explicit test override, or None to check the collected ZIP.
+
+        Returns:
+            True, False, or None when the area stays unknown.
+        """
+        if passed is not None:
+            self.in_area = passed
+            self.area_status = "in_area" if passed else "out_of_area"
+            _AREA_LOG.info("receptionist area %s %s", self.area_status, "The area was set from an explicit call fact.")
+            return passed
+        if not self.slots.filled("zip_or_area"):
+            return self.in_area
+        result = self.area_check.decide(self.tenant_id, self.slots.get("zip_or_area"))
+        self.in_area = result.in_area
+        self.area_status = result.status
+        _AREA_LOG.info("receptionist area %s %s", result.status, result.message)
+        return result.in_area
+
+    def _resolve_booking(self, heard: str, passed: bool) -> bool:
+        """Set wants_booking when the caller asks to book.
+
+        Args:
+            heard: The latest caller utterance.
+            passed: An explicit test override.
+
+        Returns:
+            True when this call should offer booking times.
+        """
+        intent = booking_intent(heard, already=self.wants_booking or passed)
+        self.wants_booking = intent.wants_booking or passed
+        _INTENT_LOG.info("receptionist intent %s %s", intent.status, intent.message)
+        return self.wants_booking
+
+    def _note_slot_choice(self, heard: str) -> None:
+        """Record a chosen time only when it matches a slot offered on this call.
+
+        Args:
+            heard: The latest caller utterance.
+
+        Returns:
+            None. An unmatched time leaves selected_slot_id unchanged.
+        """
+        if self.machine.state is not CallState.OFFER_TIMES:
+            return
+        chosen = offered_slot_id(heard, self.last_availability)
+        if not chosen:
+            return
+        self.slots.values["selected_slot_id"] = chosen
+        spoken = _spoken_for(self.last_availability, chosen)
+        if spoken:
+            self.slots.values["appointment_time"] = spoken
 
     def _fact_decision(self, speak: str) -> TurnDecision:
         spec = self.machine.spec()
@@ -437,3 +594,19 @@ def _slot_facts(tool_results: list[dict] | None) -> dict:
         if isinstance(row, dict) and row.get("slots"):
             return row
     return {}
+
+
+def _spoken_for(availability: dict, slot_id: str) -> str:
+    """Return the spoken time for one offered slot.
+
+    Args:
+        availability: The last get_availability result.
+        slot_id: The offered slot the caller chose.
+
+    Returns:
+        The spoken time, or an empty string when the slot is missing.
+    """
+    for row in list((availability or {}).get("slots") or []):
+        if str(row.get("slot_id") or "") == slot_id:
+            return str(row.get("spoken") or "")
+    return ""

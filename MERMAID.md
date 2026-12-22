@@ -712,11 +712,14 @@ flowchart TD
   session --> guards["packages/sales/northcrest_sales/receptionist/guards.py"]
   session --> tools["packages/sales/northcrest_sales/receptionist/tools.py"]
   session --> verifier["packages/sales/northcrest_sales/receptionist/verifier.py"]
+  session --> area["packages/sales/northcrest_sales/receptionist/area.py"]
+  session --> intent["packages/sales/northcrest_sales/receptionist/intent.py"]
+  session --> choice["packages/sales/northcrest_sales/receptionist/choice.py"]
   turn["packages/sales/northcrest_sales/receptionist/turn.py ReceptionistTurn"] --> session
   turn --> verifier
 ```
 
-`CallSession` takes the tenant id from the verified call. `voice_routes.py` and `voice.py` do not import this core. Confirmed by `tests/test_receptionist_core.py`.
+`CallSession` takes the tenant id from the verified call. `area.py` checks that tenant's ZIP list. `intent.py` records a booking request from the caller utterance. `voice_routes.py` and `voice.py` do not import this core. Confirmed by `tests/test_receptionist_core.py` and `tests/test_receptionist_booking_path.py`.
 
 ## Library: receptionist LLM benchmark (not on the live call path)
 
