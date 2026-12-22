@@ -129,7 +129,7 @@ flowchart TD
   saas --> billing["packages/adapters/northcrest_adapters/stripe_billing.py ProductSubscriptionBilling"]
   billing --> stripe["Stripe Checkout or Billing Portal"]
   hook["POST /v1/webhooks/stripe"] --> verify["packages/adapters/northcrest_adapters/stripe_pay.py valid_stripe_signature"]
-  verify --> claim["packages/db/northcrest_db/stripe_event_log.py StripeEventLog"]
+  verify --> claim["packages/db/northcrest_db/stripe_event_log.py StripeEventLog processing/done/failed"]
   verify --> parse["stripe_pay.py subscription parsers"]
   parse --> life["packages/adapters/northcrest_adapters/subscription_lifecycle.py SubscriptionLifecycle"]
   life --> decide["packages/core-domain/northcrest_core/subscription.py decide"]
@@ -553,6 +553,8 @@ flowchart TD
 | `alembic/versions/0063_saas_subscription.py` | subscription_status and Stripe event ledger |
 | `alembic/versions/0064_voice_minute_caps.py` | voice channel on pilot_outbound_usage, monthly_voice_minute_limit on tenant_quotas |
 | `alembic/versions/0065_user_avatars.py` | user_avatars personal profile photos, tenant row-level security |
+| `alembic/versions/0068_stripe_event_processing.py` | stripe_events status processing, done, or failed |
+| `docs/adr/0043-stripe-webhook-crash-recovery.md` | Stripe webhook events stay retryable until handling finishes |
 | `apps/api/northcrest_api/observability_routes.py` | Platform admin GET /v1/admin/observability |
 | `apps/admin-web/features/observability/ObservabilityScreen.tsx` | Platform admin /observability desk page |
 | `apps/worker/northcrest_worker/webhook_checks.py` | Records whether webhook env vars are set |

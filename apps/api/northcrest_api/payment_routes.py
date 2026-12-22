@@ -122,16 +122,19 @@ def _with_idempotency(event: dict) -> dict:
     if len(event_id) > 255:
         raise HTTPException(status_code=400, detail="Bad body")
     logbook = _event_log() if event_id else None
-    if logbook is not None and not logbook.claim(event_id, str(event.get("type") or "")):
+    claimed = logbook.claim(event_id, str(event.get("type") or "")) if logbook is not None else None
+    if claimed is not None and claimed.state == "done":
         return {"ok": True, "result": "duplicate"}
+    if claimed is not None and claimed.state == "busy":
+        raise HTTPException(status_code=409, detail="Stripe event is still being processed")
     try:
         result = _dispatch(event)
     except Exception:
-        if logbook is not None:
-            logbook.release(event_id)
+        if logbook is not None and claimed is not None:
+            logbook.release(event_id, claimed.token)
         raise
-    if logbook is not None:
-        logbook.finish(event_id, str(result.get("result") or "ok"))
+    if logbook is not None and claimed is not None:
+        logbook.finish(event_id, str(result.get("result") or "ok"), claimed.token)
     return result
 
 
