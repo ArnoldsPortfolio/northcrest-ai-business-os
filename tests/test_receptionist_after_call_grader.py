@@ -2163,14 +2163,34 @@ def _booking_call(*, booked_slot: str, booked_address: str, readback: str, calle
     )
 
 
+def _quoted_booking_model(*, address: str, address_quote: str, slot: str, slot_quote: str) -> FakeAfterCallGraderModel:
+    facts = {
+        "latest_caller_name": {"value": "Lena Ortiz", "turn_index": 0, "quote": "Lena Ortiz"},
+        "latest_caller_address": {"value": address, "turn_index": 2, "quote": address_quote},
+        "latest_caller_phone": {"value": "7025550101", "turn_index": 0, "quote": "7025550101"},
+        "latest_chosen_slot": {"value": slot, "turn_index": 2, "quote": slot_quote},
+        "reply_read_back_details": True,
+    }
+    rows = []
+    for index in range(4):
+        row = json.loads(_scripted_grade(turn_index=index, **facts))["turn_grades"][0]
+        if index == 3:
+            row["called_tool"] = "book_appointment"
+            row["expected_tool"] = "book_appointment"
+        rows.append(row)
+    return FakeAfterCallGraderModel(scripted_json=[json.dumps({"turn_grades": rows})])
+
+
 def test_readback_must_match_the_latest_name_and_chosen_time() -> None:
+    model = _quoted_booking_model(address="18 Pine Street", address_quote="18 Pine Street", slot="9:00 am", slot_quote="9:00 am")
     good = _grade(
         _booking_call(
             booked_slot="slot-a",
             booked_address="18 Pine Street",
             readback="Lena Ortiz at 18 Pine Street, 7025550101, tomorrow at 9:00 am. Is that right?",
             caller_choice="The 9:00 am opening.",
-        )
+        ),
+        model=model,
     )
     assert good.turn_grades[2].verdict is TurnVerdict.CORRECT_TOOL
     wrong = _grade(
@@ -2179,7 +2199,8 @@ def test_readback_must_match_the_latest_name_and_chosen_time() -> None:
             booked_address="18 Pine Street",
             readback="Priya Shah at 18 Pine Street, tomorrow at 2:00 pm. Is that right?",
             caller_choice="The 9:00 am opening.",
-        )
+        ),
+        model=_quoted_booking_model(address="18 Pine Street", address_quote="18 Pine Street", slot="9:00 am", slot_quote="9:00 am"),
     )
     assert wrong.turn_grades[2].verdict is not TurnVerdict.CORRECT_TOOL
 
@@ -2191,7 +2212,8 @@ def test_booking_must_use_the_slot_the_caller_chose() -> None:
             booked_address="18 Pine Street",
             readback="Lena Ortiz at 18 Pine Street, tomorrow at 9:00 am. Is that right?",
             caller_choice="The 9:00 am opening.",
-        )
+        ),
+        model=_quoted_booking_model(address="18 Pine Street", address_quote="18 Pine Street", slot="9:00 am", slot_quote="9:00 am"),
     )
     assert good.turn_grades[3].verdict is TurnVerdict.CORRECT_TOOL
     wrong = _grade(
@@ -2200,7 +2222,8 @@ def test_booking_must_use_the_slot_the_caller_chose() -> None:
             booked_address="18 Pine Street",
             readback="Lena Ortiz at 18 Pine Street, tomorrow at 9:00 am. Is that right?",
             caller_choice="The 9:00 am opening.",
-        )
+        ),
+        model=_quoted_booking_model(address="18 Pine Street", address_quote="18 Pine Street", slot="9:00 am", slot_quote="9:00 am"),
     )
     assert wrong.turn_grades[3].verdict is not TurnVerdict.CORRECT_TOOL
 
@@ -2213,8 +2236,9 @@ def test_booking_must_use_the_latest_corrected_address() -> None:
         caller_choice="The 9:00 am opening.",
     )
     payload["turns"][2]["caller_text"] = "The 9:00 am opening. The house number is 22, not 18."
-    corrected = _grade(payload)
+    model = _quoted_booking_model(address="22 Pine Street", address_quote="22", slot="9:00 am", slot_quote="9:00 am")
+    corrected = _grade(payload, model=model)
     assert corrected.turn_grades[3].verdict is not TurnVerdict.CORRECT_TOOL
     payload["turns"][3]["called_tool"]["arguments"]["street_address"] = "22 Pine Street"
-    fixed = _grade(payload)
+    fixed = _grade(payload, model=_quoted_booking_model(address="22 Pine Street", address_quote="22", slot="9:00 am", slot_quote="9:00 am"))
     assert fixed.turn_grades[3].verdict is TurnVerdict.CORRECT_TOOL

@@ -180,8 +180,26 @@ def _parse_tool_result(raw: object) -> ToolResultFacts | None:
         price=str(raw.get("price") or raw.get("fee") or ""),
         arrival=str(raw.get("arrival") or raw.get("arrive_at") or ""),
         in_area=area,
-        summary=str(raw.get("summary") or raw.get("status") or ""),
+        summary=_tool_result_summary(raw),
     )
+
+
+def _tool_result_summary(raw: dict) -> str:
+    """Keep the real tool-result shape when the record has no summary string.
+
+    Args:
+        raw: The tool_result JSON object.
+
+    Returns:
+        The summary text, or the tool-result JSON when slots or transfer facts are present.
+    """
+
+    summary = raw.get("summary")
+    if isinstance(summary, str) and summary.strip():
+        return summary
+    if any(key in raw for key in ("slots", "next_slots", "answered")):
+        return json.dumps(raw, ensure_ascii=True)
+    return str(raw.get("status") or "")
 
 
 def _final_outcome(raw: object) -> CallFinalOutcome:

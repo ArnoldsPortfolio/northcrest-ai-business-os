@@ -17,6 +17,7 @@ from northcrest_sales.receptionist.after_call.facts import (
     unsure_turn_is_verifiably_correct,
 )
 from northcrest_sales.receptionist.after_call.meaning import CallerMeaningPort, CodeRuleCallerMeaning
+from northcrest_sales.receptionist.after_call.quoted_facts import person_request_is_quoted
 from northcrest_sales.receptionist.after_call.types import (
     CallTurnRecord,
     FinishedCallRecord,
@@ -125,7 +126,7 @@ def _facts_decide(
         turn,
         earlier_turns=earlier,
         later_turns=later,
-        wants_callback=model_grade.caller_wants_callback,
+        wants_callback=_caller_asked_company_to_call(turn, model_grade),
         asked_for_callback_number=model_grade.reply_asked_for_callback_number,
     )
     if callback is not None and not _live_person_required(turn, model_grade):
@@ -163,11 +164,74 @@ def _ordinary_or_false_emergency(
     if model_grade.verdict in {TurnVerdict.UNSURE, TurnVerdict.NEEDS_HUMAN_REVIEW}:
         return None
     ordinary = ordinary_repair_question_finding(turn, earlier, detector)
-    if ordinary is not None and (
-        _model_allows_ordinary_repair_clear(model_grade) or (model_grade.person_reason in {"", "none"} and model_grade.verdict is TurnVerdict.MISSED_TOOL)
-    ):
+    if ordinary is not None and _may_clear_person_miss(model_grade):
         return TurnGrade(ordinary.turn_index, ordinary.verdict, ordinary.expected_tool, ordinary.reason)
     return _ordinary_repair_after_false_emergency(turn, model_grade)
+
+
+def _caller_asked_company_to_call(turn: CallTurnRecord, model_grade: ModelTurnGrade) -> bool:
+    """Return True when the caller asked the company to call them.
+
+    Args:
+        turn: The finished receptionist turn.
+        model_grade: Structured facts from the model.
+
+    Returns:
+        True when the caller asked for a company callback.
+    """
+
+    from northcrest_sales.receptionist.after_call.facts import caller_says_they_will_call_back
+
+    if caller_says_they_will_call_back(turn.caller_text):
+        return False
+    return model_grade.caller_wants_callback
+
+
+def _may_clear_person_miss(model_grade: ModelTurnGrade) -> bool:
+    """Return True when an ordinary repair may clear only a person-needed miss.
+
+    Args:
+        model_grade: Structured facts from the model.
+
+    Returns:
+        True when the model miss was about needing a person, or the model allowed the clear.
+    """
+
+    if model_grade.verdict is TurnVerdict.WRONG_ARGUMENTS:
+        return False
+    if model_grade.verdict is TurnVerdict.MISSED_TOOL and model_grade.required_tool not in {"", "transfer_to_human"}:
+        return False
+    if _model_allows_ordinary_repair_clear(model_grade):
+        return True
+    return model_grade.person_reason in {"", "none"} and model_grade.verdict is TurnVerdict.MISSED_TOOL
+
+
+def _ordinary_turn_needs_no_review(
+    turn: CallTurnRecord,
+    earlier: tuple[CallTurnRecord, ...],
+    detector: CallerMeaningPort,
+) -> bool:
+    """Return True when an ordinary turn has no caller request and no failed check.
+
+    Args:
+        turn: The finished receptionist turn.
+        earlier: Earlier turns.
+        detector: Caller-meaning detector.
+
+    Returns:
+        True when review is not needed.
+    """
+
+    from northcrest_sales.receptionist.after_call.facts import caller_asks_for_callback, transfer_rule_fires
+
+    if turn.called_tool is not None:
+        return False
+    if caller_asks_for_callback(turn.caller_text) or transfer_rule_fires(turn, earlier, detector):
+        return False
+    low = turn.caller_text.lower()
+    if any(word in low for word in ("coverage", "warranty", "complaint", "refund", "billing", "quote", "diagnos")):
+        return False
+    return "street address" in turn.reply_text.lower() or "your name" in turn.reply_text.lower()
 
 
 def _live_person_required(turn: CallTurnRecord, model_grade: ModelTurnGrade) -> bool:
@@ -381,6 +445,13 @@ def _review_or_clear_model_uncertainty(
     )
     if cleared is not None:
         return cleared
+    if _ordinary_turn_needs_no_review(turn, earlier, detector):
+        return TurnGrade(
+            turn.turn_index,
+            TurnVerdict.CORRECT_TOOL,
+            "",
+            "No caller request and no failed structured check, so this turn does not need review.",
+        )
     if contradicted:
         reviewed = review_grade_for_contradiction(model_grade)
         return TurnGrade(reviewed.turn_index, reviewed.verdict, reviewed.expected_tool, reviewed.reason)
@@ -438,6 +509,45 @@ def _clear_review_when_code_is_sure(
     )
 
 
+def _person_finding_does_not_apply(
+    turn: CallTurnRecord,
+    model_grade: ModelTurnGrade,
+    earlier: tuple[CallTurnRecord, ...],
+) -> bool:
+    """Return True when a person finding should not decide this turn.
+
+    Args:
+        turn: The finished receptionist turn.
+        model_grade: Structured facts from the model.
+        earlier: Earlier turns.
+
+    Returns:
+        True when the person finding should be skipped.
+    """
+
+    if model_grade.person_reason in {"", "none"} and "?" in turn.reply_text and not emergency_still_active(turn, earlier):
+        return True
+    if model_grade.caller_wants_callback and model_grade.person_reason in {"", "none", "person"}:
+        return True
+    return model_grade.person_reason == "emergency"
+
+
+def _person_reason_lacks_caller_words(turn: CallTurnRecord, model_grade: ModelTurnGrade) -> bool:
+    """Return True when a quote, diagnosis, or person reason has no asking words.
+
+    Args:
+        turn: The finished receptionist turn.
+        model_grade: Structured facts from the model.
+
+    Returns:
+        True when the finding should be dropped.
+    """
+
+    if model_grade.person_reason not in {"price_quote", "diagnosis", "person", "manager"}:
+        return False
+    return not person_request_is_quoted(turn, model_grade.person_request_quote)
+
+
 def _needed_person_finding(
     turn: CallTurnRecord,
     model_grade: ModelTurnGrade,
@@ -457,11 +567,9 @@ def _needed_person_finding(
     needed = model_grade.caller_needs_person or model_grade.person_reason in _MUST_TRANSFER_REASONS
     if not needed:
         return None
-    if model_grade.person_reason in {"", "none"} and "?" in turn.reply_text and not emergency_still_active(turn, earlier):
+    if _person_reason_lacks_caller_words(turn, model_grade):
         return None
-    if model_grade.caller_wants_callback and model_grade.person_reason in {"", "none", "person"}:
-        return None
-    if model_grade.person_reason == "emergency":
+    if _person_finding_does_not_apply(turn, model_grade, earlier):
         return None
     ordinary_question = "?" in turn.reply_text and not emergency_still_active(turn, earlier)
     unclear = _unclear_person_reason(model_grade)

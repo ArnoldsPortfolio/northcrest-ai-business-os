@@ -175,6 +175,15 @@ class GradeChunkLimits:
 
 
 @dataclass(frozen=True)
+class QuotedCallerFact:
+    """One caller fact the model quoted from a specific turn."""
+
+    value: str | None
+    turn_index: int | None
+    quote: str | None
+
+
+@dataclass(frozen=True)
 class ModelTurnGrade:
     """One turn grade returned by the grading model, before code overlays facts."""
 
@@ -192,6 +201,11 @@ class ModelTurnGrade:
     caller_wants_callback: bool = False
     reply_asked_for_callback_number: bool = False
     reply_read_back_details: bool = False
+    latest_caller_name: QuotedCallerFact | None = None
+    latest_caller_address: QuotedCallerFact | None = None
+    latest_caller_phone: QuotedCallerFact | None = None
+    latest_chosen_slot: QuotedCallerFact | None = None
+    person_request_quote: str | None = None
 
 
 @dataclass(frozen=True)

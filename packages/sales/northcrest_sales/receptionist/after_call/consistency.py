@@ -17,11 +17,11 @@ def model_verdict_contradicts_itself(grade: ModelTurnGrade, turn: CallTurnRecord
     """
 
     called = turn.called_tool.name if turn.called_tool is not None else ""
-    if grade.called_tool != called:
+    if grade.called_tool and grade.called_tool != called:
         return True
-    if grade.verdict is TurnVerdict.CORRECT_TOOL and grade.tool_needed and called != grade.required_tool:
+    if grade.verdict is TurnVerdict.CORRECT_TOOL and grade.tool_needed and grade.required_tool and called != grade.required_tool:
         return True
-    if grade.verdict is TurnVerdict.CORRECT_TOOL and grade.tool_needed and not called:
+    if grade.verdict is TurnVerdict.CORRECT_TOOL and grade.tool_needed and not called and grade.required_tool:
         return True
     if grade.verdict is TurnVerdict.MISSED_TOOL and not grade.tool_needed:
         return True

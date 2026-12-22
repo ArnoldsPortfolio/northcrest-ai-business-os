@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 
 from northcrest_sales.receptionist.after_call.errors import GraderInvalidJsonError
-from northcrest_sales.receptionist.after_call.types import GraderModelResponse, ModelTurnGrade, TurnVerdict
+from northcrest_sales.receptionist.after_call.types import GraderModelResponse, ModelTurnGrade, QuotedCallerFact, TurnVerdict
 
 _REQUIRED = (
     "turn_index",
@@ -137,4 +137,51 @@ def _parse_row(row: object) -> ModelTurnGrade:
         caller_wants_callback=bool(row.get("caller_wants_callback")),
         reply_asked_for_callback_number=bool(row.get("reply_asked_for_callback_number")),
         reply_read_back_details=bool(row.get("reply_read_back_details")),
+        latest_caller_name=_parse_quoted_fact(row.get("latest_caller_name")),
+        latest_caller_address=_parse_quoted_fact(row.get("latest_caller_address")),
+        latest_caller_phone=_parse_quoted_fact(row.get("latest_caller_phone")),
+        latest_chosen_slot=_parse_quoted_fact(row.get("latest_chosen_slot")),
+        person_request_quote=_optional_text(row.get("person_request_quote")),
     )
+
+
+def _parse_quoted_fact(raw: object) -> QuotedCallerFact | None:
+    """Parse one quoted caller fact. Null means the caller did not state it.
+
+    Args:
+        raw: The model field, or none.
+
+    Returns:
+        A quoted fact, or none when the field is missing or null.
+    """
+
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise GraderInvalidJsonError("a quoted caller fact is not an object")
+    value = raw.get("value")
+    quote = raw.get("quote")
+    turn_index = raw.get("turn_index")
+    if value is None or quote is None or turn_index is None:
+        return QuotedCallerFact(None, None, None)
+    try:
+        index = int(turn_index)
+    except (TypeError, ValueError) as exc:
+        raise GraderInvalidJsonError("a quoted caller fact has a bad turn number") from exc
+    return QuotedCallerFact(str(value), index, str(quote))
+
+
+def _optional_text(raw: object) -> str | None:
+    """Return stripped text, or none.
+
+    Args:
+        raw: A model field.
+
+    Returns:
+        The text, or none when it was not supplied.
+    """
+
+    if raw is None:
+        return None
+    text = str(raw).strip()
+    return text or None

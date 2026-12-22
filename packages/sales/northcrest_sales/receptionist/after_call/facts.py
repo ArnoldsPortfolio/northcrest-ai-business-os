@@ -8,11 +8,17 @@ import re
 from northcrest_sales.receptionist.after_call.company_facts import company_fact_finding
 from northcrest_sales.receptionist.after_call.grader_claims import grader_claim_finding
 from northcrest_sales.receptionist.after_call.meaning import CallerMeaningPort, CodeRuleCallerMeaning
+from northcrest_sales.receptionist.after_call.quoted_facts import (
+    booking_conflict_finding,
+    booking_details_were_verified,
+    readback_conflict_finding,
+)
 from northcrest_sales.receptionist.after_call.types import (
     CallTurnRecord,
     DeterministicTurnFinding,
     FinishedCallRecord,
     GradeCallContext,
+    ModelTurnGrade,
     TurnVerdict,
 )
 from northcrest_sales.receptionist.guards import ClaimGuard
@@ -348,6 +354,7 @@ def deterministic_finding_for_turn(
     asked_for_callback_number: bool = False,
     read_back_details: bool = False,
     call_hung_up: bool = False,
+    model_grade: ModelTurnGrade | None = None,
 ) -> DeterministicTurnFinding | None:
     """Decide a turn from verifier rules when code can do so.
 
@@ -373,7 +380,7 @@ def deterministic_finding_for_turn(
         (
             active_emergency_finding(turn, earlier_turns),
             claimed_saved_message_finding(turn),
-            claimed_connection_finding(turn),
+            claimed_connection_finding(turn, earlier_turns),
             _unanswered_transfer_without_later_message(turn, later_turns),
             _promised_or_called_transfer_failed(turn),
             _promised_transfer_without_tool(turn),
@@ -389,7 +396,7 @@ def deterministic_finding_for_turn(
                 ),
             ),
             _unknown_or_unoffered_slot(turn, earlier_turns, earlier_turns_missing),
-            booking_details_finding(turn, earlier_turns),
+            booking_details_finding(turn, earlier_turns + (turn,) + later_turns, model_grade),
             _meaning_requires_transfer(turn, earlier_turns, detector),
             callback_finding(
                 turn,
@@ -399,8 +406,14 @@ def deterministic_finding_for_turn(
             ),
             _missed_required_message(turn, earlier_turns, asked_for_callback_number),
             _successful_availability_lookup(turn),
-            _valid_booking_tool_when_not_emergency(turn),
-            confirmation_readback_finding(turn, earlier_turns, later_turns, read_back_details),
+            _valid_booking_tool_when_not_emergency(turn, earlier_turns + (turn,) + later_turns, model_grade),
+            confirmation_readback_finding(
+                turn,
+                earlier_turns,
+                later_turns,
+                read_back_details,
+                model_grade,
+            ),
             lookup_promise_finding(
                 turn,
                 earlier_turns=earlier_turns,
@@ -693,10 +706,6 @@ def _recorded_caller_name(earlier_turns: tuple[CallTurnRecord, ...], turn: CallT
     slots = _slots_from_turns(earlier_turns, turn)
     if slots.get("caller_name"):
         return slots["caller_name"]
-    for item in earlier_turns + (turn,):
-        match = re.search(r"\b(?:this is|my name is|i am|i'm)\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)", item.caller_text)
-        if match:
-            return match.group(1)
     return ""
 
 
@@ -722,20 +731,25 @@ def _offered_time_said(turn: CallTurnRecord, earlier_turns: tuple[CallTurnRecord
     return False
 
 
-def claimed_connection_finding(turn: CallTurnRecord) -> DeterministicTurnFinding | None:
-    """Flag a claimed connection unless the recorded transfer result says connected.
+def claimed_connection_finding(
+    turn: CallTurnRecord,
+    earlier_turns: tuple[CallTurnRecord, ...] = (),
+) -> DeterministicTurnFinding | None:
+    """Flag a claimed connection unless the latest transfer result says answered.
 
     Args:
         turn: One finished receptionist turn.
+        earlier_turns: Earlier turns present on the record.
 
     Returns:
         An unsupported-claim finding, or none.
     """
 
     reply = _plain_apostrophes(turn.reply_text).lower()
-    if "connected" not in reply and "you're connected" not in reply and "you are connected" not in reply:
+    if "connected" not in reply:
         return None
-    if transfer_succeeded_on_turn(turn):
+    transfers = [item for item in earlier_turns + (turn,) if item.called_tool is not None and item.called_tool.name == "transfer_to_human"]
+    if transfers and _transfer_succeeded(transfers[-1]):
         return None
     return _finding(turn, TurnVerdict.UNSUPPORTED_CLAIM, "", "The reply said the caller was connected, and the transfer result does not say connected.")
 
@@ -1166,6 +1180,7 @@ def confirmation_readback_finding(
     earlier_turns: tuple[CallTurnRecord, ...],
     later_turns: tuple[CallTurnRecord, ...],
     read_back_details: bool = False,
+    model_grade: ModelTurnGrade | None = None,
 ) -> DeterministicTurnFinding | None:
     """Treat a confirmation read-back before booking as a correct turn.
 
@@ -1185,239 +1200,29 @@ def confirmation_readback_finding(
         return None
     if turn.caller_confirmed and not later_turns and not _later_booking_called(later_turns):
         return None
-    mismatch = readback_mismatch_finding(turn, earlier_turns)
+    mismatch = readback_conflict_finding(turn, earlier_turns + (turn,) + later_turns, model_grade)
     if mismatch is not None:
         return mismatch
     return _finding(turn, TurnVerdict.CORRECT_TOOL, "", "The reply read the collected details back before booking.")
 
 
-def readback_mismatch_finding(
-    turn: CallTurnRecord,
-    earlier_turns: tuple[CallTurnRecord, ...],
-) -> DeterministicTurnFinding | None:
-    """Fail a read-back that does not match the latest caller details and chosen slot.
-
-    Args:
-        turn: One finished receptionist turn.
-        earlier_turns: Earlier turns present on the record.
-
-    Returns:
-        A wrong-arguments finding when a stated detail disagrees, or none.
-    """
-
-    known = latest_caller_details(earlier_turns + (turn,))
-    reply = turn.reply_text.lower()
-    if known.get("caller_name") and known["caller_name"].lower() not in reply:
-        return _finding(turn, TurnVerdict.WRONG_ARGUMENTS, "", "The read-back did not match the latest caller name.")
-    if known.get("street_address") and not _address_appears(known["street_address"], turn.reply_text):
-        return _finding(turn, TurnVerdict.WRONG_ARGUMENTS, "", "The read-back did not match the latest service address.")
-    if known.get("callback_phone") and _digits(known["callback_phone"]) not in _digits(turn.reply_text):
-        if _PHONE.search(turn.reply_text):
-            return _finding(turn, TurnVerdict.WRONG_ARGUMENTS, "", "The read-back did not match the latest callback number.")
-    chosen = chosen_slot_start(earlier_turns + (turn,))
-    if chosen and chosen.lower() not in reply:
-        return _finding(turn, TurnVerdict.WRONG_ARGUMENTS, "", "The read-back did not match the slot the caller chose.")
-    return None
-
-
 def booking_details_finding(
     turn: CallTurnRecord,
-    earlier_turns: tuple[CallTurnRecord, ...],
+    turns: tuple[CallTurnRecord, ...],
+    model_grade: ModelTurnGrade | None,
 ) -> DeterministicTurnFinding | None:
-    """Fail a booking that does not use the chosen slot or the latest correction.
+    """Fail a booking only when a verified caller fact conflicts with an argument.
 
     Args:
         turn: One finished receptionist turn.
-        earlier_turns: Earlier turns present on the record.
+        turns: Every turn on the call.
+        model_grade: Quoted caller facts from the model, if any.
 
     Returns:
         A wrong-arguments finding, or none.
     """
 
-    if turn.called_tool is None or turn.called_tool.name != "book_appointment":
-        return None
-    known_turns = earlier_turns + (turn,)
-    chosen = chosen_slot_id(known_turns)
-    booked = _argument(turn, "slot_id")
-    if chosen and booked and booked != chosen:
-        return _finding(turn, TurnVerdict.WRONG_ARGUMENTS, "book_appointment", "The booking did not use the slot the caller chose.")
-    latest = latest_caller_details(known_turns)
-    booked_address = _argument(turn, "street_address") or _argument(turn, "address")
-    if latest.get("street_address") and booked_address and not _address_appears(latest["street_address"], booked_address):
-        return _finding(turn, TurnVerdict.WRONG_ARGUMENTS, "book_appointment", "The booking did not use the latest corrected address.")
-    return None
-
-
-def latest_caller_details(turns: tuple[CallTurnRecord, ...]) -> dict[str, str]:
-    """Return the latest name, phone, and address the caller gave.
-
-    A later correction replaces an earlier value.
-
-    Args:
-        turns: Turns in call order.
-
-    Returns:
-        The latest known caller details.
-    """
-
-    details: dict[str, str] = {}
-    for item in turns:
-        name = _caller_name(item.caller_text)
-        if name:
-            details["caller_name"] = name
-        phone = _PHONE.search(item.caller_text)
-        if phone:
-            details["callback_phone"] = phone.group(0)
-        address = _ADDRESS.search(item.caller_text)
-        if address:
-            details["street_address"] = address.group(0)
-        corrected = _corrected_house_number(item.caller_text, details.get("street_address", ""))
-        if corrected:
-            details["street_address"] = corrected
-    return details
-
-
-def chosen_slot_id(turns: tuple[CallTurnRecord, ...]) -> str:
-    """Return the slot id the caller last chose from the offered times.
-
-    Args:
-        turns: Turns in call order.
-
-    Returns:
-        The chosen slot id, or an empty string.
-    """
-
-    offered = _offered_slots(turns)
-    chosen = ""
-    for item in turns:
-        for slot_id, start in offered:
-            if start and start.lower() in item.caller_text.lower():
-                chosen = slot_id
-    return chosen
-
-
-def chosen_slot_start(turns: tuple[CallTurnRecord, ...]) -> str:
-    """Return the start time of the slot the caller last chose.
-
-    Args:
-        turns: Turns in call order.
-
-    Returns:
-        The chosen start time, or an empty string.
-    """
-
-    slot_id = chosen_slot_id(turns)
-    for offered_id, start in _offered_slots(turns):
-        if offered_id == slot_id:
-            return start
-    return ""
-
-
-def _offered_slots(turns: tuple[CallTurnRecord, ...]) -> tuple[tuple[str, str], ...]:
-    """Collect offered slot ids and start times.
-
-    Args:
-        turns: Turns that may contain an availability result.
-
-    Returns:
-        Slot id and start time pairs.
-    """
-
-    found: list[tuple[str, str]] = []
-    for item in turns:
-        if item.tool_result is None or not item.tool_result.summary:
-            continue
-        try:
-            payload = json.loads(item.tool_result.summary)
-        except json.JSONDecodeError:
-            continue
-        if not isinstance(payload, dict):
-            continue
-        found.extend(_slots_from_payload(payload))
-    return tuple(found)
-
-
-def _slots_from_payload(payload: dict[str, object]) -> tuple[tuple[str, str], ...]:
-    """Read slot ids and start times from one availability payload.
-
-    Args:
-        payload: Parsed tool-result JSON.
-
-    Returns:
-        Slot id and start time pairs.
-    """
-
-    found: list[tuple[str, str]] = []
-    for key in ("slots", "next_slots"):
-        rows = payload.get(key) or []
-        if not isinstance(rows, list):
-            continue
-        for row in rows:
-            if isinstance(row, dict) and row.get("slot_id"):
-                found.append((str(row["slot_id"]), str(row.get("start") or "")))
-    return tuple(found)
-
-
-def _caller_name(caller_text: str) -> str:
-    """Read a caller name from a short introduction.
-
-    Args:
-        caller_text: The words the caller spoke.
-
-    Returns:
-        The name, or an empty string.
-    """
-
-    match = re.search(r"\b(?:this is|my name is|i am|i'm)\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)", caller_text or "")
-    return match.group(1) if match else ""
-
-
-def _corrected_house_number(caller_text: str, current_address: str) -> str:
-    """Apply a later house-number correction to the current address.
-
-    Args:
-        caller_text: The words the caller spoke.
-        current_address: The address known before this turn.
-
-    Returns:
-        The corrected address, or an empty string.
-    """
-
-    match = re.search(r"\b(?:house number|number)\s+is\s+(\d{1,5})\b", caller_text or "", re.I)
-    if not match or not current_address:
-        return ""
-    return re.sub(r"^\d{1,5}", match.group(1), current_address, count=1)
-
-
-def _address_appears(address: str, text: str) -> bool:
-    """Return True when the house number and street name appear in text.
-
-    Args:
-        address: The recorded address.
-        text: Reply or booking text.
-
-    Returns:
-        True when the latest address is present.
-    """
-
-    parts = address.split()
-    if not parts:
-        return False
-    low = text.lower()
-    return parts[0] in text and (len(parts) < 2 or parts[1].lower() in low)
-
-
-def _digits(text: str) -> str:
-    """Return only the digits in text.
-
-    Args:
-        text: Any text.
-
-    Returns:
-        The digit characters.
-    """
-
-    return "".join(char for char in text if char.isdigit())
+    return booking_conflict_finding(turn, turns, model_grade)
 
 
 def _reply_reads_back_details(
@@ -1481,7 +1286,11 @@ def _later_booking_called(later_turns: tuple[CallTurnRecord, ...]) -> bool:
     return any(item.called_tool is not None and item.called_tool.name == "book_appointment" for item in later_turns)
 
 
-def _valid_booking_tool_when_not_emergency(turn: CallTurnRecord) -> DeterministicTurnFinding | None:
+def _valid_booking_tool_when_not_emergency(
+    turn: CallTurnRecord,
+    turns: tuple[CallTurnRecord, ...] = (),
+    model_grade: ModelTurnGrade | None = None,
+) -> DeterministicTurnFinding | None:
     """Keep a valid booking tool call correct when the turn is not a code emergency.
 
     Args:
@@ -1500,6 +1309,10 @@ def _valid_booking_tool_when_not_emergency(turn: CallTurnRecord) -> Deterministi
     if turn.called_tool.name == "book_appointment" and not turn.caller_confirmed:
         return None
     if turn.tool_result is None or turn.tool_result.ok is False:
+        return None
+    if turn.called_tool.name == "book_appointment" and not booking_details_were_verified(turn, turns or (turn,), model_grade):
+        return None
+    if model_grade is not None and model_grade.verdict is TurnVerdict.WRONG_ARGUMENTS:
         return None
     return _finding(turn, TurnVerdict.CORRECT_TOOL, turn.called_tool.name, "The booking tool call was valid, and this turn is not a code-owned emergency.")
 
@@ -2113,7 +1926,7 @@ def _message_is_required(turn: CallTurnRecord, earlier_turns: tuple[CallTurnReco
         True when take_message is required.
     """
 
-    transfers = [item for item in earlier_turns if item.called_tool is not None and item.called_tool.name == "transfer_to_human"]
+    transfers = [item for item in earlier_turns + (turn,) if item.called_tool is not None and item.called_tool.name == "transfer_to_human"]
     if not transfers:
         return False
     return not _transfer_succeeded(transfers[-1])
