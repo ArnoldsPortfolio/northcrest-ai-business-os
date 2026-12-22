@@ -1,9 +1,9 @@
 """The phone receptionist. SignalWire listens; this decides what to say next and saves the lead.
 
 Spoken lines are ElevenLabs audio when that is configured, and SignalWire's Say voice otherwise.
-It never records audio. It says up front that it is automated. It asks two things (what is needed, and the caller's name), saves a lead
-for the number that called, and offers a live person when the office is open and a transfer number is set. A gas, smoke or flood word
-sends the call straight to the transfer number at any hour.
+It never records audio. It says up front that it is automated. It asks what is needed, the caller's name and where the work is
+(address or ZIP), reads the details back for a yes or no, saves a lead for the number that called, and offers a live person when the
+office is open and a transfer number is set. A gas, smoke or flood word sends the call straight to the transfer number at any hour.
 """
 
 import logging
@@ -24,6 +24,22 @@ BASE = "/v1/webhooks/signalwire/voice"
 ASK_PERSON = re.compile(r"\b(person|human|representative|operator|somebody|someone|real person|agent|receptionist)\b", re.I)
 MAX_MISSES = 2
 MAX_WORDS = 400
+_FILLER = {"yes", "no", "yeah", "yep", "yup", "nope", "ok", "okay", "hi", "hello", "hey", "um", "uh", "hmm", "sure", "what", "huh", "thanks"}
+_NUMBER_WORD = re.compile(r"\b(zero|one|two|three|four|five|six|seven|eight|nine|ten)\b", re.I)
+_NAME_LEAD = re.compile(r"^(?:my name is|my name's|this is|it'?s|i am|i'm)\s+", re.I)
+_YES = re.compile(r"\b(yes|yeah|yep|yup|correct|right|that'?s right|sure|ok|okay)\b", re.I)
+_NO = re.compile(r"\b(no|nope|wrong|incorrect|not right|not correct)\b", re.I)
+_ASK = {
+    0: "What can we help you with?",
+    1: "Thanks. And what is your name?",
+    2: "Thank you. What is the address or ZIP code where you need service?",
+    3: "Say yes if that is right, or no to go through it again.",
+}
+_AGAIN = {
+    0: "Sorry, I did not get enough detail. Tell me in a few words what is wrong.",
+    1: "Sorry, I need a name. What is your name?",
+    2: "Sorry, I need a street address or ZIP code with numbers. What is it?",
+}
 _VOICE_CAP_LINE = "This line has reached its voice minutes for the month. Try again next month."
 
 
@@ -50,6 +66,28 @@ def is_urgent(text: str, words: str) -> bool:
 def clean_number(value: str) -> str:
     digits = "".join(ch for ch in str(value or "") if ch.isdigit())
     return f"+{digits}" if digits else ""
+
+
+def _words(text: str) -> list[str]:
+    return re.findall(r"[a-z0-9']+", text.lower())
+
+
+def _unusable(step: int, text: str) -> bool:
+    """Whether a spoken answer cannot be what the question asked for. Filler such as "yes" is not a name or a problem."""
+    words = _words(text)
+    if not words or all(word in _FILLER for word in words):
+        return True
+    if step == 0:
+        return len(words) < 2
+    if step == 1:
+        return len(words) > 6 or any(ch.isdigit() for ch in text)
+    if step == 2:
+        return not (any(ch.isdigit() for ch in text) or _NUMBER_WORD.search(text))
+    return False
+
+
+def _last(answers: list, step: int) -> str:
+    return next((str(a["text"]) for a in reversed(answers) if a["step"] == step), "")
 
 
 def _clean_speech(text: str) -> str:
@@ -164,18 +202,46 @@ class VoiceService:
             self._store.update_call(sid, step=0, misses=0)
             prompt = "Nobody can take the call right now, but I can pass on a message. What can we help you with?"
             return _response(_gather(self._line(prompt)), self._no_input())
-        answers.append({"step": call["step"], "text": heard})
-        if call["step"] == 0:
-            self._store.update_call(sid, step=1, misses=0, answers=answers, urgent=urgent)
-            return _response(_gather(self._line("Thanks. And what is your name?")), self._no_input())
-        return self._finish(call, sid, answers, tenant["name"])
+        step = int(call["step"])
+        if step == 3:
+            return self._confirm(call, sid, answers, heard, tenant["name"])
+        if _unusable(step, heard) and int(call["misses"]) < MAX_MISSES:
+            self._store.update_call(sid, misses=int(call["misses"]) + 1, urgent=urgent)
+            return _response(_gather(self._line(_AGAIN[step])), self._no_input())
+        answers.append({"step": step, "text": heard})
+        self._store.update_call(sid, step=step + 1, misses=0, answers=answers, urgent=urgent)
+        if step < 2:
+            return _response(_gather(self._line(_ASK[step + 1])), self._no_input())
+        return _response(_gather(self._line(self._read_back(answers))), self._no_input())
+
+    @staticmethod
+    def _read_back(answers: list) -> str:
+        name = _NAME_LEAD.sub("", _last(answers, 1)).strip()
+        need = _last(answers, 0)
+        need = need if len(need) <= 140 else need[:140].rsplit(" ", 1)[0]
+        return f"Let me check. I have {name}, at {_last(answers, 2)}, calling about {need}. Is that right?"
+
+    def _confirm(self, call: dict, sid: str, answers: list, heard: str, company: str) -> str:
+        redone = any(a["step"] == -1 for a in answers)
+        if _YES.search(heard) and not _NO.search(heard):
+            return self._finish(call, sid, answers, company)
+        if _NO.search(heard):
+            if redone:
+                return self._finish(call, sid, answers, company, unconfirmed=True)
+            self._store.update_call(sid, step=0, misses=0, answers=[{"step": -1, "text": "redo"}])
+            return _response(_gather(self._line(f"Okay, let's go through it again. {_ASK[0]}")), self._no_input())
+        misses = int(call["misses"]) + 1
+        if misses > MAX_MISSES:
+            return self._finish(call, sid, answers, company, unconfirmed=True)
+        self._store.update_call(sid, misses=misses)
+        return _response(_gather(self._line(_ASK[3])), self._no_input())
 
     def _miss(self, call: dict, sid: str) -> str:
         misses = int(call["misses"]) + 1
         if misses > MAX_MISSES:
             return self._finish(call, sid, list(call["answers"]), "", gave_up=True)
         self._store.update_call(sid, misses=misses)
-        prompt = "Sorry, I did not catch that. What can we help you with?" if call["step"] == 0 else "Sorry, I did not catch that. What is your name?"
+        prompt = f"Sorry, I did not catch that. {_ASK[min(int(call['step']), 3)]}" if call["step"] != 1 else "Sorry, I did not catch that. What is your name?"
         return _response(_gather(self._line(prompt)), self._no_input())
 
     def _transfer(self, sid: str, settings: dict, urgent: bool, answers: list, heard: str) -> str:
@@ -196,15 +262,21 @@ class VoiceService:
         prompt = "Sorry, nobody could pick up. I can take a message instead. What can we help you with?"
         return _response(_gather(self._line(prompt)), self._no_input())
 
-    def _finish(self, call: dict, sid: str, answers: list, company: str, gave_up: bool = False) -> str:
-        need = next((a["text"] for a in answers if a["step"] == 0), "")
-        name = next((a["text"] for a in answers if a["step"] == 1), "")
+    def _finish(self, call: dict, sid: str, answers: list, company: str, gave_up: bool = False, unconfirmed: bool = False) -> str:
+        need, place = _last(answers, 0), _last(answers, 2)
+        name = _NAME_LEAD.sub("", _last(answers, 1)).strip()
         if gave_up and not need and not name:
             self._store.update_call(sid, outcome="no_details")
             goodbye = "Sorry, I could not hear you. Call back or text this number. Goodbye."
             return _response(self._line(goodbye), "<Hangup/>")
         problem = ("URGENT: " if call["urgent"] else "") + (need or "Called, left no details")
-        result = self._intake.ingest(None, "phone", {"name": name, "phone": call["from_number"], "problem": problem}, "Phone call", external_id=f"call:{sid}")
+        if place:
+            problem += f" | Where: {place}"
+        if unconfirmed or gave_up:
+            problem += " | The caller did not confirm these details. Check them on the callback."
+        zip_code = re.search(r"\b\d{5}\b", place)
+        lead = {"name": name, "phone": call["from_number"], "problem": problem, "postal_code": zip_code.group(0) if zip_code else ""}
+        result = self._intake.ingest(None, "phone", lead, "Phone call", external_id=f"call:{sid}")
         self._store.update_call(sid, outcome="lead_saved" if result["lead_id"] else "no_details", lead_id=result["lead_id"], answers=answers)
         if result["outcome"] == "created":
             self._notify("Urgent call" if call["urgent"] else "New call", "A caller left their details", "/sales")
