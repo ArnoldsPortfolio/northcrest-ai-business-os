@@ -2,12 +2,24 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from dataclasses import dataclass
 from typing import Protocol
 
 from northcrest_sales.receptionist.state_machine import SPECS, CallState
 from northcrest_sales.receptionist.tools import ALL_TOOLS
+
+_LOG = logging.getLogger("northcrest.receptionist.emergency")
+_SMOKE = re.compile(r"\b(smoke|smoking|smoky)\b", re.I)
+_SMOKE_SOURCE = re.compile(
+    r"\b(furnace|heater|boiler|outlet|panel|house|home|attic|kitchen|coming from|coming out)\b",
+    re.I,
+)
+_SMOKE_NEGATION = re.compile(
+    r"\b(no smoke|not smoking|isn't smoking|is not smoking|not seeing smoke|not see smoke|without smoke|smoke detector|smoke alarm|smoked)\b",
+    re.I,
+)
 
 # Spec emergencies, plus close spoken variants. The live Gather path still uses
 # voice_settings.emergency_words in voice.py; that list will be shared later.
@@ -119,10 +131,46 @@ class EmergencyGate:
 
     def triggered(self, text: str, classifier: EmergencyClassifier | None = None) -> bool:
         if self.keyword_hit(text):
+            _LOG.info("receptionist emergency keyword_hit An emergency phrase was heard.")
+            return True
+        if smoke_emergency(text):
             return True
         if classifier is None:
+            _LOG.info("receptionist emergency none No emergency phrase or smoke cue was heard.")
             return False
-        return bool(classifier.is_emergency(text))
+        hit = bool(classifier.is_emergency(text))
+        if hit:
+            _LOG.info("receptionist emergency classifier The classifier marked this turn as an emergency.")
+            return True
+        _LOG.info("receptionist emergency none No emergency phrase or smoke cue was heard.")
+        return False
+
+
+def smoke_emergency(text: str) -> bool:
+    """Return whether the caller reported smoke from equipment or the building.
+
+    Args:
+        text: The latest caller utterance.
+
+    Returns:
+        True when smoke is reported and the utterance is not a negation or a
+        detector mention. A near-miss such as a working fireplace stays false.
+    """
+    heard = str(text or "").strip()
+    if not heard:
+        _LOG.info("receptionist emergency smoke_empty Empty speech is not a smoke emergency.")
+        return False
+    if _SMOKE_NEGATION.search(heard):
+        _LOG.info("receptionist emergency smoke_negated The smoke mention was negated or named a detector.")
+        return False
+    if not _SMOKE.search(heard):
+        _LOG.info("receptionist emergency smoke_absent No smoke cue was heard.")
+        return False
+    if _SMOKE_SOURCE.search(heard) or re.search(r"\b(see|seeing|smell|smelling)\s+smoke\b", heard, re.I):
+        _LOG.info("receptionist emergency smoke_hit Smoke from equipment or the building was reported.")
+        return True
+    _LOG.info("receptionist emergency smoke_near_miss Smoke was mentioned without a building or equipment source.")
+    return False
 
 
 class TransferCue:
