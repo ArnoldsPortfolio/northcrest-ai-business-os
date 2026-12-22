@@ -9,6 +9,7 @@ from northcrest_sales.receptionist.guards import (
 from northcrest_sales.receptionist.session import CallSession, TurnDecision
 from northcrest_sales.receptionist.slots import CallerSlots, SpeechFormatter
 from northcrest_sales.receptionist.state_machine import CallState, CallStateMachine, StateSpec
+from northcrest_sales.receptionist.verifier import VerifierDecision, decide_receptionist_tool_call
 
 __all__ = [
     "ArgumentGuard",
@@ -22,4 +23,6 @@ __all__ = [
     "StateSpec",
     "ToolPermission",
     "TurnDecision",
+    "VerifierDecision",
+    "decide_receptionist_tool_call",
 ]

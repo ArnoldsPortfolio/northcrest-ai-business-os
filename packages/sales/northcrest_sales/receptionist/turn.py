@@ -12,6 +12,7 @@ from northcrest_sales.receptionist.repeat import collapse_repeat
 from northcrest_sales.receptionist.session import CallSession
 from northcrest_sales.receptionist.stream import SentenceStream
 from northcrest_sales.receptionist.tools import tools_for
+from northcrest_sales.receptionist.verifier import DecisionKind, VerifierDecision
 
 MAX_MODEL_CALLS = 2
 
@@ -56,6 +57,7 @@ class ReceptionistTurn:
 
     def run(self, session: CallSession, caller_text: str, history: list[LlmMessage] | None = None) -> SpokenTurn:
         started = time.perf_counter()
+        session.tools_called_this_turn = ()
         apply_speech(session.slots, caller_text)
         decision = session.hear(caller_text)
         if decision.emergency:
@@ -64,11 +66,16 @@ class ReceptionistTurn:
             return SpokenTurn(text=decision.speak, raw_text=decision.speak, code_only="transfer")
         if decision.facts:
             return SpokenTurn(text=decision.speak, raw_text=decision.speak, code_only="facts")
+        needed = session.verify_no_tool(caller_text)
+        if needed.kind is DecisionKind.REQUIRE and needed.action == "transfer_to_human":
+            return _start_required_transfer(session, needed)
+        if needed.kind is DecisionKind.REQUIRE and needed.action == "take_message":
+            return _take_required_message(session, needed)
         request = self._request(session, caller_text, history or [], (), ())
         first = self._stream(request, started)
         if first.tool_name:
             return self._after_tool(session, caller_text, history or [], first, started)
-        return self._guard(session, first)
+        return self._after_reply(session, caller_text, first)
 
     def _after_tool(
         self,
@@ -78,29 +85,15 @@ class ReceptionistTurn:
         first: SpokenTurn,
         started: float,
     ) -> SpokenTurn:
-        reason = session.allow_tool(first.tool_name, first.tool_arguments)
+        decision = session.verify_tool(first.tool_name, first.tool_arguments, caller_text)
         call = LlmToolCall(id=first.tool_call_id or "call_1", name=first.tool_name, arguments=first.tool_arguments)
-        result = {"id": call.id, "name": first.tool_name, "ok": reason == "", "reason": reason}
-        if reason:
-            session.transfer.note_tool_failure()
-            result.update({"status": "unknown", "found": False})
-        else:
-            tool_out = session.run_tool(first.tool_name, first.tool_arguments)
-            result.update(tool_out)
-            if tool_out.get("ok") is False:
-                session.transfer.note_tool_failure()
-        if first.tool_name == "transfer_to_human" and reason == "":
-            plan_speak = _transfer_speak(result)
-            return SpokenTurn(
-                text=plan_speak,
-                raw_text=plan_speak,
-                tool_name=first.tool_name,
-                tool_call_id=call.id,
-                tool_arguments=first.tool_arguments,
-                tool_result=result,
-                timing=first.timing,
-                code_only="transfer",
-            )
+        early = _blocked_turn(session, first, call, decision)
+        if early is not None:
+            return early
+        result = _execute(session, first, call, decision)
+        spoken_transfer = _transfer_turn(first, call, result, decision)
+        if spoken_transfer is not None:
+            return spoken_transfer
         if session.transfer.tool_failures >= 2:
             plan = session.begin_transfer("repeated tool failures", session.human_summary())
             return SpokenTurn(text=plan.speak, raw_text=plan.speak, code_only="transfer", tool_result=result)
@@ -170,12 +163,172 @@ class ReceptionistTurn:
             handed_sentences=tuple(sentences.handed),
         )
 
+    def _after_reply(self, session: CallSession, caller_text: str, spoken: SpokenTurn) -> SpokenTurn:
+        """Check a spoken reply for a promised transfer or an unsupported claim.
+
+        Args:
+            session: The current call.
+            caller_text: The latest caller utterance.
+            spoken: The model reply with no tool call.
+
+        Returns:
+            A transfer turn, a blocked safe line, or the guarded reply.
+        """
+        checked = session.verify_reply(caller_text, spoken.text, spoken.tool_result)
+        if checked.kind is DecisionKind.REQUIRE and checked.action == "transfer_to_human":
+            started = _start_required_transfer(session, checked)
+            started.timing = spoken.timing
+            return started
+        if checked.kind is DecisionKind.REQUIRE and checked.action == "take_message":
+            taken = _take_required_message(session, checked)
+            taken.timing = spoken.timing
+            return taken
+        if checked.kind is DecisionKind.BLOCK and checked.speak:
+            spoken.blocked_claim = checked.speak
+            spoken.text = checked.speak
+            return spoken
+        return self._guard(session, spoken)
+
     def _guard(self, session: CallSession, spoken: SpokenTurn) -> SpokenTurn:
         results = [spoken.tool_result] if spoken.tool_result else []
         checked = session.guard_reply(spoken.text, results)
         spoken.blocked_claim = checked.blocked_claim
         spoken.text = checked.speak or spoken.text
         return spoken
+
+
+def _blocked_turn(
+    session: CallSession,
+    first: SpokenTurn,
+    call: LlmToolCall,
+    decision: VerifierDecision,
+) -> SpokenTurn | None:
+    """Speak the required next step when the verifier refuses a tool.
+
+    Args:
+        session: The current call.
+        first: The model turn that proposed the tool.
+        call: The proposed tool call.
+        decision: The verifier decision. The operator message is not spoken.
+
+    Returns:
+        A spoken turn for a required ask or transfer, or None when the tool may continue.
+    """
+    result = {"id": call.id, "name": first.tool_name, "ok": False, "reason": decision.reason_code}
+    if decision.kind is DecisionKind.REQUIRE and decision.action == "transfer_to_human":
+        started = _start_required_transfer(session, decision)
+        started.tool_result = result
+        return started
+    if decision.kind is DecisionKind.REQUIRE and decision.action == "take_message":
+        taken = _take_required_message(session, decision)
+        taken.tool_result = result
+        return taken
+    if decision.kind is DecisionKind.REQUIRE:
+        return SpokenTurn(
+            text=decision.speak,
+            raw_text=decision.speak,
+            tool_name=first.tool_name,
+            tool_call_id=call.id,
+            tool_arguments=first.tool_arguments,
+            tool_result=result,
+            timing=first.timing,
+            code_only="ask",
+        )
+    return None
+
+
+def _execute(session: CallSession, first: SpokenTurn, call: LlmToolCall, decision: VerifierDecision) -> dict:
+    """Run an allowed tool, or record a hard block as a tool failure.
+
+    Args:
+        session: The current call.
+        first: The model turn that proposed the tool.
+        call: The proposed tool call.
+        decision: The verifier decision.
+
+    Returns:
+        The tool result passed to the one allowed follow-up model call.
+    """
+    result = {"id": call.id, "name": first.tool_name, "ok": decision.allowed, "reason": decision.reason_code}
+    if not decision.allowed:
+        session.transfer.note_tool_failure()
+        result.update({"status": "unknown", "found": False})
+        return result
+    arguments = dict(first.tool_arguments)
+    if first.tool_name == "transfer_to_human":
+        arguments["reason"] = decision.transfer_reason or arguments.get("reason") or "model asked"
+        arguments["summary"] = decision.transfer_summary or arguments.get("summary") or session.human_summary()
+    tool_out = session.run_tool(first.tool_name, arguments)
+    result.update(tool_out)
+    if tool_out.get("ok") is False:
+        session.transfer.note_tool_failure()
+    return result
+
+
+def _transfer_turn(
+    first: SpokenTurn,
+    call: LlmToolCall,
+    result: dict,
+    decision: VerifierDecision,
+) -> SpokenTurn | None:
+    """Speak the transfer line after an allowed transfer tool.
+
+    Args:
+        first: The model turn that proposed the transfer.
+        call: The proposed transfer call.
+        result: The transfer tool result.
+        decision: The verifier decision.
+
+    Returns:
+        The spoken transfer turn, or None when this was not an allowed transfer.
+    """
+    if first.tool_name != "transfer_to_human" or not decision.allowed:
+        return None
+    plan_speak = _transfer_speak(result)
+    return SpokenTurn(
+        text=plan_speak,
+        raw_text=plan_speak,
+        tool_name=first.tool_name,
+        tool_call_id=call.id,
+        tool_arguments=first.tool_arguments,
+        tool_result=result,
+        timing=first.timing,
+        code_only="transfer",
+    )
+
+
+def _start_required_transfer(session: CallSession, decision: VerifierDecision) -> SpokenTurn:
+    """Start a required transfer with the verified reason and summary.
+
+    Args:
+        session: The current call.
+        decision: The verifier decision that requires transfer_to_human.
+
+    Returns:
+        The spoken transfer or unanswered-callback turn.
+    """
+    reason = decision.transfer_reason or decision.reason_code
+    summary = decision.transfer_summary or session.human_summary(reason)
+    plan = session.begin_transfer(reason, summary)
+    return SpokenTurn(text=plan.speak, raw_text=plan.speak, code_only="transfer")
+
+
+def _take_required_message(session: CallSession, decision: VerifierDecision) -> SpokenTurn:
+    """Take a callback message after an unanswered transfer.
+
+    Args:
+        session: The current call.
+        decision: The verifier decision that requires take_message.
+
+    Returns:
+        The spoken callback line. This does not start another transfer.
+    """
+    reason = decision.transfer_reason or decision.reason_code
+    summary = decision.transfer_summary or session.human_summary(reason)
+    callback = session.slots.get("callback_phone") if session.slots.filled("callback_phone") else ""
+    session.transfer_port.take_message(reason, summary, callback)
+    speak = decision.speak or "Nobody is free to take the call. I can take a message."
+    return SpokenTurn(text=speak, raw_text=speak, code_only="message")
 
 
 def _transfer_speak(result: dict) -> str:
