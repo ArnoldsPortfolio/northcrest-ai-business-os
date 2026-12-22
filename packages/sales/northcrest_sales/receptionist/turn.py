@@ -12,7 +12,7 @@ from northcrest_sales.receptionist.repeat import collapse_repeat
 from northcrest_sales.receptionist.session import CallSession
 from northcrest_sales.receptionist.stream import SentenceStream
 from northcrest_sales.receptionist.tools import tools_for
-from northcrest_sales.receptionist.transfer import CALLBACK_LINE, FOLLOW_UP_LINE, HOLD_LINE
+from northcrest_sales.receptionist.transfer import CALLBACK_LINE, EMERGENCY_FOLLOW_UP_LINE, FOLLOW_UP_LINE, HOLD_LINE
 from northcrest_sales.receptionist.verifier import DecisionKind, VerifierDecision
 
 MAX_MODEL_CALLS = 2
@@ -344,7 +344,7 @@ def _take_required_message(session: CallSession, decision: VerifierDecision) -> 
     saved = session.transfer_port.take_message(reason, summary, callback)
     speak = decision.speak or "Nobody is free to take the call. I can take a message."
     if not (isinstance(saved, dict) and saved.get("saved")):
-        speak = FOLLOW_UP_LINE
+        speak = EMERGENCY_FOLLOW_UP_LINE if session.emergency_active else FOLLOW_UP_LINE
         session.needs_follow_up = True
     return SpokenTurn(text=speak, raw_text=speak, code_only="message", tool_result=saved if isinstance(saved, dict) else {})
 

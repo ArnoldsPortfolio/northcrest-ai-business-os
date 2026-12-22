@@ -38,6 +38,7 @@ JUDGMENT_PHRASES = (
 HOLD_LINE = "I'll connect you with someone who can help. Please hold."
 CALLBACK_LINE = "Nobody is free to take the call. I have your message and the team will call you back."
 FOLLOW_UP_LINE = "Nobody is free to take the call, and I could not save a message. Please stay on the line or call back so the team can follow up."
+EMERGENCY_FOLLOW_UP_LINE = "Nobody is free to take the call, and I could not save a message. Once you are safe, please call us back."
 MAX_TOOL_FAILURES = 2
 
 OPERATOR_MESSAGES = {
@@ -143,7 +144,7 @@ class TransferControl:
         self.hold_announced = True
         return HOLD_LINE
 
-    def start(self, reason: str, summary: str, callback_number: str = "", *, hold: bool = True) -> TransferPlan:
+    def start(self, reason: str, summary: str, callback_number: str = "", *, hold: bool = True, emergency: bool = False) -> TransferPlan:
         """Dial after the hold line, then handle answered, saved, or unsaved outcomes.
 
         Args:
@@ -152,6 +153,8 @@ class TransferControl:
             callback_number: The caller's callback number when one was collected.
             hold: When false, skip the hold line. An emergency uses this so the
                 caller hears only the safety line before the dial.
+            emergency: When true, an unsaved callback uses the emergency follow-up
+                line instead of the ordinary stay-on-the-line wording.
 
         Returns:
             The transfer plan. The hold line is announced before the port is called
@@ -163,7 +166,7 @@ class TransferControl:
         result = self._dial(reason, summary)
         if _answered(result):
             return self._answered_plan(reason, summary, hold=hold)
-        return self._unanswered_plan(reason, summary, callback_number, hold=hold)
+        return self._unanswered_plan(reason, summary, callback_number, hold=hold, emergency=emergency)
 
     def _dial(self, reason: str, summary: str) -> dict:
         """Call the transfer port after the hold line has been announced.
@@ -204,7 +207,7 @@ class TransferControl:
             operator_message=OPERATOR_MESSAGES["answered"],
         )
 
-    def _unanswered_plan(self, reason: str, summary: str, callback_number: str, *, hold: bool = True) -> TransferPlan:
+    def _unanswered_plan(self, reason: str, summary: str, callback_number: str, *, hold: bool = True, emergency: bool = False) -> TransferPlan:
         """Take a callback message after nobody accepted the transfer.
 
         Args:
@@ -212,13 +215,19 @@ class TransferControl:
             summary: The short summary for the human.
             callback_number: The caller's callback number when one was collected.
             hold: When false, the spoken line is only the callback or follow-up line.
+            emergency: When true and the message was not saved, use the emergency follow-up line.
 
         Returns:
             A saved-callback plan, or a follow-up plan when the message was not saved.
         """
         callback = self._port.take_message(reason, summary, callback_number)
         saved = isinstance(callback, dict) and bool(callback.get("saved"))
-        outcome = CALLBACK_LINE if saved else FOLLOW_UP_LINE
+        if saved:
+            outcome = CALLBACK_LINE
+        elif emergency:
+            outcome = EMERGENCY_FOLLOW_UP_LINE
+        else:
+            outcome = FOLLOW_UP_LINE
         speak = _spoken_after_hold(outcome) if hold else outcome
         return TransferPlan(
             speak=speak,

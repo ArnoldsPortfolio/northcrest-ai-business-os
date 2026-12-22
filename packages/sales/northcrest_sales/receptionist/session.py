@@ -234,6 +234,14 @@ class CallSession:
         return decision
 
     def run_tool(self, name: str, arguments: dict | None) -> dict:
+        if self.emergency_active:
+            return {
+                "ok": False,
+                "status": "emergency_active",
+                "reason": "emergency_active",
+                "found": False,
+                "message": "An emergency is active on this call, so model-requested tools are blocked.",
+            }
         args = arguments if isinstance(arguments, dict) else {}
         if name == "get_availability":
             result = self.availability.get_availability(
@@ -326,7 +334,13 @@ class CallSession:
             self.machine.apply(CallEvent.SAFETY_DONE)
         self.machine.apply(CallEvent.TRANSFER)
         callback = self.slots.get("callback_phone") if self.slots.filled("callback_phone") else ""
-        plan = self.transfer.start(reason, summary or self.human_summary(reason), callback, hold=not self.emergency_active)
+        plan = self.transfer.start(
+            reason,
+            summary or self.human_summary(reason),
+            callback,
+            hold=not self.emergency_active,
+            emergency=self.emergency_active,
+        )
         self.last_transfer_plan = plan
         self.transfer_summary = plan.summary
         self.urgent_callback = plan.urgent_callback

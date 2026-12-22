@@ -717,7 +717,7 @@ flowchart TD
   turn --> verifier
 ```
 
-`CallSession` takes the tenant id from the verified call. `begin_transfer` announces the hold line, then calls the transfer port. `voice_routes.py` and `voice.py` do not import this core. Confirmed by `tests/test_receptionist_core.py` and `tests/test_receptionist_transfer_outcome.py`.
+`CallSession` takes the tenant id from the verified call. `begin_transfer` announces the hold line, then calls the transfer port. An emergency skips the hold line, speaks the safety line first, and uses an emergency follow-up if the callback message does not save. `run_tool` refuses model-requested tools while the emergency flag is set. `voice_routes.py` and `voice.py` do not import this core. Confirmed by `tests/test_receptionist_core.py` and `tests/test_receptionist_transfer_outcome.py`.
 
 ## Library: receptionist LLM benchmark (not on the live call path)
 
