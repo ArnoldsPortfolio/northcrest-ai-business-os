@@ -1,4 +1,4 @@
-# ADR 0039: Receptionist tool contract and shared transfer control
+# ADR 0047: Receptionist tool contract and shared transfer control
 
 Date: 2026-12-22
 Status: Proposed — waiting for Arnold's review
