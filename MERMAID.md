@@ -463,7 +463,7 @@ flowchart TD
 | `packages/assistant/northcrest_assistant/voice_budget.py` | Character cap and per-tenant speak rate |
 | `packages/adapters/northcrest_adapters/elevenlabs_voice.py` | Streaming text-to-speech. Key stays on the adapter. Desk replies and phone prompts |
 | `packages/sales/northcrest_sales/receptionist_speech.py` | Phone receptionist Play or Say, signed audio token, clip cache |
-| `packages/ports/northcrest_ports/voice_cascade.py` | SttPort, LlmPort, TtsPort, CallControlPort. No live adapter yet |
+| `packages/ports/northcrest_ports/voice_cascade.py` | SttPort, LlmPort, TtsPort, CallControlPort. Call control has an off-by-default SignalWire transfer adapter |
 | `packages/sales/northcrest_sales/receptionist/` | Call states, slots, and code guards. Not imported by live voice routes |
 | `packages/adapters/northcrest_adapters/openai_voice_llm.py` | Streaming Chat Completions `LlmPort` for the receptionist. Not on live calls |
 | `packages/sales/northcrest_sales/receptionist/benchmark.py` | Fake or live model benchmark. Writes a plain results table |
@@ -534,6 +534,7 @@ flowchart TD
 | `alembic/versions/0063_saas_subscription.py` | subscription_status and Stripe event ledger |
 | `alembic/versions/0064_voice_minute_caps.py` | voice channel on pilot_outbound_usage, monthly_voice_minute_limit on tenant_quotas |
 | `alembic/versions/0065_user_avatars.py` | user_avatars personal profile photos, tenant row-level security |
+| `alembic/versions/0071_receptionist_call_transfers.py` | receptionist_call_transfers status by call id, tenant row-level security |
 | `apps/api/northcrest_api/observability_routes.py` | Platform admin GET /v1/admin/observability |
 | `apps/admin-web/features/observability/ObservabilityScreen.tsx` | Platform admin /observability desk page |
 | `apps/worker/northcrest_worker/webhook_checks.py` | Records whether webhook env vars are set |
@@ -675,11 +676,15 @@ flowchart TD
   session --> tools["packages/sales/northcrest_sales/receptionist/tools.py"]
   session --> verifier["packages/sales/northcrest_sales/receptionist/verifier.py"]
   session --> transfer["packages/sales/northcrest_sales/receptionist/transfer.py TransferControl"]
+  session --> live["packages/sales/northcrest_sales/receptionist/live_transfer.py LiveTransfer"]
+  live --> adapter["packages/adapters/northcrest_adapters/signalwire_transfer.py"]
   turn["packages/sales/northcrest_sales/receptionist/turn.py ReceptionistTurn"] --> session
   turn --> verifier
+  hooks["POST /v1/webhooks/signalwire/voice/core-transfer/*"] --> routes["apps/api/northcrest_api/core_transfer_routes.py"]
+  routes --> live
 ```
 
-`CallSession` takes the tenant id from the verified call. `begin_transfer` announces the hold line, then calls the transfer port. `voice_routes.py` and `voice.py` do not import this core. Confirmed by `tests/test_receptionist_core.py` and `tests/test_receptionist_transfer_outcome.py`.
+`CallSession` takes the tenant id from the verified call. `begin_transfer` announces the hold line, then calls the transfer port. Core-transfer webhooks stay off unless `RECEPTIONIST_LIVE_TRANSFER=1`. `voice.py` Gather paths do not import this adapter. Confirmed by `tests/test_receptionist_core.py`, `tests/test_receptionist_transfer_outcome.py`, and `tests/test_receptionist_live_transfer.py`.
 
 ## Library: receptionist LLM benchmark (not on the live call path)
 
