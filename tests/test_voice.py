@@ -120,7 +120,7 @@ def test_after_hours_takes_a_message_but_an_emergency_still_connects(owner: Test
     assert "<Dial" not in person.text and "pass on a message" in person.text
     _post(ROOT, {"CallSid": "CAtest2"})
     urgent = _post(ROOT + "/turn", {"CallSid": "CAtest2", "SpeechResult": "I smell gas in my kitchen"})
-    assert "<Dial" in urgent.text and "urgent" in urgent.text.lower()
+    assert "<Dial" in urgent.text and "911" in urgent.text and urgent.text.index("911") < urgent.text.index("<Dial")
     with psycopg.connect(MIGRATE) as conn:
         assert conn.execute("SELECT urgent, outcome FROM call_logs WHERE call_sid = 'CAtest2'").fetchone() == (True, "transferred")
 
@@ -223,6 +223,31 @@ def test_a_missing_elevenlabs_key_keeps_signalwire_say(owner: TestClient) -> Non
     assert "Polly.Joanna" in reply.text and "<Play>" not in reply.text and "automated receptionist" in reply.text
 
 
+def test_gas_without_a_transfer_number_saves_an_urgent_lead_if_the_caller_hangs_up(owner: TestClient) -> None:
+    _setup(owner, emergency_words="flood")
+    _post(ROOT, {"CallSid": "CAtest1"})
+    reply = _post(ROOT + "/turn", {"CallSid": "CAtest1", "SpeechResult": "I smell gas in my kitchen"})
+    assert "911" in reply.text and "your name" in reply.text and "<Dial" not in reply.text
+    ended = _post(ROOT + "/status", {"CallSid": "CAtest1", "CallDuration": "9"})
+    assert ended.status_code == 204
+    with psycopg.connect(MIGRATE) as conn:
+        problem = conn.execute("SELECT problem FROM leads WHERE external_id = 'call:CAtest1'").fetchone()
+        urgent = conn.execute("SELECT urgent, lead_id FROM call_logs WHERE call_sid = 'CAtest1'").fetchone()
+    assert problem and problem[0].startswith("URGENT:") and "smell gas" in problem[0]
+    assert urgent[0] is True and urgent[1]
+
+
+def test_danger_at_the_name_step_still_saves_the_given_name(owner: TestClient) -> None:
+    _setup(owner)
+    _post(ROOT, {"CallSid": "CAtest1"})
+    _post(ROOT + "/turn", {"CallSid": "CAtest1", "SpeechResult": "the furnace is making a voice test noise"})
+    reply = _post(ROOT + "/turn", {"CallSid": "CAtest1", "SpeechResult": "wait, I smell gas"})
+    assert "911" in reply.text and "<Hangup/>" in reply.text
+    with psycopg.connect(MIGRATE) as conn:
+        row = conn.execute("SELECT c.full_name, l.problem FROM leads l JOIN contacts c ON c.id = l.contact_id WHERE l.external_id = 'call:CAtest1'").fetchone()
+    assert row and "smell gas" in row[1] and row[0] != "wait, I smell gas"
+
+
 def test_open_hours_and_emergency_words() -> None:
     settings = {"open_days": "1,2,3,4,5", "open_start": time(8), "open_end": time(18)}
     monday_noon = datetime(2026, 12, 14, 20, 0, tzinfo=timezone.utc)  # 13:00 in Denver
@@ -232,3 +257,4 @@ def test_open_hours_and_emergency_words() -> None:
     assert not is_open(saturday, "America/Denver", settings)
     assert not is_open(night, "America/Denver", settings)
     assert is_urgent("there is a Gas Leak", "gas leak, smoke") and not is_urgent("tune up please", "gas leak, smoke")
+    assert is_urgent("there is a Gas Leak", "") and not is_urgent("the fireplace is not drawing", "fire, smoke")

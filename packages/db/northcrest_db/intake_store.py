@@ -247,6 +247,12 @@ class IntakeStore:
     def contact(self, contact_id: str) -> dict | None:
         return self._one("SELECT id, full_name, phone FROM contacts WHERE id = %(id)s AND deleted_at IS NULL", {"id": contact_id})
 
+    def update_contact_name(self, contact_id: str, name: str) -> None:
+        self._conn.execute(
+            "UPDATE contacts SET full_name = %s WHERE id = %s AND deleted_at IS NULL",
+            (name, contact_id),
+        )
+
     def lead_for_contact(self, contact_id: str) -> dict | None:
         return self._one("SELECT id FROM leads WHERE contact_id = %(c)s AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 1", {"c": contact_id})
 
