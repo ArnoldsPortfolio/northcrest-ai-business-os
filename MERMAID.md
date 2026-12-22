@@ -127,7 +127,9 @@ flowchart TD
   routes --> session
   routes --> saas["packages/adapters/northcrest_adapters/saas_subscription.py SaasSubscription"]
   saas --> billing["packages/adapters/northcrest_adapters/stripe_billing.py ProductSubscriptionBilling"]
-  billing --> stripe["Stripe Checkout or Billing Portal"]
+  billing --> keys["packages/adapters/northcrest_adapters/stripe_idempotency.py"]
+  keys --> http["packages/adapters/northcrest_adapters/stripe_http.py Idempotency-Key"]
+  http --> stripe["Stripe Checkout or Billing Portal"]
   hook["POST /v1/webhooks/stripe"] --> verify["packages/adapters/northcrest_adapters/stripe_pay.py valid_stripe_signature"]
   verify --> claim["packages/db/northcrest_db/stripe_event_log.py StripeEventLog processing/done/failed"]
   verify --> parse["stripe_pay.py subscription parsers"]
@@ -485,6 +487,9 @@ flowchart TD
 | `packages/assistant/northcrest_assistant/voices.py` | Voice catalog. One entry in this build |
 | `packages/assistant/northcrest_assistant/voice_budget.py` | Character cap and per-tenant speak rate |
 | `packages/adapters/northcrest_adapters/elevenlabs_voice.py` | Streaming text-to-speech. Key stays on the adapter. Desk replies and phone prompts |
+| `packages/adapters/northcrest_adapters/stripe_http.py` | Stripe form POST with a caller-supplied Idempotency-Key |
+| `packages/adapters/northcrest_adapters/stripe_idempotency.py` | Derives stable Stripe Idempotency-Key values |
+| `docs/adr/0042-stripe-idempotency-keys.md` | Stripe create calls reuse a stable Idempotency-Key |
 | `packages/sales/northcrest_sales/receptionist_speech.py` | Phone receptionist Play or Say, signed audio token, clip cache |
 | `apps/api/northcrest_api/receptionist_voice.py` | Wires the receptionist to ElevenLabsSynthesizer. Not the desk assistant |
 | `apps/admin-web/features/assistant/voice/` | Player, gain ramps, browser fallback, voice port |
