@@ -70,6 +70,7 @@ NON_TRANSFER_EXAMPLES: tuple[str, ...] = (
     "Can you get a plumber out to the house?",
     "I need to move next Thursday's visit.",
     "Please cancel the appointment on Friday.",
+    "Do you do duct cleaning?",
 )
 
 

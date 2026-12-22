@@ -208,6 +208,7 @@ class VerifierRequest:
     embedding_reason: str = ""
     embedding_message: str = ""
     name_from_quote: bool = True
+    trade_weak: bool = False
 
 
 @dataclass(frozen=True)
@@ -625,6 +626,7 @@ def _match_availability(request: VerifierRequest) -> VerifierDecision | None:
         street_address=str(request.slots.get("street_address") or ""),
         job_type=str(call.arguments.get("job_type") or ""),
         address=str(call.arguments.get("address") or ""),
+        trade_weak=request.trade_weak,
     )
     if filled.reason_code == "availability_missing_trade":
         return _require("ask_trade", filled.reason_code, _ASK["trade"])

@@ -245,6 +245,11 @@ class CallSession:
         """
         call = ProposedToolCall(name, arguments or {})
         decision = decide_receptionist_tool_call(self._verifier_request(call, heard_text))
+        if name == "get_availability" and decision.allowed:
+            proposed = str((arguments or {}).get("job_type") or "")
+            if self.trade_weak and proposed and proposed != self.slots.get("trade"):
+                self.slots.correct("trade", proposed)
+                self.trade_weak = False
         self.tools_called_this_turn = self.tools_called_this_turn + (name,)
         if not decision.allowed:
             _LOG.info("receptionist verifier %s %s", decision.reason_code, decision.message)
@@ -300,6 +305,7 @@ class CallSession:
             embedding_reason=self.embedding_reason,
             embedding_message=self.embedding_message,
             name_from_quote=self.name_from_quote or not self.slots.filled("caller_name"),
+            trade_weak=self.trade_weak and not self.trade_from_quote,
         )
         decision = decide_receptionist_tool_call(request)
         if not decision.allowed:
@@ -324,6 +330,9 @@ class CallSession:
                 address=str(args.get("address") or ""),
                 trade_weak=self.trade_weak and not self.trade_from_quote,
             )
+            if filled.allowed and filled.job_type and filled.job_type != self.slots.get("trade"):
+                self.slots.correct("trade", filled.job_type)
+                self.trade_weak = False
             result = self.availability.get_availability(
                 filled.job_type or str(args.get("job_type") or ""),
                 filled.address or str(args.get("address") or ""),
@@ -654,6 +663,7 @@ class CallSession:
             embedding_reason=self.embedding_reason,
             embedding_message=self.embedding_message,
             name_from_quote=self.name_from_quote or not self.slots.filled("caller_name"),
+            trade_weak=self.trade_weak and not self.trade_from_quote,
         )
 
     def note_person_label(self, fields: dict | None, *, valid: bool) -> PersonLabel:
@@ -1111,6 +1121,9 @@ class CallSession:
         Returns:
             None. Refusal, callback, quote, and person close booking until a later yes.
         """
+        if visit in {"callback", "callback_only"} and self.wants_booking and not _asks_callback(" ".join(self.caller_turns)):
+            _INTENT_LOG.info("receptionist intent visit_kept An earlier visit request was kept because the caller did not ask for a callback.")
+            return
         if visit in {"refuse", "callback", "quote", "person", "no", "refuses", "callback_only", "quote_only", "cancels"}:
             self.wants_booking = False
             self.booking_closed = True
@@ -1158,6 +1171,19 @@ def _has_accepted_facts(facts: AcceptedFacts) -> bool:
     return bool(
         facts.name or facts.trade or facts.visit or facts.time_slot_id or facts.street or facts.zip_or_area or facts.problem or facts.phone or facts.ask_time
     )
+
+
+def _asks_callback(text: str) -> bool:
+    """Return whether the caller asked for a callback instead of a visit.
+
+    Args:
+        text: Caller words from this call.
+
+    Returns:
+        True when the caller asked to be called back.
+    """
+    low = str(text or "").lower()
+    return "call me" in low or "call back" in low or "callback" in low
 
 
 def _quote_field(slot_name: str) -> str:

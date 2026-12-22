@@ -11,7 +11,7 @@ _NAME = re.compile(
     re.I,
 )
 _ADDRESS = re.compile(
-    r"\b\d{1,5}\s+[A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2}\s+(?:Street|St|Avenue|Ave|Road|Rd|Court|Ct|Drive|Dr|Lane|Ln|Boulevard|Blvd)\b",
+    r"\b\d{1,5}\s+[A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2}\s+(?:Street|St|Avenue|Ave|Road|Rd|Court|Ct|Drive|Dr|Lane|Ln|Boulevard|Blvd|Way)\b",
     re.I,
 )
 _CORRECTION = re.compile(r"\b(no|not|actually|correction|i meant|callback is|the number is)\b", re.I)

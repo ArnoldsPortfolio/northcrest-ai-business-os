@@ -271,7 +271,7 @@ def _accept_trade(facts: ReportedFacts, caller_turns: tuple[str, ...]) -> str:
         The canonical trade, or an empty string.
     """
     field = facts.fields.get("trade")
-    if field is not None and field.value and not field.quote:
+    if field is not None and field.value and (not field.quote or _quote_turn(field.quote, caller_turns) < 0):
         return _accept_unquoted_trade(field.value, caller_turns)
     field = _supported(facts, "trade", caller_turns)
     if field is None:

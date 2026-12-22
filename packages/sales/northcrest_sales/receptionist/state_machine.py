@@ -111,7 +111,10 @@ SPECS: dict[CallState, StateSpec] = {
         required_slots=("selected_slot_id",),
         allowed_tools=("get_availability", "transfer_to_human"),
         exits=("valid slot_id -> CONFIRM", "no slots fit -> CONFIRM", "corrected ZIP out of area -> CLOSE"),
-        instructions=(f"Call get_availability, then offer at most two slots the tool returned. Do not invent a time. {_STYLE}"),
+        instructions=(
+            "If the caller gave no day, call get_availability for the soonest openings. "
+            f"Offer at most two slots the tool returned. Do not invent a time. {_STYLE}"
+        ),
     ),
     CallState.CONFIRM: StateSpec(
         state=CallState.CONFIRM,
