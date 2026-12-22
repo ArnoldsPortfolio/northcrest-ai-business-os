@@ -563,6 +563,10 @@ flowchart TD
 | `packages/adapters/northcrest_adapters/invoice_checkout.py` | Reuse or retire the invoice Checkout Session |
 | `packages/db/northcrest_db/invoice_checkout_store.py` | invoice_checkout_sessions under row-level security |
 | `docs/adr/0044-invoice-checkout-reuse.md` | One open Checkout Session per unpaid invoice |
+| `alembic/versions/0070_sub_checkout_sessions.py` | one live subscription Checkout Session per company |
+| `packages/adapters/northcrest_adapters/subscription_checkout.py` | Reuse or retire the company Checkout Session |
+| `packages/db/northcrest_db/subscription_checkout_store.py` | subscription_checkout_sessions, platform role |
+| `docs/adr/0045-subscription-checkout-reuse.md` | One open subscription Checkout Session per company |
 | `docs/adr/0043-stripe-webhook-crash-recovery.md` | Stripe webhook events stay retryable until handling finishes |
 | `apps/api/northcrest_api/observability_routes.py` | Platform admin GET /v1/admin/observability |
 | `apps/admin-web/features/observability/ObservabilityScreen.tsx` | Platform admin /observability desk page |
