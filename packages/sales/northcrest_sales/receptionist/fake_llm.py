@@ -42,27 +42,19 @@ class FakeReceptionistLlm:
 def _first_tool(request: LlmTurnRequest) -> str | None:
     names = {tool.name for tool in request.tools}
     last = request.messages[-1].content.lower() if request.messages else ""
-    asked_fact = any(word in last for word in ("hour", "open", "price", "charge", "cost", "how much"))
-    if "search_knowledge" in names and asked_fact:
-        return "search_knowledge"
-    if "check_service_area" in names and any(ch.isdigit() for ch in last):
-        return "check_service_area"
-    if "check_slots" in names:
-        return "check_slots"
-    if "capture_lead" in names and "confirm" in last:
-        return "capture_lead"
-    if "trigger_emergency_alert" in names:
-        return "trigger_emergency_alert"
+    if "get_availability" in names:
+        return "get_availability"
+    if "take_message" in names and "confirm" in last:
+        return "take_message"
     return None
 
 
 def _fake_args(tool: str, request: LlmTurnRequest) -> dict:
     last = request.messages[-1].content if request.messages else ""
-    if tool == "search_knowledge":
-        return {"query": last[:80] or "hours"}
-    if tool == "check_service_area":
-        digits = "".join(ch for ch in last if ch.isdigit())
-        return {"zip_or_area": digits[:5] or "89101"}
-    if tool == "capture_lead":
-        return {"caller_name": "Lena Ortiz", "problem_summary": "AC not cooling"}
+    if tool == "get_availability":
+        return {"job_type": "hvac", "address": "18 Pine Street", "earliest_date": "2026-12-22"}
+    if tool == "take_message":
+        return {"reason": "callback", "summary": last[:80] or "callback", "callback_number": "7025550101"}
+    if tool == "transfer_to_human":
+        return {"reason": "caller asked", "summary": last[:80] or "caller asked for a person"}
     return {}

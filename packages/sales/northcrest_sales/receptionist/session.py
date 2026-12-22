@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from northcrest_sales.receptionist.fakes import FakeAvailability, FakeBooking, FakeTransfer
 from northcrest_sales.receptionist.guards import (
     ArgumentGuard,
     ClaimGuard,
@@ -11,11 +12,12 @@ from northcrest_sales.receptionist.guards import (
     EmergencyGate,
     NeverEmergency,
     ToolPermission,
-    TransferCue,
 )
+from northcrest_sales.receptionist.offers import OfferGuard
 from northcrest_sales.receptionist.slots import CallerSlots, SpeechFormatter
 from northcrest_sales.receptionist.state_machine import CallEvent, CallState, CallStateMachine
-from northcrest_sales.receptionist.tools import tools_for
+from northcrest_sales.receptionist.tools import BOOKING_TOOLS, tools_for
+from northcrest_sales.receptionist.transfer import TransferControl
 
 SAFETY_LINE = "Please get to a safe place and call 911 or your utility now. I am alerting the on-call team."
 # Placeholder for Arnold or counsel. NV and CA recording and AI wording is not confirmed.
@@ -48,21 +50,34 @@ class CallSession:
         booking_enabled: bool = False,
         classifier: EmergencyClassifier | None = None,
         transfer_number: str = "",
+        published_fee: str = "",
+        transfer_port=None,
+        availability=None,
+        booking=None,
     ) -> None:
         if not str(tenant_id or "").strip():
             raise ValueError("tenant_id must come from the verified call")
         self.tenant_id = tenant_id
         self.company_name = company_name
         self.transfer_number = transfer_number
+        self.booking_enabled = booking_enabled
+        self.published_fee = published_fee
         self.slots = CallerSlots()
         self.machine = CallStateMachine(booking_enabled=booking_enabled)
         self.speech = SpeechFormatter()
+        self.transfer_port = transfer_port or FakeTransfer()
+        self.availability = availability or FakeAvailability()
+        self.booking = booking or FakeBooking(enabled=booking_enabled)
+        self.transfer = TransferControl(self.transfer_port, published_fee=published_fee)
+        self.offers = OfferGuard()
+        self.last_availability: dict = {}
+        self.transfer_summary = ""
+        self.urgent_callback = False
         self._emergency = EmergencyGate()
         self._classifier = classifier or NeverEmergency()
-        self._transfer = TransferCue()
         self._tools = ToolPermission()
         self._arguments = ArgumentGuard()
-        self._claims = ClaimGuard()
+        self._claims = ClaimGuard(published_fee)
 
     def greeting(self) -> str:
         return GREETING_PLACEHOLDER.format(company=self.company_name)
@@ -88,34 +103,83 @@ class CallSession:
         self._collect(slots, correction)
         self._advance(heard, service_issue, faq_done, in_area, wants_booking)
         spoken = self._claims.speakable(reply, tool_results or [])
+        spoken = self.offers.check(spoken, self.last_availability)
         claim = "" if spoken == reply or not reply else spoken
         spec = self.machine.spec()
         return TurnDecision(
             state=self.machine.state,
             speak=spoken,
-            allowed_tools=spec.allowed_tools,
+            allowed_tools=self._allowed(spec.allowed_tools),
             missing_slots=self.slots.missing(spec.required_slots),
             blocked_claim=claim,
         )
 
     def guard_reply(self, reply: str, tool_results: list[dict] | None = None) -> TurnDecision:
         spoken = self._claims.speakable(reply, tool_results or [])
+        spoken = self.offers.check(spoken, self.last_availability or _slot_facts(tool_results))
         claim = "" if spoken == reply else spoken
         spec = self.machine.spec()
         return TurnDecision(
             state=self.machine.state,
             speak=spoken,
-            allowed_tools=spec.allowed_tools,
+            allowed_tools=self._allowed(spec.allowed_tools),
             missing_slots=self.slots.missing(spec.required_slots),
             blocked_claim=claim,
         )
 
     def allow_tool(self, name: str, arguments: dict | None) -> str:
+        if name in BOOKING_TOOLS and not self.booking_enabled:
+            return "booking is disabled"
         permission = self._tools.check(self.machine.state, name)
         if not permission.allowed:
             return permission.reason
         arguments_ok = self._arguments.check(name, arguments)
         return "" if arguments_ok.allowed else arguments_ok.reason
+
+    def run_tool(self, name: str, arguments: dict | None) -> dict:
+        args = arguments if isinstance(arguments, dict) else {}
+        if name == "get_availability":
+            result = self.availability.get_availability(
+                str(args.get("job_type") or ""),
+                str(args.get("address") or ""),
+                str(args.get("earliest_date") or ""),
+            )
+            self.last_availability = result
+            return result
+        if name == "book_appointment":
+            details = {
+                "caller_name": str(args.get("caller_name") or ""),
+                "callback_phone": str(args.get("callback_phone") or ""),
+                "street_address": str(args.get("street_address") or ""),
+            }
+            return self.booking.book_appointment(str(args.get("slot_id") or ""), details, str(args.get("problem") or ""))
+        if name == "take_message":
+            return self.transfer_port.take_message(
+                str(args.get("reason") or ""),
+                str(args.get("summary") or ""),
+                str(args.get("callback_number") or ""),
+            )
+        if name == "transfer_to_human":
+            plan = self.begin_transfer(str(args.get("reason") or "model asked"), str(args.get("summary") or self.human_summary()))
+            return {"ok": True, "answered": plan.answered, "status": "answered" if plan.answered else "unanswered", "summary": plan.summary}
+        return {"ok": False, "status": "unknown", "found": False}
+
+    def begin_transfer(self, reason: str, summary: str):
+        self.machine.apply(CallEvent.TRANSFER)
+        callback = self.slots.get("callback_phone") if self.slots.filled("callback_phone") else ""
+        plan = self.transfer.start(reason, summary or self.human_summary(reason), callback)
+        self.transfer_summary = plan.summary
+        self.urgent_callback = plan.urgent_callback
+        if not plan.answered:
+            self.machine.apply(CallEvent.TRANSFER_FAILED)
+        return plan
+
+    def human_summary(self, reason: str = "") -> str:
+        parts = [reason] if reason else []
+        for name in ("caller_name", "callback_phone", "street_address", "problem_summary"):
+            if self.slots.filled(name):
+                parts.append(self.slots.get(name))
+        return "; ".join(parts) or "Caller asked for a person."
 
     def readback(self) -> str:
         parts = []
@@ -130,28 +194,30 @@ class CallSession:
         return ", ".join(parts)
 
     def llm_tools(self):
-        return tools_for(self.machine.spec().allowed_tools)
+        return tools_for(self.machine.spec().allowed_tools, booking_enabled=self.booking_enabled)
+
+    def _allowed(self, names: tuple[str, ...]) -> tuple[str, ...]:
+        return tuple(tool.name for tool in tools_for(names, booking_enabled=self.booking_enabled))
 
     def _override(self, heard: str, out_of_scope: bool) -> TurnDecision | None:
         if heard and self._emergency.triggered(heard, self._classifier):
             self.machine.apply(CallEvent.EMERGENCY)
             return self._decision(SAFETY_LINE, emergency=True)
-        if self._should_transfer(heard, out_of_scope):
-            self.machine.apply(CallEvent.TRANSFER)
-            line = "Let me connect you with someone who can help."
-            return self._decision(line, transfer=True)
+        reason = self.transfer.code_wants_transfer(heard, misses=self.machine.misses)
+        if out_of_scope:
+            reason = reason or "out of scope"
+        if reason:
+            plan = self.begin_transfer(reason, self.human_summary(reason))
+            return self._decision(plan.speak, transfer=True)
         if not heard and self.machine.state is not CallState.GREET:
             self.machine.apply(CallEvent.MISUNDERSTOOD)
             if self.machine.state is CallState.TRANSFER:
-                return self._decision("Let me connect you with someone who can help.", transfer=True)
+                plan = self.begin_transfer("two failed attempts to understand", self.human_summary())
+                return self._decision(plan.speak, transfer=True)
+        if self.transfer.tool_failures >= 2:
+            plan = self.begin_transfer("repeated tool failures", self.human_summary())
+            return self._decision(plan.speak, transfer=True)
         return None
-
-    def _should_transfer(self, heard: str, out_of_scope: bool) -> bool:
-        if not heard:
-            return False
-        if out_of_scope or self._transfer.wants_human(heard) or self._transfer.sounds_angry(heard):
-            return True
-        return False
 
     def _collect(self, slots: dict[str, str] | None, correction: tuple[str, str] | None) -> None:
         if slots:
@@ -201,8 +267,15 @@ class CallSession:
         return TurnDecision(
             state=self.machine.state,
             speak=speak,
-            allowed_tools=spec.allowed_tools,
+            allowed_tools=self._allowed(spec.allowed_tools),
             missing_slots=self.slots.missing(spec.required_slots),
             emergency=emergency,
             transfer=transfer,
         )
+
+
+def _slot_facts(tool_results: list[dict] | None) -> dict:
+    for row in tool_results or []:
+        if isinstance(row, dict) and row.get("slots"):
+            return row
+    return {}

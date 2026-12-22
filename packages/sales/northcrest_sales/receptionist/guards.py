@@ -159,6 +159,9 @@ class ArgumentGuard:
 class ClaimGuard:
     """Block a spoken price, arrival, or booking that a tool did not return."""
 
+    def __init__(self, published_fee: str = "") -> None:
+        self.published_fee = published_fee.strip()
+
     SAFE_PRICE = "I cannot quote a price on this call. I can have the team follow up."
     SAFE_ARRIVAL = "I cannot promise an arrival time. The team will confirm when they call."
     SAFE_BOOKING = "I have not booked that yet. Let me confirm the details first."
@@ -166,7 +169,7 @@ class ClaimGuard:
 
     def check(self, reply: str, tool_results: list[dict] | tuple[dict, ...] = ()) -> GuardResult:
         facts = _facts(tool_results)
-        if _PRICE.search(reply) and not facts["price"]:
+        if _PRICE.search(reply) and not facts["price"] and not self._published_ok(reply):
             return GuardResult(False, "invented price", self.SAFE_PRICE)
         if _ARRIVAL.search(reply) and not facts["arrival"]:
             return GuardResult(False, "invented arrival", self.SAFE_ARRIVAL)
@@ -178,6 +181,9 @@ class ClaimGuard:
         if asserted is False and facts["in_area"] is not False:
             return GuardResult(False, "invented service area", self.SAFE_AREA)
         return GuardResult(True, replacement=reply)
+
+    def _published_ok(self, reply: str) -> bool:
+        return bool(self.published_fee) and self.published_fee.lower() in reply.lower()
 
     def speakable(self, reply: str, tool_results: list[dict] | tuple[dict, ...] = ()) -> str:
         result = self.check(reply, tool_results)

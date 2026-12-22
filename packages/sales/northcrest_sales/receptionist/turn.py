@@ -8,7 +8,6 @@ from dataclasses import dataclass, field
 from northcrest_ports.voice_cascade import LlmEvent, LlmMessage, LlmPort, LlmToolCall, LlmTurnRequest
 
 from northcrest_sales.receptionist.extract import apply_speech
-from northcrest_sales.receptionist.facts import run_tool
 from northcrest_sales.receptionist.repeat import collapse_repeat
 from northcrest_sales.receptionist.session import CallSession
 from northcrest_sales.receptionist.stream import SentenceStream
@@ -80,10 +79,29 @@ class ReceptionistTurn:
         reason = session.allow_tool(first.tool_name, first.tool_arguments)
         call = LlmToolCall(id=first.tool_call_id or "call_1", name=first.tool_name, arguments=first.tool_arguments)
         result = {"id": call.id, "name": first.tool_name, "ok": reason == "", "reason": reason}
-        if reason == "":
-            result.update(run_tool(first.tool_name, first.tool_arguments))
-        else:
+        if reason:
+            session.transfer.note_tool_failure()
             result.update({"status": "unknown", "found": False})
+        else:
+            tool_out = session.run_tool(first.tool_name, first.tool_arguments)
+            result.update(tool_out)
+            if tool_out.get("ok") is False:
+                session.transfer.note_tool_failure()
+        if first.tool_name == "transfer_to_human" and reason == "":
+            plan_speak = _transfer_speak(result)
+            return SpokenTurn(
+                text=plan_speak,
+                raw_text=plan_speak,
+                tool_name=first.tool_name,
+                tool_call_id=call.id,
+                tool_arguments=first.tool_arguments,
+                tool_result=result,
+                timing=first.timing,
+                code_only="transfer",
+            )
+        if session.transfer.tool_failures >= 2:
+            plan = session.begin_transfer("repeated tool failures", session.human_summary())
+            return SpokenTurn(text=plan.speak, raw_text=plan.speak, code_only="transfer", tool_result=result)
         follow = self._request(session, caller_text, history, (result,), (call,))
         spoken = self._stream(follow, started)
         spoken.tool_name = first.tool_name
@@ -113,7 +131,7 @@ class ReceptionistTurn:
         return LlmTurnRequest(
             instructions=spec.instructions,
             messages=messages,
-            tools=tools_for(spec.allowed_tools),
+            tools=tools_for(spec.allowed_tools, booking_enabled=session.booking_enabled),
             tool_results=tool_results,
             tool_calls=tool_calls,
         )
@@ -156,6 +174,12 @@ class ReceptionistTurn:
         spoken.blocked_claim = checked.blocked_claim
         spoken.text = checked.speak or spoken.text
         return spoken
+
+
+def _transfer_speak(result: dict) -> str:
+    if result.get("answered"):
+        return "I'll connect you with someone who can help. Please hold."
+    return "Nobody is free to take the call. I have your message and the team will call you back."
 
 
 def _apply(

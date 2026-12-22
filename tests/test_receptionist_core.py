@@ -165,23 +165,23 @@ def test_keyword_or_classifier_triggers_emergency() -> None:
 
 def test_tool_permission_follows_the_current_state() -> None:
     permission = ToolPermission()
-    assert permission.allowed(CallState.GREET, "search_knowledge") is False
-    assert permission.allowed(CallState.UNDERSTAND, "search_knowledge") is True
+    assert permission.allowed(CallState.GREET, "transfer_to_human") is False
+    assert permission.allowed(CallState.UNDERSTAND, "transfer_to_human") is True
     assert permission.allowed(CallState.UNDERSTAND, "book_appointment") is False
-    assert permission.allowed(CallState.OFFER_TIMES, "check_slots") is True
-    assert permission.allowed(CallState.CONFIRM, "capture_lead") is True
-    assert permission.allowed(CallState.EMERGENCY, "trigger_emergency_alert") is True
+    assert permission.allowed(CallState.OFFER_TIMES, "get_availability") is True
+    assert permission.allowed(CallState.CONFIRM, "take_message") is True
     assert permission.allowed(CallState.EMERGENCY, "book_appointment") is False
+    assert set(ALL_TOOLS) == {"get_availability", "book_appointment", "transfer_to_human", "take_message"}
 
 
 def test_argument_guard_rejects_missing_extra_unknown_and_tenant() -> None:
     guard = ArgumentGuard()
-    assert guard.check("search_knowledge", {"query": "hours"}).allowed is True
-    assert guard.check("search_knowledge", {}).allowed is False
-    assert guard.check("search_knowledge", {"query": "hours", "tenant_id": TENANT}).allowed is False
-    assert guard.check("capture_lead", {"caller_name": "Lena", "problem_summary": "no heat", "price": "99"}).allowed is False
+    assert guard.check("transfer_to_human", {"reason": "asked", "summary": "AC out"}).allowed is True
+    assert guard.check("transfer_to_human", {"reason": "asked"}).allowed is False
+    assert guard.check("transfer_to_human", {"reason": "asked", "summary": "AC", "tenant_id": TENANT}).allowed is False
+    assert guard.check("take_message", {"reason": "callback", "summary": "no heat", "callback_number": "7025550101", "price": "99"}).allowed is False
     assert guard.check("drop_table", {}).allowed is False
-    assert guard.check("transfer_call", {}).allowed is True
+    assert guard.check("get_availability", {"job_type": "hvac", "address": "18 Pine Street", "earliest_date": "2026-12-22"}).allowed is True
 
 
 def test_claim_guard_blocks_invented_price_arrival_and_booking() -> None:
@@ -211,7 +211,7 @@ def test_session_emergency_keyword_speaks_safety_line() -> None:
     assert decision.emergency is True
     assert decision.state is CallState.EMERGENCY
     assert decision.speak == SAFETY_LINE
-    assert "trigger_emergency_alert" in decision.allowed_tools
+    assert decision.allowed_tools == ()
 
 
 def test_session_classifier_alone_triggers_emergency() -> None:
@@ -262,7 +262,7 @@ def test_session_phase_one_collect_goes_to_confirm_for_callback() -> None:
 def test_session_blocks_invented_price_in_the_reply() -> None:
     session = CallSession(TENANT)
     session.hear("hello")
-    decision = session.hear("how much is a visit?", reply="A visit is $89.")
+    decision = session.hear("the AC is warm", reply="A visit is $89.")
     assert decision.blocked_claim
     assert "$89" not in decision.speak
 
@@ -270,10 +270,17 @@ def test_session_blocks_invented_price_in_the_reply() -> None:
 def test_session_tool_check_uses_state_and_arguments() -> None:
     session = CallSession(TENANT)
     session.hear("the AC is warm")
-    assert session.allow_tool("book_appointment", {"slot_id": "a", "caller_name": "Lena", "problem_summary": "AC"}) != ""
+    booking_args = {
+        "slot_id": "a",
+        "caller_name": "Lena",
+        "callback_phone": "7025550101",
+        "street_address": "18 Pine",
+        "problem": "AC",
+    }
+    assert session.allow_tool("book_appointment", booking_args) != ""
     session.machine._state = CallState.CONFIRM
-    assert session.allow_tool("capture_lead", {"caller_name": "Lena Ortiz", "problem_summary": "AC"}) == ""
-    assert session.allow_tool("capture_lead", {"caller_name": "Lena", "problem_summary": "AC", "tenant_id": TENANT}) != ""
+    assert session.allow_tool("take_message", {"reason": "callback", "summary": "AC out", "callback_number": "7025550101"}) == ""
+    assert session.allow_tool("take_message", {"reason": "callback", "summary": "AC", "callback_number": "7025550101", "tenant_id": TENANT}) != ""
 
 
 def test_session_does_not_import_the_personal_assistant() -> None:
@@ -295,3 +302,20 @@ def test_every_allowed_tool_has_a_schema() -> None:
     for spec in SPECS.values():
         for name in spec.allowed_tools:
             assert name in ALL_TOOLS
+
+
+def test_booking_tools_stay_hidden_until_booking_is_enabled() -> None:
+    session = CallSession(TENANT, booking_enabled=False)
+    session.machine._state = CallState.OFFER_TIMES
+    assert {tool.name for tool in session.llm_tools()} == {"transfer_to_human"}
+    session.machine._state = CallState.CONFIRM
+    assert {tool.name for tool in session.llm_tools()} == {"take_message", "transfer_to_human"}
+    enabled = CallSession(TENANT, booking_enabled=True)
+    enabled.machine._state = CallState.OFFER_TIMES
+    assert {tool.name for tool in enabled.llm_tools()} == {"get_availability", "transfer_to_human"}
+
+
+def test_published_fee_may_be_spoken_when_configured() -> None:
+    guard = ClaimGuard(published_fee="$89 diagnostic")
+    assert guard.check("The published fee is $89 diagnostic.").allowed is True
+    assert ClaimGuard().check("The published fee is $89 diagnostic.").allowed is False
