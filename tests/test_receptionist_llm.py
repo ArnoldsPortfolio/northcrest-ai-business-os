@@ -203,7 +203,8 @@ def test_turn_sends_only_current_state_and_one_follow_up() -> None:
     ]
     spoken = ReceptionistTurn(llm).run(session, "what times do you have?")
     assert len(llm.requests) == 2
-    assert llm.requests[0].instructions == session.machine.spec().instructions
+    assert session.machine.spec().instructions in llm.requests[0].instructions
+    assert "LABEL reason=" in llm.requests[0].instructions
     assert {tool.name for tool in llm.requests[0].tools} == {"get_availability", "transfer_to_human"}
     assert llm.requests[1].tool_calls[0].id == "c1"
     assert llm.requests[1].tool_results[0]["id"] == "c1"
