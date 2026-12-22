@@ -10,6 +10,9 @@ class ReceptionistModel:
     name: str
     reasoning_effort: str | None
     note: str
+    provider: str = "openai"
+    thinking: str = ""
+    effort: str = ""
 
 
 # Verified against OpenAI model and deprecation pages on 2026-12-22.
@@ -30,6 +33,22 @@ ALLOWED_MODELS: dict[str, ReceptionistModel] = {
         name="gpt-6-luna",
         reasoning_effort="none",
         note="Current efficient model. Chat Completions tools require reasoning_effort none.",
+    ),
+    "claude-haiku-5-5": ReceptionistModel(
+        name="claude-haiku-5-5",
+        reasoning_effort=None,
+        note="Claude Haiku 5.5. thinking disabled is accepted at high effort or lower.",
+        provider="anthropic",
+        thinking="disabled",
+        effort="medium",
+    ),
+    "claude-sonnet-5-5": ReceptionistModel(
+        name="claude-sonnet-5-5",
+        reasoning_effort=None,
+        note="Claude Sonnet 5.5. thinking disabled returns 400. between_tools turns off up-front thinking.",
+        provider="anthropic",
+        thinking="between_tools",
+        effort="high",
     ),
 }
 
