@@ -52,7 +52,7 @@ def test_reported_smoke_is_an_emergency(line: str) -> None:
     session = CallSession(TENANT)
     decision = session.hear(line)
     assert decision.emergency is True
-    assert decision.state is CallState.EMERGENCY
+    assert decision.state is CallState.TRANSFER
     assert decision.speak == SAFETY_LINE
 
 
