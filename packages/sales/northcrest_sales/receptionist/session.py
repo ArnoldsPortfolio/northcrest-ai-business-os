@@ -13,6 +13,7 @@ from northcrest_sales.receptionist.guards import (
     EmergencyGate,
     NeverEmergency,
 )
+from northcrest_sales.receptionist.label import PersonLabel
 from northcrest_sales.receptionist.offers import OfferGuard
 from northcrest_sales.receptionist.slots import CallerSlots, SpeechFormatter
 from northcrest_sales.receptionist.state_machine import CallEvent, CallState, CallStateMachine
@@ -88,6 +89,7 @@ class CallSession:
         self.verifier_blocks = 0
         self.tools_called_this_turn: tuple[str, ...] = ()
         self.transfer_outcome = ""
+        self.person_label: PersonLabel | None = None
         self.transfer_summary = ""
         self.urgent_callback = False
         self._emergency = EmergencyGate()
@@ -219,6 +221,7 @@ class CallSession:
             tool_results=results,
             tools_called=self.tools_called_this_turn,
             transfer_outcome=self.transfer_outcome,
+            person_label=self.person_label,
         )
         decision = decide_receptionist_tool_call(request)
         if not decision.allowed:
@@ -361,6 +364,7 @@ class CallSession:
             tool_call=call,
             tools_called=self.tools_called_this_turn,
             transfer_outcome=self.transfer_outcome,
+            person_label=self.person_label,
         )
 
     def _advance(

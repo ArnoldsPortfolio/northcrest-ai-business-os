@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from northcrest_ports.voice_cascade import LlmEvent, LlmMessage, LlmPort, LlmToolCall, LlmTurnRequest
 
 from northcrest_sales.receptionist.extract import apply_speech
+from northcrest_sales.receptionist.label import LABEL_INSTRUCTION, speakable_chunk, split_spoken_and_label
 from northcrest_sales.receptionist.repeat import collapse_repeat
 from northcrest_sales.receptionist.session import CallSession
 from northcrest_sales.receptionist.stream import SentenceStream
@@ -47,17 +48,21 @@ class SpokenTurn:
     tool_result: dict = field(default_factory=dict)
     doubled: bool = False
     handed_sentences: tuple[str, ...] = ()
+    label_valid: bool = False
+    label_needs_person: bool = False
 
 
 class ReceptionistTurn:
     """Sends only the current state's instructions and tools."""
 
-    def __init__(self, llm: LlmPort) -> None:
+    def __init__(self, llm: LlmPort, *, ask_label: bool = True) -> None:
         self._llm = llm
+        self._ask_label = ask_label
 
     def run(self, session: CallSession, caller_text: str, history: list[LlmMessage] | None = None) -> SpokenTurn:
         started = time.perf_counter()
         session.tools_called_this_turn = ()
+        session.person_label = None
         apply_speech(session.slots, caller_text)
         decision = session.hear(caller_text)
         if decision.emergency:
@@ -73,8 +78,34 @@ class ReceptionistTurn:
             return _take_required_message(session, needed)
         request = self._request(session, caller_text, history or [], (), ())
         first = self._stream(request, started)
+        return self._finish_model_turn(session, caller_text, history or [], first, started)
+
+    def _finish_model_turn(
+        self,
+        session: CallSession,
+        caller_text: str,
+        history: list[LlmMessage],
+        first: SpokenTurn,
+        started: float,
+    ) -> SpokenTurn:
+        """Finish one model turn after the label, a tool call, or a spoken reply.
+
+        Args:
+            session: The current call.
+            caller_text: The latest caller utterance.
+            history: Earlier messages.
+            first: The first model result.
+            started: Turn start time.
+
+        Returns:
+            The spoken turn after label, tool, or reply checks.
+        """
+        if self._ask_label:
+            labelled = self._after_label(session, caller_text, first)
+            if labelled is not None:
+                return labelled
         if first.tool_name:
-            return self._after_tool(session, caller_text, history or [], first, started)
+            return self._after_tool(session, caller_text, history, first, started)
         return self._after_reply(session, caller_text, first)
 
     def _after_tool(
@@ -124,7 +155,7 @@ class ReceptionistTurn:
         spec = session.machine.spec()
         messages = tuple(history) + (LlmMessage(role="user", content=caller_text),)
         return LlmTurnRequest(
-            instructions=spec.instructions,
+            instructions=f"{spec.instructions} {LABEL_INSTRUCTION}" if self._ask_label else spec.instructions,
             messages=messages,
             tools=tools_for(spec.allowed_tools, booking_enabled=session.booking_enabled),
             tool_results=tool_results,
@@ -140,10 +171,13 @@ class ReceptionistTurn:
         timing = TurnTiming(model_calls=1)
         call_timing = CallTiming()
         sentences = SentenceStream()
+        pending = ""
         for event in self._llm.stream_turn(request):
             raw, tool_name, tool_call_id, tool_arguments = _apply(event, raw, tool_name, tool_call_id, tool_arguments)
             if event.kind == "text":
-                sentences.feed(event.text)
+                spoken_piece, pending = speakable_chunk(event.text, pending)
+                if spoken_piece:
+                    sentences.feed(spoken_piece)
             _mark(timing, turn_started, raw)
             _mark_call(call_timing, call_started, raw)
             if event.kind == "usage":
@@ -151,10 +185,15 @@ class ReceptionistTurn:
                 timing.output_tokens += event.output_tokens
         sentences.finish()
         timing.calls = [call_timing]
+        spoken_text, label = split_spoken_and_label(raw)
         handed = " ".join(sentences.handed)
+        if "LABEL" in handed.upper():
+            handed = spoken_text
         return SpokenTurn(
             text=handed,
             raw_text=raw.strip(),
+            label_valid=label.valid,
+            label_needs_person=label.needs_person if label.valid else False,
             tool_name=tool_name,
             tool_call_id=tool_call_id,
             tool_arguments=tool_arguments,
@@ -162,6 +201,35 @@ class ReceptionistTurn:
             doubled=bool(sentences.dropped) or raw.strip() != collapse_repeat(raw.strip()),
             handed_sentences=tuple(sentences.handed),
         )
+
+    def _after_label(self, session: CallSession, caller_text: str, spoken: SpokenTurn) -> SpokenTurn | None:
+        """Apply a valid person label after the same model call.
+
+        Args:
+            session: The current call.
+            caller_text: The latest caller utterance.
+            spoken: The model turn, including the unspoken label.
+
+        Returns:
+            A transfer or message turn when the label requires a person.
+            None when the label is missing, malformed, or does not need a person.
+        """
+        _spoken, label = split_spoken_and_label(spoken.raw_text)
+        session.person_label = label
+        if not label.valid or not label.needs_person:
+            return None
+        checked = session.verify_no_tool(caller_text)
+        if checked.kind is DecisionKind.REQUIRE and checked.action == "transfer_to_human":
+            started = _start_required_transfer(session, checked)
+            started.timing = spoken.timing
+            started.label_valid = True
+            started.label_needs_person = True
+            return started
+        if checked.kind is DecisionKind.REQUIRE and checked.action == "take_message":
+            taken = _take_required_message(session, checked)
+            taken.timing = spoken.timing
+            return taken
+        return None
 
     def _after_reply(self, session: CallSession, caller_text: str, spoken: SpokenTurn) -> SpokenTurn:
         """Check a spoken reply for a promised transfer or an unsupported claim.
