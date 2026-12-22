@@ -79,6 +79,33 @@ const inboxLeads = [
   { id: "d-5", full_name: "Alex Winters", problem: "Strange noise from vent", status: "new", tier: null },
 ];
 
+function salesCalendar(path: string): Json {
+  const params = new URLSearchParams(path.split("?")[1] ?? "");
+  const anchor = params.get("anchor") || new Date().toISOString().slice(0, 10);
+  const view = params.get("view") === "day" || params.get("view") === "month" ? params.get("view") : "week";
+  const start = `${anchor}T16:00:00.000Z`;
+  const end = `${anchor}T18:00:00.000Z`;
+  return {
+    timezone: "America/Los_Angeles",
+    anchor,
+    view,
+    window: { start, end },
+    appointments: [
+      {
+        id: "appt-collins",
+        starts_at: start,
+        ends_at: end,
+        status: "booked",
+        contact_id: "s1",
+        contact_name: "Avery Collins",
+        lead_id: "l-1001",
+        job_type: "AC not cooling",
+        technician_name: "Riley Brooks",
+      },
+    ],
+  };
+}
+
 function board(): Json {
   const count = (stage: string) => leads.filter((row) => row.stage === stage).length;
   const sources = new Map<string, number>();
@@ -509,6 +536,7 @@ const observabilityFixture = {
 function route(path: string): unknown | undefined {
   const clean = path.split("?")[0].replace(/^\/+/, "/");
   if (clean === "/v1/sales") return board();
+  if (clean === "/v1/sales/calendar") return salesCalendar(path);
   if (clean === "/v1/jobs") return { items: jobs };
   if (clean === "/v1/intake/sources") return intakeOverview;
   if (clean === "/v1/setup/status") return setupStatus;

@@ -1,4 +1,4 @@
-# ADR 0044: After-call receptionist tool grader
+# ADR 0052: After-call receptionist tool grader
 
 Date: 2026-12-22
 Status: Proposed — waiting for Arnold's review
