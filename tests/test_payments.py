@@ -39,6 +39,7 @@ def _env(monkeypatch):
     monkeypatch.setenv("PUBLIC_BASE_URL", "https://api.test")
     yield
     with psycopg.connect(MIGRATE, autocommit=True) as conn:
+        conn.execute("DELETE FROM invoice_checkout_sessions WHERE invoice_id IN (SELECT id FROM invoices WHERE title LIKE 'Pay test%')")
         conn.execute("DELETE FROM payments WHERE invoice_id IN (SELECT id FROM invoices WHERE title LIKE 'Pay test%')")
         conn.execute("DELETE FROM invoice_events WHERE subject_id IN (SELECT id FROM invoices WHERE title LIKE 'Pay test%')")
         conn.execute("DELETE FROM invoices WHERE title LIKE 'Pay test%'")
@@ -83,14 +84,28 @@ def test_the_pay_link_points_at_this_app_and_opens_stripe(client: TestClient, mo
     assert sent["pay_link"].startswith("https://api.test/v1/pay/")
     seen = {}
 
-    def fake(config, **kwargs):
-        seen.update(kwargs)
-        return "https://checkout.stripe.test/c/1"
+    def fake_post(url, data=None, headers=None, timeout=None):
+        seen.update(data or {})
+        seen["key"] = (headers or {}).get("Idempotency-Key")
 
-    monkeypatch.setattr("northcrest_api.payment_routes.create_checkout", fake)
+        class Response:
+            status_code = 200
+
+            def json(self):
+                return {
+                    "id": "cs_pay_1",
+                    "url": "https://checkout.stripe.test/c/1",
+                    "status": "open",
+                    "expires_at": int(time.time()) + 3600,
+                }
+
+        return Response()
+
+    monkeypatch.setattr("northcrest_adapters.stripe_http.httpx.post", fake_post)
     response = client.get(sent["pay_link"].replace("https://api.test", ""), follow_redirects=False)
     assert response.status_code == 303 and response.headers["location"] == "https://checkout.stripe.test/c/1"
-    assert seen["amount"] == 300 and seen["invoice_id"] == sent["id"]
+    assert seen["metadata[invoice_id]"] == sent["id"]
+    assert seen["line_items[0][price_data][unit_amount]"] == "30000"
 
 
 def test_a_wrong_or_missing_pay_token_finds_nothing(client: TestClient) -> None:
