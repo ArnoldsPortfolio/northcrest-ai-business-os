@@ -48,7 +48,7 @@ A web desk (and an iPhone shell) for the owner and office staff of a service com
 - **Guided tour**: a "Take a quick tour" button on Home walks through the places each role can open.
 
 ### Sales and leads
-- **Sales CRM** (`/sales`): leads and companies on one screen, plus a pipeline tab with five stages; lead scoring (0–100, tiers A/B).
+- **Sales CRM** (`/sales`): leads and companies on one screen, a pipeline tab with five stages, and a calendar of the same technician visits Dispatch shows; lead scoring (0–100, tiers A/B).
 - **Customers CRM** (`/customers`): imported contacts, plus people you have done business with (a won lead, a sent invoice, or a job), with jobs, invoiced, balance owed, and last activity. Search by name, email, or phone. The assistant customer count uses this same list.
 - **Lead intake**: signed webhook `POST /v1/webhooks/leads` (per-source key shown once, stored hashed, rotate or switch off); **Meta lead ads** (`GET/POST /v1/webhooks/meta`, verify token, signature check, Graph fetch); dedupe by external id or fingerprint; every arrival logged. Configure at Settings → Lead intake.
 - **Texting**: consent never assumed (needs "agreed" plus the consent wording); STOP wins when latest, START re-grants; quiet hours (default 20:00–08:00 tenant time); two automations, off by default; SignalWire adapter with signature check; HELP reply only from owner-typed text. Settings → Phone & SMS.

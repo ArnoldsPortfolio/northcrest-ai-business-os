@@ -243,6 +243,25 @@ flowchart TD
 
 The grid is `features/dispatch/components/month-grid.tsx`, `week-grid.tsx`, and `day-agenda.tsx`. It does not call a calendar vendor.
 
+## Runtime: sales calendar
+
+```mermaid
+flowchart TD
+  page["app/(desk)/sales/page.tsx"] --> desk["features/sales/components/SalesDesk.tsx"]
+  desk --> calUi["features/sales/components/SalesCalendar.tsx"]
+  calUi --> helpers["features/dispatch/public.ts"]
+  calUi --> apiCall["GET /v1/sales/calendar"]
+  apiCall --> proxy["apps/admin-web/app/api/backend/[...path]/route.ts"]
+  proxy --> routes["apps/api/northcrest_api/sales_routes.py"]
+  routes --> salesCal["packages/sales/northcrest_sales/appointments.py SalesAppointments"]
+  salesCal --> access["packages/sales/northcrest_sales/access.py SalesAccess"]
+  salesCal --> dispatch["packages/dispatch/northcrest_dispatch/service.py DispatchCalendar.appointments"]
+  dispatch --> store["packages/db/northcrest_db/dispatch_store.py jobs"]
+  store --> appt[("appointments, contacts, leads, jobs, technicians")]
+```
+
+`SalesAppointments.calendar` refuses any role `SalesAccess` refuses, then calls `DispatchCalendar.appointments`, which uses the same `jobs` query as the Dispatch board. A visit links to `/sales?lead=` and `/customers?contact=` when those ids are present. Confirmed by `tests/test_sales_appointments.py`, `tests/test_sales_calendar_api.py`, and `apps/admin-web/features/sales/__tests__/calendar.test.ts`.
+
 ## Runtime: Personal Assistant Agent chat
 
 ```mermaid
@@ -427,8 +446,12 @@ flowchart TD
 | `packages/core-domain/northcrest_core/consent.py` | Consent and quiet hours. A missing flag is not a grant |
 | `packages/db/northcrest_db/consent_records.py` | Reads consent_records for one channel. Fail closed |
 | `packages/sales/northcrest_sales/` | Sales board: stage, owner, and the numbers |
+| `packages/sales/northcrest_sales/appointments.py` | Sales calendar. Sales access, then Dispatch visits |
 | `packages/db/northcrest_db/sales_store.py` | Lead, quote, and invoice rows for that board |
-| `apps/api/northcrest_api/sales_routes.py` | `/v1/sales`. Tenant from the session |
+| `apps/api/northcrest_api/sales_routes.py` | `/v1/sales`. Tenant from the session. `/calendar` reads Dispatch appointments |
+| `apps/admin-web/features/sales/components/SalesCalendar.tsx` | Sales Calendar tab |
+| `apps/admin-web/features/dispatch/public.ts` | Time zone and range helpers Sales may import |
+| `docs/adr/0038-sales-calendar.md` | Sales calendar reads Dispatch appointments |
 | `alembic/versions/0016_sales_stage.py` | Lead stage and `quotes.lead_id` |
 | `packages/agents/northcrest_agents/lead_graph.py` | LangGraph lead capture |
 | `packages/agents/northcrest_agents/studio.py` | Studio graph payload (backend only; the desk no longer uses it) |
