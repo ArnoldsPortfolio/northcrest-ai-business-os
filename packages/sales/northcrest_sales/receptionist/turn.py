@@ -9,6 +9,13 @@ from northcrest_ports.voice_cascade import LlmEvent, LlmMessage, LlmPort, LlmToo
 
 from northcrest_sales.receptionist.extract import apply_speech
 from northcrest_sales.receptionist.repeat import collapse_repeat
+from northcrest_sales.receptionist.reported import (
+    FACTS_INSTRUCTION,
+    accept_reported_facts,
+    speakable_chunk,
+    speech_contains_facts,
+    split_spoken_and_facts,
+)
 from northcrest_sales.receptionist.session import CallSession
 from northcrest_sales.receptionist.stream import SentenceStream
 from northcrest_sales.receptionist.verifier import DecisionKind, VerifierDecision
@@ -74,9 +81,36 @@ class ReceptionistTurn:
             return _take_required_message(session, needed)
         request = self._request(session, caller_text, history or [], (), ())
         first = self._stream(request, started)
+        return self._finish_model_turn(session, caller_text, history or [], first, started)
+
+    def _finish_model_turn(
+        self,
+        session: CallSession,
+        caller_text: str,
+        history: list[LlmMessage],
+        first: SpokenTurn,
+        started: float,
+    ) -> SpokenTurn:
+        """Apply same-call facts, then finish a tool call or a spoken reply.
+
+        Args:
+            session: The current call.
+            caller_text: The latest caller utterance.
+            history: Earlier messages.
+            first: The first model result.
+            started: Turn start time.
+
+        Returns:
+            The spoken turn after facts, tool, or reply checks.
+        """
+        asked = self._apply_model_facts(session, caller_text, first)
         if first.tool_name:
-            return self._after_tool(session, caller_text, history or [], first, started)
-        return self._after_reply(session, caller_text, first)
+            spoken = self._after_tool(session, caller_text, history, first, started)
+        else:
+            spoken = self._after_reply(session, caller_text, first)
+        if asked and spoken.code_only != "transfer":
+            spoken.text = asked
+        return spoken
 
     def _after_tool(
         self,
@@ -125,7 +159,7 @@ class ReceptionistTurn:
         spec = session.machine.spec()
         messages = tuple(history) + (LlmMessage(role="user", content=caller_text),)
         return LlmTurnRequest(
-            instructions=spec.instructions,
+            instructions=f"{spec.instructions} {FACTS_INSTRUCTION}",
             messages=messages,
             tools=session.llm_tools(),
             tool_results=tool_results,
@@ -141,28 +175,51 @@ class ReceptionistTurn:
         timing = TurnTiming(model_calls=1)
         call_timing = CallTiming()
         sentences = SentenceStream()
+        pending = ""
         for event in self._llm.stream_turn(request):
             raw, tool_name, tool_call_id, tool_arguments = _apply(event, raw, tool_name, tool_call_id, tool_arguments)
             if event.kind == "text":
-                sentences.feed(event.text)
+                spoken_piece, pending = speakable_chunk(event.text, pending)
+                if spoken_piece:
+                    sentences.feed(spoken_piece)
             _mark(timing, turn_started, raw)
             _mark_call(call_timing, call_started, raw)
             if event.kind == "usage":
                 timing.input_tokens += event.input_tokens
                 timing.output_tokens += event.output_tokens
+        if pending and not speech_contains_facts(pending):
+            sentences.feed(pending)
         sentences.finish()
         timing.calls = [call_timing]
-        handed = " ".join(sentences.handed)
+        spoken_text, _facts = split_spoken_and_facts(raw)
+        handed = tuple(sentence for sentence in sentences.handed if not speech_contains_facts(sentence))
+        collapsed = " ".join(handed).strip()
         return SpokenTurn(
-            text=handed,
+            text=collapsed or spoken_text,
             raw_text=raw.strip(),
             tool_name=tool_name,
             tool_call_id=tool_call_id,
             tool_arguments=tool_arguments,
             timing=timing,
             doubled=bool(sentences.dropped) or raw.strip() != collapse_repeat(raw.strip()),
-            handed_sentences=tuple(sentences.handed),
+            handed_sentences=handed,
         )
+
+    def _apply_model_facts(self, session: CallSession, caller_text: str, spoken: SpokenTurn) -> str:
+        """Apply validated facts from the same model call.
+
+        Args:
+            session: The current call.
+            caller_text: The latest caller utterance.
+            spoken: The model turn, including any unspoken FACTS line.
+
+        Returns:
+            An ask line when the reported time matches more than one offered slot.
+            Empty when no ask is needed. Missing facts leave the pattern first pass in place.
+        """
+        _speech, parsed = split_spoken_and_facts(spoken.raw_text)
+        accepted = accept_reported_facts(parsed, caller_text, session.last_availability)
+        return session.apply_accepted_facts(accepted, caller_text)
 
     def _after_reply(self, session: CallSession, caller_text: str, spoken: SpokenTurn) -> SpokenTurn:
         """Check a spoken reply for a promised transfer or an unsupported claim.
@@ -259,6 +316,11 @@ def _execute(session: CallSession, first: SpokenTurn, call: LlmToolCall, decisio
     if first.tool_name == "get_availability":
         arguments["job_type"] = session.slots.get("trade") or arguments.get("job_type") or ""
         arguments["address"] = session.slots.get("street_address") or arguments.get("address") or ""
+    if first.tool_name == "book_appointment":
+        arguments["caller_name"] = session.slots.get("caller_name") or arguments.get("caller_name") or ""
+        arguments["callback_phone"] = session.slots.get("callback_phone") or arguments.get("callback_phone") or ""
+        arguments["street_address"] = session.slots.get("street_address") or arguments.get("street_address") or ""
+        arguments["problem"] = session.slots.get("problem_summary") or arguments.get("problem") or ""
     if first.tool_name == "transfer_to_human":
         arguments["reason"] = decision.transfer_reason or arguments.get("reason") or "model asked"
         arguments["summary"] = decision.transfer_summary or arguments.get("summary") or session.human_summary()

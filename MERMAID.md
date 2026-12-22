@@ -715,11 +715,14 @@ flowchart TD
   session --> area["packages/sales/northcrest_sales/receptionist/area.py"]
   session --> intent["packages/sales/northcrest_sales/receptionist/intent.py"]
   session --> choice["packages/sales/northcrest_sales/receptionist/choice.py"]
+  session --> availability["packages/sales/northcrest_sales/receptionist/availability.py"]
+  session --> booking["packages/sales/northcrest_sales/receptionist/booking.py"]
   turn["packages/sales/northcrest_sales/receptionist/turn.py ReceptionistTurn"] --> session
   turn --> verifier
+  turn --> reported["packages/sales/northcrest_sales/receptionist/reported.py"]
 ```
 
-`CallSession` takes the tenant id from the verified call. `area.py` checks that tenant's ZIP list. `intent.py` records a booking request from the caller utterance. `voice_routes.py` and `voice.py` do not import this core. Confirmed by `tests/test_receptionist_core.py` and `tests/test_receptionist_booking_path.py`.
+`CallSession` takes the tenant id from the verified call. `area.py` checks that tenant's ZIP list. `intent.py` records a booking request from the caller utterance. `availability.py` and `booking.py` fill tool arguments from the session after a contradiction check. `reported.py` reads unspoken FACTS from the same model call and accepts a field only when the caller's quoted words are in that turn. `voice_routes.py` and `voice.py` do not import this core. Confirmed by `tests/test_receptionist_core.py`, `tests/test_receptionist_booking_path.py`, and `tests/test_receptionist_booking_facts.py`.
 
 ## Library: receptionist LLM benchmark (not on the live call path)
 

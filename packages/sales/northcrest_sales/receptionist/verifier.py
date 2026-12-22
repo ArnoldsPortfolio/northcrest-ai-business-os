@@ -8,6 +8,7 @@ from enum import Enum
 from typing import Mapping
 
 from northcrest_sales.receptionist.availability import fill_availability_arguments
+from northcrest_sales.receptionist.booking import fill_booking_arguments
 from northcrest_sales.receptionist.guards import ArgumentGuard, EmergencyGate, ToolPermission
 from northcrest_sales.receptionist.state_machine import CallState
 from northcrest_sales.receptionist.tools import ALL_TOOLS, BOOKING_TOOLS
@@ -20,6 +21,15 @@ RECOVERABLE_REASONS = frozenset(
         "missing_collected_slot",
         "availability_missing_trade",
         "availability_missing_address",
+        "slot_mismatch",
+        "booking_name_mismatch",
+        "booking_phone_mismatch",
+        "booking_address_mismatch",
+        "booking_problem_mismatch",
+        "booking_missing_name",
+        "booking_missing_phone",
+        "booking_missing_address",
+        "booking_missing_problem",
     }
 )
 
@@ -118,6 +128,14 @@ OPERATOR_MESSAGES: dict[str, str] = {
     "availability_address_mismatch": "The proposed address names a different street than the one collected from the caller.",
     "availability_missing_trade": "The call has no collected trade, so availability cannot be filled.",
     "availability_missing_address": "The call has no collected street address, so availability cannot be filled.",
+    "booking_name_mismatch": "The proposed caller name does not match the name collected on this call.",
+    "booking_phone_mismatch": "The proposed callback number does not match the number collected on this call.",
+    "booking_address_mismatch": "The proposed address names a different street than the one collected from the caller.",
+    "booking_problem_mismatch": "The proposed problem names a different trade than the one collected from the caller.",
+    "booking_missing_name": "The call has no collected caller name, so the booking cannot be filled.",
+    "booking_missing_phone": "The call has no collected callback number, so the booking cannot be filled.",
+    "booking_missing_address": "The call has no collected street address, so the booking cannot be filled.",
+    "booking_missing_problem": "The call has no collected problem, so the booking cannot be filled.",
     "unoffered_slot": "The booking slot was not offered on this call.",
     "booking_unconfirmed": "The caller has not confirmed the booking.",
     "repeated_failures": "The tool check failed again, so the next action is a transfer.",
@@ -407,6 +425,8 @@ def _match_collected_slots(request: VerifierRequest) -> VerifierDecision | None:
         return _block("invalid_request")
     if call.name == "get_availability":
         return _match_availability(request)
+    if call.name == "book_appointment":
+        return _match_booking(request)
     mapping = _SLOT_FOR_ARG.get(call.name) or {}
     for argument, slot in mapping.items():
         collected = str(request.slots.get(slot) or "").strip()
@@ -418,6 +438,80 @@ def _match_collected_slots(request: VerifierRequest) -> VerifierDecision | None:
         if not _values_match(slot, collected, proposed):
             return _require(f"ask_{slot}", "slot_mismatch", _ASK.get(slot, "I still need one detail."))
     return None
+
+
+def _match_booking(request: VerifierRequest) -> VerifierDecision | None:
+    """Check book_appointment against the trusted session details.
+
+    Args:
+        request: The normalized request whose tool call is book_appointment.
+
+    Returns:
+        A require or block decision when a detail is missing or contradicted.
+        None when the proposal agrees and the session values can be used.
+        The slot id, chosen time, and clear yes are checked separately.
+    """
+    call = request.tool_call
+    if call is None:
+        return _block("invalid_request")
+    filled = fill_booking_arguments(
+        caller_name=str(request.slots.get("caller_name") or ""),
+        callback_phone=str(request.slots.get("callback_phone") or ""),
+        street_address=str(request.slots.get("street_address") or ""),
+        problem=str(request.slots.get("problem_summary") or ""),
+        trade=str(request.slots.get("trade") or ""),
+        proposed_name=str(call.arguments.get("caller_name") or ""),
+        proposed_phone=str(call.arguments.get("callback_phone") or ""),
+        proposed_address=str(call.arguments.get("street_address") or ""),
+        proposed_problem=str(call.arguments.get("problem") or ""),
+    )
+    if filled.reason_code == "booking_missing_name":
+        return _require("ask_caller_name", "missing_collected_slot", _ASK["caller_name"])
+    if filled.reason_code == "booking_missing_phone":
+        return _require("ask_callback_phone", "missing_collected_slot", _ASK["callback_phone"])
+    if filled.reason_code == "booking_missing_address":
+        return _require("ask_street_address", "missing_collected_slot", _ASK["street_address"])
+    if filled.reason_code == "booking_missing_problem":
+        return _require("ask_problem_summary", "missing_collected_slot", _ASK["problem_summary"])
+    if not filled.allowed:
+        return _require(_booking_ask(filled.reason_code), "slot_mismatch", _ASK.get(_booking_slot(filled.reason_code), "I still need one detail."))
+    return None
+
+
+def _booking_ask(reason_code: str) -> str:
+    """Return the ask action for a booking contradiction.
+
+    Args:
+        reason_code: The fill reason code.
+
+    Returns:
+        An ask action name.
+    """
+    mapping = {
+        "booking_name_mismatch": "ask_caller_name",
+        "booking_phone_mismatch": "ask_callback_phone",
+        "booking_address_mismatch": "ask_street_address",
+        "booking_problem_mismatch": "ask_problem_summary",
+    }
+    return mapping.get(reason_code, "ask_caller_name")
+
+
+def _booking_slot(reason_code: str) -> str:
+    """Return the slot name for a booking contradiction.
+
+    Args:
+        reason_code: The fill reason code.
+
+    Returns:
+        A collected slot name.
+    """
+    mapping = {
+        "booking_name_mismatch": "caller_name",
+        "booking_phone_mismatch": "callback_phone",
+        "booking_address_mismatch": "street_address",
+        "booking_problem_mismatch": "problem_summary",
+    }
+    return mapping.get(reason_code, "caller_name")
 
 
 def _match_availability(request: VerifierRequest) -> VerifierDecision | None:

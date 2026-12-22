@@ -6,7 +6,7 @@ import logging
 import re
 from dataclasses import dataclass
 
-from northcrest_sales.receptionist.extract import trade_from_text
+from northcrest_sales.receptionist.extract import trade_from_text, trades_from_text
 
 _LOG = logging.getLogger("northcrest.receptionist.availability")
 
@@ -124,6 +124,33 @@ def availability_arguments_agree(trade: str, street_address: str, job_type: str,
     ).allowed
 
 
+def trade_contradicts(session_trade: str, proposed: str) -> bool:
+    """Return whether the proposed job type names a different trade.
+
+    Args:
+        session_trade: The collected trade.
+        proposed: The model job type or problem. Empty does not contradict.
+
+    Returns:
+        True only when the proposal clearly names another trade. An ambiguous
+        proposal that still includes the session trade does not contradict.
+    """
+    return _trade_contradicts(session_trade, proposed)
+
+
+def address_contradicts(session_street: str, proposed: str) -> bool:
+    """Return whether the proposed address names a different street.
+
+    Args:
+        session_street: The collected street address.
+        proposed: The model address. Empty does not contradict.
+
+    Returns:
+        True only when the proposal has a different house number or street name.
+    """
+    return _address_contradicts(session_street, proposed)
+
+
 def _trade_contradicts(session_trade: str, proposed: str) -> bool:
     """Return whether the proposed job type names a different trade.
 
@@ -137,11 +164,18 @@ def _trade_contradicts(session_trade: str, proposed: str) -> bool:
     heard = str(proposed or "").strip()
     if not heard:
         return False
-    proposed_trade = trade_from_text(heard) or _canonical_trade(heard)
     session_canon = _canonical_trade(session_trade)
-    if not proposed_trade:
+    found = trades_from_text(heard)
+    if len(found) > 1:
+        return session_canon not in found
+    if len(found) == 1:
+        return found[0] != session_canon
+    folded = _folded(heard)
+    if folded in {"hvac", "plumbing", "electrical", "roofing", "pest"}:
+        return folded != session_canon
+    if folded == session_canon or folded == _folded(session_trade):
         return False
-    return proposed_trade != session_canon
+    return False
 
 
 def _address_contradicts(session_street: str, proposed: str) -> bool:

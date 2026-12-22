@@ -7,7 +7,8 @@ from dataclasses import dataclass
 
 from northcrest_sales.receptionist.area import AreaLookup, ServiceAreaCheck, SettingsAreaLookup
 from northcrest_sales.receptionist.availability import fill_availability_arguments
-from northcrest_sales.receptionist.choice import offered_slot_id
+from northcrest_sales.receptionist.booking import fill_booking_arguments
+from northcrest_sales.receptionist.choice import match_offered_slot, offered_slot_id
 from northcrest_sales.receptionist.company import CompanySettings, FactDesk
 from northcrest_sales.receptionist.extract import apply_speech, zip_update
 from northcrest_sales.receptionist.fakes import FakeAvailability, FakeBooking, FakeTransfer
@@ -19,6 +20,7 @@ from northcrest_sales.receptionist.guards import (
 )
 from northcrest_sales.receptionist.intent import booking_intent
 from northcrest_sales.receptionist.offers import OfferGuard
+from northcrest_sales.receptionist.reported import AcceptedFacts
 from northcrest_sales.receptionist.slots import CallerSlots, SpeechFormatter
 from northcrest_sales.receptionist.state_machine import CallEvent, CallState, CallStateMachine
 from northcrest_sales.receptionist.tools import BOOKING_TOOLS, tools_for
@@ -87,6 +89,7 @@ class CallSession:
         self.in_area: bool | None = None
         self.area_status = "unknown"
         self.wants_booking = False
+        self.booking_closed = False
         self.published_fee = published_fee or self.settings.visit_fee
         self.facts = FactDesk()
         self.slots = CallerSlots()
@@ -273,12 +276,24 @@ class CallSession:
             self.offered_slot_ids = tuple(str(row.get("slot_id") or "") for row in list(result.get("slots") or [])[:2] if row.get("slot_id"))
             return result
         if name == "book_appointment":
+            filled = fill_booking_arguments(
+                caller_name=self.slots.get("caller_name"),
+                callback_phone=self.slots.get("callback_phone"),
+                street_address=self.slots.get("street_address"),
+                problem=self.slots.get("problem_summary"),
+                trade=self.slots.get("trade"),
+                proposed_name=str(args.get("caller_name") or ""),
+                proposed_phone=str(args.get("callback_phone") or ""),
+                proposed_address=str(args.get("street_address") or ""),
+                proposed_problem=str(args.get("problem") or ""),
+            )
             details = {
-                "caller_name": str(args.get("caller_name") or ""),
-                "callback_phone": str(args.get("callback_phone") or ""),
-                "street_address": str(args.get("street_address") or ""),
+                "caller_name": filled.caller_name or str(args.get("caller_name") or ""),
+                "callback_phone": filled.callback_phone or str(args.get("callback_phone") or ""),
+                "street_address": filled.street_address or str(args.get("street_address") or ""),
             }
-            return self.booking.book_appointment(str(args.get("slot_id") or ""), details, str(args.get("problem") or ""))
+            problem = filled.problem or str(args.get("problem") or "")
+            return self.booking.book_appointment(str(args.get("slot_id") or ""), details, problem)
         if name == "take_message":
             return self.transfer_port.take_message(
                 str(args.get("reason") or ""),
@@ -541,7 +556,7 @@ class CallSession:
             return
         if not wants_booking or not self.booking_enabled or self.in_area is not True:
             return
-        if self.offered_slot_ids:
+        if self.slots.filled("selected_slot_id"):
             return
         self.machine.apply(CallEvent.WANTS_BOOKING)
 
@@ -581,11 +596,16 @@ class CallSession:
             heard,
             already=self.wants_booking or passed,
             trade_known=self.slots.filled("trade"),
+            closed=self.booking_closed,
         )
         if intent.status in {"refused_booking", "callback_only", "quote_only", "person_only"}:
             self.wants_booking = False
+            self.booking_closed = True
+        elif intent.wants_booking or passed:
+            self.wants_booking = True
+            self.booking_closed = False
         else:
-            self.wants_booking = intent.wants_booking or passed
+            self.wants_booking = False
         _INTENT_LOG.info("receptionist intent %s %s", intent.status, intent.message)
         return self.wants_booking
 
@@ -600,13 +620,89 @@ class CallSession:
         """
         if self.machine.state is not CallState.OFFER_TIMES:
             return
-        chosen = offered_slot_id(heard, self.last_availability)
+        choice = match_offered_slot(heard, self.last_availability)
+        if choice.status == "slot_ambiguous":
+            _INTENT_LOG.info("receptionist choice slot_ambiguous %s", choice.message)
+            return
+        chosen = choice.slot_id or offered_slot_id(heard, self.last_availability)
         if not chosen:
             return
         self.slots.values["selected_slot_id"] = chosen
         spoken = _spoken_for(self.last_availability, chosen)
         if spoken:
             self.slots.values["appointment_time"] = spoken
+
+    def apply_accepted_facts(self, facts: AcceptedFacts, heard: str) -> str:
+        """Apply model-reported facts that already passed quote and value checks.
+
+        Args:
+            facts: Accepted caller facts from the same model turn.
+            heard: The latest caller utterance.
+
+        Returns:
+            A short ask line when the chosen time is ambiguous, otherwise empty.
+            Code still owns the clear yes, the service-area check, and emergencies.
+        """
+        if not _has_accepted_facts(facts):
+            return ""
+        self._store_accepted_slots(facts)
+        if facts.zip_or_area:
+            self._resolve_area(None)
+        self._apply_reported_visit(facts.visit)
+        if facts.time_slot_id and facts.time_slot_id in self.offered_slot_ids:
+            self.slots.values["selected_slot_id"] = facts.time_slot_id
+            spoken = _spoken_for(self.last_availability, facts.time_slot_id)
+            if spoken:
+                self.slots.values["appointment_time"] = spoken
+        self._advance(heard, False, False, self.in_area, self.wants_booking)
+        if facts.ask_time:
+            return "Which of those times works for you?"
+        return ""
+
+    def _store_accepted_slots(self, facts: AcceptedFacts) -> None:
+        """Write accepted name, trade, street, ZIP, and problem onto the call.
+
+        Args:
+            facts: Accepted caller facts.
+
+        Returns:
+            None. A new street or ZIP replaces the stored value.
+        """
+        updates = {
+            "caller_name": facts.name,
+            "trade": facts.trade,
+            "street_address": facts.street,
+            "zip_or_area": facts.zip_or_area,
+            "problem_summary": facts.problem,
+        }
+        for name, value in updates.items():
+            if not value:
+                continue
+            if self.slots.filled(name) and self.slots.get(name) != value and name in {"street_address", "zip_or_area", "trade"}:
+                self.slots.correct(name, value)
+                continue
+            if self.slots.filled(name) and name == "caller_name" and self.slots.get(name) != value:
+                continue
+            self.slots.apply({name: value})
+
+    def _apply_reported_visit(self, visit: str) -> None:
+        """Apply a validated visit label. A clear yes is not taken from this label.
+
+        Args:
+            visit: yes, no, refuse, callback, quote, person, or empty.
+
+        Returns:
+            None. Refusal, callback, quote, and person close booking until a later yes.
+        """
+        if visit in {"refuse", "callback", "quote", "person", "no"}:
+            self.wants_booking = False
+            self.booking_closed = True
+            _INTENT_LOG.info("receptionist intent booking_closed The reported visit label closed booking.")
+            return
+        if visit == "yes":
+            self.wants_booking = True
+            self.booking_closed = False
+            _INTENT_LOG.info("receptionist intent wants_booking The reported visit label asked for a visit.")
 
     def _fact_decision(self, speak: str) -> TurnDecision:
         spec = self.machine.spec()
@@ -630,6 +726,18 @@ class CallSession:
             emergency=emergency,
             transfer=transfer,
         )
+
+
+def _has_accepted_facts(facts: AcceptedFacts) -> bool:
+    """Return whether any reported fact was accepted.
+
+    Args:
+        facts: Accepted caller facts.
+
+    Returns:
+        True when at least one field or an ambiguous time ask is present.
+    """
+    return bool(facts.name or facts.trade or facts.visit or facts.time_slot_id or facts.street or facts.zip_or_area or facts.problem or facts.ask_time)
 
 
 def _area_tool(speak: str) -> dict:

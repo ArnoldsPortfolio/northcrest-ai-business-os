@@ -77,7 +77,13 @@ class BookingIntent:
     message: str
 
 
-def booking_intent(text: str, *, already: bool = False, trade_known: bool = False) -> BookingIntent:
+def booking_intent(
+    text: str,
+    *,
+    already: bool = False,
+    trade_known: bool = False,
+    closed: bool = False,
+) -> BookingIntent:
     """Decide visit intent from the latest caller utterance.
 
     Args:
@@ -86,6 +92,9 @@ def booking_intent(text: str, *, already: bool = False, trade_known: bool = Fals
         trade_known: True when the trade is already collected. A known trade
             defaults to a visit unless the caller refused or asked only for a
             callback, quote, or person.
+        closed: True when a refusal, callback, quote, or person request already
+            closed booking. A later neutral turn stays closed until the caller
+            clearly asks for a visit.
 
     Returns:
         The updated intent. A refusal or change of mind clears intent until the
@@ -99,6 +108,10 @@ def booking_intent(text: str, *, already: bool = False, trade_known: bool = Fals
     if heard and _ASKED.search(heard):
         result = BookingIntent(True, "wants_booking", OPERATOR_MESSAGES["wants_booking"])
         _LOG.info("receptionist intent %s %s", result.status, result.message)
+        return result
+    if closed:
+        result = BookingIntent(False, "booking_closed", OPERATOR_MESSAGES["no_booking_request"])
+        _LOG.info("receptionist intent booking_closed Booking stays closed until the caller asks for a visit.")
         return result
     if already or trade_known:
         result = BookingIntent(True, "wants_booking", OPERATOR_MESSAGES["wants_booking"])

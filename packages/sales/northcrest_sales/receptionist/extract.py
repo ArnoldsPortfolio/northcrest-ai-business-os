@@ -79,9 +79,31 @@ def trade_from_text(text: str) -> str:
         text: Caller speech or a proposed job type.
 
     Returns:
-        A canonical trade, or an empty string when none is recognized.
+        A canonical trade when exactly one trade is named. Empty when none is
+        recognized or when more than one trade is named.
     """
-    return _trade(text)
+    found = trades_from_text(text)
+    if len(found) == 1:
+        return found[0]
+    return ""
+
+
+def trades_from_text(text: str) -> tuple[str, ...]:
+    """Return every trade named in caller speech.
+
+    Args:
+        text: Caller speech or a proposed job type.
+
+    Returns:
+        Canonical trades in the configured order. Empty when none match.
+        A plural trade word still counts as that trade.
+    """
+    low = str(text or "").lower()
+    found: list[str] = []
+    for trade, words in _TRADE:
+        if any(_trade_word_hit(low, word) for word in words):
+            found.append(trade)
+    return tuple(found)
 
 
 def zip_update(slots, text: str) -> str:
@@ -120,7 +142,7 @@ def apply_speech(slots, text: str) -> None:
         found.pop("zip_or_area", None)
     if action in {"ask", "ignore"}:
         found.pop("zip_or_area", None)
-    if _CORRECTION.search(text):
+    if _CORRECTION.search(text) or _street_changed(slots, found):
         _apply_correction(slots, found)
         return
     slots.apply(found)
@@ -149,9 +171,33 @@ def _caller_name(text: str) -> str:
     return " ".join(parts)
 
 
-def _trade(text: str) -> str:
-    low = text.lower()
-    for trade, words in _TRADE:
-        if any(re.search(rf"\b{re.escape(word)}\b", low) for word in words):
-            return trade
-    return ""
+def _trade_word_hit(low: str, word: str) -> bool:
+    """Return whether a trade word or its plural appears.
+
+    Args:
+        low: Lowercased caller speech.
+        word: One trade word or phrase.
+
+    Returns:
+        True when the word or the same word with a trailing s is present.
+    """
+    if " " in word or "/" in word or len(word) <= 3:
+        return bool(re.search(rf"\b{re.escape(word)}s?\b", low))
+    return bool(re.search(rf"\b{re.escape(word)}\w*", low))
+
+
+def _street_changed(slots, found: dict[str, str]) -> bool:
+    """Return whether speech named a different street than the one already stored.
+
+    Args:
+        slots: The current caller slots.
+        found: Slots extracted from the latest utterance.
+
+    Returns:
+        True when a new street address should replace the stored one.
+    """
+    incoming = str(found.get("street_address") or "").strip()
+    current = slots.get("street_address") if hasattr(slots, "get") else ""
+    if not incoming or not current:
+        return False
+    return incoming.casefold() != str(current).casefold()
