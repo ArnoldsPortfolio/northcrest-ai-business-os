@@ -43,6 +43,7 @@ class GradeOutcomeCode(str, Enum):
     NEEDS_HUMAN_REVIEW = "needs_human_review"
     CONTRADICTORY_MODEL_VERDICT = "contradictory_model_verdict"
     MISSING_EARLIER_TURNS = "missing_earlier_turns"
+    MISSING_CALL_RECORD_FILE = "missing_call_record_file"
 
 
 class CallFinalOutcome(str, Enum):

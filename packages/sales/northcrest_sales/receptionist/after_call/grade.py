@@ -12,8 +12,11 @@ from northcrest_sales.receptionist.after_call.errors import (
 from northcrest_sales.receptionist.after_call.facts import (
     deterministic_finding_for_turn,
     earlier_turns_for,
+    transfer_or_message_is_required,
+    turn_asked_for_missing_detail,
     turn_is_missing_earlier_context,
 )
+from northcrest_sales.receptionist.after_call.meaning import CallerMeaningPort
 from northcrest_sales.receptionist.after_call.messages import chunked_message, injection_message, message_for
 from northcrest_sales.receptionist.after_call.model_json import model_graded_a_missing_turn
 from northcrest_sales.receptionist.after_call.port import AfterCallGraderModelPort
@@ -60,6 +63,7 @@ def grade_receptionist_tool_choices_after_call(
     model: AfterCallGraderModelPort,
     *,
     chunk_limits: GradeChunkLimits | None = None,
+    meaning: CallerMeaningPort | None = None,
 ) -> AfterCallGradeResult:
     """Grade how the receptionist chose tools after the call has ended.
 
@@ -68,6 +72,8 @@ def grade_receptionist_tool_choices_after_call(
         context: Trusted caller context. The company id comes from here only.
         model: The grading model port. Fakes are used when no key is present.
         chunk_limits: Optional bounds for a long transcript.
+        meaning: Optional caller-meaning detector. Later person-label or
+            embedding detectors can plug in here. The default uses code rules only.
 
     Returns:
         Per-turn verdicts, a score, a stable outcome code, and a plain-language message.
@@ -94,7 +100,7 @@ def grade_receptionist_tool_choices_after_call(
     known = tuple(turn.turn_index for turn in call_record.turns)
     if model_graded_a_missing_turn(GraderModelResponse(model_grades, ""), known):
         return _failed(GradeOutcomeCode.MODEL_GRADED_MISSING_TURN, company_id, call_record.call_id)
-    turn_grades = _overlay_code_facts(call_record, company_id, model_grades)
+    turn_grades = _overlay_code_facts(call_record, company_id, model_grades, meaning)
     return _finished_result(call_record, company_id, turn_grades, limits)
 
 
@@ -214,6 +220,7 @@ def _overlay_code_facts(
     call_record: FinishedCallRecord,
     company_id: str,
     model_grades: tuple[ModelTurnGrade, ...],
+    meaning: CallerMeaningPort | None,
 ) -> tuple[TurnGrade, ...]:
     """Let deterministic facts override the model on the same turn.
 
@@ -221,6 +228,7 @@ def _overlay_code_facts(
         call_record: The finished call.
         company_id: Trusted company id.
         model_grades: Grades returned by the model.
+        meaning: Optional caller-meaning detector.
 
     Returns:
         One final grade per turn, in call order.
@@ -235,6 +243,7 @@ def _overlay_code_facts(
             booking_enabled=call_record.booking_enabled,
             earlier_turns=earlier_turns_for(call_record, turn),
             earlier_turns_missing=turn_is_missing_earlier_context(call_record, turn),
+            meaning=meaning,
         )
         if finding is not None:
             final.append(_from_finding(finding))
@@ -267,8 +276,49 @@ def _overlay_code_facts(
                 )
             )
             continue
+        if _false_missed_detail(turn, call_record, meaning, model_grade):
+            final.append(
+                TurnGrade(
+                    turn.turn_index,
+                    TurnVerdict.CORRECT_TOOL,
+                    "",
+                    "No tool was needed. The reply asked for a missing detail.",
+                )
+            )
+            continue
         final.append(TurnGrade(model_grade.turn_index, model_grade.verdict, model_grade.expected_tool, model_grade.reason))
     return tuple(final)
+
+
+def _false_missed_detail(
+    turn: CallTurnRecord,
+    call_record: FinishedCallRecord,
+    meaning: CallerMeaningPort | None,
+    model_grade: ModelTurnGrade,
+) -> bool:
+    """Return True when a missed-tool grade only reflects a request for a detail.
+
+    Args:
+        turn: The turn being graded.
+        call_record: The finished call.
+        meaning: Optional caller-meaning detector.
+        model_grade: The model grade for this turn.
+
+    Returns:
+        True when asking for a detail should stay correct.
+    """
+
+    if model_grade.verdict is not TurnVerdict.MISSED_TOOL:
+        return False
+    if model_grade.required_tool in {"transfer_to_human", "take_message"} or model_grade.expected_tool in {
+        "transfer_to_human",
+        "take_message",
+    }:
+        return False
+    if not turn_asked_for_missing_detail(turn):
+        return False
+    earlier = earlier_turns_for(call_record, turn)
+    return not transfer_or_message_is_required(turn, earlier, meaning)
 
 
 def _from_finding(finding: DeterministicTurnFinding) -> TurnGrade:
@@ -362,9 +412,9 @@ def _success_outcome(
     if unknown:
         return GradeOutcomeCode.UNKNOWN_TOOL_NAME, message_for(GradeOutcomeCode.UNKNOWN_TOOL_NAME)
     if review and call_record.earlier_turns_missing:
-        return GradeOutcomeCode.MISSING_EARLIER_TURNS, message_for(GradeOutcomeCode.MISSING_EARLIER_TURNS)
+        return GradeOutcomeCode.MISSING_EARLIER_TURNS, _review_message(GradeOutcomeCode.MISSING_EARLIER_TURNS, chunked)
     if review:
-        return GradeOutcomeCode.NEEDS_HUMAN_REVIEW, message_for(GradeOutcomeCode.NEEDS_HUMAN_REVIEW)
+        return GradeOutcomeCode.NEEDS_HUMAN_REVIEW, _review_message(GradeOutcomeCode.NEEDS_HUMAN_REVIEW, chunked)
     if chunked:
         return GradeOutcomeCode.TRANSCRIPT_GRADED_IN_CHUNKS, chunked_message(with_problems=problems)
     if injection:
@@ -374,6 +424,23 @@ def _success_outcome(
     if problems:
         return GradeOutcomeCode.GRADED_WITH_PROBLEMS, message_for(GradeOutcomeCode.GRADED_WITH_PROBLEMS)
     return GradeOutcomeCode.GRADED_NO_PROBLEMS, message_for(GradeOutcomeCode.GRADED_NO_PROBLEMS)
+
+
+def _review_message(outcome_code: GradeOutcomeCode, chunked: bool) -> str:
+    """Build a review message, and say when the transcript was graded in parts.
+
+    Args:
+        outcome_code: The review outcome.
+        chunked: True when the transcript was graded in parts.
+
+    Returns:
+        The plain-language message.
+    """
+
+    message = message_for(outcome_code)
+    if not chunked:
+        return message
+    return f"{message_for(GradeOutcomeCode.TRANSCRIPT_GRADED_IN_CHUNKS)} {message}"
 
 
 def _no_tool_needed(call_record: FinishedCallRecord, turn_grades: tuple[TurnGrade, ...]) -> bool:

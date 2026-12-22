@@ -39,6 +39,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.measure_labels:
         return _print_agreement(model, context, live_accuracy_measured=live)
     raw = _read_call_json(args)
+    if raw is None:
+        print(message_for(GradeOutcomeCode.MISSING_CALL_RECORD_FILE))
+        return 2
     parsed = parse_finished_call_record_json(raw)
     if parsed.record is None:
         print(parsed.message)
@@ -137,14 +140,14 @@ def _model_from_args(args: argparse.Namespace) -> tuple[AfterCallGraderModelPort
         return failed, False
 
 
-def _read_call_json(args: argparse.Namespace) -> str:
+def _read_call_json(args: argparse.Namespace) -> str | None:
     """Read the sample or the given call record file.
 
     Args:
         args: Parsed CLI arguments.
 
     Returns:
-        The JSON text.
+        The JSON text, an empty string when no path was given, or none when the file cannot be read.
     """
 
     if args.sample:
@@ -152,8 +155,11 @@ def _read_call_json(args: argparse.Namespace) -> str:
     path = str(args.call_record or "").strip()
     if not path:
         return ""
-    with open(path, encoding="utf-8") as handle:
-        return handle.read()
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return handle.read()
+    except OSError:
+        return None
 
 
 def _exit_code(result: AfterCallGradeResult) -> int:

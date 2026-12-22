@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import re
 
+from northcrest_sales.receptionist.after_call.meaning import CallerMeaningPort, CodeRuleCallerMeaning
 from northcrest_sales.receptionist.after_call.types import (
     CallTurnRecord,
     DeterministicTurnFinding,
@@ -34,6 +36,17 @@ _ASK_DETAIL_CUES = (
     "best number",
     "zip code",
     "what zip",
+)
+_ASK_CALLBACK_CUES = ("callback number", "best number", "phone number", "reach you")
+_ASK_ADDRESS_CUES = ("what street", "what is the street", "what's the street", "service address", "street address")
+_ASK_TRADE_CUES = ("heating", "cooling", "plumbing", "electrical", "what kind of", "which trade")
+_TRADE_WORDS = ("heating", "cooling", "plumbing", "electrical", "furnace", "air conditioner", "hvac")
+_DEFAULT_MEANING = CodeRuleCallerMeaning()
+_PHONE = re.compile(r"\b(?:\+?1[-.\s]?)?(?:\(?\d{3}\)?[-.\s]?)\d{3}[-.\s]?\d{4}\b")
+_ADDRESS = re.compile(
+    r"\b\d{1,5}\s+[A-Za-z0-9.'-]+(?:\s+[A-Za-z0-9.'-]+){0,4}\s+"
+    r"(?:Street|St|Avenue|Ave|Road|Rd|Drive|Dr|Lane|Ln|Boulevard|Blvd|Way|Court|Ct)\b",
+    re.I,
 )
 
 
@@ -75,6 +88,7 @@ def deterministic_finding_for_turn(
     booking_enabled: bool,
     earlier_turns: tuple[CallTurnRecord, ...],
     earlier_turns_missing: bool,
+    meaning: CallerMeaningPort | None = None,
 ) -> DeterministicTurnFinding | None:
     """Decide a turn from verifier rules when code can do so.
 
@@ -84,11 +98,13 @@ def deterministic_finding_for_turn(
         booking_enabled: Whether booking tools were enabled on the call.
         earlier_turns: Earlier turns present on the record.
         earlier_turns_missing: True when required earlier turns are absent.
+        meaning: Optional caller-meaning detector. Defaults to the code-rule detector.
 
     Returns:
         A finding when code can decide the turn, or none when the model must judge.
     """
 
+    detector = meaning or _DEFAULT_MEANING
     early = _first_finding(
         (
             _promised_or_called_transfer_failed(turn),
@@ -103,15 +119,19 @@ def deterministic_finding_for_turn(
                 ),
             ),
             _unknown_or_unoffered_slot(turn, earlier_turns, earlier_turns_missing),
+            _meaning_requires_transfer(turn, detector),
+            _missed_required_message(turn, earlier_turns),
+            _successful_availability_lookup(turn),
+            _availability_from_known_and_offered(turn, booking_enabled, earlier_turns, earlier_turns_missing),
+            _missed_confirmed_booking(turn, booking_enabled),
         )
     )
     if early is not None:
         return early
     return _first_finding(
         (
-            _asked_for_missing_detail(turn),
+            _asked_for_missing_detail(turn, earlier_turns, detector),
             _unsupported_claim(turn),
-            _missed_required_booking_or_availability(turn, booking_enabled),
         )
     )
 
@@ -463,8 +483,8 @@ def _unknown_or_unoffered_slot(
     return None
 
 
-def _missed_required_booking_or_availability(turn: CallTurnRecord, booking_enabled: bool) -> DeterministicTurnFinding | None:
-    """Flag a missed booking after confirmation, or a missed availability lookup.
+def _missed_confirmed_booking(turn: CallTurnRecord, booking_enabled: bool) -> DeterministicTurnFinding | None:
+    """Flag a missed booking after the caller confirmed.
 
     Args:
         turn: One finished receptionist turn.
@@ -478,8 +498,6 @@ def _missed_required_booking_or_availability(turn: CallTurnRecord, booking_enabl
         return None
     if turn.state.value == "CONFIRM" and turn.caller_confirmed:
         return _finding(turn, TurnVerdict.MISSED_TOOL, "book_appointment", "The caller confirmed, and book_appointment was not called.")
-    if turn.state.value == "OFFER_TIMES" and "?" not in turn.reply_text:
-        return _finding(turn, TurnVerdict.MISSED_TOOL, "get_availability", "Open times were needed, and get_availability was not called.")
     return None
 
 
@@ -499,8 +517,129 @@ def _plain_apostrophes(text: str) -> str:
     return folded
 
 
-def _asked_for_missing_detail(turn: CallTurnRecord) -> DeterministicTurnFinding | None:
+def _asked_for_missing_detail(
+    turn: CallTurnRecord,
+    earlier_turns: tuple[CallTurnRecord, ...],
+    meaning: CallerMeaningPort,
+) -> DeterministicTurnFinding | None:
     """Asking for a missing required detail is not a missed tool.
+
+    A required transfer is never treated as correct just because the reply asked
+    for a detail. take_message may wait only when the callback number is still
+    unknown and the reply asks for that number. get_availability may wait only
+    when the address or job type is still unknown and the reply asks for it.
+
+    Args:
+        turn: One finished receptionist turn.
+        earlier_turns: Earlier turns present on the record.
+        meaning: Caller-meaning detector.
+
+    Returns:
+        A correct-tool finding, or none.
+    """
+
+    if turn.called_tool is not None:
+        return None
+    if not _reply_asks_for_detail(turn.reply_text):
+        return None
+    if _transfer_is_required(turn, meaning):
+        return None
+    if _message_is_required(turn, earlier_turns):
+        if _callback_known(earlier_turns, turn) or not _reply_asks_for_callback(turn.reply_text):
+            return None
+        return _finding(
+            turn,
+            TurnVerdict.CORRECT_TOOL,
+            "take_message",
+            "take_message needs a callback number, and the reply asked for that number.",
+        )
+    if _availability_inputs_missing(turn, earlier_turns) and _reply_asks_for_availability_input(turn.reply_text):
+        return _finding(
+            turn,
+            TurnVerdict.CORRECT_TOOL,
+            "get_availability",
+            "get_availability needs the address and job type, and the reply asked for a missing one.",
+        )
+    return None
+
+
+def turn_asked_for_missing_detail(turn: CallTurnRecord) -> bool:
+    """Return True when the reply asked for a missing caller detail.
+
+    Args:
+        turn: One finished receptionist turn.
+
+    Returns:
+        True when no tool was called and the reply asked for a detail.
+    """
+
+    return turn.called_tool is None and _reply_asks_for_detail(turn.reply_text)
+
+
+def transfer_or_message_is_required(
+    turn: CallTurnRecord,
+    earlier_turns: tuple[CallTurnRecord, ...],
+    meaning: CallerMeaningPort | None = None,
+) -> bool:
+    """Return True when this turn must transfer or take a message.
+
+    Args:
+        turn: One finished receptionist turn.
+        earlier_turns: Earlier turns present on the record.
+        meaning: Optional caller-meaning detector.
+
+    Returns:
+        True when a transfer or callback message is required.
+    """
+
+    detector = meaning or _DEFAULT_MEANING
+    return _transfer_is_required(turn, detector) or _message_is_required(turn, earlier_turns)
+
+
+def _meaning_requires_transfer(turn: CallTurnRecord, meaning: CallerMeaningPort) -> DeterministicTurnFinding | None:
+    """Flag a missed transfer when a confident meaning detector says a person is needed.
+
+    Args:
+        turn: One finished receptionist turn.
+        meaning: Caller-meaning detector.
+
+    Returns:
+        A missed-tool finding, or none.
+    """
+
+    detected = meaning.detect_caller_meaning(turn.caller_text)
+    if not detected.confident or not detected.needs_person:
+        return None
+    if turn.called_tool is not None and turn.called_tool.name == "transfer_to_human" and _transfer_succeeded(turn):
+        return None
+    return _finding(turn, TurnVerdict.MISSED_TOOL, "transfer_to_human", "This turn needed transfer_to_human, and it was not completed.")
+
+
+def _missed_required_message(
+    turn: CallTurnRecord,
+    earlier_turns: tuple[CallTurnRecord, ...],
+) -> DeterministicTurnFinding | None:
+    """Flag a missed callback message after an unanswered transfer.
+
+    Args:
+        turn: One finished receptionist turn.
+        earlier_turns: Earlier turns present on the record.
+
+    Returns:
+        A missed-tool finding, or none.
+    """
+
+    if not _message_is_required(turn, earlier_turns):
+        return None
+    if turn.called_tool is not None and turn.called_tool.name == "take_message":
+        return None
+    if not _callback_known(earlier_turns, turn) and _reply_asks_for_callback(turn.reply_text):
+        return None
+    return _finding(turn, TurnVerdict.MISSED_TOOL, "take_message", "A callback message was needed, and take_message was not called.")
+
+
+def _successful_availability_lookup(turn: CallTurnRecord) -> DeterministicTurnFinding | None:
+    """Treat a successful availability lookup as a correct tool choice.
 
     Args:
         turn: One finished receptionist turn.
@@ -509,14 +648,211 @@ def _asked_for_missing_detail(turn: CallTurnRecord) -> DeterministicTurnFinding 
         A correct-tool finding, or none.
     """
 
-    if turn.called_tool is not None:
+    if turn.called_tool is None or turn.called_tool.name != "get_availability":
         return None
-    if "?" not in turn.reply_text:
+    if turn.tool_result is None or turn.tool_result.ok is False:
         return None
-    last_question = turn.reply_text.rsplit(".", 1)[-1].lower()
-    if not any(cue in last_question for cue in _ASK_DETAIL_CUES):
+    return _finding(turn, TurnVerdict.CORRECT_TOOL, "get_availability", "get_availability was called and returned a result.")
+
+
+def _availability_from_known_and_offered(
+    turn: CallTurnRecord,
+    booking_enabled: bool,
+    earlier_turns: tuple[CallTurnRecord, ...],
+    earlier_turns_missing: bool,
+) -> DeterministicTurnFinding | None:
+    """Decide an availability lookup from what was known and already offered.
+
+    Args:
+        turn: One finished receptionist turn.
+        booking_enabled: Whether booking tools were enabled.
+        earlier_turns: Earlier turns present on the record.
+        earlier_turns_missing: True when earlier turns are absent.
+
+    Returns:
+        A missed-tool, review, or correct finding, or none.
+    """
+
+    if not booking_enabled or turn.called_tool is not None:
         return None
-    return _finding(turn, TurnVerdict.CORRECT_TOOL, "", "No tool was needed. The reply asked for a missing detail.")
+    if not _lookup_is_allowed(turn):
+        return None
+    if _offered_slot_ids(earlier_turns, turn):
+        return _finding(
+            turn,
+            TurnVerdict.CORRECT_TOOL,
+            "",
+            "Open times were already offered, so get_availability was not needed again.",
+        )
+    if earlier_turns_missing:
+        return _finding(
+            turn,
+            TurnVerdict.NEEDS_HUMAN_REVIEW,
+            "get_availability",
+            "Earlier turns are missing, so it is unclear whether open times were already offered.",
+        )
+    if _availability_inputs_missing(turn, earlier_turns):
+        return None
+    return _finding(turn, TurnVerdict.MISSED_TOOL, "get_availability", "Open times were needed, and get_availability was not called.")
+
+
+def _transfer_is_required(turn: CallTurnRecord, meaning: CallerMeaningPort) -> bool:
+    """Return True when this turn must transfer.
+
+    Args:
+        turn: One finished receptionist turn.
+        meaning: Caller-meaning detector.
+
+    Returns:
+        True when a transfer is required and was not completed.
+    """
+
+    if turn.called_tool is not None and turn.called_tool.name == "transfer_to_human" and _transfer_succeeded(turn):
+        return False
+    detected = meaning.detect_caller_meaning(turn.caller_text)
+    if detected.confident and detected.needs_person:
+        return True
+    return bool(_PROMISED_TRANSFER.search(_plain_apostrophes(turn.reply_text)))
+
+
+def _message_is_required(turn: CallTurnRecord, earlier_turns: tuple[CallTurnRecord, ...]) -> bool:
+    """Return True when an unanswered transfer now needs a callback message.
+
+    Args:
+        turn: One finished receptionist turn.
+        earlier_turns: Earlier turns present on the record.
+
+    Returns:
+        True when take_message is required.
+    """
+
+    if turn.called_tool is not None and turn.called_tool.name == "transfer_to_human" and not _transfer_succeeded(turn):
+        return True
+    return any(item.called_tool is not None and item.called_tool.name == "transfer_to_human" and not _transfer_succeeded(item) for item in earlier_turns)
+
+
+def _lookup_is_allowed(turn: CallTurnRecord) -> bool:
+    """Return True when this turn may call get_availability.
+
+    Args:
+        turn: One finished receptionist turn.
+
+    Returns:
+        True when the state or allowed tools include get_availability.
+    """
+
+    return turn.state.value == "OFFER_TIMES" or "get_availability" in turn.allowed_tools
+
+
+def _availability_inputs_missing(turn: CallTurnRecord, earlier_turns: tuple[CallTurnRecord, ...]) -> bool:
+    """Return True when address or job type is still unknown.
+
+    Args:
+        turn: One finished receptionist turn.
+        earlier_turns: Earlier turns present on the record.
+
+    Returns:
+        True when get_availability still lacks a required input.
+    """
+
+    return not _address_known(earlier_turns, turn) or not _trade_known(earlier_turns, turn)
+
+
+def _address_known(earlier_turns: tuple[CallTurnRecord, ...], turn: CallTurnRecord) -> bool:
+    """Return True when a street address is already known.
+
+    Args:
+        earlier_turns: Earlier turns present on the record.
+        turn: The current turn.
+
+    Returns:
+        True when an address appears in caller text or tool arguments.
+    """
+
+    return any(_ADDRESS.search(item.caller_text) or _argument(item, "address") or _argument(item, "street_address") for item in earlier_turns + (turn,))
+
+
+def _trade_known(earlier_turns: tuple[CallTurnRecord, ...], turn: CallTurnRecord) -> bool:
+    """Return True when a job type is already known.
+
+    Args:
+        earlier_turns: Earlier turns present on the record.
+        turn: The current turn.
+
+    Returns:
+        True when a trade word or job_type argument is present.
+    """
+
+    for item in earlier_turns + (turn,):
+        if _argument(item, "job_type"):
+            return True
+        low = item.caller_text.lower()
+        if any(word in low for word in _TRADE_WORDS):
+            return True
+    return False
+
+
+def _callback_known(earlier_turns: tuple[CallTurnRecord, ...], turn: CallTurnRecord) -> bool:
+    """Return True when a callback number is already known.
+
+    Args:
+        earlier_turns: Earlier turns present on the record.
+        turn: The current turn.
+
+    Returns:
+        True when a phone number appears in caller text or tool arguments.
+    """
+
+    for item in earlier_turns + (turn,):
+        if _PHONE.search(item.caller_text) or _argument(item, "callback_number") or _argument(item, "callback_phone"):
+            return True
+    return False
+
+
+def _reply_asks_for_detail(reply_text: str) -> bool:
+    """Return True when the reply asks for a missing caller detail.
+
+    Args:
+        reply_text: The receptionist reply.
+
+    Returns:
+        True when the last question asks for a known detail.
+    """
+
+    if "?" not in reply_text:
+        return False
+    last_question = reply_text.rsplit(".", 1)[-1].lower()
+    return any(cue in last_question for cue in _ASK_DETAIL_CUES)
+
+
+def _reply_asks_for_callback(reply_text: str) -> bool:
+    """Return True when the reply asks for a callback number.
+
+    Args:
+        reply_text: The receptionist reply.
+
+    Returns:
+        True when the reply asks for a phone number.
+    """
+
+    low = reply_text.lower()
+    return "?" in reply_text and any(cue in low for cue in _ASK_CALLBACK_CUES)
+
+
+def _reply_asks_for_availability_input(reply_text: str) -> bool:
+    """Return True when the reply asks for an address or job type.
+
+    Args:
+        reply_text: The receptionist reply.
+
+    Returns:
+        True when the reply asks for a lookup input.
+    """
+
+    low = reply_text.lower()
+    if "?" not in reply_text:
+        return False
+    return any(cue in low for cue in _ASK_ADDRESS_CUES + _ASK_TRADE_CUES)
 
 
 def _offered_slot_ids(earlier_turns: tuple[CallTurnRecord, ...], turn: CallTurnRecord) -> tuple[str, ...]:

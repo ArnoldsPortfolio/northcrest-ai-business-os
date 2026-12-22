@@ -22,6 +22,7 @@ MESSAGES: dict[GradeOutcomeCode, str] = {
     GradeOutcomeCode.NEEDS_HUMAN_REVIEW: "The call was graded, but at least one turn needs human review. This is not a pass.",
     GradeOutcomeCode.CONTRADICTORY_MODEL_VERDICT: ("The grading model contradicted itself, so this call needs human review and is not a pass."),
     GradeOutcomeCode.MISSING_EARLIER_TURNS: ("Earlier turns are missing from this call record, so at least one turn needs human review. This is not a pass."),
+    GradeOutcomeCode.MISSING_CALL_RECORD_FILE: "The call record file could not be read, so this call was not graded.",
 }
 
 

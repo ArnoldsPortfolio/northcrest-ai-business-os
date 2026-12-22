@@ -152,11 +152,12 @@ def _rule_based_response(request: GraderModelRequest, extra_turn_index: int | No
     grades: list[ModelTurnGrade] = []
     for row in payload.get("turns") or []:
         turn = _turn_from_payload(row)
+        earlier = tuple(_turn_from_payload(row) for row in payload.get("earlier_turns") or [])
         finding = deterministic_finding_for_turn(
             turn,
             company_id=request.company_id,
             booking_enabled=bool(payload.get("booking_enabled")),
-            earlier_turns=(),
+            earlier_turns=earlier,
             earlier_turns_missing=bool(payload.get("earlier_turns_missing")),
         )
         if finding is not None:
