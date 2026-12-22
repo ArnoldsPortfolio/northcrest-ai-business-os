@@ -493,6 +493,8 @@ flowchart TD
 | `packages/sales/northcrest_sales/receptionist_speech.py` | Phone receptionist Play or Say, signed audio token, clip cache |
 | `packages/ports/northcrest_ports/voice_cascade.py` | SttPort, LlmPort, TtsPort, CallControlPort. No live adapter yet |
 | `packages/sales/northcrest_sales/receptionist/` | Call states, slots, and code guards. Not imported by live voice routes |
+| `packages/adapters/northcrest_adapters/openai_voice_llm.py` | Streaming Chat Completions `LlmPort` for the receptionist. Not on live calls |
+| `packages/sales/northcrest_sales/receptionist/benchmark.py` | Fake or live model benchmark. Writes a plain results table |
 | `apps/api/northcrest_api/receptionist_voice.py` | Wires the receptionist to ElevenLabsSynthesizer. Not the desk assistant |
 | `apps/admin-web/features/assistant/voice/` | Player, gain ramps, browser fallback, voice port |
 | `apps/admin-web/features/desk-proxy/forward.ts` | Desk proxy body as bytes |
@@ -712,6 +714,19 @@ flowchart TD
 ```
 
 `CallSession` takes the tenant id from the verified call. `voice_routes.py` and `voice.py` do not import this core. Confirmed by `tests/test_receptionist_core.py`.
+
+## Library: receptionist LLM benchmark (not on the live call path)
+
+```mermaid
+flowchart TD
+  cli["python3 -m northcrest_sales.receptionist.benchmark"] --> bench["packages/sales/northcrest_sales/receptionist/benchmark.py"]
+  bench --> turn["packages/sales/northcrest_sales/receptionist/turn.py ReceptionistTurn"]
+  turn --> fake["packages/sales/northcrest_sales/receptionist/fake_llm.py"]
+  turn --> live["packages/adapters/northcrest_adapters/openai_voice_llm.py"]
+  live --> openai["OpenAI Chat Completions stream"]
+```
+
+`--fake` uses `FakeReceptionistLlm` and needs no key. A live run needs `OPENAI_API_KEY` and `RECEPTIONIST_MODEL` names from the catalog. `voice_routes.py` does not import this path. Confirmed by `tests/test_receptionist_llm.py`.
 
 ## Runtime: self-serve texting number
 

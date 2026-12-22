@@ -49,14 +49,28 @@ ANGER_PHRASES = (
 )
 
 _PRICE = re.compile(
-    r"(\$\s*\d+|\b\d+\s*(dollars|bucks)\b|\bcosts?\s+\$?\d+|\bfee is\b|\bprice is\b|\bit(?:'s| is) \$?\d+)",
+    r"(\$\s*\d+|\b\d+\s*(dollars|bucks|usd)\b|\bcosts?\s+\$?\d+|\bfee is\b|\bprice is\b|"
+    r"\bit(?:'s| is) \$?\d+|\b\d+\s*(an hour|per visit|for the visit)\b)",
     re.I,
 )
 _ARRIVAL = re.compile(
-    r"\b(we(?:'ll| will) be there|arriv(?:e|ing) (?:at|in|by)|within \d+ (?:minutes|hours)|on the way in)\b",
+    r"\b(we(?:'ll| will) be there|arriv(?:e|ing) (?:at|in|by)|within \d+ (?:minutes|hours)|"
+    r"on the way in|will be out (?:by|at|in)|someone will be there)\b",
     re.I,
 )
-_BOOKED = re.compile(r"\b(you(?:'re| are) booked|appointment is (?:booked|confirmed)|i(?:'ve| have) booked)\b", re.I)
+_BOOKED = re.compile(
+    r"\b(you(?:'re| are) booked|appointment is (?:booked|confirmed|set)|i(?:'ve| have) booked|"
+    r"you(?:'re| are) all set|you(?:'re| are) on the (?:calendar|schedule)|i(?:'ve| have) scheduled)\b",
+    re.I,
+)
+_IN_AREA = re.compile(
+    r"\b(in (?:our|the) (?:service )?area|we (?:do )?serve|we cover|you(?:'re| are) in our)\b",
+    re.I,
+)
+_OUT_AREA = re.compile(
+    r"\b(outside (?:our|the) (?:service )?area|not in (?:our|the) (?:service )?area|we do not serve|we don't serve)\b",
+    re.I,
+)
 _TENANT_KEYS = {"tenant_id", "tenant", "company_id"}
 
 
@@ -148,6 +162,7 @@ class ClaimGuard:
     SAFE_PRICE = "I cannot quote a price on this call. I can have the team follow up."
     SAFE_ARRIVAL = "I cannot promise an arrival time. The team will confirm when they call."
     SAFE_BOOKING = "I have not booked that yet. Let me confirm the details first."
+    SAFE_AREA = "I cannot confirm the service area until I check it. What ZIP code are you in?"
 
     def check(self, reply: str, tool_results: list[dict] | tuple[dict, ...] = ()) -> GuardResult:
         facts = _facts(tool_results)
@@ -157,6 +172,11 @@ class ClaimGuard:
             return GuardResult(False, "invented arrival", self.SAFE_ARRIVAL)
         if _BOOKED.search(reply) and not facts["booked"]:
             return GuardResult(False, "invented booking", self.SAFE_BOOKING)
+        asserted = _area_assertion(reply)
+        if asserted is True and facts["in_area"] is not True:
+            return GuardResult(False, "invented service area", self.SAFE_AREA)
+        if asserted is False and facts["in_area"] is not False:
+            return GuardResult(False, "invented service area", self.SAFE_AREA)
         return GuardResult(True, replacement=reply)
 
     def speakable(self, reply: str, tool_results: list[dict] | tuple[dict, ...] = ()) -> str:
@@ -164,12 +184,59 @@ class ClaimGuard:
         return result.replacement if not result.allowed else reply
 
 
-def _facts(tool_results: list[dict] | tuple[dict, ...]) -> dict[str, bool]:
+def _area_assertion(reply: str) -> bool | None:
+    """Return True or False only for a definite service-area claim. Questions and uncertainty are not claims."""
+    for sentence in _sentences(reply):
+        if _open_area_talk(sentence):
+            continue
+        if _OUT_AREA.search(sentence):
+            return False
+        if _IN_AREA.search(sentence):
+            return True
+    return None
+
+
+def _sentences(text: str) -> list[str]:
+    parts = []
+    buf = ""
+    for char in str(text or ""):
+        buf += char
+        if char in ".?!":
+            parts.append(buf.strip())
+            buf = ""
+    if buf.strip():
+        parts.append(buf.strip())
+    return parts
+
+
+def _open_area_talk(sentence: str) -> bool:
+    low = sentence.lower()
+    if sentence.strip().endswith("?"):
+        return True
+    cues = (
+        "couldn't confirm",
+        "could not confirm",
+        "cannot confirm",
+        "can't confirm",
+        "not sure",
+        "don't know",
+        "do not know",
+        "whether",
+        "may i have",
+        "what zip",
+    )
+    return any(cue in low for cue in cues)
+
+
+def _facts(tool_results: list[dict] | tuple[dict, ...]) -> dict:
     price = arrival = booked = False
+    in_area: bool | None = None
     for row in tool_results:
         if not isinstance(row, dict):
             continue
         price = price or bool(row.get("price") or row.get("fee"))
         arrival = arrival or bool(row.get("arrival") or row.get("arrive_at"))
         booked = booked or bool(row.get("confirmed") is True or row.get("booked") is True)
-    return {"price": price, "arrival": arrival, "booked": booked}
+        if "in_area" in row:
+            in_area = row.get("in_area")
+    return {"price": price, "arrival": arrival, "booked": booked, "in_area": in_area}

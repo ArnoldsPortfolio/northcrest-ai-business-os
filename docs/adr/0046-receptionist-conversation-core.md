@@ -16,6 +16,7 @@ This change adds that conversation core only. Live calls stay on Gather. The Per
 - The company id comes from the verified call. A tenant id in a model tool argument is rejected.
 - Emergency is a keyword hit OR a classifier hit. Either one enters `EMERGENCY`.
 - Phase 1 collect ends in a callback confirm. Live booking stays a later phase (`booking_enabled` is off by default).
+- The streaming text adapter and the model benchmark are a later stacked change. They still do not sit on the live Gather path.
 
 ## Consequences
 
