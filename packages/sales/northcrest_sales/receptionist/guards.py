@@ -33,10 +33,18 @@ HUMAN_PHRASES = (
     "real person",
     "speak to a person",
     "talk to a person",
+    "speak to somebody",
+    "talk to somebody",
+    "speak to someone",
+    "talk to someone",
+    "somebody there",
+    "someone there",
     "representative",
     "operator",
     "human",
     "transfer me",
+    "manager",
+    "supervisor",
 )
 
 ANGER_PHRASES = (
@@ -61,6 +69,15 @@ _ARRIVAL = re.compile(
 _BOOKED = re.compile(
     r"\b(you(?:'re| are) booked|appointment is (?:booked|confirmed|set)|i(?:'ve| have) booked|"
     r"you(?:'re| are) all set|you(?:'re| are) on the (?:calendar|schedule)|i(?:'ve| have) scheduled)\b",
+    re.I,
+)
+_SAVED = re.compile(
+    r"\b(i(?:'ve| have) (?:saved|noted|recorded)|your (?:details|number|message) (?:is|are) saved|"
+    r"i(?:'ve| have) got your (?:details|number|message))\b",
+    re.I,
+)
+_TRANSFERRED = re.compile(
+    r"\b(i(?:'ve| have) transferred you|you(?:'re| are) being transferred|the transfer went through)\b",
     re.I,
 )
 _IN_AREA = re.compile(
@@ -166,21 +183,33 @@ class ClaimGuard:
     SAFE_ARRIVAL = "I cannot promise an arrival time. The team will confirm when they call."
     SAFE_BOOKING = "I have not booked that yet. Let me confirm the details first."
     SAFE_AREA = "I cannot confirm the service area until I check it. What ZIP code are you in?"
+    SAFE_SAVED = "I have not saved that yet. Let me confirm the details first."
+    SAFE_TRANSFER = "I have not connected you yet. I can transfer you if you want a person."
 
     def check(self, reply: str, tool_results: list[dict] | tuple[dict, ...] = ()) -> GuardResult:
         facts = _facts(tool_results)
-        if _PRICE.search(reply) and not facts["price"] and not self._published_ok(reply):
-            return GuardResult(False, "invented price", self.SAFE_PRICE)
-        if _ARRIVAL.search(reply) and not facts["arrival"]:
-            return GuardResult(False, "invented arrival", self.SAFE_ARRIVAL)
-        if _BOOKED.search(reply) and not facts["booked"]:
-            return GuardResult(False, "invented booking", self.SAFE_BOOKING)
+        blocked = self._claim(reply, facts)
+        if blocked is not None:
+            return blocked
+        return GuardResult(True, replacement=reply)
+
+    def _claim(self, reply: str, facts: dict) -> GuardResult | None:
+        checks = (
+            (_PRICE.search(reply) and not facts["price"] and not self._published_ok(reply), "invented price", self.SAFE_PRICE),
+            (_ARRIVAL.search(reply) and not facts["arrival"], "invented arrival", self.SAFE_ARRIVAL),
+            (_BOOKED.search(reply) and not facts["booked"], "invented booking", self.SAFE_BOOKING),
+            (_SAVED.search(reply) and not facts["saved"], "invented saved detail", self.SAFE_SAVED),
+            (_TRANSFERRED.search(reply) and not facts["transferred"], "invented transfer", self.SAFE_TRANSFER),
+        )
+        for hit, reason, replacement in checks:
+            if hit:
+                return GuardResult(False, reason, replacement)
         asserted = _area_assertion(reply)
         if asserted is True and facts["in_area"] is not True:
             return GuardResult(False, "invented service area", self.SAFE_AREA)
         if asserted is False and facts["in_area"] is not False:
             return GuardResult(False, "invented service area", self.SAFE_AREA)
-        return GuardResult(True, replacement=reply)
+        return None
 
     def _published_ok(self, reply: str) -> bool:
         return bool(self.published_fee) and self.published_fee.lower() in reply.lower()
@@ -235,7 +264,7 @@ def _open_area_talk(sentence: str) -> bool:
 
 
 def _facts(tool_results: list[dict] | tuple[dict, ...]) -> dict:
-    price = arrival = booked = False
+    price = arrival = booked = saved = transferred = False
     in_area: bool | None = None
     for row in tool_results:
         if not isinstance(row, dict):
@@ -243,6 +272,15 @@ def _facts(tool_results: list[dict] | tuple[dict, ...]) -> dict:
         price = price or bool(row.get("price") or row.get("fee"))
         arrival = arrival or bool(row.get("arrival") or row.get("arrive_at"))
         booked = booked or bool(row.get("confirmed") is True or row.get("booked") is True)
+        saved = saved or bool(row.get("saved") is True)
+        transferred = transferred or bool(row.get("answered") is True or row.get("status") == "answered")
         if "in_area" in row:
             in_area = row.get("in_area")
-    return {"price": price, "arrival": arrival, "booked": booked, "in_area": in_area}
+    return {
+        "price": price,
+        "arrival": arrival,
+        "booked": booked,
+        "saved": saved,
+        "transferred": transferred,
+        "in_area": in_area,
+    }

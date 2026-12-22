@@ -673,6 +673,9 @@ flowchart TD
   session --> slots["packages/sales/northcrest_sales/receptionist/slots.py"]
   session --> guards["packages/sales/northcrest_sales/receptionist/guards.py"]
   session --> tools["packages/sales/northcrest_sales/receptionist/tools.py"]
+  session --> verifier["packages/sales/northcrest_sales/receptionist/verifier.py"]
+  turn["packages/sales/northcrest_sales/receptionist/turn.py ReceptionistTurn"] --> session
+  turn --> verifier
 ```
 
 `CallSession` takes the tenant id from the verified call. `voice_routes.py` and `voice.py` do not import this core. Confirmed by `tests/test_receptionist_core.py`.

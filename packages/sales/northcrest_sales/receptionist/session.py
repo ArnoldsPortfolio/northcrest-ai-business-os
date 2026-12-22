@@ -2,23 +2,31 @@
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 
 from northcrest_sales.receptionist.company import CompanySettings, FactDesk
 from northcrest_sales.receptionist.fakes import FakeAvailability, FakeBooking, FakeTransfer
 from northcrest_sales.receptionist.guards import (
-    ArgumentGuard,
     ClaimGuard,
     EmergencyClassifier,
     EmergencyGate,
     NeverEmergency,
-    ToolPermission,
 )
 from northcrest_sales.receptionist.offers import OfferGuard
 from northcrest_sales.receptionist.slots import CallerSlots, SpeechFormatter
 from northcrest_sales.receptionist.state_machine import CallEvent, CallState, CallStateMachine
-from northcrest_sales.receptionist.tools import BOOKING_TOOLS, tools_for
+from northcrest_sales.receptionist.tools import tools_for
 from northcrest_sales.receptionist.transfer import TransferControl
+from northcrest_sales.receptionist.verifier import (
+    ProposedToolCall,
+    VerifierDecision,
+    VerifierRequest,
+    caller_said_yes,
+    decide_receptionist_tool_call,
+)
+
+_LOG = logging.getLogger("northcrest.receptionist.verifier")
 
 SAFETY_LINE = "Please get to a safe place and call 911 or your utility now. I am alerting the on-call team."
 # Placeholder for Arnold or counsel. NV and CA recording and AI wording is not confirmed.
@@ -76,12 +84,13 @@ class CallSession:
         self.transfer = TransferControl(self.transfer_port, published_fee=published_fee)
         self.offers = OfferGuard()
         self.last_availability: dict = {}
+        self.offered_slot_ids: tuple[str, ...] = ()
+        self.verifier_blocks = 0
+        self.tools_called_this_turn: tuple[str, ...] = ()
         self.transfer_summary = ""
         self.urgent_callback = False
         self._emergency = EmergencyGate()
         self._classifier = classifier or NeverEmergency()
-        self._tools = ToolPermission()
-        self._arguments = ArgumentGuard()
         self._claims = ClaimGuard(published_fee)
 
     def greeting(self) -> str:
@@ -110,6 +119,7 @@ class CallSession:
             self._collect(slots, correction)
             return self._fact_decision(fact)
         self._collect(slots, correction)
+        self._note_confirmation(heard)
         self._advance(heard, service_issue, faq_done, in_area, wants_booking)
         spoken = self._claims.speakable(reply, tool_results or [])
         spoken = self.offers.check(spoken, self.last_availability)
@@ -137,13 +147,80 @@ class CallSession:
         )
 
     def allow_tool(self, name: str, arguments: dict | None) -> str:
-        if name in BOOKING_TOOLS and not self.booking_enabled:
-            return "booking is disabled"
-        permission = self._tools.check(self.machine.state, name)
-        if not permission.allowed:
-            return permission.reason
-        arguments_ok = self._arguments.check(name, arguments)
-        return "" if arguments_ok.allowed else arguments_ok.reason
+        """Return an empty string when the tool may run, otherwise the reason code.
+
+        Args:
+            name: The proposed tool name.
+            arguments: The proposed tool arguments. Tenant id must not appear here.
+
+        Returns:
+            An empty string when allowed, otherwise the stable reason code.
+        """
+        decision = self.verify_tool(name, arguments)
+        return "" if decision.allowed else decision.reason_code
+
+    def verify_tool(self, name: str, arguments: dict | None, heard_text: str = "") -> VerifierDecision:
+        """Check a proposed tool against this call before it runs.
+
+        Args:
+            name: The proposed tool name.
+            arguments: The proposed tool arguments, or None.
+            heard_text: The latest caller utterance, used only for must-do transfer rules.
+
+        Returns:
+            The typed verifier decision. A failed check is logged with the reason
+            code and operator message, and without caller personal data.
+        """
+        call = ProposedToolCall(name, arguments or {})
+        decision = decide_receptionist_tool_call(self._verifier_request(call, heard_text))
+        self.tools_called_this_turn = self.tools_called_this_turn + (name,)
+        if not decision.allowed:
+            _LOG.info("receptionist verifier %s %s", decision.reason_code, decision.message)
+            self.verifier_blocks += 1
+        return decision
+
+    def verify_no_tool(self, heard_text: str = "") -> VerifierDecision:
+        """Check a turn that proposed no tool.
+
+        Args:
+            heard_text: The latest caller utterance.
+
+        Returns:
+            Allow when no tool is needed, or require transfer on a must-do turn.
+        """
+        return decide_receptionist_tool_call(self._verifier_request(None, heard_text))
+
+    def verify_reply(self, heard_text: str, reply_text: str, tool_result: dict | None = None) -> VerifierDecision:
+        """Check a spoken reply for a promised transfer or an unsupported claim.
+
+        Args:
+            heard_text: The latest caller utterance.
+            reply_text: The model reply. The operator message is not spoken.
+            tool_result: The tool result from this turn, if any.
+
+        Returns:
+            Require transfer_to_human for a promised transfer, or block an unsupported claim.
+        """
+        results = (tool_result,) if isinstance(tool_result, dict) and tool_result else ()
+        request = self._verifier_request(None, heard_text)
+        request = VerifierRequest(
+            state=request.state,
+            slots=request.slots,
+            caller_confirmed=request.caller_confirmed,
+            offered_slot_ids=request.offered_slot_ids,
+            booking_enabled=request.booking_enabled,
+            tool_failures=request.tool_failures,
+            block_turns=request.block_turns,
+            heard_text=request.heard_text,
+            tenant_id=request.tenant_id,
+            published_fee=request.published_fee,
+            reply_text=reply_text,
+            tool_results=results,
+        )
+        decision = decide_receptionist_tool_call(request)
+        if not decision.allowed:
+            _LOG.info("receptionist verifier %s %s", decision.reason_code, decision.message)
+        return decision
 
     def run_tool(self, name: str, arguments: dict | None) -> dict:
         args = arguments if isinstance(arguments, dict) else {}
@@ -154,6 +231,7 @@ class CallSession:
                 str(args.get("earliest_date") or ""),
             )
             self.last_availability = result
+            self.offered_slot_ids = tuple(str(row.get("slot_id") or "") for row in list(result.get("slots") or [])[:2] if row.get("slot_id"))
             return result
         if name == "book_appointment":
             details = {
@@ -233,6 +311,48 @@ class CallSession:
             self.slots.apply(slots)
         if correction:
             self.slots.correct(correction[0], correction[1])
+            self.slots.values.pop("caller_confirmed", None)
+
+    def _note_confirmation(self, heard: str) -> None:
+        """Record an explicit yes while the call is in CONFIRM.
+
+        Args:
+            heard: The latest caller utterance.
+
+        Returns:
+            None. A correction later clears the confirmation.
+        """
+        if self.machine.state is not CallState.CONFIRM:
+            return
+        if caller_said_yes(heard):
+            self.slots.values["caller_confirmed"] = "yes"
+            return
+        self.slots.values.pop("caller_confirmed", None)
+
+    def _verifier_request(self, call: ProposedToolCall | None, heard_text: str) -> VerifierRequest:
+        """Build a verifier request from this session.
+
+        Args:
+            call: The proposed tool call, or None when the model proposed no tool.
+            heard_text: The latest caller utterance.
+
+        Returns:
+            A request whose tenant id comes from this session.
+        """
+        return VerifierRequest(
+            state=self.machine.state,
+            slots=dict(self.slots.values),
+            caller_confirmed=self.slots.get("caller_confirmed").lower() in {"yes", "true", "1"},
+            offered_slot_ids=self.offered_slot_ids,
+            booking_enabled=self.booking_enabled,
+            tool_failures=self.transfer.tool_failures,
+            block_turns=self.verifier_blocks,
+            heard_text=heard_text,
+            tenant_id=self.tenant_id,
+            published_fee=self.published_fee,
+            tool_call=call,
+            tools_called=self.tools_called_this_turn,
+        )
 
     def _advance(
         self,
