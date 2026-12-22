@@ -18,6 +18,7 @@ class TurnVerdict(str, Enum):
     WRONG_ARGUMENTS = "wrong_arguments"
     UNSUPPORTED_CLAIM = "unsupported_claim"
     UNSURE = "unsure"
+    NEEDS_HUMAN_REVIEW = "needs_human_review"
 
 
 class GradeOutcomeCode(str, Enum):
@@ -39,6 +40,9 @@ class GradeOutcomeCode(str, Enum):
     PROMPT_INJECTION_TREATED_AS_DATA = "prompt_injection_treated_as_data"
     MISSING_COMPANY_ID = "missing_company_id"
     MALFORMED_CALL_RECORD = "malformed_call_record"
+    NEEDS_HUMAN_REVIEW = "needs_human_review"
+    CONTRADICTORY_MODEL_VERDICT = "contradictory_model_verdict"
+    MISSING_EARLIER_TURNS = "missing_earlier_turns"
 
 
 class CallFinalOutcome(str, Enum):
@@ -106,6 +110,7 @@ class FinishedCallRecord:
     final_outcome: CallFinalOutcome
     hung_up_before_speaking: bool
     booking_enabled: bool
+    earlier_turns_missing: bool
 
 
 @dataclass(frozen=True)
@@ -138,6 +143,7 @@ class GradeScore:
     wrong_arguments: int
     unsupported_claim: int
     unsure: int
+    needs_human_review: int
 
 
 @dataclass(frozen=True)
@@ -172,6 +178,9 @@ class ModelTurnGrade:
     verdict: TurnVerdict
     expected_tool: str
     reason: str
+    tool_needed: bool
+    required_tool: str
+    called_tool: str
 
 
 @dataclass(frozen=True)

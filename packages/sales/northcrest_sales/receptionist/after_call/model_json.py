@@ -7,7 +7,7 @@ import json
 from northcrest_sales.receptionist.after_call.errors import GraderInvalidJsonError
 from northcrest_sales.receptionist.after_call.types import GraderModelResponse, ModelTurnGrade, TurnVerdict
 
-_REQUIRED = ("turn_index", "verdict", "expected_tool", "reason")
+_REQUIRED = ("turn_index", "verdict", "expected_tool", "reason", "tool_needed", "required_tool", "called_tool")
 
 
 def parse_grader_model_json(raw_text: str, expected_indexes: tuple[int, ...]) -> GraderModelResponse:
@@ -102,9 +102,14 @@ def _parse_row(row: object) -> ModelTurnGrade:
     reason = str(row.get("reason") or "").strip()
     if not reason:
         raise GraderInvalidJsonError("a turn grade is missing a reason")
+    if not isinstance(row.get("tool_needed"), bool):
+        raise GraderInvalidJsonError("a turn grade is missing tool_needed")
     return ModelTurnGrade(
         turn_index=turn_index,
         verdict=verdict,
         expected_tool=str(row.get("expected_tool") or ""),
         reason=reason,
+        tool_needed=bool(row.get("tool_needed")),
+        required_tool=str(row.get("required_tool") or ""),
+        called_tool=str(row.get("called_tool") or ""),
     )

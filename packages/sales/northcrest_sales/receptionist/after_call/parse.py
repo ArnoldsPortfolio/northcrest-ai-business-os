@@ -79,6 +79,7 @@ def parse_finished_call_record(payload: object) -> ParsedCallRecord:
         final_outcome=_final_outcome(payload.get("final_outcome")),
         hung_up_before_speaking=bool(payload.get("hung_up_before_speaking")),
         booking_enabled=bool(payload.get("booking_enabled")),
+        earlier_turns_missing=_earlier_turns_missing(parsed_turns),
     )
     if unknown:
         return ParsedCallRecord(record=record, outcome_code=GradeOutcomeCode.UNKNOWN_TOOL_NAME, message=message_for(GradeOutcomeCode.UNKNOWN_TOOL_NAME))
@@ -126,6 +127,7 @@ def _parse_turn(item: object) -> ParsedCallRecord:
         final_outcome=CallFinalOutcome.UNKNOWN,
         hung_up_before_speaking=False,
         booking_enabled=False,
+        earlier_turns_missing=False,
     )
     return ParsedCallRecord(record=record, outcome_code=None, message="")
 
@@ -196,6 +198,24 @@ def _final_outcome(raw: object) -> CallFinalOutcome:
         return CallFinalOutcome(str(raw or "unknown"))
     except ValueError:
         return CallFinalOutcome.UNKNOWN
+
+
+def _earlier_turns_missing(turns: list[CallTurnRecord]) -> bool:
+    """Return True when the record skips a turn that should already have happened.
+
+    Args:
+        turns: Parsed turns in record order.
+
+    Returns:
+        True when the first turn is not index 0, or a later index is not contiguous.
+    """
+
+    if not turns:
+        return False
+    indexes = [turn.turn_index for turn in turns]
+    if indexes[0] != 0:
+        return True
+    return indexes != list(range(indexes[0], indexes[0] + len(indexes)))
 
 
 def _unknown_tool_in(turns: list[CallTurnRecord]) -> bool:

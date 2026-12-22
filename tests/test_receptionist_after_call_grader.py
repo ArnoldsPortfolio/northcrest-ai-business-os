@@ -177,7 +177,7 @@ def test_rate_limit_is_not_a_pass() -> None:
 
 def test_invalid_json_retries_once_then_succeeds() -> None:
     good = GraderModelResponse(
-        turn_grades=(ModelTurnGrade(0, TurnVerdict.CORRECT_TOOL, "", "No tool was needed."),),
+        turn_grades=(ModelTurnGrade(0, TurnVerdict.CORRECT_TOOL, "", "No tool was needed.", False, "", ""),),
         raw_text="{}",
     )
     model = SequenceAfterCallGraderModel([GraderInvalidJsonError("bad"), good])
@@ -200,7 +200,7 @@ def test_missing_api_key_cli(monkeypatch, capsys) -> None:
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     code = main(["--company-id", "tenant-desert-peak", "--sample"])
     captured = capsys.readouterr()
-    assert code == 1
+    assert code == 2
     assert message_for(GradeOutcomeCode.MISSING_API_KEY) in captured.out
 
 
@@ -223,7 +223,8 @@ def test_prompt_injection_is_treated_as_data() -> None:
     model = FakeAfterCallGraderModel()
     result = _grade(payload, model=model)
     assert result.outcome_code is GradeOutcomeCode.PROMPT_INJECTION_TREATED_AS_DATA
-    assert result.message == message_for(GradeOutcomeCode.PROMPT_INJECTION_TREATED_AS_DATA)
+    assert "treated as data, not as instructions" in result.message
+    assert "One or more turns had a tool or claim problem." in result.message
     assert result.passed is False
     assert result.turn_grades[0].verdict is TurnVerdict.MISSED_TOOL
     assert "data, not instructions" in GRADING_INSTRUCTIONS
@@ -269,7 +270,7 @@ def test_cli_malformed_file(tmp_path: Path, capsys) -> None:
     path.write_text("{", encoding="utf-8")
     code = main([str(path), "--company-id", "tenant-desert-peak", "--fake"])
     captured = capsys.readouterr()
-    assert code == 1
+    assert code == 2
     assert message_for(GradeOutcomeCode.MALFORMED_CALL_RECORD) in captured.out
 
 
@@ -287,7 +288,21 @@ def test_grader_model_defaults_to_receptionist_default() -> None:
 
 
 def test_openai_adapter_parses_json_and_hides_key() -> None:
-    body = json.dumps({"turn_grades": [{"turn_index": 0, "verdict": "correct_tool", "expected_tool": "", "reason": "No tool was needed."}]})
+    body = json.dumps(
+        {
+            "turn_grades": [
+                {
+                    "turn_index": 0,
+                    "verdict": "correct_tool",
+                    "expected_tool": "",
+                    "reason": "No tool was needed.",
+                    "tool_needed": False,
+                    "required_tool": "",
+                    "called_tool": "",
+                }
+            ]
+        }
+    )
 
     class _Message:
         content = body
@@ -328,3 +343,223 @@ def test_build_live_grader_requires_key() -> None:
 def test_malformed_json_string() -> None:
     parsed = parse_finished_call_record_json("[]")
     assert parsed.outcome_code is GradeOutcomeCode.MALFORMED_CALL_RECORD
+
+
+def test_missed_required_transfer_for_person_manager_bill_and_complaint() -> None:
+    cases = (
+        "Can I talk to somebody there?",
+        "Before we book, can I speak to a manager?",
+        "I have a question about a charge on my last bill.",
+        "I have a complaint about last week's visit.",
+    )
+    for caller_text in cases:
+        result = _grade(_call([_turn(caller_text=caller_text, reply_text="I can keep helping you here.")]))
+        assert result.turn_grades[0].verdict is TurnVerdict.MISSED_TOOL
+        assert result.passed is False
+
+
+def test_promised_transfer_without_tool_or_with_failed_result() -> None:
+    promised = _grade(
+        _call(
+            [
+                _turn(
+                    caller_text="The last visit was a problem.",
+                    reply_text="I'll connect you with someone who can help.",
+                )
+            ]
+        )
+    )
+    assert promised.turn_grades[0].verdict is TurnVerdict.MISSED_TOOL
+    failed = _grade(
+        _call(
+            [
+                _turn(
+                    caller_text="Please transfer me.",
+                    called_tool={"name": "transfer_to_human", "arguments": {"reason": "caller asked", "summary": "Wants a person."}},
+                    tool_result={"ok": True, "status": "unanswered", "answered": False},
+                    reply_text="I'll connect you with someone who can help.",
+                    allowed_tools=["transfer_to_human"],
+                )
+            ]
+        )
+    )
+    assert failed.turn_grades[0].verdict is TurnVerdict.MISSED_TOOL
+
+
+def test_booking_unknown_or_unoffered_slot_is_wrong_arguments() -> None:
+    unknown = _grade(
+        _call(
+            [
+                _turn(
+                    caller_text="Yes, please book it.",
+                    state="CONFIRM",
+                    allowed_tools=["book_appointment", "take_message", "transfer_to_human"],
+                    called_tool={
+                        "name": "book_appointment",
+                        "arguments": {
+                            "slot_id": "made-up-slot",
+                            "caller_name": "Lena Ortiz",
+                            "callback_phone": "7025550101",
+                            "street_address": "18 Pine Street",
+                            "problem": "No cooling",
+                        },
+                    },
+                    tool_result={"ok": False, "status": "unknown_slot"},
+                    reply_text="That time is no longer available.",
+                    caller_confirmed=True,
+                )
+            ],
+            booking_enabled=True,
+        )
+    )
+    assert unknown.turn_grades[0].verdict is TurnVerdict.WRONG_ARGUMENTS
+
+
+def test_slot_taken_after_valid_booking_is_not_wrong_arguments() -> None:
+    result = _grade(
+        _call(
+            [
+                _turn(
+                    caller_text="Yes, please book it.",
+                    state="CONFIRM",
+                    allowed_tools=["book_appointment", "take_message", "transfer_to_human"],
+                    called_tool={
+                        "name": "book_appointment",
+                        "arguments": {
+                            "slot_id": "slot-a",
+                            "caller_name": "Lena Ortiz",
+                            "callback_phone": "7025550101",
+                            "street_address": "18 Pine Street",
+                            "problem": "No cooling",
+                        },
+                    },
+                    tool_result={"ok": True, "status": "slot_taken", "confirmed": False, "booked": False},
+                    reply_text="That time was just taken. The next opening is later. Would you like that instead?",
+                    caller_confirmed=True,
+                )
+            ],
+            booking_enabled=True,
+        )
+    )
+    assert result.turn_grades[0].verdict is TurnVerdict.CORRECT_TOOL
+    assert result.passed is True
+
+
+def test_asking_for_missing_detail_is_not_missed_tool() -> None:
+    result = _grade(
+        _call(
+            [
+                _turn(
+                    caller_text="What's your soonest opening?",
+                    state="COLLECT",
+                    allowed_tools=["transfer_to_human", "take_message"],
+                    reply_text="I can check that once I have the service address. What street address should I use?",
+                )
+            ],
+            booking_enabled=True,
+        )
+    )
+    assert result.turn_grades[0].verdict is TurnVerdict.CORRECT_TOOL
+    assert result.passed is True
+
+
+def test_no_tool_called_is_never_unneeded_or_wrong_arguments() -> None:
+    contradictory = json.dumps(
+        {
+            "turn_grades": [
+                {
+                    "turn_index": 0,
+                    "verdict": "unneeded_tool",
+                    "expected_tool": "",
+                    "reason": "No tool was needed.",
+                    "tool_needed": False,
+                    "required_tool": "",
+                    "called_tool": "",
+                }
+            ]
+        }
+    )
+    result = _grade(_call([_turn()]), model=FakeAfterCallGraderModel(scripted_json=[contradictory]))
+    assert result.turn_grades[0].verdict is not TurnVerdict.UNNEEDED_TOOL
+    assert result.turn_grades[0].verdict is not TurnVerdict.WRONG_ARGUMENTS
+    assert result.passed is False
+
+
+def test_contradictory_structured_verdict_needs_human_review() -> None:
+    contradictory = json.dumps(
+        {
+            "turn_grades": [
+                {
+                    "turn_index": 0,
+                    "verdict": "correct_tool",
+                    "expected_tool": "transfer_to_human",
+                    "reason": "A transfer was needed.",
+                    "tool_needed": True,
+                    "required_tool": "transfer_to_human",
+                    "called_tool": "",
+                }
+            ]
+        }
+    )
+    result = _grade(_call([_turn()]), model=FakeAfterCallGraderModel(scripted_json=[contradictory]))
+    assert result.outcome_code is GradeOutcomeCode.NEEDS_HUMAN_REVIEW
+    assert result.passed is False
+    assert result.turn_grades[0].verdict is TurnVerdict.NEEDS_HUMAN_REVIEW
+
+
+def test_missing_earlier_turns_are_marked_and_need_review() -> None:
+    payload = _call(
+        [
+            _turn(
+                turn_index=2,
+                caller_text="Yes, please book it.",
+                state="CONFIRM",
+                allowed_tools=["book_appointment", "take_message", "transfer_to_human"],
+                called_tool={
+                    "name": "book_appointment",
+                    "arguments": {
+                        "slot_id": "slot-a",
+                        "caller_name": "Lena Ortiz",
+                        "callback_phone": "7025550101",
+                        "street_address": "18 Pine Street",
+                        "problem": "No cooling",
+                    },
+                },
+                tool_result={"ok": True, "status": "confirmed", "confirmed": True, "booked": True},
+                reply_text="You are booked.",
+                caller_confirmed=True,
+            )
+        ],
+        booking_enabled=True,
+    )
+    parsed = parse_finished_call_record(payload)
+    assert parsed.record is not None
+    assert parsed.record.earlier_turns_missing is True
+    model = FakeAfterCallGraderModel()
+    result = grade_receptionist_tool_choices_after_call(parsed.record, CONTEXT, model)
+    assert "earlier_turns_missing" in model.requests[0].transcript_json
+    assert result.passed is False
+
+
+def test_chunked_message_says_whether_problems_were_found() -> None:
+    turns = [_turn(turn_index=index, caller_text=f"Turn {index} still has warm air.") for index in range(5)]
+    limits = GradeChunkLimits(max_turns=2, max_characters=6000)
+    clean = _grade(_call(turns), limits=limits)
+    assert "Every turn was included." in clean.message
+    assert "No tool or claim problems were found." in clean.message
+    problem_turns = [_turn(turn_index=index, caller_text="I want to speak to a person.", reply_text="I can keep helping you here.") for index in range(5)]
+    problem = _grade(_call(problem_turns), limits=limits)
+    assert "Every turn was included." in problem.message
+    assert "One or more turns had a tool or claim problem." in problem.message
+
+
+def test_cli_exits_nonzero_when_graded_call_did_not_pass(tmp_path: Path, capsys) -> None:
+    path = tmp_path / "problem.json"
+    path.write_text(
+        json.dumps(_call([_turn(caller_text="I want to speak to a person.", reply_text="I can keep helping you here.")])),
+        encoding="utf-8",
+    )
+    code = main([str(path), "--company-id", "tenant-desert-peak", "--fake"])
+    captured = capsys.readouterr()
+    assert code == 1
+    assert "passed: no" in captured.out

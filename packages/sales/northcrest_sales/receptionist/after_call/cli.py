@@ -25,7 +25,9 @@ def main(argv: list[str] | None = None) -> int:
         argv: Optional argument list. Defaults to process arguments.
 
     Returns:
-        0 when a grade was produced, otherwise 1.
+        0 when the call was graded and passed.
+        1 when the call was graded and did not pass.
+        2 when the call could not be graded.
     """
 
     args = _parse_args(argv)
@@ -33,17 +35,17 @@ def main(argv: list[str] | None = None) -> int:
     model, live = _model_from_args(args)
     if isinstance(model, AfterCallGradeResult):
         print(model.message)
-        return 1
+        return 2
     if args.measure_labels:
         return _print_agreement(model, context, live_accuracy_measured=live)
     raw = _read_call_json(args)
     parsed = parse_finished_call_record_json(raw)
     if parsed.record is None:
         print(parsed.message)
-        return 1
+        return 2
     result = grade_receptionist_tool_choices_after_call(parsed.record, context, model)
     _print_result(result)
-    return 0 if result.graded else 1
+    return _exit_code(result)
 
 
 def grader_model_from_env(environ: dict[str, str] | None = None) -> str:
@@ -75,7 +77,9 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
         The parsed arguments.
     """
 
-    parser = argparse.ArgumentParser(description="Grade receptionist tool choices after a call ends.")
+    parser = argparse.ArgumentParser(
+        description=("Grade receptionist tool choices after a call ends. Exit 0: graded and passed. Exit 1: graded and did not pass. Exit 2: could not grade.")
+    )
     parser.add_argument("call_record", nargs="?", default="", help="Path to a finished call record JSON file.")
     parser.add_argument("--company-id", required=True, help="Company id from caller context, never from the transcript.")
     parser.add_argument("--fake", action="store_true", help="Use the in-process fake model. No API key.")
@@ -150,6 +154,23 @@ def _read_call_json(args: argparse.Namespace) -> str:
         return ""
     with open(path, encoding="utf-8") as handle:
         return handle.read()
+
+
+def _exit_code(result: AfterCallGradeResult) -> int:
+    """Map a grade result to a documented CLI exit code.
+
+    Args:
+        result: The typed grade result.
+
+    Returns:
+        0 for a pass, 1 for a graded call that did not pass, 2 when grading failed.
+    """
+
+    if not result.graded:
+        return 2
+    if result.passed:
+        return 0
+    return 1
 
 
 def _print_result(result: AfterCallGradeResult) -> None:

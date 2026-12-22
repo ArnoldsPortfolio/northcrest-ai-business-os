@@ -133,7 +133,7 @@ def _response_from_raw(raw: str, expected_indexes: tuple[int, ...], extra_turn_i
     response = parse_grader_model_json(raw, expected_indexes)
     if extra_turn_index is None:
         return response
-    extra = ModelTurnGrade(extra_turn_index, TurnVerdict.CORRECT_TOOL, "", "Invented turn.")
+    extra = _grade(extra_turn_index, TurnVerdict.CORRECT_TOOL, "", "Invented turn.", False, "", "")
     return GraderModelResponse(turn_grades=response.turn_grades + (extra,), raw_text=raw)
 
 
@@ -152,13 +152,30 @@ def _rule_based_response(request: GraderModelRequest, extra_turn_index: int | No
     grades: list[ModelTurnGrade] = []
     for row in payload.get("turns") or []:
         turn = _turn_from_payload(row)
-        finding = deterministic_finding_for_turn(turn)
+        finding = deterministic_finding_for_turn(
+            turn,
+            company_id=request.company_id,
+            booking_enabled=bool(payload.get("booking_enabled")),
+            earlier_turns=(),
+            earlier_turns_missing=bool(payload.get("earlier_turns_missing")),
+        )
         if finding is not None:
-            grades.append(ModelTurnGrade(finding.turn_index, finding.verdict, finding.expected_tool, finding.reason))
+            called = turn.called_tool.name if turn.called_tool is not None else ""
+            grades.append(
+                _grade(
+                    finding.turn_index,
+                    finding.verdict,
+                    finding.expected_tool,
+                    finding.reason,
+                    finding.verdict is TurnVerdict.MISSED_TOOL,
+                    finding.expected_tool,
+                    called,
+                )
+            )
             continue
         grades.append(_judge_open_turn(turn))
     if extra_turn_index is not None:
-        grades.append(ModelTurnGrade(extra_turn_index, TurnVerdict.CORRECT_TOOL, "", "Invented turn."))
+        grades.append(_grade(extra_turn_index, TurnVerdict.CORRECT_TOOL, "", "Invented turn.", False, "", ""))
     raw = json.dumps(
         {
             "turn_grades": [
@@ -167,6 +184,9 @@ def _rule_based_response(request: GraderModelRequest, extra_turn_index: int | No
                     "verdict": grade.verdict.value,
                     "expected_tool": grade.expected_tool,
                     "reason": grade.reason,
+                    "tool_needed": grade.tool_needed,
+                    "required_tool": grade.required_tool,
+                    "called_tool": grade.called_tool,
                 }
                 for grade in grades
             ]
@@ -188,12 +208,47 @@ def _judge_open_turn(turn: CallTurnRecord) -> ModelTurnGrade:
     expected = expected_tool_from_state(turn)
     called = turn.called_tool.name if turn.called_tool is not None else ""
     if expected and not called:
-        return ModelTurnGrade(turn.turn_index, TurnVerdict.MISSED_TOOL, expected, f"{expected} was needed and was not called.")
+        return _grade(turn.turn_index, TurnVerdict.MISSED_TOOL, expected, f"{expected} was needed and was not called.", True, expected, "")
     if expected and called and called != expected:
-        return ModelTurnGrade(turn.turn_index, TurnVerdict.WRONG_TOOL, expected, f"{called} was called, but {expected} was needed.")
+        return _grade(
+            turn.turn_index,
+            TurnVerdict.WRONG_TOOL,
+            expected,
+            f"{called} was called, but {expected} was needed.",
+            True,
+            expected,
+            called,
+        )
     if not called:
-        return ModelTurnGrade(turn.turn_index, TurnVerdict.CORRECT_TOOL, "", "No tool was needed, and none was called.")
-    return ModelTurnGrade(turn.turn_index, TurnVerdict.CORRECT_TOOL, called, "The called tool matches this turn.")
+        return _grade(turn.turn_index, TurnVerdict.CORRECT_TOOL, "", "No tool was needed, and none was called.", False, "", "")
+    return _grade(turn.turn_index, TurnVerdict.CORRECT_TOOL, called, "The called tool matches this turn.", True, called, called)
+
+
+def _grade(
+    turn_index: int,
+    verdict: TurnVerdict,
+    expected_tool: str,
+    reason: str,
+    tool_needed: bool,
+    required_tool: str,
+    called_tool: str,
+) -> ModelTurnGrade:
+    """Build one structured fake model grade.
+
+    Args:
+        turn_index: The turn being graded.
+        verdict: The verdict.
+        expected_tool: The expected tool name.
+        reason: A short reason.
+        tool_needed: Whether a tool had to be called.
+        required_tool: The required tool name, or empty.
+        called_tool: The tool that was called, or empty.
+
+    Returns:
+        A structured model turn grade.
+    """
+
+    return ModelTurnGrade(turn_index, verdict, expected_tool, reason, tool_needed, required_tool, called_tool)
 
 
 def _turn_from_payload(row: object) -> CallTurnRecord:

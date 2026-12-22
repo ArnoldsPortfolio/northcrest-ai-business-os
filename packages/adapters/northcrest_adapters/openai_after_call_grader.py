@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Protocol
+
 from northcrest_sales.receptionist.after_call.errors import (
     GraderInvalidJsonError,
     GraderMissingApiKeyError,
@@ -11,6 +13,13 @@ from northcrest_sales.receptionist.after_call.errors import (
 from northcrest_sales.receptionist.after_call.model_json import parse_grader_model_json
 from northcrest_sales.receptionist.after_call.types import GraderModelRequest, GraderModelResponse
 from northcrest_sales.receptionist.models import ReceptionistModel, resolve_receptionist_model
+from openai import OpenAI
+
+
+class ChatCompletionsClient(Protocol):
+    """The small client surface the grader adapter needs."""
+
+    chat: object
 
 
 class OpenAIAfterCallGrader:
@@ -21,7 +30,7 @@ class OpenAIAfterCallGrader:
         api_key: str,
         model: str,
         *,
-        client=None,
+        client: ChatCompletionsClient | OpenAI | None = None,
         timeout: float = 20.0,
     ) -> None:
         """Create the adapter.
@@ -104,7 +113,7 @@ class OpenAIAfterCallGrader:
         message = getattr(choices[0], "message", None)
         return str(getattr(message, "content", None) or "")
 
-    def _sdk(self):
+    def _sdk(self) -> ChatCompletionsClient | OpenAI:
         """Return the injected client or build one.
 
         Returns:
@@ -113,13 +122,17 @@ class OpenAIAfterCallGrader:
 
         if self._client is not None:
             return self._client
-        from openai import OpenAI
-
         self._client = OpenAI(api_key=self._api_key, timeout=self._timeout, max_retries=0)
         return self._client
 
 
-def build_after_call_grader(api_key: str, model: str, *, client=None, timeout: float = 20.0) -> OpenAIAfterCallGrader:
+def build_after_call_grader(
+    api_key: str,
+    model: str,
+    *,
+    client: ChatCompletionsClient | OpenAI | None = None,
+    timeout: float = 20.0,
+) -> OpenAIAfterCallGrader:
     """Build a live after-call grader after checking the model name.
 
     Args:

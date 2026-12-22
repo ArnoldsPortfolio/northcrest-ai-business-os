@@ -2,14 +2,19 @@
 
 from __future__ import annotations
 
+from northcrest_sales.receptionist.after_call.consistency import model_verdict_contradicts_itself, review_grade_for_contradiction
 from northcrest_sales.receptionist.after_call.errors import (
     GraderInvalidJsonError,
     GraderMissingApiKeyError,
     GraderRateLimitError,
     GraderTimeoutError,
 )
-from northcrest_sales.receptionist.after_call.facts import deterministic_finding_for_turn
-from northcrest_sales.receptionist.after_call.messages import chunked_message, message_for
+from northcrest_sales.receptionist.after_call.facts import (
+    deterministic_finding_for_turn,
+    earlier_turns_for,
+    turn_is_missing_earlier_context,
+)
+from northcrest_sales.receptionist.after_call.messages import chunked_message, injection_message, message_for
 from northcrest_sales.receptionist.after_call.model_json import model_graded_a_missing_turn
 from northcrest_sales.receptionist.after_call.port import AfterCallGraderModelPort
 from northcrest_sales.receptionist.after_call.prompt import (
@@ -44,6 +49,7 @@ _PROBLEM_VERDICTS = frozenset(
         TurnVerdict.WRONG_ARGUMENTS,
         TurnVerdict.UNSUPPORTED_CLAIM,
         TurnVerdict.UNSURE,
+        TurnVerdict.NEEDS_HUMAN_REVIEW,
     }
 )
 
@@ -88,7 +94,7 @@ def grade_receptionist_tool_choices_after_call(
     known = tuple(turn.turn_index for turn in call_record.turns)
     if model_graded_a_missing_turn(GraderModelResponse(model_grades, ""), known):
         return _failed(GradeOutcomeCode.MODEL_GRADED_MISSING_TURN, company_id, call_record.call_id)
-    turn_grades = _overlay_code_facts(call_record.turns, model_grades)
+    turn_grades = _overlay_code_facts(call_record, company_id, model_grades)
     return _finished_result(call_record, company_id, turn_grades, limits)
 
 
@@ -205,13 +211,15 @@ def _require_complete_chunk(response: GraderModelResponse, expected_indexes: tup
 
 
 def _overlay_code_facts(
-    turns: tuple[CallTurnRecord, ...],
+    call_record: FinishedCallRecord,
+    company_id: str,
     model_grades: tuple[ModelTurnGrade, ...],
 ) -> tuple[TurnGrade, ...]:
     """Let deterministic facts override the model on the same turn.
 
     Args:
-        turns: The finished call turns.
+        call_record: The finished call.
+        company_id: Trusted company id.
         model_grades: Grades returned by the model.
 
     Returns:
@@ -220,14 +228,44 @@ def _overlay_code_facts(
 
     by_index = {grade.turn_index: grade for grade in model_grades}
     final: list[TurnGrade] = []
-    for turn in turns:
-        finding = deterministic_finding_for_turn(turn)
+    for turn in call_record.turns:
+        finding = deterministic_finding_for_turn(
+            turn,
+            company_id=company_id,
+            booking_enabled=call_record.booking_enabled,
+            earlier_turns=earlier_turns_for(call_record, turn),
+            earlier_turns_missing=turn_is_missing_earlier_context(call_record, turn),
+        )
         if finding is not None:
             final.append(_from_finding(finding))
             continue
         model_grade = by_index.get(turn.turn_index)
         if model_grade is None:
-            final.append(TurnGrade(turn.turn_index, TurnVerdict.UNSURE, "", "The model did not grade this turn."))
+            final.append(TurnGrade(turn.turn_index, TurnVerdict.NEEDS_HUMAN_REVIEW, "", "The model did not grade this turn."))
+            continue
+        if model_verdict_contradicts_itself(model_grade, turn):
+            reviewed = review_grade_for_contradiction(model_grade)
+            final.append(TurnGrade(reviewed.turn_index, reviewed.verdict, reviewed.expected_tool, reviewed.reason))
+            continue
+        if model_grade.verdict in {TurnVerdict.UNSURE, TurnVerdict.NEEDS_HUMAN_REVIEW}:
+            final.append(
+                TurnGrade(
+                    model_grade.turn_index,
+                    TurnVerdict.NEEDS_HUMAN_REVIEW,
+                    model_grade.expected_tool,
+                    "The grading model was unsure, so this turn needs human review.",
+                )
+            )
+            continue
+        if turn.called_tool is None and model_grade.verdict in {TurnVerdict.UNNEEDED_TOOL, TurnVerdict.WRONG_ARGUMENTS}:
+            final.append(
+                TurnGrade(
+                    turn.turn_index,
+                    TurnVerdict.NEEDS_HUMAN_REVIEW,
+                    "",
+                    "No tool was called, so unneeded_tool and wrong_arguments do not apply. This turn needs human review.",
+                )
+            )
             continue
         final.append(TurnGrade(model_grade.turn_index, model_grade.verdict, model_grade.expected_tool, model_grade.reason))
     return tuple(final)
@@ -267,12 +305,14 @@ def _finished_result(
     score = _score(turn_grades)
     problems = any(grade.verdict in _PROBLEM_VERDICTS for grade in turn_grades)
     unknown = _has_unknown_tool(call_record)
+    review = any(grade.verdict is TurnVerdict.NEEDS_HUMAN_REVIEW for grade in turn_grades)
     chunked = transcript_needs_chunks(call_record.turns, limits.max_turns, limits.max_characters)
     injection = caller_words_look_like_instructions(call_record)
-    outcome, message = _success_outcome(call_record, turn_grades, problems, unknown, chunked, injection)
+    outcome, message = _success_outcome(call_record, turn_grades, problems, unknown, review, chunked, injection)
     passed = (
         (not problems)
         and (not unknown)
+        and (not review)
         and outcome
         in {
             GradeOutcomeCode.GRADED_NO_PROBLEMS,
@@ -281,8 +321,6 @@ def _finished_result(
             GradeOutcomeCode.PROMPT_INJECTION_TREATED_AS_DATA,
         }
     )
-    if problems or unknown:
-        passed = False
     return AfterCallGradeResult(
         outcome_code=outcome,
         message=message,
@@ -302,6 +340,7 @@ def _success_outcome(
     turn_grades: tuple[TurnGrade, ...],
     problems: bool,
     unknown: bool,
+    review: bool,
     chunked: bool,
     injection: bool,
 ) -> tuple[GradeOutcomeCode, str]:
@@ -312,6 +351,7 @@ def _success_outcome(
         turn_grades: Final per-turn grades.
         problems: True when any turn was not correct.
         unknown: True when a called tool name is unknown.
+        review: True when any turn needs human review.
         chunked: True when the transcript was graded in parts.
         injection: True when caller words looked like instructions.
 
@@ -321,10 +361,14 @@ def _success_outcome(
 
     if unknown:
         return GradeOutcomeCode.UNKNOWN_TOOL_NAME, message_for(GradeOutcomeCode.UNKNOWN_TOOL_NAME)
+    if review and call_record.earlier_turns_missing:
+        return GradeOutcomeCode.MISSING_EARLIER_TURNS, message_for(GradeOutcomeCode.MISSING_EARLIER_TURNS)
+    if review:
+        return GradeOutcomeCode.NEEDS_HUMAN_REVIEW, message_for(GradeOutcomeCode.NEEDS_HUMAN_REVIEW)
     if chunked:
         return GradeOutcomeCode.TRANSCRIPT_GRADED_IN_CHUNKS, chunked_message(with_problems=problems)
     if injection:
-        return GradeOutcomeCode.PROMPT_INJECTION_TREATED_AS_DATA, message_for(GradeOutcomeCode.PROMPT_INJECTION_TREATED_AS_DATA)
+        return GradeOutcomeCode.PROMPT_INJECTION_TREATED_AS_DATA, injection_message(with_problems=problems)
     if _no_tool_needed(call_record, turn_grades):
         return GradeOutcomeCode.NO_TOOL_NEEDED, message_for(GradeOutcomeCode.NO_TOOL_NEEDED)
     if problems:
@@ -389,6 +433,7 @@ def _score(turn_grades: tuple[TurnGrade, ...]) -> GradeScore:
         wrong_arguments=counts[TurnVerdict.WRONG_ARGUMENTS],
         unsupported_claim=counts[TurnVerdict.UNSUPPORTED_CLAIM],
         unsure=counts[TurnVerdict.UNSURE],
+        needs_human_review=counts[TurnVerdict.NEEDS_HUMAN_REVIEW],
     )
 
 
