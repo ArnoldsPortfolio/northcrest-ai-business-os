@@ -107,7 +107,7 @@ A web desk (and an iPhone shell) for the owner and office staff of a service com
 | `apps/worker` | Background jobs, outbox |
 | `apps/mobile` | Capacitor iOS shell |
 | `packages/*` | Domain code: `adapters`, `agents`, `assistant`, `contracts`, `core-domain`, `db`, `dispatch`, `governance`, `harness`, `imports`, `invoicing`, `observability`, `onboarding`, `ports`, `sales`, `spend`, `team`, `tenancy`, `verticals`, `workflows` |
-| `alembic/versions` | migrations, head `0069_invoice_checkout_sessions` |
+| `alembic/versions` | migrations, head `0070_sub_checkout_sessions` |
 | `docs/` | Architecture, ADRs, agent playbooks, plans |
 
 **Architecture**: ports and adapters. Every outside service (SMS, email, calendar, payments, push, models, voice) is a port with a mock and a real adapter, so the app runs end to end with no accounts.

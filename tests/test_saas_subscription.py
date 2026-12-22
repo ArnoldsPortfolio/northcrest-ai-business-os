@@ -43,10 +43,15 @@ class FakeStripe:
         if path == "/v1/customers":
             return {"id": "cus_made"}
         if path == "/v1/checkout/sessions":
-            return {"id": "cs_1", "url": "https://checkout.stripe.test/c/pay"}
+            return {"id": "cs_1", "url": "https://checkout.stripe.test/c/pay", "status": "open"}
+        if path.endswith("/expire"):
+            return {"id": path.split("/")[-2], "status": "expired"}
         if path == "/v1/billing_portal/sessions":
             return {"id": "bps_1", "url": "https://billing.stripe.test/p/session"}
         raise AssertionError(path)
+
+    def get(self, path: str) -> dict:
+        return {"id": path.rsplit("/", 1)[-1], "status": "open", "url": "https://checkout.stripe.test/c/pay"}
 
 
 class MemoryStore:
@@ -203,6 +208,7 @@ def _tenant() -> str:
 def _reset() -> None:
     with psycopg.connect(MIGRATE, autocommit=True) as conn:
         conn.execute("DELETE FROM stripe_events")
+        conn.execute("DELETE FROM subscription_checkout_sessions")
         conn.execute(
             """
             UPDATE tenant_entitlements

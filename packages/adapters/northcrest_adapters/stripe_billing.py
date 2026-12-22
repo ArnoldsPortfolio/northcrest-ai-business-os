@@ -5,7 +5,7 @@ from typing import Protocol
 
 from northcrest_core.subscription import PAID_TIERS
 
-from northcrest_adapters.stripe_http import StripeError, stripe_post
+from northcrest_adapters.stripe_http import StripeError, stripe_get, stripe_post
 from northcrest_adapters.stripe_idempotency import customer_create_key, next_generation, portal_session_key, subscription_checkout_key
 from northcrest_adapters.stripe_pay import StripeConfig
 
@@ -29,9 +29,14 @@ class StripeFormClient:
     def post(self, path: str, form: dict[str, str], idempotency_key: str = "") -> dict:
         return stripe_post(self._secret_key, path, form, idempotency_key)
 
+    def get(self, path: str) -> dict:
+        return stripe_get(self._secret_key, path)
+
 
 class StripePoster(Protocol):
     def post(self, path: str, form: dict[str, str], idempotency_key: str = "") -> dict: ...
+
+    def get(self, path: str) -> dict: ...
 
 
 class ProductSubscriptionBilling:
@@ -55,7 +60,29 @@ class ProductSubscriptionBilling:
             raise StripeError("Stripe did not return a customer.")
         return customer_id
 
-    def checkout_url(self, *, tier: str, tenant_id: str, customer_id: str, success_url: str, cancel_url: str) -> str:
+    def checkout_url(self, *, tier: str, tenant_id: str, customer_id: str, success_url: str, cancel_url: str, generation: str = "") -> str:
+        return _page_url(
+            self.checkout_session(
+                tier=tier,
+                tenant_id=tenant_id,
+                customer_id=customer_id,
+                success_url=success_url,
+                cancel_url=cancel_url,
+                generation=generation,
+            ),
+            "Stripe did not return a checkout page.",
+        )
+
+    def checkout_session(
+        self,
+        *,
+        tier: str,
+        tenant_id: str,
+        customer_id: str,
+        success_url: str,
+        cancel_url: str,
+        generation: str = "",
+    ) -> dict:
         price = self._require_price(tier)
         form = {
             "mode": "subscription",
@@ -70,11 +97,17 @@ class ProductSubscriptionBilling:
             "subscription_data[metadata][tenant_id]": tenant_id,
             "subscription_data[metadata][plan_tier]": tier,
         }
-        key = subscription_checkout_key(tenant_id, tier, customer_id, success_url, cancel_url)
+        key = subscription_checkout_key(tenant_id, tier, customer_id, success_url, cancel_url, generation)
         body = self._client.post("/v1/checkout/sessions", form, key)
         if str(body.get("status") or "") == "expired":
             body = self._client.post("/v1/checkout/sessions", form, next_generation(key, str(body.get("id") or "")))
-        return _page_url(body, "Stripe did not return a checkout page.")
+        return body
+
+    def retrieve_checkout(self, session_id: str) -> dict:
+        return self._client.get(f"/v1/checkout/sessions/{session_id}")
+
+    def expire_checkout(self, session_id: str) -> dict:
+        return self._client.post(f"/v1/checkout/sessions/{session_id}/expire", {}, f"expire:{session_id}")
 
     def portal_url(self, *, customer_id: str, return_url: str) -> str:
         if not customer_id:
