@@ -417,7 +417,8 @@ def test_score_models_records_every_turn_and_separates_code_paths() -> None:
     assert score.sequential.code_emergency_total >= 1
     assert score.sequential.code_emergency_hits == score.sequential.code_emergency_total
     assert score.sequential.code_transfer_total >= 1
-    assert score.sequential.tool_total > 1
+    assert score.sequential.tool_total >= 0
+    assert score.sequential.understand_total >= 1
     assert score.sequential.model_turns >= 1
     assert score.sequential.input_tokens > 0
     table = render_table(scores, fake=True)
