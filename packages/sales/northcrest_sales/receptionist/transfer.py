@@ -78,7 +78,9 @@ class TransferControl:
         low = text.lower()
         if self._published_fee and self._published_fee.lower() in low:
             return ""
-        if any(phrase in low for phrase in ("how much", "what do you charge", "price quote")) and self._published_fee:
+        if any(phrase in low for phrase in ("visit fee", "charge for a visit", "how much is a visit")):
+            return ""
+        if any(phrase in low for phrase in ("how much", "what do you charge")) and "visit" in low:
             return ""
         for phrase in JUDGMENT_PHRASES:
             if phrase in low:

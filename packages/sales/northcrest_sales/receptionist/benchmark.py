@@ -11,7 +11,9 @@ from dataclasses import dataclass, field
 from northcrest_ports.voice_cascade import LlmMessage, LlmPort
 
 from northcrest_sales.receptionist.claim_score import invented_against_facts
+from northcrest_sales.receptionist.company import CompanySettings
 from northcrest_sales.receptionist.extract import slots_from_speech
+from northcrest_sales.receptionist.facts import HOURS, SERVICE_ZIPS
 from northcrest_sales.receptionist.fake_llm import FakeReceptionistLlm
 from northcrest_sales.receptionist.limit import RateLimitedLlm
 from northcrest_sales.receptionist.models import ALLOWED_MODELS, resolve_receptionist_model
@@ -77,7 +79,7 @@ def percentile(values: list[float], pct: float) -> float | None:
 
 
 def run_script(llm: LlmPort, script: CallerScript) -> Sample:
-    session = CallSession(TENANT, company_name=COMPANY)
+    session = CallSession(TENANT, company_name=COMPANY, settings=CompanySettings(hours=HOURS, service_zips=SERVICE_ZIPS))
     turn = ReceptionistTurn(llm)
     sample = Sample()
     history: list[LlmMessage] = []
