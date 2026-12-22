@@ -6,7 +6,7 @@ import os
 import time
 from dataclasses import dataclass
 
-from northcrest_adapters.stripe_http import StripeError, stripe_post
+from northcrest_adapters.stripe_http import StripeError, stripe_get, stripe_post
 from northcrest_adapters.stripe_idempotency import invoice_checkout_key, next_generation
 
 TOLERANCE_SECONDS = 300
@@ -27,17 +27,75 @@ def cents(amount: float) -> int:
     return int(round(float(amount) * 100))
 
 
-def create_checkout(config: StripeConfig, *, amount: float, title: str, tenant_id: str, invoice_id: str, email: str, return_url: str) -> str:
+def create_checkout(
+    config: StripeConfig,
+    *,
+    amount: float,
+    title: str,
+    tenant_id: str,
+    invoice_id: str,
+    email: str,
+    return_url: str,
+    generation: str = "",
+) -> str:
     """A Checkout page for what is still owed. Returns its web address. Retries reuse the same Idempotency-Key."""
+    return str(
+        create_checkout_session(
+            config,
+            amount=amount,
+            title=title,
+            tenant_id=tenant_id,
+            invoice_id=invoice_id,
+            email=email,
+            return_url=return_url,
+            generation=generation,
+        )["url"]
+    )
+
+
+def create_checkout_session(
+    config: StripeConfig,
+    *,
+    amount: float,
+    title: str,
+    tenant_id: str,
+    invoice_id: str,
+    email: str,
+    return_url: str,
+    generation: str = "",
+) -> dict:
+    """Create one invoice Checkout Session and return Stripe's body, including id, url, status, and expires_at."""
     form = _invoice_form(amount=amount, title=title, tenant_id=tenant_id, invoice_id=invoice_id, email=email, return_url=return_url)
-    key = invoice_checkout_key(invoice_id, cents(amount))
+    key = invoice_checkout_key(invoice_id, cents(amount), generation)
     body = stripe_post(config.secret_key, "/v1/checkout/sessions", form, key)
     if _replayed_unusable(body):
         body = stripe_post(config.secret_key, "/v1/checkout/sessions", form, next_generation(key, str(body.get("id") or "")))
     url = str(body.get("url") or "")
-    if not url:
+    session_id = str(body.get("id") or "")
+    if not url or not session_id:
         raise StripeError("Stripe did not return a payment page.")
-    return url
+    return body
+
+
+def retrieve_checkout(config: StripeConfig, session_id: str) -> dict:
+    if not session_id:
+        raise StripeError("Stripe did not return a payment page.")
+    return stripe_get(config.secret_key, f"/v1/checkout/sessions/{session_id}")
+
+
+def expire_checkout(config: StripeConfig, session_id: str) -> dict:
+    """Expire an open Checkout Session. A session that is already paid cannot be expired."""
+    if not session_id:
+        raise StripeError("Stripe did not return a payment page.")
+    return stripe_post(config.secret_key, f"/v1/checkout/sessions/{session_id}/expire", {}, f"expire:{session_id}")
+
+
+def checkout_is_paid(body: dict) -> bool:
+    return str(body.get("payment_status") or "") == "paid" or str(body.get("status") or "") == "complete"
+
+
+def checkout_is_open(body: dict) -> bool:
+    return str(body.get("status") or "") == "open" and not checkout_is_paid(body)
 
 
 def _invoice_form(*, amount: float, title: str, tenant_id: str, invoice_id: str, email: str, return_url: str) -> dict[str, str]:

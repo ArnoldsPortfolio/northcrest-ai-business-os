@@ -15,6 +15,22 @@ class StripeIdempotencyConflict(StripeError):
     """The same key was reused with different parameters. Do not mint a new key until the first outcome is known."""
 
 
+def stripe_get(secret_key: str, path: str) -> dict:
+    """Read one Stripe object. GET is already idempotent, so no key is sent."""
+    try:
+        response = httpx.get(
+            f"{_API}{path}",
+            headers={"Authorization": f"Bearer {secret_key}"},
+            timeout=20,
+        )
+    except httpx.HTTPError as exc:
+        raise StripeError("Stripe could not be reached. Try again in a minute.") from exc
+    body = _json_body(response)
+    if response.status_code == 200:
+        return body
+    raise _failure(response.status_code, body)
+
+
 def stripe_post(secret_key: str, path: str, form: dict[str, str], idempotency_key: str) -> dict:
     """Create or retry one Stripe object. The key must already identify the logical action."""
     if not idempotency_key or len(idempotency_key) > 255:

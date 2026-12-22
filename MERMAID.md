@@ -559,6 +559,10 @@ flowchart TD
 | `alembic/versions/0064_voice_minute_caps.py` | voice channel on pilot_outbound_usage, monthly_voice_minute_limit on tenant_quotas |
 | `alembic/versions/0065_user_avatars.py` | user_avatars personal profile photos, tenant row-level security |
 | `alembic/versions/0068_stripe_event_processing.py` | stripe_events status processing, done, or failed |
+| `alembic/versions/0069_invoice_checkout_sessions.py` | one live Checkout Session per invoice |
+| `packages/adapters/northcrest_adapters/invoice_checkout.py` | Reuse or retire the invoice Checkout Session |
+| `packages/db/northcrest_db/invoice_checkout_store.py` | invoice_checkout_sessions under row-level security |
+| `docs/adr/0044-invoice-checkout-reuse.md` | One open Checkout Session per unpaid invoice |
 | `docs/adr/0043-stripe-webhook-crash-recovery.md` | Stripe webhook events stay retryable until handling finishes |
 | `apps/api/northcrest_api/observability_routes.py` | Platform admin GET /v1/admin/observability |
 | `apps/admin-web/features/observability/ObservabilityScreen.tsx` | Platform admin /observability desk page |
