@@ -722,7 +722,7 @@ flowchart TD
   routes --> live
 ```
 
-`CallSession` takes the tenant id from the verified call. `begin_transfer` announces the hold line, then calls the transfer port. Core-transfer webhooks stay off unless `RECEPTIONIST_LIVE_TRANSFER=1`. `voice.py` Gather paths do not import this adapter. Confirmed by `tests/test_receptionist_core.py`, `tests/test_receptionist_transfer_outcome.py`, and `tests/test_receptionist_live_transfer.py`.
+`CallSession` takes the tenant id from the verified call. `begin_transfer` announces the hold line, then calls the transfer port. An emergency skips the hold line, speaks the safety line first, and uses an emergency follow-up if the callback message does not save. `run_tool` refuses model-requested tools while the emergency flag is set. Core-transfer webhooks stay off unless `RECEPTIONIST_LIVE_TRANSFER=1`. `voice.py` Gather paths do not import this adapter. Confirmed by `tests/test_receptionist_core.py`, `tests/test_receptionist_transfer_outcome.py`, and `tests/test_receptionist_live_transfer.py`.
 
 ## Library: receptionist LLM benchmark (not on the live call path)
 

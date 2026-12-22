@@ -7,7 +7,7 @@ from northcrest_sales.receptionist.fake_llm import FakeReceptionistLlm
 from northcrest_sales.receptionist.fakes import FakeTransfer
 from northcrest_sales.receptionist.session import SAFETY_LINE, CallSession
 from northcrest_sales.receptionist.state_machine import CallState
-from northcrest_sales.receptionist.transfer import CALLBACK_LINE, FOLLOW_UP_LINE, HOLD_LINE, TransferControl
+from northcrest_sales.receptionist.transfer import CALLBACK_LINE, EMERGENCY_FOLLOW_UP_LINE, FOLLOW_UP_LINE, HOLD_LINE, TransferControl
 from northcrest_sales.receptionist.turn import ReceptionistTurn
 from northcrest_sales.receptionist.verifier import DecisionKind
 
@@ -136,6 +136,69 @@ def test_mid_booking_emergency_speaks_safety_and_stops_booking() -> None:
     assert port.dials == 1
 
 
+def test_unanswered_emergency_without_a_saved_message_uses_the_safe_follow_up() -> None:
+    session = CallSession(TENANT)
+    port = SafetyOrderPort(session, answered=False, saved=False)
+    session.transfer_port = port
+    session.transfer = TransferControl(port)
+    session.slots.apply({"caller_name": "Lena Ortiz", "callback_phone": "7025550101"})
+    decision = session.hear("I smell gas near the furnace")
+    assert decision.speak == f"{SAFETY_LINE} {EMERGENCY_FOLLOW_UP_LINE}"
+    assert decision.speak.startswith(SAFETY_LINE)
+    assert FOLLOW_UP_LINE not in decision.speak
+    assert "Please stay on the line" not in decision.speak
+    assert CALLBACK_LINE not in decision.speak
+    assert HOLD_LINE not in decision.speak
+    assert decision.allowed_tools == ()
+    assert decision.emergency is True
+    assert decision.transfer is True
+    assert port.safety_before_dial is True
+    assert port.dials == 1
+    assert session.last_transfer_plan is not None
+    assert session.last_transfer_plan.saved is False
+    assert session.last_transfer_plan.needs_follow_up is True
+    assert decision.state is CallState.CLOSE
+
+
+def test_run_tool_blocks_booking_after_an_emergency() -> None:
+    port = FakeTransfer(answered=True)
+    session = CallSession(TENANT, booking_enabled=True, transfer_port=port)
+    session.hear("I smell gas near the furnace")
+    blocked = session.run_tool(
+        "book_appointment",
+        {
+            "slot_id": "slot-a",
+            "caller_name": "Lena Ortiz",
+            "callback_phone": "7025550101",
+            "street_address": "18 Pine Street",
+            "problem": "AC not cooling",
+        },
+    )
+    assert blocked["ok"] is False
+    assert blocked["reason"] == "emergency_active"
+    assert session.booking.booked == []
+    availability = session.run_tool("get_availability", {"job_type": "hvac", "address": "18 Pine Street", "earliest_date": "2026-12-22"})
+    assert availability["reason"] == "emergency_active"
+    transfer = session.run_tool("transfer_to_human", {"reason": "model asked", "summary": "ignored"})
+    assert transfer["reason"] == "emergency_active"
+    message = session.run_tool("take_message", {"reason": "emergency", "summary": "gas", "callback_number": "7025550101"})
+    assert message["reason"] == "emergency_active"
+    assert port.dials == 1
+    assert session.emergency_active is True
+
+
+def test_non_emergency_wording_stays_the_same() -> None:
+    answered = CallSession(TENANT, transfer_port=FakeTransfer(answered=True))
+    assert answered.hear("I want to talk to a person").speak == HOLD_LINE
+    saved = CallSession(TENANT, transfer_port=FakeTransfer(answered=False, saved=True))
+    assert saved.hear("Please transfer me to a representative").speak == f"{HOLD_LINE} {CALLBACK_LINE}"
+    unsaved = CallSession(TENANT, transfer_port=FakeTransfer(answered=False, saved=False))
+    unsaved_speak = unsaved.hear("Please transfer me to a representative").speak
+    assert unsaved_speak == f"{HOLD_LINE} {FOLLOW_UP_LINE}"
+    assert EMERGENCY_FOLLOW_UP_LINE not in unsaved_speak
+    assert "Once you are safe" not in unsaved_speak
+
+
 def test_unanswered_emergency_saves_an_urgent_message_without_the_hold_line() -> None:
     session = CallSession(TENANT)
     port = SafetyOrderPort(session, answered=False, saved=True)
@@ -144,7 +207,10 @@ def test_unanswered_emergency_saves_an_urgent_message_without_the_hold_line() ->
     session.slots.apply({"caller_name": "Lena Ortiz", "callback_phone": "7025550101"})
     decision = session.hear("I smell gas near the furnace")
     assert decision.speak == f"{SAFETY_LINE} {CALLBACK_LINE}"
+    assert decision.speak.startswith(SAFETY_LINE)
     assert HOLD_LINE not in decision.speak
+    assert FOLLOW_UP_LINE not in decision.speak
+    assert EMERGENCY_FOLLOW_UP_LINE not in decision.speak
     assert decision.allowed_tools == ()
     assert decision.emergency is True
     assert decision.transfer is True
