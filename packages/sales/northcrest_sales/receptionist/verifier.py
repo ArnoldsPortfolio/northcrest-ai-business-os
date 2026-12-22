@@ -116,6 +116,8 @@ OPERATOR_MESSAGES: dict[str, str] = {
     "connected_without_answer": "The reply claimed the caller was connected without an answered transfer.",
     "label_needs_person": "The model label says the caller needs a person, so the next action is a transfer.",
     "label_ignored": "The person label was missing or malformed and was ignored.",
+    "embedding_needs_person": "The sentence match says the caller needs a person, so the next action is a transfer.",
+    "embedding_ignored": "The sentence match was late or failed and was ignored.",
 }
 
 
@@ -155,6 +157,9 @@ class VerifierRequest:
     tools_called: tuple[str, ...] = ()
     transfer_outcome: str = ""
     person_label: PersonLabel | None = None
+    embedding_needs_person: bool = False
+    embedding_reason: str = ""
+    embedding_message: str = ""
 
 
 @dataclass(frozen=True)
@@ -286,10 +291,9 @@ def _decide_proposed_tool(request: VerifierRequest) -> VerifierDecision:
         return _after_failed_check(request, _block("unknown_tool"))
     if call.name == "transfer_to_human":
         return _decide_transfer(request)
-    if _must_do_transfer(request):
-        return _required_transfer(request, "must_do_transfer")
-    if _label_needs_person(request):
-        return _required_transfer(request, "label_needs_person")
+    needed = _person_signal(request)
+    if needed:
+        return _required_transfer(request, needed)
     if call.name == "book_appointment" and "book_appointment" in request.tools_called:
         return _block("second_booking_same_turn")
     failed = _first_failed_check(request)
@@ -324,10 +328,9 @@ def _decide_without_tool(request: VerifierRequest) -> VerifierDecision:
         Require transfer_to_human on a must-do turn or a promised transfer.
         Block an unsupported booking or saved-detail claim. Otherwise allow.
     """
-    if _must_do_transfer(request):
-        return _required_transfer(request, "must_do_transfer")
-    if _label_needs_person(request):
-        return _required_transfer(request, "label_needs_person")
+    needed = _person_signal(request)
+    if needed:
+        return _required_transfer(request, needed)
     promised = _check_reply_promises(request)
     if promised is not None:
         return promised
@@ -347,7 +350,7 @@ def _decide_transfer(request: VerifierRequest) -> VerifierDecision:
     """
     if request.transfer_outcome == "unanswered":
         return _require_message(request)
-    required = _must_do_transfer(request)
+    required = _must_do_transfer(request) or _label_needs_person(request) or request.embedding_needs_person
     call = request.tool_call
     if call is None:
         return _block("invalid_request")
@@ -624,6 +627,8 @@ def _verified_transfer_fields(request: VerifierRequest) -> tuple[str, str]:
     label = request.person_label
     if not proposed_reason and label is not None and label.valid:
         proposed_reason = _label_reason_text(label.reason)
+    if not proposed_reason and request.embedding_needs_person:
+        proposed_reason = _label_reason_text(request.embedding_reason)
     if not proposed_summary and label is not None and label.valid:
         proposed_summary = label.summary
     reason = proposed_reason if _reason_recognized(proposed_reason) else _code_transfer_reason(request)
@@ -761,6 +766,24 @@ def _reply_sentences(text: str) -> list[str]:
     if buf.strip():
         parts.append(buf.strip())
     return parts
+
+
+def _person_signal(request: VerifierRequest) -> str:
+    """Return the reason code when any person signal requires a transfer.
+
+    Args:
+        request: The normalized request.
+
+    Returns:
+        must_do_transfer, label_needs_person, embedding_needs_person, or an empty string.
+    """
+    if _must_do_transfer(request):
+        return "must_do_transfer"
+    if _label_needs_person(request):
+        return "label_needs_person"
+    if request.embedding_needs_person:
+        return "embedding_needs_person"
+    return ""
 
 
 def _label_needs_person(request: VerifierRequest) -> bool:

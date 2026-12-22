@@ -1070,7 +1070,8 @@ This design copies no third-party source. When the build starts, MIT, Apache-2.0
 | [0041](../adr/0041-receptionist-code-owned-facts.md) | Code answers hours, visit fees, and service areas from company settings |
 | [0042](../adr/0042-receptionist-anthropic-benchmark.md) | Anthropic models in the receptionist benchmark. Live calls unchanged |
 | [0043](../adr/0043-receptionist-tool-call-verifier.md) | Deterministic receptionist tool-call verifier. Live Gather calls unchanged |
-| [0044](../adr/0044-receptionist-person-label.md) | Same-call person-needed label. Embeddings stay in the benchmark. Live calls unchanged |
+| [0044](../adr/0044-receptionist-person-label.md) | Same-call person-needed label. Live calls unchanged |
+| [0045](../adr/0045-receptionist-person-embeddings.md) | In-memory sentence match for a caller who needs a person. Live calls unchanged |
 
 ## 21. Agent governing documents
 

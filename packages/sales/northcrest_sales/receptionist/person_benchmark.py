@@ -10,6 +10,7 @@ import time
 from northcrest_harness.embedding import OpenAIEmbedder
 
 from northcrest_sales.receptionist.person_embed import SentenceBank, choose_threshold
+from northcrest_sales.receptionist.person_match import PersonMatcher, TenantSentenceBank
 from northcrest_sales.receptionist.person_sets import DEVELOPMENT, HELD_OUT, LabelledSentence
 from northcrest_sales.receptionist.session import CallSession
 from northcrest_sales.receptionist.transfer import TransferControl
@@ -98,11 +99,11 @@ def _run_live(api_key: str, repeat: int) -> int:
     print(f"threshold_from_development={threshold:.2f}")
     llm = build_receptionist_llm(api_key, "gpt-5.6-luna")
     for arm in ("A", "B", "C", "D"):
-        _run_arm(arm, llm, bank, threshold, repeat, ReceptionistTurn)
+        _run_arm(arm, llm, embedder, bank, threshold, repeat, ReceptionistTurn)
     return 0
 
 
-def _run_arm(arm: str, llm, bank: SentenceBank, threshold: float, repeat: int, turn_cls) -> None:
+def _run_arm(arm: str, llm, embedder, bank: SentenceBank, threshold: float, repeat: int, turn_cls) -> None:
     """Run one comparison arm and print raw counts.
 
     Args:
@@ -126,7 +127,8 @@ def _run_arm(arm: str, llm, bank: SentenceBank, threshold: float, repeat: int, t
     for _ in range(repeat):
         for row in HELD_OUT:
             started = time.perf_counter()
-            session = CallSession(TENANT, published_fee="$89")
+            matcher = PersonMatcher(TenantSentenceBank(TENANT, embedder), threshold) if use_embed else None
+            session = CallSession(TENANT, published_fee="$89", person_matcher=matcher)
             session.hear("hello")
             spoken = turn_cls(llm, ask_label=use_label).run(session, row.text)
             totals.append((time.perf_counter() - started) * 1000)
@@ -135,8 +137,6 @@ def _run_arm(arm: str, llm, bank: SentenceBank, threshold: float, repeat: int, t
             input_tokens += spoken.timing.input_tokens
             output_tokens += spoken.timing.output_tokens
             transferred = session.machine.state.value == "TRANSFER" or spoken.code_only == "transfer"
-            if use_embed and not transferred:
-                transferred = bank.guess(row.text, threshold).needs_person
             if row.needs_person and transferred:
                 caught += 1
             elif row.needs_person:

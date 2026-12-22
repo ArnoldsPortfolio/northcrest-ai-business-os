@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from dataclasses import dataclass
 
 from northcrest_sales.receptionist.company import CompanySettings, FactDesk
@@ -66,6 +67,7 @@ class CallSession:
         transfer_port=None,
         availability=None,
         booking=None,
+        person_matcher=None,
     ) -> None:
         if not str(tenant_id or "").strip():
             raise ValueError("tenant_id must come from the verified call")
@@ -90,6 +92,13 @@ class CallSession:
         self.tools_called_this_turn: tuple[str, ...] = ()
         self.transfer_outcome = ""
         self.person_label: PersonLabel | None = None
+        self.person_matcher = person_matcher
+        self.embedding_needs_person = False
+        self.embedding_reason = ""
+        self.embedding_message = ""
+        self._match_future = None
+        self._match_started = 0.0
+        self.speech_before_match = False
         self.transfer_summary = ""
         self.urgent_callback = False
         self._emergency = EmergencyGate()
@@ -222,6 +231,9 @@ class CallSession:
             tools_called=self.tools_called_this_turn,
             transfer_outcome=self.transfer_outcome,
             person_label=self.person_label,
+            embedding_needs_person=self.embedding_needs_person,
+            embedding_reason=self.embedding_reason,
+            embedding_message=self.embedding_message,
         )
         decision = decide_receptionist_tool_call(request)
         if not decision.allowed:
@@ -365,7 +377,63 @@ class CallSession:
             tools_called=self.tools_called_this_turn,
             transfer_outcome=self.transfer_outcome,
             person_label=self.person_label,
+            embedding_needs_person=self.embedding_needs_person,
+            embedding_reason=self.embedding_reason,
+            embedding_message=self.embedding_message,
         )
+
+    def start_person_match(self, sentence: str) -> None:
+        """Start the caller-sentence match without waiting.
+
+        Args:
+            sentence: The caller sentence.
+
+        Returns:
+            None. A missing matcher leaves the turn on labels and code rules.
+        """
+        self.embedding_needs_person = False
+        self.embedding_reason = ""
+        self.embedding_message = ""
+        self._match_future = None
+        self.speech_before_match = False
+        if self.person_matcher is None:
+            return
+        self._match_started = time.perf_counter()
+        self._match_future = self.person_matcher.start(self.tenant_id, sentence)
+
+    def note_speech_started(self) -> None:
+        """Record that Luna produced a spoken sentence before the match finished.
+
+        Args:
+            None.
+
+        Returns:
+            None. A match that finishes after this point is ignored for this turn.
+        """
+        if self._match_future is not None and not self._match_future.done():
+            self.speech_before_match = True
+
+    def finish_person_match(self, *, speech_started: bool) -> None:
+        """Apply the match only when it arrived in time and before speech.
+
+        Args:
+            speech_started: True when Luna already produced a spoken sentence.
+
+        Returns:
+            None. Timeout, error, or a late match records an operator message and is ignored.
+        """
+        if self._match_future is None or self.person_matcher is None:
+            return
+        late_for_speech = speech_started and self.speech_before_match
+        result = self.person_matcher.finish(self._match_future, speech_started=late_for_speech, started=self._match_started)
+        self.embedding_message = result.message
+        self._match_future = None
+        if result.late or result.failed or not result.needs_person:
+            if result.late or result.failed:
+                _LOG.info("receptionist verifier embedding_ignored %s", result.message)
+            return
+        self.embedding_needs_person = True
+        self.embedding_reason = result.reason
 
     def _advance(
         self,

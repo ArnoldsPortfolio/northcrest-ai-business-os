@@ -68,14 +68,23 @@ class EmbeddingGuess:
 class SentenceBank:
     """In-memory example sentences and their vectors."""
 
-    def __init__(self, embedder: EmbeddingPort) -> None:
+    def __init__(
+        self,
+        embedder: EmbeddingPort,
+        transfer: dict[str, tuple[str, ...]] | None = None,
+        ordinary: tuple[str, ...] | None = None,
+    ) -> None:
         """Embed the example sentences once and keep them in memory.
 
         Args:
-            embedder: The embedding port. The conversation path does not use this.
+            embedder: The embedding port.
+            transfer: Transfer example sentences by reason. Defaults to the shared examples.
+            ordinary: Non-transfer example sentences. Defaults to the shared examples.
         """
-        self._transfer = {reason: tuple(embedder.embed(sentence) for sentence in sentences) for reason, sentences in TRANSFER_EXAMPLES.items()}
-        self._ordinary = tuple(embedder.embed(sentence) for sentence in NON_TRANSFER_EXAMPLES)
+        chosen_transfer = transfer or TRANSFER_EXAMPLES
+        chosen_ordinary = ordinary or NON_TRANSFER_EXAMPLES
+        self._transfer = {reason: tuple(embedder.embed(sentence) for sentence in sentences) for reason, sentences in chosen_transfer.items()}
+        self._ordinary = tuple(embedder.embed(sentence) for sentence in chosen_ordinary)
         self._embedder = embedder
 
     def guess(self, sentence: str, threshold: float) -> EmbeddingGuess:
