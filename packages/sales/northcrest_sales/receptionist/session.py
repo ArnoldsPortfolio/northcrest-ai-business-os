@@ -17,7 +17,7 @@ from northcrest_sales.receptionist.offers import OfferGuard
 from northcrest_sales.receptionist.slots import CallerSlots, SpeechFormatter
 from northcrest_sales.receptionist.state_machine import CallEvent, CallState, CallStateMachine
 from northcrest_sales.receptionist.tools import tools_for
-from northcrest_sales.receptionist.transfer import TransferControl
+from northcrest_sales.receptionist.transfer import OPERATOR_MESSAGES, TransferControl, TransferPlan
 from northcrest_sales.receptionist.verifier import (
     ProposedToolCall,
     VerifierDecision,
@@ -90,6 +90,12 @@ class CallSession:
         self.transfer_outcome = ""
         self.transfer_summary = ""
         self.urgent_callback = False
+        self.needs_follow_up = False
+        self.last_transfer_plan: TransferPlan | None = None
+        self.emergency_active = False
+        self.safety_announced = False
+        self._transfer_in_progress = False
+        self._transfer_finished = False
         self._emergency = EmergencyGate()
         self._classifier = classifier or NeverEmergency()
         self._claims = ClaimGuard(published_fee)
@@ -112,6 +118,8 @@ class CallSession:
         out_of_scope: bool = False,
     ) -> TurnDecision:
         heard = str(text or "").strip()
+        if self.emergency_active:
+            return self._decision(SAFETY_LINE, emergency=True, transfer=True)
         blocked = self._override(heard, out_of_scope)
         if blocked is not None:
             return blocked
@@ -226,6 +234,14 @@ class CallSession:
         return decision
 
     def run_tool(self, name: str, arguments: dict | None) -> dict:
+        if self.emergency_active:
+            return {
+                "ok": False,
+                "status": "emergency_active",
+                "reason": "emergency_active",
+                "found": False,
+                "message": "An emergency is active on this call, so model-requested tools are blocked.",
+            }
         args = arguments if isinstance(arguments, dict) else {}
         if name == "get_availability":
             result = self.availability.get_availability(
@@ -253,17 +269,82 @@ class CallSession:
             reason = str(args.get("reason") or "model asked")
             summary = str(args.get("summary") or self.human_summary())
             plan = self.begin_transfer(reason, summary)
-            status = "answered" if plan.answered else "unanswered"
-            self.transfer_outcome = status
-            return {"ok": True, "answered": plan.answered, "status": status, "summary": plan.summary, "started": True}
+            result = plan.tool_result()
+            result["started"] = True
+            result["status"] = "answered" if plan.answered else result.get("status") or "unanswered"
+            self.transfer_outcome = "answered" if plan.answered else "unanswered"
+            return result
         return {"ok": False, "status": "unknown", "found": False}
 
-    def begin_transfer(self, reason: str, summary: str):
+    def begin_transfer(self, reason: str, summary: str) -> TransferPlan:
+        """Start one transfer for this call. Model, code, and verifier all use this.
+
+        Args:
+            reason: Why this call is being transferred.
+            summary: The short summary for the human.
+
+        Returns:
+            The transfer plan. A second call while a transfer is in progress or
+            already finished returns the first plan and does not dial again.
+        """
+        held = self._existing_transfer()
+        if held is not None:
+            return held
+        self._transfer_in_progress = True
+        try:
+            return self._run_transfer(reason, summary)
+        finally:
+            self._transfer_in_progress = False
+            self._transfer_finished = True
+
+    def _existing_transfer(self) -> TransferPlan | None:
+        """Return the current plan when a transfer must not start again.
+
+        Args:
+            None.
+
+        Returns:
+            The in-progress or finished plan, or None when a transfer may start.
+        """
+        if not (self._transfer_in_progress or self._transfer_finished):
+            return None
+        if self.last_transfer_plan is not None:
+            return self.last_transfer_plan
+        return TransferPlan(
+            speak="",
+            summary=self.transfer_summary,
+            reason="already started",
+            answered=False,
+            urgent_callback=self.urgent_callback,
+            operator_message=OPERATOR_MESSAGES["already_started"],
+            status="already_started",
+        )
+
+    def _run_transfer(self, reason: str, summary: str) -> TransferPlan:
+        """Move to TRANSFER, announce hold inside TransferControl, then dial.
+
+        Args:
+            reason: Why this call is being transferred.
+            summary: The short summary for the human.
+
+        Returns:
+            The completed transfer plan.
+        """
+        if self.machine.state is CallState.EMERGENCY:
+            self.machine.apply(CallEvent.SAFETY_DONE)
         self.machine.apply(CallEvent.TRANSFER)
         callback = self.slots.get("callback_phone") if self.slots.filled("callback_phone") else ""
-        plan = self.transfer.start(reason, summary or self.human_summary(reason), callback)
+        plan = self.transfer.start(
+            reason,
+            summary or self.human_summary(reason),
+            callback,
+            hold=not self.emergency_active,
+            emergency=self.emergency_active,
+        )
+        self.last_transfer_plan = plan
         self.transfer_summary = plan.summary
         self.urgent_callback = plan.urgent_callback
+        self.needs_follow_up = plan.needs_follow_up
         self.transfer_outcome = "answered" if plan.answered else "unanswered"
         if not plan.answered:
             self.machine.apply(CallEvent.TRANSFER_FAILED)
@@ -289,15 +370,22 @@ class CallSession:
         return ", ".join(parts)
 
     def llm_tools(self):
+        if self.emergency_active:
+            return ()
         return tools_for(self.machine.spec().allowed_tools, booking_enabled=self.booking_enabled)
 
     def _allowed(self, names: tuple[str, ...]) -> tuple[str, ...]:
+        if self.emergency_active:
+            return ()
         return tuple(tool.name for tool in tools_for(names, booking_enabled=self.booking_enabled))
 
     def _override(self, heard: str, out_of_scope: bool) -> TurnDecision | None:
         if heard and self._emergency.triggered(heard, self._classifier):
             self.machine.apply(CallEvent.EMERGENCY)
-            return self._decision(SAFETY_LINE, emergency=True)
+            self.emergency_active = True
+            self.safety_announced = True
+            plan = self.begin_transfer("emergency", self.human_summary("emergency"))
+            return self._decision(_emergency_speak(plan), emergency=True, transfer=True)
         reason = self.transfer.code_wants_transfer(heard, misses=self.machine.misses)
         if out_of_scope:
             reason = reason or "out of scope"
@@ -414,14 +502,30 @@ class CallSession:
 
     def _decision(self, speak: str, *, emergency: bool = False, transfer: bool = False) -> TurnDecision:
         spec = self.machine.spec()
+        tools = () if emergency or self.emergency_active else self._allowed(spec.allowed_tools)
         return TurnDecision(
             state=self.machine.state,
             speak=speak,
-            allowed_tools=self._allowed(spec.allowed_tools),
+            allowed_tools=tools,
             missing_slots=self.slots.missing(spec.required_slots),
-            emergency=emergency,
+            emergency=emergency or self.emergency_active,
             transfer=transfer,
         )
+
+
+def _emergency_speak(plan: TransferPlan) -> str:
+    """Keep the safety wording first, then the transfer outcome.
+
+    Args:
+        plan: The transfer started after the safety line.
+
+    Returns:
+        The unchanged safety line alone when the transfer was answered. If nobody
+        answered, the callback or follow-up line follows. The hold line is never added.
+    """
+    if not plan.speak:
+        return SAFETY_LINE
+    return f"{SAFETY_LINE} {plan.speak}"
 
 
 def _area_tool(speak: str) -> dict:
