@@ -57,8 +57,7 @@ A web desk (and an iPhone shell) for the owner and office staff of a service com
 - **Setup checklist** (Settings → Setup): "Connect your accounts", with a Books and bank panel, shows which env var names are set or missing (never values) and the webhook URLs to paste into SignalWire, Meta, HubSpot, and Apple.
 
 ### Phone receptionist
-- **Automated receptionist on SignalWire Voice** (Settings → Phone receptionist): answers the company's number, says it is automated, asks what the caller needs and their name, and saves a lead for the calling number. During open hours, saying "representative" connects a live person; a gas, smoke, or flood word connects at any hour and marks the lead URGENT. After hours it only takes a message. Two silent turns end the call politely. Calls are never recorded. A call log shows each call's outcome.
-- Fixed script, not a language model, so it cannot promise prices or invent answers.
+- **Automated receptionist on SignalWire Voice** (Settings → Phone receptionist): answers the company's number and says it is automated. A gas, smoke, or flood word connects a live person at any hour. During open hours, saying "representative" connects too. Otherwise the caller can book a real visit or leave a callback. Booking reads this company's technicians and open appointments, offers up to three times, and saves the visit, the contact, and the lead. With `OPENAI_API_KEY` set, a scoped receptionist turn can answer a basic question and book in conversation. Without that key, or if the model fails, a fixed script does the same booking and callback. Calls are never recorded. The receptionist cannot see revenue, invoices, payments, the customer list, or the inbox.
 
 ### Operations
 - **Dispatch calendar**: day, week, month. Technician jobs from scheduled visits, owner and dispatcher meetings and quarterly goals, per-company tab order and default tab.

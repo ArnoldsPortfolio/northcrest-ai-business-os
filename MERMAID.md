@@ -698,6 +698,30 @@ flowchart TD
 
 Confirmed by `tests/test_observability.py` and `apps/admin-web/features/observability/observability.test.ts`. A company owner receives 403. With no `RAILWAY_API_TOKEN`, railway status is `not_configured`.
 
+## Phone receptionist booking
+
+SignalWire posts each spoken turn to the API. The tenant is the company that owns the dialed number. The shell transfers emergencies and representative requests before any model call. The inner turn may only search, confirm, book, or save a lead. A missing or failed model uses the script.
+
+```mermaid
+flowchart TD
+    post["POST /v1/webhooks/signalwire/voice/turn"] --> routes["apps/api/northcrest_api/voice_routes.py _call"]
+    routes --> number["northcrest_db/intake_store.py resolve_sms_number"]
+    number --> conn["northcrest_db/session.py tenant_connection"]
+    conn --> voice["packages/sales/northcrest_sales/voice.py VoiceService.turn"]
+    voice --> shell["Emergency, representative, silence, turn cap"]
+    shell --> dial["TwiML Dial"]
+    voice --> agent["packages/sales/northcrest_sales/voice_agent.py ReceptionistAgent"]
+    agent --> loop["packages/workflows/northcrest_workflows/flows/voice.py run_voice"]
+    loop --> tools["snapshot knowledge schedule_search confirm_slot book_slot capture_lead"]
+    tools --> booking["packages/sales/northcrest_sales/voice_booking.py VoiceBooking"]
+    booking --> store["packages/db/northcrest_db/voice_booking_store.py"]
+    store --> rows[("technicians appointments jobs leads contacts")]
+    voice --> script["packages/sales/northcrest_sales/voice_script.py ScriptedReceptionist"]
+    script --> booking
+```
+
+Confirmed by `tests/test_receptionist_booking.py` and `tests/test_voice.py`. An unknown dialed number hangs up. Another company's connection cannot read the booked visit.
+
 ## Maintenance
 
 When a route, table, or agent container is added, update this file and `docs/architecture/ARCHITECTURE.md` in the same change. Do not invent a path that has no file.

@@ -5,11 +5,14 @@ from fastapi import APIRouter, Body, HTTPException, Request, Response
 from northcrest_adapters.signalwire_sms import SignalWireSms
 from northcrest_db.intake_store import IntakeStore, resolve_sms_number
 from northcrest_db.session import tenant_connection
+from northcrest_db.voice_booking_store import VoiceBookingStore
 from northcrest_db.voice_store import VoiceStore
 from northcrest_sales.errors import SalesForbidden, SalesRejected
 from northcrest_sales.intake import digits
 from northcrest_sales.intake_service import IntakeService
 from northcrest_sales.voice import VoiceService
+from northcrest_sales.voice_agent import ReceptionistAgent, receptionist_model_from_env
+from northcrest_sales.voice_booking import VoiceBooking
 from psycopg.rows import dict_row
 
 from northcrest_api.intake_routes import _base_url, _dsn, _notifier, _provider_params
@@ -21,7 +24,11 @@ HANGUP = '<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>'
 
 def _service(conn) -> VoiceService:
     notify = _notifier(conn)
-    return VoiceService(VoiceStore(conn), IntakeService(IntakeStore(conn), notify), notify)
+    intake = IntakeService(IntakeStore(conn), notify)
+    booking = VoiceBooking(VoiceBookingStore(conn))
+    model = receptionist_model_from_env()
+    agent = ReceptionistAgent(model) if model is not None else None
+    return VoiceService(VoiceStore(conn), intake, notify, booking=booking, agent=agent)
 
 
 def _xml(body: str) -> Response:

@@ -47,6 +47,7 @@ def owner() -> TestClient:
 def _clean(monkeypatch):
     monkeypatch.setenv("PUBLIC_BASE_URL", BASE)
     monkeypatch.setenv("SIGNALWIRE_SIGNING_KEY", TOKEN)
+    monkeypatch.setenv("OPENAI_API_KEY", "")
     yield
     with psycopg.connect(MIGRATE, autocommit=True) as conn:
         conn.execute("DELETE FROM leads WHERE external_id LIKE 'call:CAtest%' OR problem LIKE '%voice test%'")
