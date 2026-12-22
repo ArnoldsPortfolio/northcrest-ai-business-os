@@ -108,7 +108,7 @@ def _usage(conn) -> dict:
     companies = conn.execute(
         """
         SELECT t.id, t.name, coalesce(e.plan_tier, 'pilot') AS plan_tier,
-               q.daily_token_limit, q.monthly_token_limit, q.monthly_email_limit, q.monthly_sms_limit
+               q.daily_token_limit, q.monthly_token_limit, q.monthly_email_limit, q.monthly_sms_limit, q.monthly_voice_minute_limit
         FROM tenants t
         LEFT JOIN tenant_entitlements e ON e.tenant_id = t.id
         LEFT JOIN tenant_quotas q ON q.tenant_id = t.id
@@ -120,12 +120,14 @@ def _usage(conn) -> dict:
     tokens_month = _token_map(conn, "month")
     emails = _outbound_map(conn, "email")
     texts = _outbound_map(conn, "sms")
-    rows = [_company_usage(row, tokens_day, tokens_month, emails, texts) for row in companies]
+    voice = _outbound_map(conn, "voice")
+    rows = [_company_usage(row, tokens_day, tokens_month, emails, texts, voice) for row in companies]
     return {
         "tokens_today": sum(item["tokens_today"] for item in rows),
         "tokens_month": sum(item["tokens_month"] for item in rows),
         "emails_month": sum(item["emails_month"] for item in rows),
         "sms_month": sum(item["sms_month"] for item in rows),
+        "voice_minutes_month": sum(item["voice_minutes_month"] for item in rows),
         "companies": rows,
     }
 
@@ -155,13 +157,14 @@ def _outbound_map(conn, channel: str) -> dict[str, int]:
     return {str(row["tenant_id"]): int(row["sent_count"] or 0) for row in rows}
 
 
-def _company_usage(row: dict, tokens_day: dict, tokens_month: dict, emails: dict, texts: dict) -> dict:
+def _company_usage(row: dict, tokens_day: dict, tokens_month: dict, emails: dict, texts: dict, voice: dict) -> dict:
     tenant_id = str(row["id"])
     overrides = {
         "daily_token_limit": row.get("daily_token_limit"),
         "monthly_token_limit": row.get("monthly_token_limit"),
         "monthly_email_limit": row.get("monthly_email_limit"),
         "monthly_sms_limit": row.get("monthly_sms_limit"),
+        "monthly_voice_minute_limit": row.get("monthly_voice_minute_limit"),
     }
     caps = PilotLimits(overrides, str(row.get("plan_tier") or DEFAULT_TIER)).snapshot()
     return {
@@ -171,5 +174,6 @@ def _company_usage(row: dict, tokens_day: dict, tokens_month: dict, emails: dict
         "tokens_month": tokens_month.get(tenant_id, 0),
         "emails_month": emails.get(tenant_id, 0),
         "sms_month": texts.get(tenant_id, 0),
+        "voice_minutes_month": voice.get(tenant_id, 0),
         "caps": caps,
     }

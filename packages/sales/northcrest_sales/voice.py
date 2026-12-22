@@ -1,9 +1,10 @@
 """The phone receptionist. A deterministic shell runs first. A scoped model may speak only after that.
 
-SignalWire does the listening and speaking. The shell checks the dialed company, office hours, emergency words,
-and a request for a person before any model call. The model may search slots, read one back, book it, or save a
-lead. It cannot see revenue, invoices, payments, the customer list, or the inbox. If the model is missing or fails,
-the script books a visit or saves a callback. Audio is never recorded.
+Spoken lines go through `_line`: ElevenLabs audio when that is configured, and SignalWire's Say voice otherwise.
+The shell checks the dialed company, office hours, emergency words, the monthly voice-minute cap, and a request
+for a person before any model call. The model may search slots, read one back, book it, or save a lead. It cannot
+see revenue, invoices, payments, the customer list, or the inbox. If the model is missing or fails, the script
+books a visit or saves a callback. Audio is never recorded.
 """
 
 import logging
@@ -11,17 +12,22 @@ import re
 from datetime import datetime, time, timezone
 from xml.sax.saxutils import escape
 
+from northcrest_core.pilot import PilotCapExceeded
+from northcrest_core.voice_minutes import VoiceMinutes
+
 from northcrest_sales.errors import SalesForbidden, SalesRejected
+from northcrest_sales.receptionist_speech import say_markup
 from northcrest_sales.voice_agent import CallerTurn, ReceptionistAgent
 from northcrest_sales.voice_intent import caller_turns, is_open, is_urgent, wants_person
 from northcrest_sales.voice_script import ScriptedReceptionist
-from northcrest_sales.voice_xml import BASE, gather, hangup, lost, no_input, response, say
+from northcrest_sales.voice_xml import BASE, gather, hangup, lost, no_input, response
 
 logger = logging.getLogger("northcrest.voice")
 
 MAX_MISSES = 2
 MAX_TURNS = 12
 MAX_WORDS = 400
+_VOICE_CAP_LINE = "This line has reached its voice minutes for the month. Try again next month."
 
 __all__ = ["VoiceService", "clean_number", "is_open", "is_urgent"]
 
@@ -36,14 +42,38 @@ def _clean_speech(text: str) -> str:
 
 
 class VoiceService:
-    def __init__(self, store, intake, notify=None, now=None, booking=None, agent: ReceptionistAgent | None = None) -> None:
+    def __init__(
+        self,
+        store,
+        intake,
+        notify=None,
+        now=None,
+        speak=None,
+        booking=None,
+        agent: ReceptionistAgent | None = None,
+        *,
+        minutes=None,
+    ) -> None:
         self._store = store
         self._intake = intake
         self._notify = notify or (lambda title, body, href: None)
         self._now = now or (lambda: datetime.now(timezone.utc))
+        self._speak = speak or say_markup
+        self._minutes = minutes
+        self._voice_minutes = VoiceMinutes()
         self._booking = booking
         self._agent = agent
-        self._script = ScriptedReceptionist(store, intake, self._notify, booking, self._now)
+        self._script = ScriptedReceptionist(store, intake, self._notify, booking, self._now, self._line)
+
+    def _line(self, text: str) -> str:
+        try:
+            spoken = self._speak(text)
+        except Exception as exc:
+            logger.warning("phone receptionist speech failed (%s)", type(exc).__name__)
+            return say_markup(text)
+        if isinstance(spoken, str) and spoken:
+            return spoken
+        return say_markup(text)
 
     @staticmethod
     def _office(role: str) -> None:
@@ -74,11 +104,15 @@ class VoiceService:
     def answer(self, sid: str, caller: str, to: str) -> str:
         settings, tenant = self._store.settings(), self._store.tenant()
         if not settings["enabled"]:
-            return hangup(f"Thanks for calling {tenant['name']}. We cannot take calls on this line right now. Try again later.")
+            closed = f"Thanks for calling {tenant['name']}. We cannot take calls on this line right now. Try again later."
+            return hangup(self._line(closed))
+        if self._over_voice_cap():
+            capped = f"Thanks for calling {tenant['name']}. {_VOICE_CAP_LINE}"
+            return hangup(self._line(capped))
         open_now = is_open(self._now(), tenant["timezone"], settings)
         self._store.open_call(sid, clean_number(caller), clean_number(to), not open_now)
         hello = _greeting(settings, tenant["name"], open_now)
-        return response(gather(f"{hello} What can we help you with?"), no_input())
+        return response(gather(self._line(f"{hello} What can we help you with?")), no_input())
 
     def turn(self, sid: str, speech: str) -> str:
         loaded = self._loaded(sid)
@@ -86,7 +120,7 @@ class VoiceService:
             return lost()
         call, settings, tenant = loaded
         if call["outcome"] != "started":
-            return hangup("This call is already finished. Goodbye.")
+            return hangup(self._line("This call is already finished. Goodbye."))
         heard = _clean_speech(speech)
         if not heard:
             return self._miss(call, sid)
@@ -98,7 +132,8 @@ class VoiceService:
             return self._transfer(sid, settings, urgent, list(call["answers"]), heard)
         if action == "message":
             self._store.update_call(sid, step=0, misses=0)
-            return response(gather("Nobody can take the call right now, but I can pass on a message. What can we help you with?"), no_input())
+            prompt = "Nobody can take the call right now, but I can pass on a message. What can we help you with?"
+            return response(gather(self._line(prompt)), no_input())
         return self._converse(call, sid, heard, settings, tenant, urgent)
 
     def dial_result(self, sid: str, status: str) -> str:
@@ -108,14 +143,26 @@ class VoiceService:
         if call is None:
             return response("<Hangup/>")
         self._store.update_call(sid, outcome="started", step=0, misses=0)
-        return response(gather("Sorry, nobody could pick up. I can take a message instead. What can we help you with?"), no_input())
+        prompt = "Sorry, nobody could pick up. I can take a message instead. What can we help you with?"
+        return response(gather(self._line(prompt)), no_input())
 
     def ended(self, sid: str, seconds: int) -> None:
-        call = self._store.call(sid)
-        if call is None:
+        span = self._store.advance_duration(sid, seconds, abandon_if_started=True)
+        if span is None or self._minutes is None:
             return
-        extra = {"outcome": "abandoned"} if call["outcome"] == "started" else {}
-        self._store.update_call(sid, duration_seconds=seconds, **extra)
+        previous, current = span
+        added = self._voice_minutes.billed(current) - self._voice_minutes.billed(previous)
+        if added > 0:
+            self._minutes.record_voice_minutes(added)
+
+    def _over_voice_cap(self) -> bool:
+        if self._minutes is None:
+            return False
+        try:
+            self._minutes.require_voice()
+        except PilotCapExceeded:
+            return True
+        return False
 
     def _loaded(self, sid: str):
         call, settings = self._store.call(sid), self._store.settings()
@@ -131,14 +178,14 @@ class VoiceService:
             return self._script.turn(call, sid, heard, settings, tenant, urgent)
         except Exception as exc:
             logger.warning("receptionist script failed: %s", type(exc).__name__)
-            return hangup("Sorry, something went wrong. Call back or text this number. Goodbye.")
+            return hangup(self._line("Sorry, something went wrong. Call back or text this number. Goodbye."))
 
     def _agent_speak(self, call: dict, sid: str, heard: str, settings: dict, tenant: dict, urgent: bool) -> str:
         if self._agent is None or self._booking is None:
             return ""
         turn = CallerTurn(call, sid, heard, settings, tenant, urgent, self._now())
         try:
-            return self._agent.speak(turn, self._store, self._intake, self._booking)
+            return self._agent.speak(turn, self._store, self._intake, self._booking, self._line)
         except Exception as exc:
             logger.warning("receptionist model fell back: %s", type(exc).__name__)
             return ""
@@ -148,7 +195,7 @@ class VoiceService:
         if misses > MAX_MISSES:
             return self._script.give_up(call, sid)
         self._store.update_call(sid, misses=misses)
-        return response(gather(self._script.miss_prompt(int(call["step"]))), no_input())
+        return response(gather(self._line(self._script.miss_prompt(int(call["step"])))), no_input())
 
     def _transfer(self, sid: str, settings: dict, urgent: bool, answers: list, heard: str) -> str:
         self._store.update_call(sid, outcome="transferred", urgent=urgent, answers=[*answers, {"step": 0, "kind": "caller", "text": heard}])
@@ -156,7 +203,7 @@ class VoiceService:
             self._notify("Urgent call", "A caller reported an emergency and was connected", "/sales")
         lead_in = "That sounds urgent. Connecting you now." if urgent else "One moment while I connect you."
         number = escape(settings["transfer_number"])
-        return response(say(lead_in), f'<Dial timeout="20" action="{BASE}/dial" method="POST">{number}</Dial>')
+        return response(self._line(lead_in), f'<Dial timeout="20" action="{BASE}/dial" method="POST">{number}</Dial>')
 
 
 def _shell_action(call: dict, heard: str, settings: dict, urgent: bool) -> str:

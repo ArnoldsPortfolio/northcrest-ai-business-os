@@ -16,6 +16,7 @@ from northcrest_sales.voice_booking import VoiceBooking
 from psycopg.rows import dict_row
 
 from northcrest_api.intake_routes import _base_url, _dsn, _notifier, _provider_params
+from northcrest_api.receptionist_voice import shared_speech
 from northcrest_api.serialize import jsonable
 
 router = APIRouter(tags=["voice"])
@@ -23,12 +24,22 @@ HANGUP = '<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>'
 
 
 def _service(conn) -> VoiceService:
+    from northcrest_db.pilot_usage import PilotUsage
+
     notify = _notifier(conn)
     intake = IntakeService(IntakeStore(conn), notify)
     booking = VoiceBooking(VoiceBookingStore(conn))
     model = receptionist_model_from_env()
     agent = ReceptionistAgent(model) if model is not None else None
-    return VoiceService(VoiceStore(conn), intake, notify, booking=booking, agent=agent)
+    return VoiceService(
+        VoiceStore(conn),
+        intake,
+        notify,
+        speak=shared_speech().markup,
+        booking=booking,
+        agent=agent,
+        minutes=PilotUsage(conn),
+    )
 
 
 def _xml(body: str) -> Response:
@@ -89,6 +100,14 @@ async def voice_turn(request: Request) -> Response:
 @router.post("/v1/webhooks/signalwire/voice/dial")
 async def voice_dial(request: Request) -> Response:
     return await _call(request, "/v1/webhooks/signalwire/voice/dial", lambda svc, p: svc.dial_result(p.get("CallSid", ""), p.get("DialCallStatus", "")))
+
+
+@router.get("/v1/webhooks/signalwire/voice/audio/{token}")
+def voice_audio(token: str) -> Response:
+    """SignalWire fetches this while it plays a line. The token is the only credential."""
+    spoken = shared_speech().audio(token)
+    headers = {"cache-control": "private, no-store"}
+    return Response(content=spoken.body, status_code=spoken.status, media_type=spoken.media_type, headers=headers)
 
 
 @router.post("/v1/webhooks/signalwire/voice/status")

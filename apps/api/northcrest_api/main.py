@@ -70,6 +70,7 @@ from northcrest_api.sales_routes import router as sales_router
 from northcrest_api.serialize import jsonable
 from northcrest_api.sms_onboarding_routes import router as sms_onboarding_router
 from northcrest_api.spend_routes import router as spend_router
+from northcrest_api.subscription_routes import router as subscription_router
 from northcrest_api.team_channel_routes import router as team_channel_router
 from northcrest_api.team_routes import router as team_router
 from northcrest_api.voice_routes import router as voice_router
@@ -117,6 +118,7 @@ app.include_router(bank_feed_router)
 app.include_router(connection_router)
 app.include_router(connector_router)
 app.include_router(payment_router)
+app.include_router(subscription_router)
 app.include_router(voice_router)
 app.include_router(home_router)
 app.include_router(marketing_router)

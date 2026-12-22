@@ -442,6 +442,10 @@ def _signalwire(monkeypatch):
     monkeypatch.setenv("PUBLIC_BASE_URL", BASE)
     monkeypatch.setenv("SIGNALWIRE_SIGNING_KEY", TOKEN)
     monkeypatch.setenv("OPENAI_API_KEY", "")
+    monkeypatch.setenv("ELEVENLABS_API_KEY", "")
+    from northcrest_api.receptionist_voice import reset_shared_speech
+
+    reset_shared_speech()
 
 
 @pytest.fixture()

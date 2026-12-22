@@ -74,9 +74,9 @@ C4Context
     System_Ext(phone, "Telephony and SMS", "Mocked in v1. Port shaped for SignalWire or Telnyx later")
     System_Ext(openai, "OpenAI", "Realtime voice and optional drafting. Mocked when no key is set")
     System_Ext(calendar, "Calendar", "Mocked in v1. Port shaped for Google Calendar or Cal.com later")
-    System_Ext(stripe, "Stripe", "Mocked in v1. Deposit and invoice links later")
+    System_Ext(stripe, "Stripe", "Invoice pay links and product subscriptions")
     System_Ext(email, "Email provider", "Mocked in v1")
-    System_Ext(elevenlabs, "ElevenLabs", "Spoken replies for the Personal Assistant Agent when a key is set")
+    System_Ext(elevenlabs, "ElevenLabs", "Spoken replies for the desk and the phone receptionist when a key is set")
 
     Rel(caller, phone, "Calls and texts")
     Rel(phone, os, "Inbound call, SMS, delivery status")
@@ -87,9 +87,9 @@ C4Context
     Rel(admin, os, "Onboards a tenant")
     Rel(os, openai, "Personal Assistant Agent model calls when a key is set")
     Rel(os, calendar, "Holds and bookings")
-    Rel(os, stripe, "Payment links and results")
+    Rel(os, stripe, "Invoice pay links, subscription checkout, billing portal, and webhooks")
     Rel(os, email, "Mail when SMS is not allowed")
-    Rel(os, elevenlabs, "Text to speech for an assistant reply")
+    Rel(os, elevenlabs, "Text to speech for an assistant reply and the phone receptionist")
 ```
 
 Checklist: the system is one box; every person in the requirements is on the diagram; every external system Arnold named is on the diagram; each line says what moves; no databases or classes appear here.
@@ -106,7 +106,7 @@ C4Container
     Person(staff, "Staff", "Owner, dispatcher, technician, or platform admin")
 
     System_Boundary(os, "North Crest AI Business OS") {
-        Container(web, "Staff desk", "Next.js on Vercel", "Dashboard, inbox, pipeline, dispatch, money, reviews, agents, Personal Assistant Agent, onboarding, settings")
+        Container(web, "Staff desk", "Next.js on Vercel", "Dashboard, inbox, pipeline, dispatch, money, reviews, agents, Personal Assistant Agent, onboarding, settings, public pricing")
         Container(voice, "Voice gateway", "TypeScript on Railway", "Chat-supervisor realtime session. Speaks and listens. Delegates decisions. No database")
         Container(api, "API and brain", "Python FastAPI and LangGraph on Railway", "Sessions, webhooks, supervisor, flows F1 to F23, ports, platform observability")
         Container(worker, "Worker", "Python on Railway", "Outbox delivery, briefings, appointment reminders, webhook checks, chases, dead-letter")
@@ -128,13 +128,16 @@ C4Container
     Rel(api, db, "SQL in a transaction with tenant set")
     Rel(worker, db, "Claims outbox and scheduled work")
     Rel(api, openai, "Personal Assistant Agent model calls when OPENAI_API_KEY is set")
-    Rel(api, elevenlabs, "POST text-to-speech stream for a desk reply")
+    Rel(api, elevenlabs, "POST text-to-speech for a desk reply or a phone prompt")
+    Rel(phone, api, "SignalWire voice webhooks and signed Play audio")
     Rel(voice, openai, "Optional realtime session")
     Rel(worker, vendors, "Delivers through ports")
     Rel(api, vendors, "Reads availability and prices through ports")
 ```
 
-The voice gateway is its own process because it is TypeScript and because it is forbidden to hold a database URL. The API and the worker share Python packages. They are two processes so a slow reminder run does not block a phone turn. Teammate SMS fallback uses the SignalWire adapter inside the API. Inbound texts, including a field tech's reply, hit `POST /v1/webhooks/signalwire/sms` on the API.
+The voice gateway is its own process because it is TypeScript and because it is forbidden to hold a database URL. The API and the worker share Python packages. They are two processes so a slow reminder run does not block a phone turn. Teammate SMS fallback uses the SignalWire adapter inside the API. Inbound texts, including a field tech's reply, hit `POST /v1/webhooks/signalwire/sms` on the API. Inbound phone calls hit `POST /v1/webhooks/signalwire/voice` on the API. Spoken prompts use ElevenLabs from that process when `ELEVENLABS_API_KEY` is set, and SignalWire `<Say>` when it is not.
+
+A visitor opens `/pricing` with no session. The page is static. Its buttons link to `/signup` and `/get-started`. It does not call the API and it does not sit inside the desk shell, so an anonymous visit is not sent to sign-in.
 
 There is no Redis. Queues are tables. See [ADR 0007](../adr/0007-postgres-outbox-no-redis.md).
 
@@ -155,7 +158,7 @@ C4Component
         Component(hooks, "Webhook verification", "Module", "Signature, timestamp, key lookup")
         Component(runner, "Supervisor", "LangGraph", "Re-enters each turn, guards, routes, interrupts")
         Component(flows, "Flow subgraphs F1 to F23", "LangGraph", "One action per node, pure decisions, explicit handoffs")
-        Component(domain, "Core domain", "Module", "Score, price, book, consent, quiet hours, send window, rate limit, loop guard, plan entitlements")
+        Component(domain, "Core domain", "Module", "Score, price, book, consent, quiet hours, send window, rate limit, loop guard, plan entitlements and voice-minute caps")
         Component(ports, "Ports", "Protocols", "Calendar, SMS, telephony, payments, and the rest")
         Component(adapters, "Mock adapters", "Module", "In-memory or database-backed fakes. Wired here only")
         Component(repos, "Repositories", "Module", "One aggregate each. Tenant from the session setting")
@@ -209,6 +212,7 @@ C4Component
     Rel(routes, speech, "Speak one assistant reply")
     Rel(speech, eleven, "When ELEVENLABS_API_KEY is set")
     Rel(eleven, elevenlabs, "POST text-to-speech stream")
+    Rel(routes, eleven, "Phone receptionist line, then a signed Play URL")
     Rel(flows, outbox, "Enqueue in the same transaction")
     Rel(outbox, db, "Insert outbox row")
     Rel(worker, db, "claim_pending_outbox, then deliver under RLS")
@@ -356,9 +360,9 @@ iPhone app shell and push notifications (migration 0036): `apps/mobile` is a Cap
 
 Not done: the Apple Developer account and keys, Face ID unlock, in-app account deletion, App Store assets and review, notification preferences by type, and Android.
 
-Online card payments (migration 0037): sending an invoice with Online payment on gives it a private `pay_token` and a link, `{PUBLIC_BASE_URL}/v1/pay/{token}`. The link is public; `app_resolve_pay_token` (SECURITY DEFINER, ids only) finds the invoice, and each visit makes a fresh Stripe Checkout page for what is still owed, so the link never expires and a part-paid invoice charges the right amount. No card data touches this app. `POST /v1/webhooks/stripe` checks `Stripe-Signature` (HMAC of timestamp plus raw body, five-minute window) and, on `checkout.session.completed` with `payment_status` paid, records a card payment once. Subscription created, updated, and deleted events on the same endpoint update `tenant_entitlements.plan_tier` (`payments.external_id` is unique, so a repeat delivery changes nothing) and lowers the balance through the same `apply_amount` a hand-entered payment uses. A payment larger than the balance is left as an event for a person to review. Without `STRIPE_SECRET_KEY` the pay page still loads with the company name, invoice title and amount owed, and says online payment is not turned on. Needs `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`; Settings, Setup lists both.
+Online card payments (migration 0037): sending an invoice with Online payment on gives it a private `pay_token` and a link, `{PUBLIC_BASE_URL}/v1/pay/{token}`. The link is public; `app_resolve_pay_token` (SECURITY DEFINER, ids only) finds the invoice, and each visit makes a fresh Stripe Checkout page for what is still owed, so the link never expires and a part-paid invoice charges the right amount. No card data touches this app. `POST /v1/webhooks/stripe` checks `Stripe-Signature` (HMAC of timestamp plus raw body, five-minute window) and, on `checkout.session.completed` for an invoice with `payment_status` paid, records a card payment once (`payments.external_id` is unique, so a repeat delivery changes nothing) and lowers the balance through the same `apply_amount` a hand-entered payment uses. Product subscription events on that endpoint are described under Plan entitlements. A payment larger than the balance is left as an event for a person to review. Without `STRIPE_SECRET_KEY` the pay page still loads with the company name, invoice title and amount owed, and says online payment is not turned on. Needs `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`; Settings, Setup lists both.
 
-Phone receptionist (migration 0038): SignalWire Voice calls the API directly with TwiML; the Node voice gateway is not on the call path. `POST /v1/webhooks/signalwire/voice` (answer), `/voice/turn` (each thing the caller said, from SignalWire's speech recognition), `/voice/dial` (after a transfer attempt) and `/voice/status` (call ended) all check `X-SignalWire-Signature` and find the company from the dialed number (the same number as texting, through `app_resolve_sms_number`). `VoiceService` (`packages/sales/northcrest_sales/voice.py`) keeps a deterministic shell in front of any model. The shell is the only code that runs first: the signature check and the dialed-number tenant lookup stay in `voice_routes.py`, then office hours, an emergency word (`gas`, `smoke`, `flood`, and the company's list), a request for a person, two silent turns, and a twelve-turn cap. An emergency or an open-hours request for a person returns `<Dial>` immediately. The shell never constructs the Personal Assistant, and the inner turn's allow-list is only `snapshot`, `knowledge`, `schedule_search`, `confirm_slot`, `book_slot`, and `capture_lead` (`packages/workflows/northcrest_workflows/flows/voice.py`). When `OPENAI_API_KEY` is set, `ReceptionistAgent` (`packages/sales/northcrest_sales/voice_agent.py`) runs that turn so the caller can ask a basic question, hear real openings, and book one. `VoiceBooking` (`packages/sales/northcrest_sales/voice_booking.py`) reads this company's active technicians and `appointments`, offers at most three open hours, and inserts the visit with `appointments_no_overlap` still deciding a double book. The lead and contact are saved with `IntakeService.ingest` (source Phone call, id `call:<CallSid>`, so a repeat saves nothing). If the key is missing, the model times out, or the model fails, `ScriptedReceptionist` asks for the name, the service, and a day and time, then books or saves a callback. A caller is never dropped on a model failure. After hours, a non-urgent request for a person still takes a message. Two silent turns end the call politely. Audio is never recorded. `voice_settings` (one row per company: on or off, transfer number, open days and hours, greeting, closed message, emergency words) and `call_logs` (one row per call) are tenant-isolated. Owners change settings; owners and dispatchers read the calls at Settings, Phone receptionist. New leads and urgent calls push to office phones.
+Phone receptionist (migration 0038): SignalWire Voice calls the API directly with TwiML; the Node voice gateway is not on the call path. `POST /v1/webhooks/signalwire/voice` (answer), `/voice/turn` (each thing the caller said, from SignalWire's speech recognition), `/voice/dial` (after a transfer attempt) and `/voice/status` (call ended) all check `X-SignalWire-Signature` and find the company from the dialed number (the same number as texting, through `app_resolve_sms_number`). `VoiceService` (`packages/sales/northcrest_sales/voice.py`) keeps a deterministic shell in front of any model. The shell is the only code that runs first: the signature check and the dialed-number tenant lookup stay in `voice_routes.py`, then office hours, an emergency word (`gas`, `smoke`, `flood`, and the company's list), a request for a person, two silent turns, a twelve-turn cap, and the monthly voice-minute cap. An emergency or an open-hours request for a person returns `<Dial>` immediately. A company already at its plan cap hears a short line and the call ends. The shell never constructs the Personal Assistant, and the inner turn's allow-list is only `snapshot`, `knowledge`, `schedule_search`, `confirm_slot`, `book_slot`, and `capture_lead` (`packages/workflows/northcrest_workflows/flows/voice.py`). When `OPENAI_API_KEY` is set, `ReceptionistAgent` (`packages/sales/northcrest_sales/voice_agent.py`) runs that turn so the caller can ask a basic question, hear real openings, and book one. `VoiceBooking` (`packages/sales/northcrest_sales/voice_booking.py`) reads this company's active technicians and `appointments`, offers at most three open hours, and inserts the visit with `appointments_no_overlap` still deciding a double book. The lead and contact are saved with `IntakeService.ingest` (source Phone call, id `call:<CallSid>`, so a repeat saves nothing). If the key is missing, the model times out, or the model fails, `ScriptedReceptionist` asks for the name, the service, and a day and time, then books or saves a callback. A caller is never dropped on a model failure. After hours, a non-urgent request for a person still takes a message. Two silent turns end the call politely. Caller audio is never recorded. Every spoken line, including a booking prompt or confirmation, goes through `VoiceService._line`. Spoken lines use ElevenLabs when `ELEVENLABS_API_KEY`, `PUBLIC_BASE_URL`, and `SIGNALWIRE_SIGNING_KEY` are all set. The voice is `ELEVENLABS_VOICE_ID` (default Hailey `VrUPKj92idNr4XrmO032`) through the same `ElevenLabsSynthesizer` the desk uses. `VoiceService` does not call the Personal Assistant, its budget, or its browser fallback. The line is synthesized before TwiML is returned, kept in a process-local cache keyed by voice id and a hash of the text, and referenced with `<Play>` at `GET /v1/webhooks/signalwire/voice/audio/{token}`. The token is HMAC-SHA256 over the voice, the text, and a ten-minute expiry, using `SIGNALWIRE_SIGNING_KEY`, so the route is not an open text-to-speech proxy. A missing setting, a timeout, or an ElevenLabs error falls back to `<Say voice="Polly.Joanna">` and the call continues. `voice_settings` (one row per company: on or off, transfer number, open days and hours, greeting, closed message, emergency words) and `call_logs` (one row per call) are tenant-isolated. Owners change settings; owners and dispatchers read the calls at Settings, Phone receptionist. New leads and urgent calls push to office phones. When the call ends, SignalWire's CallDuration is rounded up to whole minutes and stored on that company's monthly voice usage. A repeat status callback does not add those minutes again.
 
 ```mermaid
 flowchart TD
@@ -366,6 +370,7 @@ flowchart TD
     routes --> sig["X-SignalWire-Signature"]
     sig --> tenant["app_resolve_sms_number dialed To"]
     tenant --> shell["packages/sales/northcrest_sales/voice.py VoiceService"]
+    shell --> cap["Voice-minute cap"]
     shell --> emergency["Emergency or representative"]
     emergency --> dial["TwiML Dial transfer number"]
     shell --> agent["packages/sales/northcrest_sales/voice_agent.py ReceptionistAgent"]
@@ -375,6 +380,7 @@ flowchart TD
     agent --> script["packages/sales/northcrest_sales/voice_script.py ScriptedReceptionist"]
     shell --> script
     script --> book
+    shell --> line["VoiceService._line Play or Say"]
 ```
 
 The model is skipped when `OPENAI_API_KEY` is empty. A timeout or a refused tool also lands on `ScriptedReceptionist`. Both paths write through the tenant-bound connection. Neither path imports the Personal Assistant service.
@@ -697,6 +703,7 @@ app/(desk)/reviews         redirect to /assistant
 app/(desk)/onboarding
 app/(desk)/settings
 app/(desk)/feedback        Tell us what you think
+app/pricing                public plans, no session and no desk shell
 ```
 
 The browser talks to the Next.js app. Server-side route handlers proxy to the Python API so the session cookie stays on one origin. The proxy forwards request and response bodies as bytes (`features/desk-proxy/forward.ts`) so an assistant audio clip is not read as text. It only forwards `/health` and `/v1/*` (`features/desk-proxy/allowlist.ts`). Any other path, including `/docs`, returns 404 and is not sent upstream. The desk does not contain scoring, pricing, or consent rules. If a screen needs a decision, it calls the API. `GET /api/health` is the desk healthcheck. It returns 200 with `{ok, version}` and does not read the session.
@@ -721,6 +728,7 @@ Seed data and mock adapters use fictional companies and people only.
 | Screen | Who | What they do |
 |---|---|---|
 | Login | All staff | Email and password on a branded North Crest page. Errors are plain sentences. The page does not show addresses, environment names, or ids. The company comes from the user, not a dropdown of other companies. |
+| Pricing (`/pricing`) | Public, no session | Flat monthly plans: Starter $129, Growth $249, Pro $449, Enterprise from $899. Unlimited seats, month to month on the published prices, one-click export, and one legal entity with one A2P 10DLC brand. Create account goes to `/signup`. Enterprise and setup go to `/get-started`. The page does not take a card. A new account still starts on `pilot` until a paid tier is set. The route is outside `app/(desk)`, so `SessionProvider` does not mount. |
 | Home (`/`) | Every signed-in desk role | The page after sign-in, and the Personal Assistant chat. Header shows the orb, the name, the status, and Tone. The ask bar is focused. Greeting, glance tiles (leads today, quotes out, owed), quick actions, and chips are the empty state and collapse as soon as a message is sent. A returning owner sees the latest thread. `/assistant` and `/agents/assistant/chat` redirect here. Owed stays hidden for roles that cannot see money. The chat itself is shown to owner, admin, dispatcher, technician, and platform admin. A live key uses ASSISTANT_MODEL. The placeholder name gpt-6-luna is sent to OpenAI as gpt-4.1-mini. Command Center stays in the nav. |
 | Inbox | Dispatcher, owner | Live threads for calls and texts. Buttons to simulate an inbound call or SMS against the mock. A thread shows the customer side, the agent side, and a marker when the brain was asked to decide. |
 | Pipeline | Dispatcher, owner | Kanban of jobs and quotes: new, qualified, quoted, awaiting approval, scheduled, in progress, paid, lost. Moving a card calls the API. |
@@ -892,6 +900,7 @@ All of these are ports. v1 implements the mock column. Agents cannot tell which 
 | The rest (`Crm`, `Field`, `Catalog`, `Doc`, `Notify`, `Scheduler`, `Geo`, `Review`, `Ads`, `Social`, `Analytics`, `ATS`, `Audit`, `Storage`, `Trace`, `Consent`, `Payroll`) | In-memory or Postgres fakes that record every call | The real system, one at a time |
 | `ModelPort` (Personal Assistant Agent) | `MockModelAdapter` when `OPENAI_API_KEY` is empty. Replies quote fleet rows | `OpenAIModelAdapter`, Responses API, model from `ASSISTANT_MODEL` (default `gpt-6-luna`) |
 | `VoiceSynthesizer` (Personal Assistant Agent) | `UnavailableSynthesizer` when `ELEVENLABS_API_KEY` is empty. The desk uses browser speech | `ElevenLabsSynthesizer`, streaming text-to-speech, model from `ELEVENLABS_MODEL_ID` (default `eleven_multilingual_v2`), one catalog voice (default Hailey) |
+| Phone receptionist speech | SignalWire `<Say voice="Polly.Joanna">` when the key, `PUBLIC_BASE_URL`, or `SIGNALWIRE_SIGNING_KEY` is missing, or ElevenLabs errors | Same `ElevenLabsSynthesizer` and Hailey voice. `<Play>` of a ten-minute HMAC URL. Process-local cache keyed by voice id and text hash. Not the assistant budget |
 
 `CrmPort` in v1 is the product's own tables. There is no second CRM to sync. The port exists so a future field-service CRM can be added without rewriting F1.
 
@@ -1261,19 +1270,23 @@ Session cookies set `Secure` in production or on HTTPS. Login, password-reset, a
 
 A visitor opens `/signup` from sign-in or get-started, enters name, company, email, and password, and `POST /v1/auth/signup` creates the company. The route checks required fields, normalizes the email, and applies the same password rules as reset (at least 10 characters, no spaces). It then calls `app_self_signup`, a `SECURITY DEFINER` function the app role may execute. The function locks on the email, refuses a live duplicate (HTTP 409), inserts the tenant, owner, and module switches, and returns the owner row. The API seeds the standard workflows, sets the same HttpOnly session cookie as login (`Secure` on HTTPS or production), and returns `{full_name, role, email, company_name}`. Later requests still take the company from the session. The app role still cannot insert a tenant directly. `/get-started` remains the reviewed intake form.
 
-### Pilot usage caps (migrations 0055 and 0056)
+### Pilot usage caps (migrations 0055, 0056, and 0064)
 
-Each company has pilot caps: `PILOT_DAILY_TOKEN_LIMIT` (default 100000), `PILOT_MONTHLY_TOKEN_LIMIT` (default 1000000), `PILOT_MONTHLY_EMAIL_LIMIT` (default 100), and `PILOT_MONTHLY_SMS_LIMIT` (default 50). Zero turns that cap off. Token checks run before a chat turn, using `model_usage` totals for that company. Outbound email and SMS counts live in `pilot_outbound_usage` with row-level security. Password-reset and other auth mail are not counted. Hitting a cap returns HTTP 429 with a plain sentence, and the desk chat shows that sentence. One company hitting a cap does not block another.
+Each company has pilot caps: `PILOT_DAILY_TOKEN_LIMIT` (default 100000), `PILOT_MONTHLY_TOKEN_LIMIT` (default 1000000), `PILOT_MONTHLY_EMAIL_LIMIT` (default 100), `PILOT_MONTHLY_SMS_LIMIT` (default 50), and `PILOT_MONTHLY_VOICE_MINUTE_LIMIT` (default 0, no cap). Zero turns that cap off. Token checks run before a chat turn, using `model_usage` totals for that company. Outbound email, SMS, and voice minutes live in `pilot_outbound_usage` with row-level security. Phone calls bill SignalWire `CallDuration` rounded up to the next minute. A finished desk voice turn bills at least one minute. Password-reset and other auth mail are not counted. Hitting a text, email, or token cap returns HTTP 429 with a plain sentence, and the desk chat shows that sentence. A voice cap returns the same 429 on desk voice and a short spoken line on the phone receptionist. One company hitting a cap does not block another.
 
 `tenant_quotas` holds nullable per-company overrides. A non-null override wins over the plan default, including 0 for unlimited. The platform admin reads and writes them at `GET /v1/platform/quotas` and `PUT /v1/platform/quotas/{tenant_id}`, and on the desk at `/quotas`. The app role can only read its own row.
 
 ### Plan entitlements (migration 0058)
 
-Each company has a plan: `pilot` (default when no row exists, used by new self-signups), `tier_1`, `tier_2`, or `tier_3`. `packages/core-domain/northcrest_core/entitlements.py` is the catalog. Pilot turns on assistant, Command Center, email, calendar, sales, customers, feedback, and finance (`PILOT_FINANCE`, default on). Marketing, teammates, agents, and prototype features stay off unless a later tier or a per-company override turns them on. Tier 1 adds finance (already on) and higher caps. Tier 2 adds marketing and teammates. Tier 3 adds agents and removes caps. `prototype_features` stays off on every tier until the platform admin overrides it.
+Each company has a plan: `pilot` (default when no row exists, used by new self-signups), `tier_1`, `tier_2`, or `tier_3`. `packages/core-domain/northcrest_core/entitlements.py` is the catalog. Pilot turns on assistant, Command Center, email, calendar, sales, customers, feedback, and finance (`PILOT_FINANCE`, default on). Marketing, teammates, agents, and prototype features stay off unless a later tier or a per-company override turns them on. Tier 1 adds finance (already on) and higher caps: 250,000 AI tokens a day, 3,000,000 a month, 500 emails, 200 texts, and 100 voice minutes. Tier 2 adds marketing and teammates, with 500,000 tokens a day, 8,000,000 a month, 2,000 emails, 500 texts, and 400 voice minutes. Tier 3 adds agents and hard caps of 1,000,000 tokens a day, 20,000,000 a month, 5,000 emails, 1,500 texts, and 1,000 voice minutes. `prototype_features` stays off on every tier until the platform admin overrides it. A per-company override of 0 still means no cap for that meter.
 
 `tenant_entitlements` stores `plan_tier`, jsonb `feature_overrides`, and optional Stripe customer and subscription ids. Forced RLS: the app role reads only its own row; `northcrest_platform` writes any row. Resolution for a flag is override, then tier default. Resolution for a cap is `tenant_quotas` if non-null, then the tier default (pilot still honors `PILOT_*`). `GET /v1/me` returns `plan_tier` and resolved `features`. A signed-in request to a disabled feature's routes returns HTTP 403 with "This feature is not included in your plan." The desk hides those sidebar items and shows an unavailable note on a direct link. Platform admin `/quotas` can change any company's plan and flags.
 
-`POST /v1/webhooks/stripe` still records invoice Checkout payments. The same signed endpoint also handles `customer.subscription.created`, `updated`, and `deleted`. Price ids in `STRIPE_PRICE_TIER_1`, `STRIPE_PRICE_TIER_2`, and `STRIPE_PRICE_TIER_3` map to those tiers. The company comes from subscription metadata `tenant_id` or from a stored `stripe_customer_id`. Cancel, delete, or expiry sets the plan back to `pilot`. See [ADR 0033](../adr/0033-plan-entitlements.md). Product Checkout for our own subscription is not built yet.
+`tenant_entitlements.subscription_status` records `none`, `incomplete`, `trialing`, `active`, `past_due`, `canceled`, `unpaid`, or `incomplete_expired` (migration 0063). `stripe_events` stores each Stripe event id so a retry does not apply twice. The app role still cannot write the plan. See [ADR 0033](../adr/0033-plan-entitlements.md) and [ADR 0037](../adr/0037-saas-subscription-checkout.md).
+
+The owner opens Checkout from Settings, Plan and billing, or from the Finance overview. `POST /v1/subscription/checkout` takes `plan_tier` (`tier_1` Starter, `tier_2` Growth, `tier_3` Pro) and reads the company from the session. It reuses `stripe_customer_id` or creates a Stripe customer, then opens a Checkout Session in `mode=subscription` for `STRIPE_PRICE_TIER_1`, `STRIPE_PRICE_TIER_2`, or `STRIPE_PRICE_TIER_3`. The session metadata and the subscription metadata both carry `tenant_id` and `plan_tier`. A company that already has an active, trialing, or past-due subscription gets HTTP 409 from checkout, and the desk opens the billing portal instead. `POST /v1/subscription/portal` opens that portal so the owner can change the card, plan, or cancellation. The desk page `/settings/plan` also reads `plan` or `tier` in the query string, which is the handoff a pricing page can link to.
+
+`POST /v1/webhooks/stripe` still records invoice Checkout payments. The same signed endpoint handles `checkout.session.completed` for a subscription, `customer.subscription.created`, `updated`, and `deleted`, and `invoice.payment_failed` when the invoice belongs to a subscription. Price ids map to the tiers above. Metadata `plan_tier` is used when the event has no price, which is the Checkout session. The company comes from metadata `tenant_id`, then from the stored `stripe_customer_id`, then from `stripe_subscription_id`. An event for a different subscription is ignored while the stored one is still live, so an old incomplete subscription expiring does not wipe a newer plan. Cancel, delete, or expiry of the current subscription sets the plan back to `pilot` and the status to canceled. A failed subscription payment sets `past_due` and leaves the tier in place. An incomplete subscription does not change the tier. A repeat delivery of the same event id returns `duplicate`.
 
 ### Desk feedback (migration 0053)
 

@@ -77,6 +77,32 @@ def test_adapter_calls_the_streaming_endpoint_and_hides_the_key() -> None:
     assert "xi-secret" not in call["url"]
 
 
+def test_mpeg_uses_the_same_stream_and_honors_timeout(monkeypatch) -> None:
+    seen: dict = {}
+
+    class FakeClient:
+        def __init__(self, timeout: float) -> None:
+            seen["timeout"] = timeout
+
+        def __enter__(self) -> "FakeClient":
+            return self
+
+        def __exit__(self, *args) -> bool:
+            return False
+
+        def stream(self, method, url, headers=None, json=None, params=None):
+            seen["url"] = url
+            seen["text"] = json["text"]
+            return _Stream(200, (b"abc",))
+
+    monkeypatch.setattr("northcrest_adapters.elevenlabs_voice.httpx.Client", FakeClient)
+    synth = ElevenLabsSynthesizer(api_key="xi-secret", model_id=DEFAULT_MODEL_ID, timeout=8)
+    assert synth.mpeg(HAILEY, "Thanks for calling") == b"abc"
+    assert seen["timeout"] == 8
+    assert seen["text"] == "Thanks for calling"
+    assert str(seen["url"]).endswith(f"/{HAILEY}/stream")
+
+
 def test_model_id_is_configurable() -> None:
     client = _Client()
     synth = ElevenLabsSynthesizer(api_key="xi-secret", model_id="eleven_turbo_v2_5", client=client)

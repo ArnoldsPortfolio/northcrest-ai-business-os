@@ -8,6 +8,11 @@ export function canTalk(role: string): boolean {
   return DESK_ROLES.has(role);
 }
 
+export function refusedVoicePhase(status: number, message: string): VoicePhase {
+  if (status === 429 || /voice minute/i.test(message)) return "capped";
+  return "idle";
+}
+
 export function beginTalk(role: string, capped: boolean): VoicePhase {
   if (!canTalk(role)) return "idle";
   if (capped) return "capped";

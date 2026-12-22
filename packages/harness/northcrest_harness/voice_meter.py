@@ -1,18 +1,22 @@
-"""Owner voice use is unlimited inside the paid tier, up to a placeholder cap."""
+"""Monthly voice minutes for one plan. Zero means the tier has no cap."""
 
-# PLACEHOLDER minutes. Not a price and not a signed plan.
-PLACEHOLDER_TIER_MINUTES = {
-    "starter": 100,
-    "growth": 400,
-    "scale": 1000,
+from northcrest_core.pilot import MONTHLY_VOICE_MESSAGE, PilotLimits
+
+_TIER_ALIASES = {
+    "starter": "tier_1",
+    "growth": "tier_2",
+    "scale": "tier_3",
+    "pro": "tier_3",
 }
-
-_CAP_MESSAGE = "You've reached this tier's voice minutes. Voice chat is paused until the next period."
 
 
 class VoiceMeter:
     def allow(self, tier: str, used_minutes: int) -> dict:
-        cap = PLACEHOLDER_TIER_MINUTES.get(tier, PLACEHOLDER_TIER_MINUTES["starter"])
-        if used_minutes >= cap:
-            return {"allowed": False, "cap": cap, "placeholder": True, "message": _CAP_MESSAGE}
-        return {"allowed": True, "cap": cap, "placeholder": True, "message": ""}
+        cap = self.cap_for(tier)
+        if cap and int(used_minutes) >= cap:
+            return {"allowed": False, "cap": cap, "placeholder": False, "message": MONTHLY_VOICE_MESSAGE}
+        return {"allowed": True, "cap": cap, "placeholder": False, "message": ""}
+
+    def cap_for(self, tier: str) -> int:
+        plan = _TIER_ALIASES.get(str(tier or "").strip(), str(tier or "").strip())
+        return PilotLimits(plan_tier=plan).monthly_voice()

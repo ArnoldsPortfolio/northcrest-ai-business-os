@@ -5,6 +5,7 @@ import { ErrorState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { PlanBillingPanel } from "@/features/billing/PlanBillingPanel";
 import { VendorsPanel } from "@/features/vendors/VendorsPanel";
 import { usePorts } from "@/lib/ports";
 import { useResource } from "@/lib/use-resource";
@@ -214,6 +215,7 @@ export function BillingScreen() {
           <ErrorState what="Invoices" onRetry={dashboard.reload} />
         ) : dashboard.data ? (
           <div className="space-y-6">
+            <PlanBillingPanel compact />
             <SummaryCards cards={dashboard.data.cards} onOpen={(next, filter) => go(next, filter)} />
             <div>
               <h2 className="mb-2 text-sm font-medium">Do next</h2>

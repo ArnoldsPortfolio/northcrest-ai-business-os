@@ -56,6 +56,9 @@ export function GetStartedScreen() {
         <Link href="/signup" className="text-sm underline">
           Create an account now
         </Link>
+        <Link href="/pricing" className="text-sm underline">
+          See pricing
+        </Link>
         <Link href="/login" className="text-sm underline">
           Already have an account? Sign in
         </Link>
@@ -71,6 +74,10 @@ export function GetStartedScreen() {
           Create your account now and open your workspace, or tell us about your company and we will set it up.
         </p>
         <p>
+          <Link href="/pricing" className="text-sm underline">
+            Pricing
+          </Link>
+          {" · "}
           <Link href="/signup" className="text-sm underline">
             Create account
           </Link>
@@ -201,6 +208,9 @@ export function GetStartedScreen() {
         <p className="text-xs text-muted">We only use this to set up your system and contact you about it.</p>
         <Link href="/signup" className="block text-center text-sm underline">
           Create account instead
+        </Link>
+        <Link href="/pricing" className="block text-center text-sm underline">
+          See pricing
         </Link>
         <Link href="/login" className="block text-center text-sm underline">
           Already have an account? Sign in

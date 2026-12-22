@@ -22,6 +22,7 @@ class QuotaBody(BaseModel):
     monthly_token_limit: int | None = None
     monthly_email_limit: int | None = None
     monthly_sms_limit: int | None = None
+    monthly_voice_minute_limit: int | None = None
     plan_tier: str | None = None
     feature_overrides: dict | None = None
 

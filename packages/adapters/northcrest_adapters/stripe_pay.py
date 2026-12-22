@@ -87,10 +87,13 @@ def paid_checkout(event: dict) -> dict | None:
     }
 
 
-_LIVE = frozenset({"active", "trialing", "past_due"})
-_ENDED = frozenset({"canceled", "unpaid", "incomplete_expired", "incomplete"})
+_LIVE = frozenset({"active", "trialing"})
+_PAST_DUE = frozenset({"past_due"})
+_HOLD = frozenset({"incomplete"})
+_ENDED = frozenset({"canceled", "unpaid", "incomplete_expired"})
 _SUBSCRIPTION_EVENTS = frozenset({"customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted"})
 _TIER_RANK = {"tier_1": 1, "tier_2": 2, "tier_3": 3}
+_CHECKOUT_EVENTS = frozenset({"checkout.session.completed", "checkout.session.async_payment_succeeded"})
 
 
 def subscription_change(event: dict) -> dict | None:
@@ -100,13 +103,68 @@ def subscription_change(event: dict) -> dict | None:
         return None
     obj = (event.get("data") or {}).get("object") or {}
     meta = obj.get("metadata") or {}
+    status = str(obj.get("status") or "")
+    ended = kind == "customer.subscription.deleted" or status in _ENDED
+    reported = "canceled" if kind == "customer.subscription.deleted" else status
     return {
         "tenant_id": str(meta.get("tenant_id") or ""),
-        "customer_id": str(obj.get("customer") or ""),
+        "customer_id": _stripe_id(obj.get("customer")),
         "subscription_id": str(obj.get("id") or ""),
         "price_ids": _price_ids(obj),
-        "ended": kind == "customer.subscription.deleted" or str(obj.get("status") or "") in _ENDED,
-        "live": str(obj.get("status") or "") in _LIVE or kind == "customer.subscription.created",
+        "plan_tier": _paid_tier(meta.get("plan_tier")),
+        "ended": ended,
+        "past_due": status in _PAST_DUE and not ended,
+        "hold": status in _HOLD and not ended,
+        "live": status in _LIVE and not ended,
+        "status": reported,
+    }
+
+
+def subscription_checkout(event: dict) -> dict | None:
+    """A finished product Checkout session, or None for an invoice payment or any other event."""
+    if event.get("type") not in _CHECKOUT_EVENTS:
+        return None
+    obj = (event.get("data") or {}).get("object") or {}
+    meta = obj.get("metadata") or {}
+    if obj.get("mode") != "subscription" or meta.get("invoice_id"):
+        return None
+    ready = str(obj.get("status") or "complete") == "complete" and obj.get("payment_status") in ("paid", "no_payment_required")
+    status = "trialing" if obj.get("payment_status") == "no_payment_required" else "active"
+    return {
+        "tenant_id": str(meta.get("tenant_id") or obj.get("client_reference_id") or ""),
+        "customer_id": _stripe_id(obj.get("customer")),
+        "subscription_id": _stripe_id(obj.get("subscription")),
+        "price_ids": _price_ids(obj),
+        "plan_tier": _paid_tier(meta.get("plan_tier")),
+        "ended": False,
+        "past_due": False,
+        "hold": not ready,
+        "live": ready,
+        "status": status if ready else "incomplete",
+    }
+
+
+def subscription_payment_failed(event: dict) -> dict | None:
+    """A failed subscription invoice, or None for a one-off invoice or any other event."""
+    if event.get("type") != "invoice.payment_failed":
+        return None
+    obj = (event.get("data") or {}).get("object") or {}
+    subscription_id = _subscription_id(obj)
+    if not subscription_id:
+        return None
+    meta = obj.get("metadata") or {}
+    parent = ((obj.get("parent") or {}).get("subscription_details") or {}).get("metadata") or {}
+    return {
+        "tenant_id": str(meta.get("tenant_id") or parent.get("tenant_id") or ""),
+        "customer_id": _stripe_id(obj.get("customer")),
+        "subscription_id": subscription_id,
+        "price_ids": _price_ids(obj),
+        "plan_tier": _paid_tier(meta.get("plan_tier") or parent.get("plan_tier")),
+        "ended": False,
+        "past_due": True,
+        "hold": False,
+        "live": False,
+        "status": "past_due",
     }
 
 
@@ -133,14 +191,37 @@ def tier_for_price(price_id: str) -> str | None:
     return None
 
 
+def _paid_tier(value) -> str:
+    text = str(value or "").strip()
+    return text if text in _TIER_RANK else ""
+
+
+def _stripe_id(value) -> str:
+    if isinstance(value, dict):
+        return str(value.get("id") or "")
+    return str(value or "")
+
+
+def _subscription_id(obj: dict) -> str:
+    direct = _stripe_id(obj.get("subscription"))
+    if direct:
+        return direct
+    parent = (obj.get("parent") or {}).get("subscription_details") or {}
+    return _stripe_id(parent.get("subscription"))
+
+
 def _price_ids(obj: dict) -> list[str]:
     found: list[str] = []
-    items = ((obj.get("items") or {}).get("data")) or []
-    for item in items:
-        price = item.get("price") or {}
-        price_id = price.get("id") if isinstance(price, dict) else price
-        if price_id:
-            found.append(str(price_id))
+    groups = (
+        ((obj.get("items") or {}).get("data")) or [],
+        ((obj.get("lines") or {}).get("data")) or [],
+    )
+    for items in groups:
+        for item in items:
+            price = item.get("price") or {}
+            price_id = price.get("id") if isinstance(price, dict) else price
+            if price_id:
+                found.append(str(price_id))
     plan = obj.get("plan") or {}
     if isinstance(plan, dict) and plan.get("id"):
         found.append(str(plan["id"]))

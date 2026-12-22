@@ -11,6 +11,7 @@ from northcrest_harness.errors import HarnessBlocked, HarnessRefused
 from northcrest_harness.session import StaffSession
 from northcrest_workflows.flows.voice import run_voice
 
+from northcrest_sales.receptionist_speech import say_markup
 from northcrest_sales.voice_booking import CallerBooking, VoiceBooking
 from northcrest_sales.voice_intent import (
     CallNotes,
@@ -106,7 +107,8 @@ class ReceptionistAgent:
     def __init__(self, model: ReceptionistModel) -> None:
         self._model = model
 
-    def speak(self, turn: CallerTurn, store, intake, booking: VoiceBooking) -> str:
+    def speak(self, turn: CallerTurn, store, intake, booking: VoiceBooking, line=None) -> str:
+        spoken = line or say_markup
         holder = {"done": False, "line": ""}
         notes = CallNotes(turn.call["answers"])
         try:
@@ -118,9 +120,9 @@ class ReceptionistAgent:
             )
         except (ReceptionistModelDown, HarnessBlocked, HarnessRefused, TimeoutError, OSError) as exc:
             logger.warning("receptionist model fell back: %s", type(exc).__name__)
-            return _finished(holder)
+            return _finished(holder, spoken)
         if holder["done"]:
-            return _finished(holder)
+            return _finished(holder, spoken)
         if result.status != "succeeded":
             return ""
         reply = " ".join(str(result.output.get("reply") or "").split())[:500]
@@ -129,7 +131,7 @@ class ReceptionistAgent:
         notes.add(step=int(turn.call["step"]), kind="caller", text=turn.heard)
         notes.add(kind="agent", text=reply)
         store.update_call(turn.sid, misses=0, answers=notes.answers)
-        return response(gather(reply), no_input())
+        return response(gather(spoken(reply)), no_input())
 
     def _prepared(self, turn: CallerTurn) -> ReceptionistModel:
         self._model.instructions = _instructions(turn)
@@ -336,10 +338,10 @@ def _transcript(notes: CallNotes, heard: str) -> str:
     return "\n".join(lines)[:1500]
 
 
-def _finished(holder: dict) -> str:
+def _finished(holder: dict, line) -> str:
     if not holder.get("done"):
         return ""
-    return hangup(str(holder.get("line") or "Thank you. Goodbye."))
+    return hangup(line(str(holder.get("line") or "Thank you. Goodbye.")))
 
 
 def _clock(value) -> str:
