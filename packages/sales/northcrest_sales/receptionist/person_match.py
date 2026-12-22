@@ -1,7 +1,13 @@
-"""In-memory person-needed matching. Example vectors are precomputed per company."""
+"""In-memory person-needed matching. Example vectors are precomputed per company.
+
+MATCH_THRESHOLD, MATCH_MARGIN, and MATCH_STRONG_MARGIN were tested on
+text-embedding-3-small. Retest if the model or the example phrases change.
+"""
 
 from __future__ import annotations
 
+import logging
+import os
 import time
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
@@ -15,7 +21,14 @@ from northcrest_sales.receptionist.person_embed import (
 )
 
 DEFAULT_EMBED_TIMEOUT_S = 0.4
+# Tested on text-embedding-3-small. Retest if the model or the example phrases change.
+MATCH_THRESHOLD = 0.50
+MATCH_MARGIN = 0.04
+MATCH_STRONG_MARGIN = 0.30
 _POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="person-embed")
+_LOG = logging.getLogger(__name__)
+_PROCESS_EMBEDDER: PersonEmbedder | None = None
+_PROCESS_BANKS: dict[str, TenantSentenceBank] = {}
 
 
 class PersonEmbedder(Protocol):
@@ -83,8 +96,8 @@ class TenantSentenceBank:
         tenant_id: str,
         sentence: str,
         threshold: float,
-        margin: float = 0.0,
-        strong_margin: float = 0.05,
+        margin: float = MATCH_MARGIN,
+        strong_margin: float = MATCH_STRONG_MARGIN,
     ) -> EmbeddingGuess:
         """Compare one caller sentence with this company's examples.
 
@@ -112,16 +125,19 @@ class PersonMatcher:
     def __init__(
         self,
         bank: TenantSentenceBank,
-        threshold: float,
+        threshold: float = MATCH_THRESHOLD,
         timeout_s: float = DEFAULT_EMBED_TIMEOUT_S,
-        margin: float = 0.0,
-        strong_margin: float = 0.05,
+        margin: float = MATCH_MARGIN,
+        strong_margin: float = MATCH_STRONG_MARGIN,
     ) -> None:
         """Store the company bank and limits.
 
+        The default limits were tested on text-embedding-3-small. Retest if the
+        model or the example phrases change. The benchmark may pass other limits.
+
         Args:
             bank: Precomputed vectors for this company.
-            threshold: Threshold chosen on the development set.
+            threshold: Minimum transfer similarity. Defaults to the tested constant.
             timeout_s: Strict wait limit in seconds.
             margin: How far a transfer score must beat the closest ordinary example.
             strong_margin: Margin that counts as a strong match.
@@ -195,6 +211,81 @@ class PersonMatcher:
             guess.strong,
             guess.margin,
         )
+
+
+def build_live_person_matcher(tenant_id: str, embedder: PersonEmbedder | None = None) -> PersonMatcher | None:
+    """Build the matcher a live call session would use.
+
+    Example phrases are embedded once per process, not once per call. The
+    stored limits were tested on text-embedding-3-small. Retest if the model
+    or the example phrases change. This builder is not connected to live calls.
+
+    Args:
+        tenant_id: The verified company id.
+        embedder: Optional embedder for tests. None uses text-embedding-3-small.
+
+    Returns:
+        A matcher that uses the stored limits, or None when there is no API key
+        or the example embedding fails. The call then continues on the label
+        and the code rules.
+    """
+    chosen = embedder if embedder is not None else _live_embedder()
+    if chosen is None:
+        return None
+    try:
+        bank = _process_bank(tenant_id, chosen)
+    except Exception:
+        _LOG.info("receptionist person match skipped: example embedding failed")
+        return None
+    return PersonMatcher(bank)
+
+
+def reset_live_person_matcher_cache() -> None:
+    """Drop the process example banks. Used by tests.
+
+    Returns:
+        None.
+    """
+    global _PROCESS_EMBEDDER
+    _PROCESS_EMBEDDER = None
+    _PROCESS_BANKS.clear()
+
+
+def _live_embedder() -> PersonEmbedder | None:
+    """Return the process embedder, or None when the API key is missing.
+
+    Returns:
+        The text-embedding-3-small embedder, or None.
+    """
+    global _PROCESS_EMBEDDER
+    if _PROCESS_EMBEDDER is not None:
+        return _PROCESS_EMBEDDER
+    key = os.environ.get("OPENAI_API_KEY", "").strip()
+    if not key:
+        _LOG.info("receptionist person match skipped: OPENAI_API_KEY is not set")
+        return None
+    from northcrest_harness.embedding import OpenAIEmbedder
+
+    _PROCESS_EMBEDDER = OpenAIEmbedder(key)
+    return _PROCESS_EMBEDDER
+
+
+def _process_bank(tenant_id: str, embedder: PersonEmbedder) -> TenantSentenceBank:
+    """Return this company's example bank, embedding the phrases once per process.
+
+    Args:
+        tenant_id: The verified company id.
+        embedder: The embedding provider.
+
+    Returns:
+        The cached company bank.
+    """
+    cached = _PROCESS_BANKS.get(tenant_id)
+    if cached is not None:
+        return cached
+    bank = TenantSentenceBank(tenant_id, embedder)
+    _PROCESS_BANKS[tenant_id] = bank
+    return bank
 
 
 def _record_finish(future: Future) -> None:

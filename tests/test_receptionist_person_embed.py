@@ -8,7 +8,16 @@ from northcrest_ports.voice_cascade import LlmEvent
 from northcrest_sales.receptionist.fake_llm import FakeReceptionistLlm
 from northcrest_sales.receptionist.label import PersonLabel
 from northcrest_sales.receptionist.person_embed import SentenceBank, choose_match_limits
-from northcrest_sales.receptionist.person_match import PersonExamples, PersonMatcher, TenantSentenceBank
+from northcrest_sales.receptionist.person_match import (
+    MATCH_MARGIN,
+    MATCH_STRONG_MARGIN,
+    MATCH_THRESHOLD,
+    PersonExamples,
+    PersonMatcher,
+    TenantSentenceBank,
+    build_live_person_matcher,
+    reset_live_person_matcher_cache,
+)
 from northcrest_sales.receptionist.person_sets import DEVELOPMENT
 from northcrest_sales.receptionist.session import CallSession
 from northcrest_sales.receptionist.state_machine import CallState
@@ -176,6 +185,43 @@ def test_transfer_match_must_beat_the_closest_ordinary_example() -> None:
     assert close.margin >= 0.2
     ordinary = bank.guess(TENANT, "Please book a visit for tomorrow morning.", 0.8, margin=0.2, strong_margin=0.5)
     assert ordinary.needs_person is False
+
+
+def test_person_matcher_defaults_are_the_tested_limits() -> None:
+    bank = TenantSentenceBank(TENANT, _WordEmbedder())
+    matcher = PersonMatcher(bank)
+    assert MATCH_THRESHOLD == 0.50
+    assert MATCH_MARGIN == 0.04
+    assert MATCH_STRONG_MARGIN == 0.30
+    assert matcher._threshold == MATCH_THRESHOLD
+    assert matcher._margin == MATCH_MARGIN
+    assert matcher._strong_margin == MATCH_STRONG_MARGIN
+
+
+def test_live_builder_embeds_examples_once_across_sessions(monkeypatch) -> None:
+    reset_live_person_matcher_cache()
+    embedder = _CountingEmbedder()
+    first = build_live_person_matcher(TENANT, embedder)
+    second = build_live_person_matcher(TENANT, embedder)
+    third = build_live_person_matcher(TENANT, embedder)
+    assert first is not None and second is not None and third is not None
+    example_count = sum(len(sentences) for sentences in first._bank._examples.transfer.values()) + len(first._bank._examples.ordinary)
+    assert embedder.calls == example_count
+    assert first._bank is second._bank is third._bank
+    reset_live_person_matcher_cache()
+
+
+def test_live_builder_returns_none_without_a_key_or_when_embedding_fails(monkeypatch) -> None:
+    reset_live_person_matcher_cache()
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    assert build_live_person_matcher(TENANT) is None
+
+    class _FailingEmbedder:
+        def embed(self, text: str) -> list[float]:
+            raise RuntimeError("embedding failed")
+
+    assert build_live_person_matcher(TENANT, _FailingEmbedder()) is None
+    reset_live_person_matcher_cache()
 
 
 class _CountingEmbedder(_WordEmbedder):

@@ -19,6 +19,8 @@ The owner decided to use both Luna's person label and phrase embeddings. The lab
 - When the label says none and only a weak match says yes, the match alone does not transfer. A strong match still may. Either method can still flag, and the deterministic verifier decides.
 - Extra examples cover installation prices, diagnosis, complaints, and job status.
 - Examples are per company, with shared defaults. A bank refuses another tenant id.
+- The tested limits are stored constants: threshold 0.50, margin 0.04, and strong margin 0.30. They were tested on `text-embedding-3-small`. Retest if the model or the example phrases change. `PersonMatcher` uses those constants by default. The benchmark may still search and pass other limits.
+- `build_live_person_matcher` embeds the example phrases once per process. It returns none, and logs, when there is no API key or the embedding fails, so the call continues on the label and the code rules. It is not connected to live calls.
 - Live Gather calls stay unchanged.
 
 ## Consequences
