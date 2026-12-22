@@ -152,6 +152,8 @@ def ordinary_turn(text: str, published_fee: str = "") -> bool:
         return False
     if diagnosis_question(heard):
         return False
+    if _QUOTE.search(heard) and not settings_question(heard, published_fee):
+        return False
     if _affirmed_judgment(heard):
         return False
     return visit_request(heard) or settings_question(heard, published_fee) or message_request(heard) or declined_topic(heard)

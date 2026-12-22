@@ -56,6 +56,7 @@ def fill_booking_arguments(
     proposed_phone: str,
     proposed_address: str,
     proposed_problem: str,
+    name_from_quote: bool = True,
 ) -> BookingFill:
     """Fill booking arguments from the session after a contradiction check.
 
@@ -92,6 +93,7 @@ def fill_booking_arguments(
         proposed_phone,
         proposed_address,
         proposed_problem,
+        name_from_quote,
     )
     if contradicted is not None:
         return contradicted
@@ -140,6 +142,7 @@ def _contradiction(
     proposed_phone: str,
     proposed_address: str,
     proposed_problem: str,
+    name_from_quote: bool = True,
 ) -> BookingFill | None:
     """Return a blocked fill when a proposed value names a different detail.
 
@@ -157,7 +160,7 @@ def _contradiction(
     Returns:
         A blocked fill, or None when no proposed value contradicts the session.
     """
-    if _name_contradicts(name, proposed_name):
+    if name_from_quote and _name_contradicts(name, proposed_name):
         return _logged_block("booking_name_mismatch")
     if _phone_contradicts(phone, proposed_phone):
         return _logged_block("booking_phone_mismatch")

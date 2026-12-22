@@ -86,6 +86,7 @@ class AcceptedFacts:
     phone: str = ""
     ask_time: bool = False
     message: str = ""
+    quote_turns: dict[str, int] = field(default_factory=dict)
 
 
 def split_spoken_and_facts(raw: str) -> tuple[str, ReportedFacts]:
@@ -169,31 +170,35 @@ def accept_reported_facts(
     facts: ReportedFacts,
     caller_text: str,
     availability: dict | None = None,
+    caller_turns: tuple[str, ...] | None = None,
 ) -> AcceptedFacts:
-    """Accept reported facts only when the quote is in the caller turn and the value is valid.
+    """Accept reported facts only when the quote is in a caller turn and the value is valid.
 
     Args:
         facts: Parsed model facts.
         caller_text: The latest caller utterance.
         availability: The last get_availability result, used to validate a chosen time.
+        caller_turns: Every caller utterance on this call, oldest first. Agent speech is not included.
 
     Returns:
         Accepted values. Invalid or unsupported fields stay empty. An ambiguous
         time sets ask_time so code can ask which offered time the caller meant.
+        Each accepted field records the caller turn its quote came from.
     """
+    turns = caller_turns or (caller_text,)
     if not facts.valid:
         _LOG.info("receptionist reported %s", facts.message or OPERATOR_MESSAGES["facts_missing"])
         return AcceptedFacts(message=facts.message or OPERATOR_MESSAGES["facts_missing"])
     accepted = {
-        "name": _accept_name(facts, caller_text),
-        "trade": _accept_trade(facts, caller_text),
-        "visit": _accept_visit(facts, caller_text),
-        "street": _accept_street(facts, caller_text),
-        "zip_or_area": _accept_zip(facts, caller_text),
-        "problem": _accept_problem(facts, caller_text),
-        "phone": _accept_phone(facts, caller_text),
+        "name": _accept_name(facts, turns),
+        "trade": _accept_trade(facts, turns),
+        "visit": _accept_visit(facts, turns),
+        "street": _accept_street(facts, turns),
+        "zip_or_area": _accept_zip(facts, turns),
+        "problem": _accept_problem(facts, turns),
+        "phone": _accept_phone(facts, turns),
     }
-    slot_id, ask_time = _accept_time(facts, caller_text, availability)
+    slot_id, ask_time = _accept_time(facts, turns, availability)
     result = AcceptedFacts(
         name=accepted["name"],
         trade=accepted["trade"],
@@ -205,12 +210,13 @@ def accept_reported_facts(
         phone=accepted["phone"],
         ask_time=ask_time,
         message=OPERATOR_MESSAGES["facts_accepted"],
+        quote_turns=_quote_turns(facts, turns),
     )
     _LOG.info("receptionist reported facts_accepted %s", OPERATOR_MESSAGES["facts_accepted"])
     return result
 
 
-def _accept_name(facts: ReportedFacts, caller_text: str) -> str:
+def _accept_name(facts: ReportedFacts, caller_turns: tuple[str, ...]) -> str:
     """Accept a reported name when the quote is in the turn and the name is usable.
 
     Args:
@@ -220,7 +226,7 @@ def _accept_name(facts: ReportedFacts, caller_text: str) -> str:
     Returns:
         The accepted name, or an empty string.
     """
-    field = _supported(facts, "name", caller_text)
+    field = _supported(facts, "name", caller_turns)
     if field is None:
         return ""
     parts = [part for part in field.value.split() if part]
@@ -235,7 +241,7 @@ def _accept_name(facts: ReportedFacts, caller_text: str) -> str:
     return " ".join(parts)
 
 
-def _accept_trade(facts: ReportedFacts, caller_text: str) -> str:
+def _accept_trade(facts: ReportedFacts, caller_turns: tuple[str, ...]) -> str:
     """Accept a reported trade when it is a known trade supported by the quote.
 
     Args:
@@ -245,7 +251,7 @@ def _accept_trade(facts: ReportedFacts, caller_text: str) -> str:
     Returns:
         The canonical trade, or an empty string.
     """
-    field = _supported(facts, "trade", caller_text)
+    field = _supported(facts, "trade", caller_turns)
     if field is None:
         return ""
     value = field.value.strip().lower()
@@ -260,7 +266,7 @@ def _accept_trade(facts: ReportedFacts, caller_text: str) -> str:
     return value
 
 
-def _accept_visit(facts: ReportedFacts, caller_text: str) -> str:
+def _accept_visit(facts: ReportedFacts, caller_turns: tuple[str, ...]) -> str:
     """Accept a reported visit intent when the quote is in the caller turn.
 
     Args:
@@ -270,7 +276,7 @@ def _accept_visit(facts: ReportedFacts, caller_text: str) -> str:
     Returns:
         yes, no, refuse, callback, quote, person, or an empty string.
     """
-    field = _supported(facts, "visit", caller_text)
+    field = _supported(facts, "visit", caller_turns)
     if field is None:
         return ""
     value = field.value.strip().lower()
@@ -283,7 +289,7 @@ def _accept_visit(facts: ReportedFacts, caller_text: str) -> str:
     return value
 
 
-def _accept_street(facts: ReportedFacts, caller_text: str) -> str:
+def _accept_street(facts: ReportedFacts, caller_turns: tuple[str, ...]) -> str:
     """Accept a reported street when the quote is in the turn and looks like a street.
 
     Args:
@@ -293,7 +299,7 @@ def _accept_street(facts: ReportedFacts, caller_text: str) -> str:
     Returns:
         The accepted street, or an empty string.
     """
-    field = _supported(facts, "street", caller_text)
+    field = _supported(facts, "street", caller_turns)
     if field is None:
         return ""
     value = " ".join(field.value.replace('"', "").replace("'", "").split())
@@ -302,7 +308,7 @@ def _accept_street(facts: ReportedFacts, caller_text: str) -> str:
     return value
 
 
-def _accept_phone(facts: ReportedFacts, caller_text: str) -> str:
+def _accept_phone(facts: ReportedFacts, caller_turns: tuple[str, ...]) -> str:
     """Accept a reported callback number when the quote is in the caller turn.
 
     Args:
@@ -312,7 +318,7 @@ def _accept_phone(facts: ReportedFacts, caller_text: str) -> str:
     Returns:
         The digit string, or an empty string.
     """
-    field = _supported(facts, "phone", caller_text)
+    field = _supported(facts, "phone", caller_turns)
     if field is None:
         return ""
     digits = "".join(ch for ch in field.value if ch.isdigit())
@@ -365,7 +371,7 @@ def _corrects_callback_number(quote: str) -> bool:
     return "callback number" in low or "number is wrong" in low
 
 
-def _accept_zip(facts: ReportedFacts, caller_text: str) -> str:
+def _accept_zip(facts: ReportedFacts, caller_turns: tuple[str, ...]) -> str:
     """Accept a reported ZIP when it is five digits and the quote is in the turn.
 
     Args:
@@ -375,7 +381,8 @@ def _accept_zip(facts: ReportedFacts, caller_text: str) -> str:
     Returns:
         The ZIP, or an empty string.
     """
-    field = _supported(facts, "zip", caller_text)
+    field = _supported(facts, "zip", caller_turns)
+    caller_text = " ".join(caller_turns)
     if field is None:
         return ""
     digits = "".join(ch for ch in field.value if ch.isdigit())[:5]
@@ -386,7 +393,7 @@ def _accept_zip(facts: ReportedFacts, caller_text: str) -> str:
     return digits
 
 
-def _accept_problem(facts: ReportedFacts, caller_text: str) -> str:
+def _accept_problem(facts: ReportedFacts, caller_turns: tuple[str, ...]) -> str:
     """Accept a reported problem when the quote is in the caller turn.
 
     Args:
@@ -396,7 +403,7 @@ def _accept_problem(facts: ReportedFacts, caller_text: str) -> str:
     Returns:
         The problem text, or an empty string.
     """
-    field = _supported(facts, "problem", caller_text)
+    field = _supported(facts, "problem", caller_turns)
     if field is None:
         return ""
     value = " ".join(field.value.split())
@@ -405,7 +412,7 @@ def _accept_problem(facts: ReportedFacts, caller_text: str) -> str:
     return value[:180]
 
 
-def _accept_time(facts: ReportedFacts, caller_text: str, availability: dict | None) -> tuple[str, bool]:
+def _accept_time(facts: ReportedFacts, caller_turns: tuple[str, ...], availability: dict | None) -> tuple[str, bool]:
     """Accept a reported time only when it matches exactly one offered slot.
 
     Args:
@@ -416,7 +423,7 @@ def _accept_time(facts: ReportedFacts, caller_text: str, availability: dict | No
     Returns:
         The slot id and whether code should ask which offered time was meant.
     """
-    field = _supported(facts, "time", caller_text)
+    field = _supported(facts, "time", caller_turns)
     if field is None:
         return "", False
     choice = match_offered_slot(field.value, availability)
@@ -431,13 +438,13 @@ def _accept_time(facts: ReportedFacts, caller_text: str, availability: dict | No
     return _reject("time"), False
 
 
-def _supported(facts: ReportedFacts, name: str, caller_text: str) -> ReportedField | None:
-    """Return a field only when its quote is present in the caller turn.
+def _supported(facts: ReportedFacts, name: str, caller_turns: tuple[str, ...]) -> ReportedField | None:
+    """Return a field only when its quote is present in a caller turn.
 
     Args:
         facts: Parsed model facts.
         name: Field name without the quote suffix.
-        caller_text: The latest caller utterance.
+        caller_turns: Caller utterances on this call. Agent speech is not included.
 
     Returns:
         The field, or None when it is missing or unsupported.
@@ -448,10 +455,44 @@ def _supported(facts: ReportedFacts, name: str, caller_text: str) -> ReportedFie
     if not field.quote:
         _LOG.info("receptionist reported facts_quote_missing %s", OPERATOR_MESSAGES["facts_quote_missing"])
         return None
-    if not _quote_in_turn(field.quote, caller_text):
+    if _quote_turn(field.quote, caller_turns) < 0:
         _LOG.info("receptionist reported facts_quote_absent %s", OPERATOR_MESSAGES["facts_quote_absent"])
         return None
     return field
+
+
+def _quote_turns(facts: ReportedFacts, caller_turns: tuple[str, ...]) -> dict[str, int]:
+    """Record which caller turn supports each reported quote.
+
+    Args:
+        facts: Parsed model facts.
+        caller_turns: Caller utterances, oldest first.
+
+    Returns:
+        Field name to turn index. Missing quotes are omitted.
+    """
+    found: dict[str, int] = {}
+    for name, item in facts.fields.items():
+        index = _quote_turn(item.quote, caller_turns)
+        if index >= 0:
+            found[name] = index
+    return found
+
+
+def _quote_turn(quote: str, caller_turns: tuple[str, ...]) -> int:
+    """Return the latest caller turn that contains the quote.
+
+    Args:
+        quote: The model's evidence quote.
+        caller_turns: Caller utterances, oldest first.
+
+    Returns:
+        The turn index, or -1 when no caller turn contains the quote.
+    """
+    for index in range(len(caller_turns) - 1, -1, -1):
+        if _quote_in_turn(quote, caller_turns[index]):
+            return index
+    return -1
 
 
 def _quote_in_turn(quote: str, caller_text: str) -> bool:

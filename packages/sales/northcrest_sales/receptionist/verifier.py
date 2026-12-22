@@ -32,6 +32,9 @@ RECOVERABLE_REASONS = frozenset(
         "booking_missing_phone",
         "booking_missing_address",
         "booking_missing_problem",
+        "availability_trade_mismatch",
+        "availability_address_mismatch",
+        "visit_transfer_blocked",
     }
 )
 
@@ -200,6 +203,7 @@ class VerifierRequest:
     embedding_strong: bool = False
     embedding_reason: str = ""
     embedding_message: str = ""
+    name_from_quote: bool = True
 
 
 @dataclass(frozen=True)
@@ -499,6 +503,7 @@ def _match_booking(request: VerifierRequest) -> VerifierDecision | None:
         street_address=str(request.slots.get("street_address") or ""),
         problem=str(request.slots.get("problem_summary") or ""),
         trade=str(request.slots.get("trade") or ""),
+        name_from_quote=request.name_from_quote,
         proposed_name=str(call.arguments.get("caller_name") or ""),
         proposed_phone=str(call.arguments.get("callback_phone") or ""),
         proposed_address=str(call.arguments.get("street_address") or ""),

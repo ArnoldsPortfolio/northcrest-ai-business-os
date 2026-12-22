@@ -133,6 +133,13 @@ class CallSession:
         self._emergency = EmergencyGate()
         self._classifier = classifier or NeverEmergency()
         self._claims = ClaimGuard(published_fee)
+        self.caller_turns: list[str] = []
+        self.fact_turns: dict[str, int] = {}
+        self.name_from_quote = False
+        self.readback_fingerprint = ""
+        self.confirmed_fingerprint = ""
+        self.confirm_reasked = False
+        self.facts_applied_this_turn = False
 
     def greeting(self) -> str:
         return GREETING_PLACEHOLDER.format(company=self.company_name)
@@ -152,6 +159,9 @@ class CallSession:
         out_of_scope: bool = False,
     ) -> TurnDecision:
         heard = str(text or "").strip()
+        self.facts_applied_this_turn = False
+        if heard:
+            self.caller_turns.append(heard)
         if self.emergency_active:
             return self._decision(SAFETY_LINE, emergency=True, transfer=True)
         blocked = self._override(heard, out_of_scope)
@@ -285,6 +295,7 @@ class CallSession:
             embedding_strong=self.embedding_strong,
             embedding_reason=self.embedding_reason,
             embedding_message=self.embedding_message,
+            name_from_quote=self.name_from_quote or not self.slots.filled("caller_name"),
         )
         decision = decide_receptionist_tool_call(request)
         if not decision.allowed:
@@ -516,12 +527,93 @@ class CallSession:
         Returns:
             None. A correction later clears the confirmation.
         """
-        if self.machine.state is not CallState.CONFIRM:
+        if self.machine.state is not CallState.CONFIRM or not self.readback_fingerprint:
+            self._clear_confirmation()
+            return
+        if self.readback_fingerprint != self._booking_fingerprint():
+            self._clear_confirmation()
             return
         if caller_said_yes(heard):
             self.slots.values["caller_confirmed"] = "yes"
+            self.confirmed_fingerprint = self.readback_fingerprint
             return
+        self._clear_confirmation()
+
+    def mark_readback(self, spoken: str) -> None:
+        """Open the booking read-back after the caller has heard the current details.
+
+        Args:
+            spoken: The reply just spoken. Empty speech does not open a read-back.
+
+        Returns:
+            None. A later yes can confirm only this fingerprint.
+        """
+        if self.machine.state is not CallState.CONFIRM or not str(spoken or "").strip():
+            return
+        if not self.slots.filled("selected_slot_id"):
+            return
+        self.readback_fingerprint = self._booking_fingerprint()
+        _INTENT_LOG.info("receptionist confirm readback_open The booking read-back is open for the current details.")
+
+    def unclear_confirmation(self, heard: str) -> str:
+        """Re-ask once when the caller did not clearly confirm the open read-back.
+
+        Args:
+            heard: The latest caller utterance.
+
+        Returns:
+            A plain re-ask the first time the yes is unclear. Empty otherwise.
+        """
+        if self.machine.state is not CallState.CONFIRM or not self.readback_fingerprint:
+            return ""
+        if self._confirmation_matches() or caller_said_yes(heard):
+            return ""
+        if self.confirm_reasked:
+            return ""
+        self.confirm_reasked = True
+        _INTENT_LOG.info("receptionist confirm unclear_yes The caller did not clearly confirm, so the read-back is asked once more.")
+        return "Please say yes if those details are right."
+
+    def _booking_fingerprint(self) -> str:
+        """Return the details a booking yes must match.
+
+        Args:
+            None.
+
+        Returns:
+            Slot id, name, phone, and street joined into one fingerprint.
+        """
+        return "|".join(
+            (
+                self.slots.get("selected_slot_id"),
+                self.slots.get("caller_name"),
+                self.slots.get("callback_phone"),
+                self.slots.get("street_address"),
+            )
+        )
+
+    def _confirmation_matches(self) -> bool:
+        """Return whether the stored yes matches the current read-back.
+
+        Args:
+            None.
+
+        Returns:
+            True only when the yes was given for the current slot, name, phone, and address.
+        """
+        return bool(self.confirmed_fingerprint) and self.confirmed_fingerprint == self._booking_fingerprint() == self.readback_fingerprint
+
+    def _clear_confirmation(self) -> None:
+        """Drop a yes that no longer answers the current read-back.
+
+        Args:
+            None.
+
+        Returns:
+            None.
+        """
         self.slots.values.pop("caller_confirmed", None)
+        self.confirmed_fingerprint = ""
 
     def _verifier_request(self, call: ProposedToolCall | None, heard_text: str) -> VerifierRequest:
         """Build a verifier request from this session.
@@ -536,7 +628,7 @@ class CallSession:
         return VerifierRequest(
             state=self.machine.state,
             slots=dict(self.slots.values),
-            caller_confirmed=self.slots.get("caller_confirmed").lower() in {"yes", "true", "1"},
+            caller_confirmed=self._confirmation_matches(),
             offered_slot_ids=self.offered_slot_ids,
             booking_enabled=self.booking_enabled,
             tool_failures=self.transfer.tool_failures,
@@ -555,6 +647,7 @@ class CallSession:
             embedding_strong=self.embedding_strong,
             embedding_reason=self.embedding_reason,
             embedding_message=self.embedding_message,
+            name_from_quote=self.name_from_quote or not self.slots.filled("caller_name"),
         )
 
     def note_person_label(self, fields: dict | None, *, valid: bool) -> PersonLabel:
@@ -839,8 +932,9 @@ class CallSession:
             return
         previous = self.slots.get("selected_slot_id")
         self.slots.values["selected_slot_id"] = chosen
-        if previous and previous != chosen:
-            self.slots.values.pop("caller_confirmed", None)
+        if previous != chosen:
+            self._clear_confirmation()
+            self.readback_fingerprint = ""
         spoken = _spoken_for(self.last_availability, chosen)
         if spoken:
             self.slots.values["appointment_time"] = spoken
@@ -856,8 +950,9 @@ class CallSession:
             A short ask line when the chosen time is ambiguous, otherwise empty.
             Code still owns the clear yes, the service-area check, and emergencies.
         """
-        if not _has_accepted_facts(facts):
+        if self.facts_applied_this_turn or not _has_accepted_facts(facts):
             return ""
+        self.facts_applied_this_turn = True
         self._store_accepted_slots(facts)
         if facts.zip_or_area:
             self._resolve_area(None)
@@ -890,16 +985,55 @@ class CallSession:
             "callback_phone": facts.phone,
         }
         for name, value in updates.items():
-            if not value:
-                continue
-            if name == "street_address":
-                value = value.replace('"', "").replace("'", "").strip()
-            if self.slots.filled(name) and self.slots.get(name) != value:
-                self.slots.correct(name, value)
-                if name in {"selected_slot_id", "appointment_time", "callback_phone", "caller_name", "street_address"}:
-                    self.slots.values.pop("caller_confirmed", None)
-                continue
-            self.slots.apply({name: value})
+            self._store_one_fact(name, value, facts.quote_turns.get(_quote_field(name), -1))
+
+    def _store_one_fact(self, name: str, value: str, turn: int) -> None:
+        """Store one accepted fact unless a newer caller turn already set it.
+
+        Args:
+            name: The slot name.
+            value: The accepted value. Empty values are ignored.
+            turn: The caller turn the quote came from, or -1.
+
+        Returns:
+            None. A quoted name replaces a pattern guess.
+        """
+        if not value:
+            return
+        if name == "street_address":
+            value = value.replace('"', "").replace("'", "").strip()
+        if turn >= 0 and turn < self.fact_turns.get(name, -1):
+            return
+        if name == "caller_name" and self.slots.filled(name) and not self.name_from_quote:
+            self.slots.correct(name, value)
+            self.name_from_quote = True
+            self._clear_confirmation()
+            self._remember_fact_turn(name, turn)
+            return
+        if name == "caller_name":
+            self.name_from_quote = True
+        if self.slots.filled(name) and self.slots.get(name) != value:
+            self.slots.correct(name, value)
+            if name in {"callback_phone", "caller_name", "street_address"}:
+                self._clear_confirmation()
+                self.readback_fingerprint = ""
+            self._remember_fact_turn(name, turn)
+            return
+        self.slots.apply({name: value})
+        self._remember_fact_turn(name, turn)
+
+    def _remember_fact_turn(self, name: str, turn: int) -> None:
+        """Remember which caller turn supplied a stored fact.
+
+        Args:
+            name: The slot name.
+            turn: The caller turn index, or -1 when unknown.
+
+        Returns:
+            None.
+        """
+        if turn >= 0:
+            self.fact_turns[name] = turn
 
     def _apply_reported_visit(self, visit: str) -> None:
         """Apply a validated visit label. A clear yes is not taken from this label.
@@ -954,7 +1088,27 @@ def _has_accepted_facts(facts: AcceptedFacts) -> bool:
     Returns:
         True when at least one field or an ambiguous time ask is present.
     """
-    return bool(facts.name or facts.trade or facts.visit or facts.time_slot_id or facts.street or facts.zip_or_area or facts.problem or facts.ask_time)
+    return bool(
+        facts.name or facts.trade or facts.visit or facts.time_slot_id or facts.street or facts.zip_or_area or facts.problem or facts.phone or facts.ask_time
+    )
+
+
+def _quote_field(slot_name: str) -> str:
+    """Map a slot name to the reported fact field.
+
+    Args:
+        slot_name: The session slot name.
+
+    Returns:
+        The fact field whose quote turn is stored.
+    """
+    return {
+        "caller_name": "name",
+        "street_address": "street",
+        "zip_or_area": "zip",
+        "problem_summary": "problem",
+        "callback_phone": "phone",
+    }.get(slot_name, slot_name)
 
 
 def _emergency_speak(plan: TransferPlan) -> str:

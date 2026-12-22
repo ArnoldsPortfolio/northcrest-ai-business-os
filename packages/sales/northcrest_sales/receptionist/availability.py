@@ -46,6 +46,15 @@ _SUFFIX = {
     "ct": "ct",
     "boulevard": "blvd",
     "blvd": "blvd",
+    "way": "way",
+    "place": "pl",
+    "pl": "pl",
+    "circle": "cir",
+    "cir": "cir",
+    "terrace": "ter",
+    "ter": "ter",
+    "parkway": "pkwy",
+    "pkwy": "pkwy",
 }
 
 

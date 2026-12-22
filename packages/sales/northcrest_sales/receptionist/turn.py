@@ -15,9 +15,9 @@ from northcrest_sales.receptionist.repeat import collapse_repeat
 from northcrest_sales.receptionist.reported import accept_reported_facts, facts_from_reply
 from northcrest_sales.receptionist.session import CallSession
 from northcrest_sales.receptionist.stream import SentenceStream
-from northcrest_sales.receptionist.structured import STRUCTURED_INSTRUCTION, SpokenFieldStream, StructuredReply, reply_schema
+from northcrest_sales.receptionist.structured import SAFE_REPLY, STRUCTURED_INSTRUCTION, SpokenFieldStream, StructuredReply, reply_schema
 from northcrest_sales.receptionist.transfer import CALLBACK_LINE, EMERGENCY_FOLLOW_UP_LINE, FOLLOW_UP_LINE, HOLD_LINE
-from northcrest_sales.receptionist.verifier import DecisionKind, VerifierDecision
+from northcrest_sales.receptionist.verifier import RECOVERABLE_REASONS, DecisionKind, VerifierDecision
 
 MAX_MODEL_CALLS = 2
 _LOG = logging.getLogger("northcrest.receptionist.label")
@@ -73,6 +73,7 @@ class ReceptionistTurn:
         apply_speech(session.slots, caller_text)
         # hear() sets in_area from this session's tenant ZIP check and wants_booking
         # from the caller utterance. Unknown stays unknown. The model does not set these.
+        readback_was_open = bool(session.readback_fingerprint)
         decision = session.hear(caller_text)
         if decision.emergency:
             return SpokenTurn(
@@ -99,7 +100,7 @@ class ReceptionistTurn:
         session.start_person_match(caller_text)
         first = self._stream(request, started, session)
         session.finish_person_match()
-        return self._finish_model_turn(session, caller_text, history or [], first, started)
+        return self._finish_model_turn(session, caller_text, history or [], first, started, readback_was_open)
 
     def _finish_model_turn(
         self,
@@ -108,6 +109,7 @@ class ReceptionistTurn:
         history: list[LlmMessage],
         first: SpokenTurn,
         started: float,
+        readback_was_open: bool,
     ) -> SpokenTurn:
         """Apply the label and facts, then finish a tool call or a spoken reply.
 
@@ -121,17 +123,52 @@ class ReceptionistTurn:
         Returns:
             The spoken turn after the label, facts, tool, or reply checks.
         """
+        spoken, asked = self._reply_after_facts(session, caller_text, history, first, started)
+        if spoken.code_only == "transfer":
+            return spoken
+        if asked:
+            spoken.text = asked
+        spoken = _code_confirmation(session, spoken)
+        session.mark_readback(spoken.text)
+        return _reask_unclear_yes(session, caller_text, spoken, readback_was_open)
+
+    def _reply_after_facts(
+        self,
+        session: CallSession,
+        caller_text: str,
+        history: list[LlmMessage],
+        first: SpokenTurn,
+        started: float,
+    ) -> tuple[SpokenTurn, str]:
+        """Apply the label and facts from the reply that carries the JSON.
+
+        Args:
+            session: The current call.
+            caller_text: The latest caller utterance.
+            history: Earlier messages.
+            first: The first model result.
+            started: Turn start time.
+
+        Returns:
+            The spoken turn and any ask line from an ambiguous time.
+        """
         labelled = self._after_label(session, caller_text, first)
         if labelled is not None:
-            return labelled
-        asked = self._apply_model_facts(session, caller_text, first)
-        if first.tool_name:
-            spoken = self._after_tool(session, caller_text, history, first, started)
-        else:
-            spoken = self._after_reply(session, caller_text, first)
-        if asked and spoken.code_only != "transfer":
-            spoken.text = asked
-        return _code_confirmation(session, spoken)
+            return labelled, ""
+        if not first.tool_name:
+            asked = self._apply_model_facts(session, caller_text, first)
+            labelled = self._after_label(session, caller_text, first)
+            if labelled is not None:
+                return labelled, ""
+            return self._after_reply(session, caller_text, first), asked
+        spoken = self._after_tool(session, caller_text, history, first, started)
+        asked = ""
+        if spoken.structured and not session.facts_applied_this_turn:
+            asked = self._apply_model_facts(session, caller_text, spoken)
+        labelled = self._after_label(session, caller_text, spoken)
+        if labelled is not None:
+            return labelled, ""
+        return spoken, asked
 
     def _after_tool(
         self,
@@ -180,7 +217,7 @@ class ReceptionistTurn:
         spec = session.machine.spec()
         messages = tuple(history) + (LlmMessage(role="user", content=caller_text),)
         return LlmTurnRequest(
-            instructions=f"{spec.instructions} {STRUCTURED_INSTRUCTION}",
+            instructions=f"{STRUCTURED_INSTRUCTION} {spec.instructions}",
             messages=messages,
             tools=session.llm_tools(),
             tool_results=tool_results,
@@ -221,9 +258,9 @@ class ReceptionistTurn:
         handed = tuple(sentences.handed)
         collapsed = " ".join(handed).strip()
         if not parsed.valid and not tool_name:
-            collapsed = ""
-            spoken_text = ""
-            handed = ()
+            collapsed = SAFE_REPLY
+            spoken_text = SAFE_REPLY
+            handed = (SAFE_REPLY,)
         label = self._record_label(session, structured, parsed)
         return SpokenTurn(
             text=collapsed or spoken_text,
@@ -270,7 +307,12 @@ class ReceptionistTurn:
             An ask line when the reported time matches more than one offered slot.
             Empty when no ask is needed. Missing facts leave the pattern first pass in place.
         """
-        accepted = accept_reported_facts(facts_from_reply(spoken.structured), caller_text, session.last_availability)
+        accepted = accept_reported_facts(
+            facts_from_reply(spoken.structured),
+            caller_text,
+            session.last_availability,
+            tuple(session.caller_turns),
+        )
         return session.apply_accepted_facts(accepted, caller_text)
 
     def _after_label(self, session: CallSession, caller_text: str, spoken: SpokenTurn) -> SpokenTurn | None:
@@ -340,6 +382,28 @@ class ReceptionistTurn:
         spoken.blocked_claim = checked.blocked_claim
         spoken.text = checked.speak or spoken.text
         return spoken
+
+
+def _reask_unclear_yes(session: CallSession, caller_text: str, spoken: SpokenTurn, readback_was_open: bool) -> SpokenTurn:
+    """Replace an unclear confirmation with one plain re-ask.
+
+    Args:
+        session: The current call.
+        caller_text: The latest caller utterance.
+        spoken: The turn that may have answered the read-back.
+        readback_was_open: True when the read-back was already open before this turn.
+
+    Returns:
+        The same turn, or the re-ask. An unclear yes never books.
+    """
+    if not readback_was_open or spoken.code_only in {"transfer", "emergency"} or session._confirmation_matches():
+        return spoken
+    reask = session.unclear_confirmation(caller_text)
+    if not reask:
+        return spoken
+    spoken.text = reask
+    spoken.handed_sentences = (reask,)
+    return spoken
 
 
 def _code_confirmation(session: CallSession, spoken: SpokenTurn) -> SpokenTurn:
@@ -416,7 +480,8 @@ def _execute(session: CallSession, first: SpokenTurn, call: LlmToolCall, decisio
     """
     result = {"id": call.id, "name": first.tool_name, "ok": decision.allowed, "reason": decision.reason_code}
     if not decision.allowed:
-        session.transfer.note_tool_failure()
+        if decision.reason_code not in RECOVERABLE_REASONS and decision.kind is not DecisionKind.BLOCK:
+            session.transfer.note_tool_failure()
         result.update({"status": "unknown", "found": False})
         return result
     arguments = dict(first.tool_arguments)

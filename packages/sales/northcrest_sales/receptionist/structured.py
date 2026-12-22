@@ -59,11 +59,11 @@ STRUCTURED_INSTRUCTION = (
     "Describing a problem while asking for a visit is none. "
     "spoken is the only text the caller may hear. "
     "visit is wants_visit, refuses, callback_only, quote_only, cancels, or none. "
-    "A plain problem description is none, not quote_only. "
-    "For each fact the caller just said, copy the caller's exact words into the matching quote field. "
-    "Leave a fact and its quote empty when the caller did not say it. "
-    "trade is hvac, plumbing, electrical, roofing, pest, or empty."
+    "Report a fact only when it is new or changed on this call, and copy the caller's exact words into its quote. "
+    "Leave every other fact field null. trade is hvac, plumbing, electrical, roofing, pest, or null."
 )
+
+SAFE_REPLY = "Sorry, I missed that. Could you say that again?"
 
 OPERATOR_MESSAGES = {
     "structured_missing": "The model reply was not the structured object, so nothing was spoken.",
@@ -83,13 +83,13 @@ def reply_schema() -> dict:
     """
     properties: dict[str, dict] = {
         "person_reason": {"type": "string", "enum": list(PERSON_REASONS)},
-        "person_summary": {"type": "string"},
+        "person_summary": {"type": ["string", "null"]},
         "spoken": {"type": "string"},
-        "visit": {"type": "string", "enum": list(VISIT_INTENTS)},
-        "trade": {"type": "string", "enum": list(TRADES)},
+        "visit": {"type": ["string", "null"], "enum": [*VISIT_INTENTS, None]},
+        "trade": {"type": ["string", "null"], "enum": [*TRADES, None]},
     }
     for name in REPLY_FIELDS:
-        properties.setdefault(name, {"type": "string"})
+        properties.setdefault(name, {"type": ["string", "null"]})
     return {
         "type": "object",
         "properties": {name: properties[name] for name in REPLY_FIELDS},
@@ -180,20 +180,19 @@ def parse_reply(raw: str) -> StructuredReply:
     if not text:
         _LOG.info("receptionist structured structured_missing %s", OPERATOR_MESSAGES["structured_missing"])
         return StructuredReply(False, message=OPERATOR_MESSAGES["structured_missing"])
-    try:
-        payload = json.loads(text)
-    except json.JSONDecodeError:
+    payload = _first_object(text)
+    if payload is None:
         _LOG.info("receptionist structured structured_invalid %s", OPERATOR_MESSAGES["structured_invalid"])
         return StructuredReply(False, message=OPERATOR_MESSAGES["structured_invalid"])
-    if not isinstance(payload, dict) or any(name not in payload for name in REPLY_FIELDS):
+    if any(name not in payload for name in REPLY_FIELDS):
         _LOG.info("receptionist structured structured_invalid %s", OPERATOR_MESSAGES["structured_invalid"])
         return StructuredReply(False, message=OPERATOR_MESSAGES["structured_invalid"])
     reason = str(payload.get("person_reason") or "")
-    visit = str(payload.get("visit") or "")
+    visit = str(payload.get("visit") or "none")
     if visit not in VISIT_INTENTS:
         _LOG.info("receptionist structured structured_invalid %s", OPERATOR_MESSAGES["structured_invalid"])
         return StructuredReply(False, message=OPERATOR_MESSAGES["structured_invalid"])
-    fields = {name: str(payload.get(name) or "") for name in REPLY_FIELDS}
+    fields = {name: "" if payload.get(name) is None else str(payload.get(name) or "") for name in REPLY_FIELDS}
     label_valid = reason in PERSON_REASONS
     if not label_valid:
         _LOG.info("receptionist structured structured_label_invalid The person label was missing or invalid and was ignored.")
@@ -242,6 +241,77 @@ class SpokenFieldStream:
             The parsed reply. Call this even when speech was interrupted.
         """
         return parse_reply(self._raw)
+
+
+def _first_object(text: str) -> dict | None:
+    """Return the first complete JSON object in the model text.
+
+    Args:
+        text: The full model content, which may repeat the object.
+
+    Returns:
+        The first object, or None when none parses.
+    """
+    start = text.find("{")
+    if start < 0:
+        return None
+    end = _object_end(text, start)
+    if end < 0:
+        return None
+    try:
+        payload = json.loads(text[start : end + 1])
+    except json.JSONDecodeError:
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
+def _object_end(text: str, start: int) -> int:
+    """Find the closing brace of the object that starts at start.
+
+    Args:
+        text: Model content.
+        start: Index of the opening brace.
+
+    Returns:
+        The closing index, or -1 when the object is incomplete.
+    """
+    depth = 0
+    in_string = False
+    escape = False
+    for index in range(start, len(text)):
+        char = text[index]
+        in_string, escape, closed = _scan_char(char, in_string, escape)
+        if closed:
+            continue
+        if char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth == 0:
+                return index
+    return -1
+
+
+def _scan_char(char: str, in_string: bool, escape: bool) -> tuple[bool, bool, bool]:
+    """Track whether the scan is inside a JSON string.
+
+    Args:
+        char: The current character.
+        in_string: Whether the scan is inside a string.
+        escape: Whether the previous character was a backslash.
+
+    Returns:
+        Updated string flag, escape flag, and whether this character was consumed by the string.
+    """
+    if not in_string:
+        return char == '"', False, char == '"'
+    if escape:
+        return True, False, True
+    if char == "\\":
+        return True, True, True
+    if char == '"':
+        return False, False, True
+    return True, False, True
 
 
 def _spoken_prefix(raw: str) -> str:

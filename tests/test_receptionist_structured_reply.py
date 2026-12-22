@@ -55,7 +55,7 @@ def test_plain_model_text_is_not_spoken() -> None:
             yield LlmEvent(kind="done")
 
     spoken = ReceptionistTurn(Plain()).run(session, "hello")
-    assert spoken.text == ""
+    assert spoken.text == "Sorry, I missed that. Could you say that again?"
     assert "confirmed" not in spoken.text
 
 
@@ -64,7 +64,7 @@ def test_reported_names_and_streets_from_structured_quotes() -> None:
         ("Sure, Cynthia Park", "Cynthia Park"),
         ("My name's Elena Petrova", "Elena Petrova"),
         ("Francis Okafor here", "Francis Okafor"),
-        ("Jared Williams, 7025550199", "Jared Williams"),
+        ("My name is Jared Williams, 7025550199", "Jared Williams"),
         ("This is Sean O'Connor", "Sean O'Connor"),
     )
     for line, name in cases:

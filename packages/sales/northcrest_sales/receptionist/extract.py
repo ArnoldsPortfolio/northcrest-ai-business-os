@@ -59,7 +59,7 @@ def slots_from_speech(text: str) -> dict[str, str]:
     zip_code = _ZIP.search(text)
     if zip_code:
         found["zip_or_area"] = zip_code.group(0)
-    name = _caller_name(text) or _bare_name(text)
+    name = _introduced_name(text)
     if name:
         found["caller_name"] = name
     address = _ADDRESS.search(text)
@@ -156,23 +156,23 @@ def _apply_correction(slots, found: dict[str, str]) -> None:
         slots.apply({name: value})
 
 
-def _bare_name(text: str) -> str:
-    """Read a spoken name that is not introduced by a prefix.
+def _introduced_name(text: str) -> str:
+    """Read a name only when the caller is introducing themselves.
 
     Args:
         text: The latest caller utterance.
 
     Returns:
-        A two-part name, including an apostrophe or a trailing here. Empty otherwise.
+        The introduced name, or an empty string. A bare pair of words is not a name.
     """
-    match = re.search(r"\b([A-Z][A-Za-z'-]+)\s+([A-Z][A-Za-z'-]+)(?:\s+here)?\b", text or "")
+    named = _caller_name(text)
+    if named:
+        return named
+    match = re.search(r"\b([A-Z][A-Za-z'-]+)\s+([A-Z][A-Za-z'-]+)\s+here\b", text or "")
     if match is None:
         return ""
     parts = [match.group(1), match.group(2)]
-    blocked = _NOT_NAMES | {"street", "avenue", "road", "drive", "lane", "court", "boulevard", "pine", "lake", "mead"}
-    if any(part.casefold() in blocked for part in parts):
-        return ""
-    if re.search(r"\b(street|st|avenue|ave|road|rd|boulevard|blvd|drive|lane)\b", text or "", re.I):
+    if any(part.casefold() in _NOT_NAMES for part in parts):
         return ""
     return " ".join(parts)
 
