@@ -3,7 +3,14 @@ import { api } from "@/lib/api";
 import type { SessionPort } from "../ports";
 import { ALL_FEATURES_ON, type FeatureFlags, type SessionInfo } from "../types";
 
-type MeDto = { full_name: string; role: string; tenant_id: string; plan_tier?: string; features?: Partial<FeatureFlags> };
+type MeDto = {
+  full_name: string;
+  role: string;
+  tenant_id: string;
+  plan_tier?: string;
+  features?: Partial<FeatureFlags>;
+  avatar_url?: string | null;
+};
 type SettingsDto = { name?: string };
 
 export class ApiSessionAdapter implements SessionPort {
@@ -13,6 +20,7 @@ export class ApiSessionAdapter implements SessionPort {
     return {
       userName: me.full_name,
       role: me.role,
+      avatarUrl: me.avatar_url || null,
       tenants: [{ id: me.tenant_id, name: settings.name || "Your company" }],
       activeTenantId: me.tenant_id,
       planTier: me.plan_tier || "pilot",

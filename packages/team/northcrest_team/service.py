@@ -3,6 +3,7 @@
 from northcrest_db.passwords import hash_password
 
 from northcrest_team.addresses import EmailAddress, PasswordChoice
+from northcrest_team.avatars import member_avatar_url
 from northcrest_team.errors import TeamConflict, TeamNotFound, TeamRejected
 from northcrest_team.permissions import Action, StaffPolicy
 from northcrest_team.ports import InviteClaim, InviteLetter, InviteMail, TeamRecords
@@ -140,6 +141,7 @@ class TeamDesk:
             "role": role,
             "role_label": self._roles.label(role),
             "last_owner": role == "owner" and owners <= 1,
+            "avatar_url": member_avatar_url(str(row["id"]), row.get("avatar_updated_at")),
         }
 
     def _invite(self, row: dict) -> dict:

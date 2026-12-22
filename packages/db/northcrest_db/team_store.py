@@ -67,10 +67,11 @@ class TeamStore:
     def members(self) -> list[dict]:
         rows = self._conn.execute(
             """
-            SELECT id, email, full_name, role
-            FROM users
-            WHERE deleted_at IS NULL
-            ORDER BY full_name
+            SELECT u.id, u.email, u.full_name, u.role, a.updated_at AS avatar_updated_at
+            FROM users u
+            LEFT JOIN user_avatars a ON a.user_id = u.id AND a.deleted_at IS NULL
+            WHERE u.deleted_at IS NULL
+            ORDER BY u.full_name
             """
         ).fetchall()
         return [dict(row) for row in rows]
@@ -78,9 +79,10 @@ class TeamStore:
     def member(self, user_id: str) -> dict | None:
         row = self._conn.execute(
             """
-            SELECT id, email, full_name, role
-            FROM users
-            WHERE id = %(id)s AND deleted_at IS NULL
+            SELECT u.id, u.email, u.full_name, u.role, a.updated_at AS avatar_updated_at
+            FROM users u
+            LEFT JOIN user_avatars a ON a.user_id = u.id AND a.deleted_at IS NULL
+            WHERE u.id = %(id)s AND u.deleted_at IS NULL
             """,
             {"id": user_id},
         ).fetchone()

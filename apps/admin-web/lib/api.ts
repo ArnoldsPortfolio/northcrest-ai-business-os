@@ -18,3 +18,16 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   }
   return response.json() as Promise<T>;
 }
+
+/** Multipart upload. The browser sets the boundary, so this does not force a JSON content type. */
+export async function apiForm<T>(path: string, body: FormData): Promise<T> {
+  if (DEMO && path.split("?")[0] === "/v1/account/avatar") {
+    return { avatar_url: "/v1/account/avatar?v=1" } as T;
+  }
+  const response = await fetch(`/api/backend/${path}`, { method: "PUT", body, cache: "no-store" });
+  if (!response.ok) {
+    const detail = await response.text();
+    throw new Error(detail || response.statusText);
+  }
+  return response.json() as Promise<T>;
+}

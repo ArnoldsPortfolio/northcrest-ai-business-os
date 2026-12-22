@@ -169,6 +169,7 @@ C4Component
         Component(workflows, "Workflow engine", "Python package", "F-node contract, tenant DAG, F1 graph, F2 to F23 module entitlements")
         Component(onboarding, "Client first-run", "Python package", "Owner setup for one company. Creates the first draft through the workflow engine")
         Component(team, "Team access", "Python package", "Invites, fixed Owner Admin and Technician roles, StaffPolicy deny by default. Invitation mail is an outbox row")
+        Component(avatar, "Profile avatar", "Python module", "One person's JPEG, PNG, or WebP photo stored in Postgres")
         Component(speech, "Reply speech", "Module", "Voice catalog, character cap, per-tenant rate limit")
         Component(eleven, "ElevenLabsSynthesizer", "Adapter", "Streaming text-to-speech. The key stays on the API")
     }
@@ -194,6 +195,8 @@ C4Component
     Rel(dispatchcal, repos, "Appointments, jobs, meetings, goals, tenant config")
     Rel(assistant, ports, "ModelPort and FleetReadPort")
     Rel(routes, team, "Invite, accept, change role, remove")
+    Rel(routes, avatar, "Upload, replace, remove, and serve a personal photo")
+    Rel(avatar, repos, "user_avatars under row-level security")
     Rel(team, repos, "Members and invites under RLS")
     Rel(team, outbox, "Queue the invitation. No mail provider")
     Rel(workflows, team, "Read and edit checks")
@@ -760,7 +763,7 @@ The screens never call `fetch` directly except through a port adapter. Metrics, 
 |---|---|---|---|
 | `MetricsPort` | KPIs with sparklines, task volume (24h, 7d, 30d), per-agent metrics and detail | `GET /v1/dashboard` | seeded series |
 | `FleetFeedPort` | Fleet updates by sector and engineer updates | `GET /v1/dashboard` (`agent_activity` rows) | seeded rows |
-| `SessionPort` | The user and the tenants of this session | `GET /v1/me`, `GET /v1/settings` | two fictional tenants |
+| `SessionPort` | The user, their personal photo URL, and the tenants of this session | `GET /v1/me`, `GET /v1/settings` | two fictional tenants |
 | `AssistantPort` | Status, per-agent threads, one chat turn, rename, delete, open next steps, the agent catalog | `/v1/assistant/...` | seeded Summit Peak threads |
 | `VoicePort` | Whether speech is available, and one audio clip for an assistant reply | `GET` and `POST /v1/assistant/voice` | unavailable, so the browser speaks |
 | `ListenPreferencePort` | Whether this user wants the assistant to listen when the desk opens | `GET` and `PUT /v1/assistant/listen` | off until this session turns it on |
@@ -1181,6 +1184,10 @@ When email is set up (`EMAIL_SMTP_HOST`, `EMAIL_FROM`) and `APPLICATION_ALERT_EM
 ### Change my password
 
 Settings has a "Change my password" card for every signed-in role. `PUT /v1/account/password` needs the current password, rejects wrong, short (under 10), spaced or unchanged passwords, stores only the new hash and writes a `change_password` line to the action ledger with no password in it. Other signed-in sessions are not signed out, because sessions are signed tokens without a server list. That is a known limit. This is also how a new owner replaces the temporary password they were emailed.
+
+### Personal profile photo
+
+Settings has a Profile photo card for every signed-in person. It is that person's picture, not a company logo. `PUT /v1/account/avatar` accepts one JPEG, PNG, or WebP up to 5 MB, and the declared type has to match the file bytes. `DELETE /v1/account/avatar` removes it. The bytes live in `user_avatars.image` (migration `0065_user_avatars`) under row-level security, so a Railway restart does not drop the photo. `GET /v1/me` includes `avatar_url` when a photo is saved. The same company sees that URL on the team list, department people, and thread messages, and can open `GET /v1/team/members/{id}/avatar`. Another company gets 404. Upload and delete use only the session user, so a request cannot name someone else. The desk shows the photo in the account menu and beside teammates, and shows initials when there is no photo. Each save or removal writes `replace_profile_avatar` or `remove_profile_avatar` on the action ledger without the image bytes.
 
 ### Agent call: second messages and voice reasons
 

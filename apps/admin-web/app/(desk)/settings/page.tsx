@@ -1,6 +1,7 @@
 "use client";
 
 import { ChangePassword } from "@/features/account/ChangePassword";
+import { ProfileAvatarCard } from "@/features/account/ProfileAvatar";
 import { DepartmentSettings } from "@/features/agents-desk/DepartmentSettings";
 import { canManageDispatch } from "@/features/dispatch/access";
 import { CalendarTabsSetting } from "@/features/dispatch/components/CalendarTabsSetting";
@@ -14,7 +15,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 export default function SettingsPage() {
-  const { session } = useSession();
+  const { session, refresh } = useSession();
   const [config, setConfig] = useState<Record<string, unknown> | null>(null);
   const manage = canManageDispatch(session.role);
   const load = useCallback(() => {
@@ -121,6 +122,7 @@ export default function SettingsPage() {
           </span>
         </a>
       ) : null}
+      <ProfileAvatarCard name={session.userName} avatarUrl={session.avatarUrl} onChanged={refresh} />
       <ChangePassword />
       <AutomationScheduleForm />
       <PhoneNotifications />

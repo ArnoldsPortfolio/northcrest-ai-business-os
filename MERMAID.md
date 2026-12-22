@@ -529,6 +529,7 @@ flowchart TD
 | `alembic/versions/0062_tenant_sms_onboarding.py` | tenant_sms_onboarding, app_sms_slug_taken |
 | `alembic/versions/0063_saas_subscription.py` | subscription_status and Stripe event ledger |
 | `alembic/versions/0064_voice_minute_caps.py` | voice channel on pilot_outbound_usage, monthly_voice_minute_limit on tenant_quotas |
+| `alembic/versions/0065_user_avatars.py` | user_avatars personal profile photos, tenant row-level security |
 | `apps/api/northcrest_api/observability_routes.py` | Platform admin GET /v1/admin/observability |
 | `apps/admin-web/features/observability/ObservabilityScreen.tsx` | Platform admin /observability desk page |
 | `apps/worker/northcrest_worker/webhook_checks.py` | Records whether webhook env vars are set |
@@ -778,6 +779,28 @@ flowchart TD
 ```
 
 Confirmed by `tests/test_receptionist_booking.py` and `tests/test_voice.py`. An unknown dialed number hangs up. Another company's connection cannot read the booked visit.
+
+## Runtime: personal profile photo
+
+```mermaid
+flowchart TD
+  card["apps/admin-web/features/account/ProfileAvatar.tsx"] --> put["PUT /v1/account/avatar"]
+  card --> del["DELETE /v1/account/avatar"]
+  header["apps/admin-web/features/shell/TopBar.tsx and HomeHeader.tsx"] --> me["GET /v1/me avatar_url"]
+  team["apps/admin-web/features/team/components/TeamScreen.tsx"] --> members["GET /v1/team members.avatar_url"]
+  put --> routes["apps/api/northcrest_api/avatar_routes.py"]
+  del --> routes
+  me --> routes2["apps/api/northcrest_api/main.py me"]
+  routes --> rules["packages/team/northcrest_team/avatars.py ProfileAvatars"]
+  routes --> store["packages/db/northcrest_db/avatar_store.py AvatarStore"]
+  routes2 --> store
+  store --> table[("user_avatars bytea RLS")]
+  routes --> ledger["action_log replace_profile_avatar or remove_profile_avatar"]
+  img["GET /v1/account/avatar or GET /v1/team/members/id/avatar"] --> routes
+  img --> table
+```
+
+Confirmed by `tests/test_profile_avatar.py` and `apps/admin-web/components/user-avatar/avatar.test.tsx`. The photo is the signed-in person's, not a company logo. Another company's session receives 404 for the image.
 
 ## Maintenance
 

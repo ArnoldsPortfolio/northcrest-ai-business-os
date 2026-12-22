@@ -36,6 +36,7 @@ from northcrest_api.assistant_wiring import build_governance
 from northcrest_api.auth import clear_session_cookie, issue_token, load_settings, read_session, set_session_cookie
 from northcrest_api.auth_routes import router as auth_router
 from northcrest_api.automation_routes import router as automation_router
+from northcrest_api.avatar_routes import router as avatar_router
 from northcrest_api.bank_feed_routes import router as bank_feed_router
 from northcrest_api.billing_routes import router as billing_router
 from northcrest_api.connection_routes import router as connection_router
@@ -93,6 +94,7 @@ app = FastAPI(
     lifespan=_lifespan,
 )
 app.include_router(account_router)
+app.include_router(avatar_router)
 app.include_router(auth_router)
 app.include_router(assistant_router)
 app.include_router(billing_router)
@@ -238,16 +240,20 @@ def logout(request: Request, response: Response) -> dict:
 @app.get("/v1/me")
 def me(request: Request) -> dict:
     user = current_user(request)
+    from northcrest_db.avatar_store import AvatarStore
     from northcrest_db.entitlement_store import TenantEntitlementStore
+    from northcrest_team.avatars import own_avatar_url
 
     with tenant_connection(settings().database_url, user.tenant_id) as conn:
         resolved = TenantEntitlementStore(conn).current()
+        photo = AvatarStore(conn).stamp(user.user_id)
     return {
         "full_name": user.full_name,
         "role": user.role,
         "tenant_id": user.tenant_id,
         "plan_tier": resolved.plan_tier,
         "features": resolved.features(),
+        "avatar_url": own_avatar_url(photo),
     }
 
 

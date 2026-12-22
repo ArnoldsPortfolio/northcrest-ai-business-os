@@ -13,6 +13,7 @@ export class MockSessionAdapter implements SessionPort {
     return {
       userName: "Jordan Hale",
       role: "owner",
+      avatarUrl: null,
       tenants: TENANTS,
       activeTenantId: mockSessionState.activeTenantId,
       planTier: "tier_3",

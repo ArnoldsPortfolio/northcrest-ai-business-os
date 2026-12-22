@@ -9,6 +9,7 @@ type SessionValue = {
   session: SessionInfo;
   switchTenant: (tenantId: string) => Promise<void>;
   signOut: () => Promise<void>;
+  refresh: () => Promise<void>;
 };
 
 const SessionContext = createContext<SessionValue | null>(null);
@@ -47,7 +48,15 @@ export function SessionProvider({ children, fallback }: { children: React.ReactN
     router.replace(mock ? "/" : "/login");
   }, [port, router, mock]);
 
-  const value = useMemo(() => (session ? { session, switchTenant, signOut } : null), [session, switchTenant, signOut]);
+  const refresh = useCallback(async () => {
+    try {
+      setSession(await port.getSession());
+    } catch {
+      // Keep the session already on screen when a reload fails.
+    }
+  }, [port]);
+
+  const value = useMemo(() => (session ? { session, switchTenant, signOut, refresh } : null), [session, switchTenant, signOut, refresh]);
   if (!value) return <>{fallback}</>;
   return (
     <SessionContext.Provider value={value}>

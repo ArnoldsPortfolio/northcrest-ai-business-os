@@ -1,5 +1,6 @@
 "use client";
 
+import { UserAvatar } from "@/components/user-avatar/UserAvatar";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { LogOut, Search } from "lucide-react";
 import { NotificationsMenu } from "./NotificationsMenu";
@@ -9,11 +10,6 @@ import { useSession } from "./session-context";
 
 export function TopBar({ onOpenPalette }: { onOpenPalette: () => void }) {
   const { session, signOut } = useSession();
-  const initials = session.userName
-    .split(" ")
-    .map((part) => part[0])
-    .slice(0, 2)
-    .join("");
 
   return (
     <header className="glass sticky top-0 z-30 flex min-w-0 flex-wrap items-center gap-2 border-x-0 border-t-0 px-3 py-2 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.45)] sm:px-4 md:flex-nowrap md:px-6 md:py-2.5">
@@ -34,9 +30,9 @@ export function TopBar({ onOpenPalette }: { onOpenPalette: () => void }) {
         <Menu.Root>
           <Menu.Trigger
             aria-label={`Account menu for ${session.userName}`}
-            className="grid h-11 w-11 place-items-center rounded-2xl bg-accent text-xs font-bold text-white shadow-[inset_0_1px_0_rgb(var(--bg)/0.35),0_4px_10px_rgb(0_0_0/0.4)] xl:h-9 xl:w-9"
+            className="grid h-11 w-11 place-items-center overflow-hidden rounded-2xl bg-accent text-xs font-bold text-white shadow-[inset_0_1px_0_rgb(var(--bg)/0.35),0_4px_10px_rgb(0_0_0/0.4)] xl:h-9 xl:w-9"
           >
-            {initials}
+            <UserAvatar name={session.userName} avatarUrl={session.avatarUrl} />
           </Menu.Trigger>
           <Menu.Portal>
             <Menu.Content align="end" sideOffset={8} className="glass z-50 min-w-[200px] rounded-2xl glass-card p-1.5 shadow-2xl">
