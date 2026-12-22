@@ -13,17 +13,22 @@ from northcrest_ports.protocols import (
     SmsPort,
     TenancyPort,
 )
+from northcrest_ports.voice_cascade import CallControlPort, LlmPort, SttPort, TtsPort
 
 __all__ = [
     "CalendarPort",
+    "CallControlPort",
     "CatalogPort",
     "ComplianceRegistrationPort",
     "ConsentPort",
     "CrmPort",
+    "LlmPort",
     "MetricsPort",
     "NotifyPort",
     "NumberProvisioningPort",
     "RuntimePort",
     "SmsPort",
+    "SttPort",
     "TenancyPort",
+    "TtsPort",
 ]

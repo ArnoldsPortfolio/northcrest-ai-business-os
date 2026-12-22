@@ -171,6 +171,7 @@ C4Component
         Component(team, "Team access", "Python package", "Invites, fixed Owner Admin and Technician roles, StaffPolicy deny by default. Invitation mail is an outbox row")
         Component(avatar, "Profile avatar", "Python module", "One person's JPEG, PNG, or WebP photo stored in Postgres")
         Component(speech, "Reply speech", "Module", "Voice catalog, character cap, per-tenant rate limit")
+        Component(receptcore, "Receptionist conversation core", "Python package", "Call states, slots, and code guards. Not wired to live SignalWire calls yet")
         Component(eleven, "ElevenLabsSynthesizer", "Adapter", "Streaming text-to-speech. The key stays on the API")
     }
 
@@ -216,6 +217,7 @@ C4Component
     Rel(speech, eleven, "When ELEVENLABS_API_KEY is set")
     Rel(eleven, elevenlabs, "POST text-to-speech stream")
     Rel(routes, eleven, "Phone receptionist line, then a signed Play URL")
+    Rel(receptcore, ports, "SttPort, LlmPort, TtsPort, CallControlPort")
     Rel(flows, outbox, "Enqueue in the same transaction")
     Rel(outbox, db, "Insert outbox row")
     Rel(worker, db, "claim_pending_outbox, then deliver under RLS")
@@ -367,6 +369,8 @@ Online card payments (migration 0037): sending an invoice with Online payment on
 
 Phone receptionist (migration 0038): SignalWire Voice calls the API directly with TwiML; the Node voice gateway is not on the call path. `POST /v1/webhooks/signalwire/voice` (answer), `/voice/turn` (each thing the caller said, from SignalWire's speech recognition), `/voice/dial` (after a transfer attempt) and `/voice/status` (call ended) all check `X-SignalWire-Signature` and find the company from the dialed number (the same number as texting, through `app_resolve_sms_number`). `VoiceService` (`packages/sales/northcrest_sales/voice.py`) is a fixed script, not a model: it says it is automated, asks what the caller needs and their name, and saves a lead for the calling number (`IntakeService.ingest`, source Phone call, id `call:<CallSid>` so a repeat saves nothing). During open hours, saying person or representative dials the owner's transfer number; a gas, smoke or flood word dials it at any hour and marks the lead URGENT. After hours it only takes a message. Two silent turns end the call politely. Caller audio is never recorded. Spoken lines use ElevenLabs when `ELEVENLABS_API_KEY`, `PUBLIC_BASE_URL`, and `SIGNALWIRE_SIGNING_KEY` are all set. The voice is `ELEVENLABS_VOICE_ID` (default Hailey `VrUPKj92idNr4XrmO032`) through the same `ElevenLabsSynthesizer` the desk uses. `VoiceService` does not call the Personal Assistant, its budget, or its browser fallback. The line is synthesized before TwiML is returned, kept in a process-local cache keyed by voice id and a hash of the text, and referenced with `<Play>` at `GET /v1/webhooks/signalwire/voice/audio/{token}`. The token is HMAC-SHA256 over the voice, the text, and a ten-minute expiry, using `SIGNALWIRE_SIGNING_KEY`, so the route is not an open text-to-speech proxy. A missing setting, a timeout, or an ElevenLabs error falls back to `<Say voice="Polly.Joanna">` and the call continues. `voice_settings` (one row per company: on or off, transfer number, open days and hours, greeting, closed message, emergency words) and `call_logs` (one row per call) are tenant-isolated. Owners change settings; owners and dispatchers read the calls at Settings, Phone receptionist. New leads and urgent calls push to office phones. When the call ends, SignalWire's CallDuration is rounded up to whole minutes and stored on that company's monthly voice usage. A company already at its plan cap hears a short line and the call ends. A repeat status callback does not add those minutes again.
 
+Receptionist conversation core (not on the live call path): `packages/ports/northcrest_ports/voice_cascade.py` defines `SttPort`, `LlmPort`, `TtsPort`, and `CallControlPort`. `packages/sales/northcrest_sales/receptionist/` holds the nine call states (`GREET`, `UNDERSTAND`, `TRIAGE`, `COLLECT`, `OFFER_TIMES`, `CONFIRM`, `CLOSE`, `TRANSFER`, `EMERGENCY`), slot tracking, and code guards. Each state names its goal, required slots, allowed tools, and exits. Slots may arrive in any order, a filled slot is not asked again, and a correction changes one field. Emergency is a keyword OR a classifier hit. A tool is refused when the current state does not allow it, when arguments fail the schema, or when the model supplies a tenant id. A spoken price, arrival time, or booking is blocked unless a tool result returned that fact. The live Gather path in `voice.py` is unchanged. See [ADR 0038](../adr/0038-receptionist-conversation-core.md).
+
 More connections (migration 0039): Salesforce and Jobber use the same sealed OAuth pattern as HubSpot (`connector_routes.py`: `/v1/connections/{provider}/start|callback|disconnect|export`). Their records are turned into the same CSV a person would export (`records_csv`) so the import wizard's checks, dry run and undo apply unchanged; the wizard shows a Connect panel for HubSpot, Salesforce and Jobber. Salesforce keeps its instance address in `crm_connections.meta`. QuickBooks adds a customer, an invoice and, once an invoice is paid, a payment through `POST /v1/connections/quickbooks/sync` (25 at a time, never twice: `invoices.quickbooks_id` and `quickbooks_paid`); it never edits or deletes anything in QuickBooks, and the company id (`realmId`) rides in `meta`. The Plaid bank feed uses Plaid's hosted sign-in, so the bank login happens on Plaid's page: `POST /v1/bank-feed/link` stores the link token in a pending connection, the signed callback exchanges it for a sealed access token, and `POST /v1/bank-feed/sync` reads settled transactions with a stored cursor, flips Plaid's sign (money out is positive there), and passes them as statement lines through the same import and matching as a pasted statement, so duplicates and uncertain matches behave exactly as before. Settings, Connect your accounts shows a Books and bank panel for QuickBooks and the bank, and a checklist item for each service. Vendor redirects land on `{PUBLIC_BASE_URL}/v1/connections/{salesforce,jobber,quickbooks}/callback` and `{PUBLIC_BASE_URL}/v1/bank-feed/callback`. The desk public proxy forwards only those exact callbacks (plus HubSpot); start, export, sync, link, and disconnect stay on `/api/backend`. The company still comes from the signed 10-minute `state`, never from the query string. None of the five has been run against a live account from this repo.
 
 Permission levels and the action ledger: every save tool has a `Policy` in `northcrest_assistant/permissions.py` (level 1 read only, 2 organize inside the app, 3 external or committing, 4 the owner's own decision). `ToolLoop` asks `permissions.refusal(tool, role)` before any write runs, so an unknown tool, a level-4 tool or a non-owner role is refused on the server and the reason goes back to the model. Each attempt writes one `action_log` row (migration 0024: agent, tool, level, approval basis, state, result or error, actor). Confirm-card answers write to the same ledger through `ActionService`. `GET /v1/assistant/approvals` returns `{pending, recent}` for the owner, and the Approvals page (`/approvals`) shows pending cards with Approve and Reject beside the activity timeline. A ledger failure is logged and never stops the owner's request.
@@ -448,6 +452,7 @@ packages/
   adapters/          Mock adapters now. Vendor adapters later, same protocols.
   agents/            Supervisor, flow subgraphs, node classes. Imports ports and governance, never adapters.
   assistant/         Personal Assistant Agent. Imports ports and governance, never adapters. Not F1–F23.
+  sales/             Sales desk and the phone receptionist conversation core. The core is not on the live call path yet.
   governance/        Shared policy engine, verifier, threat screen, retraction, and lessons.
   verticals/         Home-services pack: YAML config, prompts, tool list. Other verticals are packs, not new graphs.
   observability/     Trace ids, cost counters, redaction.
@@ -462,6 +467,7 @@ docs/                This design, ADRs, agent rules.
 |---|---|---|
 | `agents` | `contracts`, `core-domain`, `ports`, `observability`, `governance` | `adapters`, `db`, FastAPI, a vendor SDK |
 | `assistant` | `core-domain`, `observability`, `governance`, its own ports | `adapters`, `db`, FastAPI, the OpenAI SDK, the ElevenLabs HTTP client |
+| `sales` receptionist core | `ports` | `adapters`, `db`, FastAPI, the OpenAI SDK, the Personal Assistant |
 | `governance` | `observability` | `agents`, `assistant`, `adapters`, `db`, FastAPI |
 | `core-domain` | `contracts` | ports' adapters, HTTP, SQL |
 | `ports` | `contracts` | adapters |
@@ -883,6 +889,7 @@ All of these are ports. v1 implements the mock column. Agents cannot tell which 
 | `ModelPort` (Personal Assistant Agent) | `MockModelAdapter` when `OPENAI_API_KEY` is empty. Replies quote fleet rows | `OpenAIModelAdapter`, Responses API, model from `ASSISTANT_MODEL` (default `gpt-6-luna`) |
 | `VoiceSynthesizer` (Personal Assistant Agent) | `UnavailableSynthesizer` when `ELEVENLABS_API_KEY` is empty. The desk uses browser speech | `ElevenLabsSynthesizer`, streaming text-to-speech, model from `ELEVENLABS_MODEL_ID` (default `eleven_multilingual_v2`), one catalog voice (default Hailey) |
 | Phone receptionist speech | SignalWire `<Say voice="Polly.Joanna">` when the key, `PUBLIC_BASE_URL`, or `SIGNALWIRE_SIGNING_KEY` is missing, or ElevenLabs errors | Same `ElevenLabsSynthesizer` and Hailey voice. `<Play>` of a ten-minute HMAC URL. Process-local cache keyed by voice id and text hash. Not the assistant budget |
+| `SttPort`, `LlmPort`, `TtsPort`, `CallControlPort` | No live adapter yet. The conversation core is unit-tested with no network | Later streaming adapters, one stage at a time. Live calls still use Gather |
 
 `CrmPort` in v1 is the product's own tables. There is no second CRM to sync. The port exists so a future field-service CRM can be added without rewriting F1.
 
@@ -1051,6 +1058,7 @@ This design copies no third-party source. When the build starts, MIT, Apache-2.0
 | [0034](../adr/0034-automation-schedule-and-send-window.md) | Per-company briefing hours, reminder offsets, and a 9:00–19:00 send window |
 | [0035](../adr/0035-team-channels-and-sms-fallback.md) | Department channels, job threads, and teammate SMS fallback |
 | [0036](../adr/0036-platform-observability.md) | Platform-admin observability dashboard, structured logs, and retention |
+| [0038](../adr/0038-receptionist-conversation-core.md) | Code-owned phone receptionist states, slots, and guards. Live Gather calls unchanged |
 
 ## 21. Agent governing documents
 

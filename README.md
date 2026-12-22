@@ -62,6 +62,7 @@ A web desk (and an iPhone shell) for the owner and office staff of a service com
 - **Automated receptionist on SignalWire Voice** (Settings → Phone receptionist): answers the company's number, says it is automated, asks what the caller needs and their name, and saves a lead for the calling number. During open hours, saying "representative" connects a live person; a gas, smoke, or flood word connects at any hour and marks the lead URGENT. After hours it only takes a message. Two silent turns end the call politely. Spoken prompts use ElevenLabs Hailey when `ELEVENLABS_API_KEY`, `PUBLIC_BASE_URL`, and `SIGNALWIRE_SIGNING_KEY` are set, and SignalWire's built-in voice when they are not. Calls are never recorded. A call log shows each call's outcome.
 - Fixed script, not a language model, so it cannot promise prices or invent answers.
 - It is not a desk chat. There is no Voice Receptionist orb. Owners configure it in Settings.
+- A conversation core (call states, slots, and code guards) lives in `packages/sales/northcrest_sales/receptionist/`. Live calls still use the Gather script. The core is covered by `tests/test_receptionist_core.py` and does not open a network socket.
 
 ### Operations
 - **Dispatch calendar**: day, week, month. Technician jobs from scheduled visits, owner and dispatcher meetings and quarterly goals, per-company tab order and default tab.

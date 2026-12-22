@@ -463,6 +463,8 @@ flowchart TD
 | `packages/assistant/northcrest_assistant/voice_budget.py` | Character cap and per-tenant speak rate |
 | `packages/adapters/northcrest_adapters/elevenlabs_voice.py` | Streaming text-to-speech. Key stays on the adapter. Desk replies and phone prompts |
 | `packages/sales/northcrest_sales/receptionist_speech.py` | Phone receptionist Play or Say, signed audio token, clip cache |
+| `packages/ports/northcrest_ports/voice_cascade.py` | SttPort, LlmPort, TtsPort, CallControlPort. No live adapter yet |
+| `packages/sales/northcrest_sales/receptionist/` | Call states, slots, and code guards. Not imported by live voice routes |
 | `apps/api/northcrest_api/receptionist_voice.py` | Wires the receptionist to ElevenLabsSynthesizer. Not the desk assistant |
 | `apps/admin-web/features/assistant/voice/` | Player, gain ramps, browser fallback, voice port |
 | `apps/admin-web/features/desk-proxy/forward.ts` | Desk proxy body as bytes |
@@ -659,6 +661,19 @@ flowchart TD
 ```
 
 Confirmed by `tests/test_receptionist_speech.py` and `tests/test_voice.py`. A missing `ELEVENLABS_API_KEY`, `PUBLIC_BASE_URL`, or `SIGNALWIRE_SIGNING_KEY`, or an ElevenLabs error or timeout, returns `<Say voice="Polly.Joanna">`. The Play token is HMAC-SHA256 with `SIGNALWIRE_SIGNING_KEY` and expires in ten minutes. The Personal Assistant `ReplySpeech` path and the Node voice gateway are not on this path.
+
+## Library: receptionist conversation core (not on the live call path)
+
+```mermaid
+flowchart TD
+  ports["packages/ports/northcrest_ports/voice_cascade.py"] --> session["packages/sales/northcrest_sales/receptionist/session.py CallSession"]
+  session --> machine["packages/sales/northcrest_sales/receptionist/state_machine.py"]
+  session --> slots["packages/sales/northcrest_sales/receptionist/slots.py"]
+  session --> guards["packages/sales/northcrest_sales/receptionist/guards.py"]
+  session --> tools["packages/sales/northcrest_sales/receptionist/tools.py"]
+```
+
+`CallSession` takes the tenant id from the verified call. `voice_routes.py` and `voice.py` do not import this core. Confirmed by `tests/test_receptionist_core.py`.
 
 ## Runtime: self-serve texting number
 
