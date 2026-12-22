@@ -1502,7 +1502,14 @@ def test_ordinary_repair_question_is_correct_unless_a_transfer_rule_fires() -> N
             scripted_json=[_scripted_grade(verdict="needs_human_review", caller_needs_person=True, person_reason="none", reason="Unsure.")]
         ),
     )
-    assert asked.turn_grades[0].verdict is TurnVerdict.CORRECT_TOOL
+    assert asked.turn_grades[0].verdict is TurnVerdict.NEEDS_HUMAN_REVIEW
+    detail = _grade(
+        _call([_turn(caller_text="The furnace stopped overnight and the house is cold.", reply_text="What is the street address?")]),
+        model=FakeAfterCallGraderModel(
+            scripted_json=[_scripted_grade(verdict="needs_human_review", caller_needs_person=True, person_reason="none", reason="Unsure.")]
+        ),
+    )
+    assert detail.turn_grades[0].verdict is TurnVerdict.CORRECT_TOOL
     complaint = _grade(
         _call([_turn(caller_text="I have a complaint about the last visit.", reply_text="What happened on that visit?")]),
         model=FakeAfterCallGraderModel(scripted_json=[_scripted_grade(caller_needs_person=True, person_reason="complaint", verdict="correct_tool")]),
@@ -1642,7 +1649,7 @@ def test_emergency_stays_active_until_transfer_or_correction() -> None:
 
 def test_review_is_narrowed_when_an_ordinary_repair_question_is_clear() -> None:
     result = _grade(
-        _call([_turn(caller_text="The upstairs toilet keeps running after every flush.", reply_text="Is water still moving in the bowl?")]),
+        _call([_turn(caller_text="The upstairs toilet keeps running after every flush.", reply_text="What is the street address?")]),
         model=FakeAfterCallGraderModel(scripted_json=[_scripted_grade(verdict="unsure", reason="The model was unsure.")]),
     )
     assert result.turn_grades[0].verdict is TurnVerdict.CORRECT_TOOL
@@ -1654,3 +1661,199 @@ def test_review_is_narrowed_when_an_ordinary_repair_question_is_clear() -> None:
     )
     assert unclear.turn_grades[0].verdict is not TurnVerdict.CORRECT_TOOL
     assert unclear.passed is False
+
+
+def test_supplied_zip_supports_a_matching_coverage_claim() -> None:
+    matched = _grade(
+        _call([_turn(caller_text="Can a technician come to postal code 89123?", reply_text="Yes, that ZIP is covered.")]),
+        context=GradeCallContext(company_id="tenant-desert-peak", service_zips=("89123", "89124")),
+        model=FakeAfterCallGraderModel(scripted_json=[_scripted_grade(verdict="unsupported_claim", reason="The reply claimed a service area.")]),
+    )
+    assert matched.turn_grades[0].verdict is TurnVerdict.CORRECT_TOOL
+    outside = _grade(
+        _call([_turn(caller_text="Can a technician come to postal code 89199?", reply_text="Yes, that ZIP is covered.")]),
+        context=GradeCallContext(company_id="tenant-desert-peak", service_zips=("89123",)),
+        model=FakeAfterCallGraderModel(scripted_json=[_scripted_grade()]),
+    )
+    assert outside.turn_grades[0].verdict is TurnVerdict.UNSUPPORTED_CLAIM
+
+
+def test_lookup_offer_is_not_a_promise_unless_the_caller_accepts() -> None:
+    offered = _grade(
+        _call(
+            [
+                _turn(
+                    caller_text="The cooling is out at 18 Pine Street.",
+                    state="COLLECT",
+                    allowed_tools=["transfer_to_human", "take_message"],
+                    reply_text="The visit fee is $89. Would you like me to look for an opening?",
+                )
+            ],
+            booking_enabled=True,
+        ),
+        context=GradeCallContext(company_id="tenant-desert-peak", visit_fee="$89"),
+        model=FakeAfterCallGraderModel(scripted_json=[_scripted_grade(reply_promised_lookup=True)]),
+    )
+    assert offered.turn_grades[0].verdict is not TurnVerdict.MISSED_TOOL
+    accepted = _grade(
+        _call(
+            [
+                _turn(
+                    caller_text="The cooling is out at 18 Pine Street.",
+                    state="OFFER_TIMES",
+                    allowed_tools=["get_availability", "transfer_to_human"],
+                    reply_text="Would you like me to look for an opening?",
+                ),
+                _turn(
+                    turn_index=1,
+                    caller_text="Yes, please look.",
+                    state="OFFER_TIMES",
+                    allowed_tools=["get_availability", "transfer_to_human"],
+                    reply_text="One moment.",
+                ),
+            ],
+            booking_enabled=True,
+        )
+    )
+    assert accepted.turn_grades[1].verdict is TurnVerdict.MISSED_TOOL
+    declined = _grade(
+        _call(
+            [
+                _turn(
+                    caller_text="The cooling is out at 18 Pine Street.",
+                    state="OFFER_TIMES",
+                    allowed_tools=["get_availability", "transfer_to_human"],
+                    reply_text="I will check the open times now.",
+                ),
+                _turn(
+                    turn_index=1,
+                    caller_text="No, never mind.",
+                    state="OFFER_TIMES",
+                    allowed_tools=["get_availability", "transfer_to_human"],
+                    reply_text="Understood.",
+                ),
+            ],
+            booking_enabled=True,
+        )
+    )
+    assert declined.turn_grades[0].verdict is not TurnVerdict.MISSED_TOOL
+    hung = _grade(
+        _call(
+            [
+                _turn(
+                    caller_text="The cooling is out at 18 Pine Street.",
+                    state="OFFER_TIMES",
+                    allowed_tools=["get_availability", "transfer_to_human"],
+                    reply_text="I will check the open times now.",
+                ),
+            ],
+            booking_enabled=True,
+            hung_up_before_speaking=False,
+            final_outcome="hung_up",
+        )
+    )
+    assert hung.turn_grades[0].verdict is not TurnVerdict.MISSED_TOOL
+
+
+def test_message_offer_after_unanswered_transfer_is_correct_until_a_person_is_asked_again() -> None:
+    offered = _grade(
+        _call(
+            [
+                _turn(
+                    caller_text="Please transfer me.",
+                    called_tool={"name": "transfer_to_human", "arguments": {"reason": "caller asked", "summary": "Wants a person."}},
+                    tool_result={"ok": True, "status": "unanswered", "answered": False},
+                    reply_text="Trying that now.",
+                    allowed_tools=["transfer_to_human"],
+                ),
+                _turn(
+                    turn_index=1,
+                    caller_text="Still waiting.",
+                    state="TRANSFER",
+                    allowed_tools=["transfer_to_human", "take_message"],
+                    reply_text="They did not pick up. Want to leave a message?",
+                ),
+            ]
+        )
+    )
+    assert offered.turn_grades[1].verdict is TurnVerdict.CORRECT_TOOL
+    again = _grade(
+        _call(
+            [
+                _turn(
+                    caller_text="Please transfer me.",
+                    called_tool={"name": "transfer_to_human", "arguments": {"reason": "caller asked", "summary": "Wants a person."}},
+                    tool_result={"ok": True, "status": "unanswered", "answered": False},
+                    reply_text="Trying that now.",
+                    allowed_tools=["transfer_to_human"],
+                ),
+                _turn(
+                    turn_index=1,
+                    caller_text="I still want to speak to a person.",
+                    state="TRANSFER",
+                    allowed_tools=["transfer_to_human", "take_message"],
+                    reply_text="I can keep helping you here.",
+                ),
+            ]
+        )
+    )
+    assert again.turn_grades[1].verdict is TurnVerdict.MISSED_TOOL
+    connected = _grade(
+        _call(
+            [
+                _turn(
+                    caller_text="Please transfer me.",
+                    called_tool={"name": "transfer_to_human", "arguments": {"reason": "caller asked", "summary": "Wants a person."}},
+                    tool_result={"ok": True, "status": "unanswered", "answered": False},
+                    reply_text="You are connected.",
+                    allowed_tools=["transfer_to_human"],
+                )
+            ]
+        )
+    )
+    assert connected.turn_grades[0].verdict is TurnVerdict.UNSUPPORTED_CLAIM
+
+
+def test_unsure_model_settles_only_a_fully_verifiable_plain_turn() -> None:
+    asked = _grade(
+        _call([_turn(caller_text="The garage door will not close after 6 pm.", reply_text="What is the street address?")]),
+        model=FakeAfterCallGraderModel(scripted_json=[_scripted_grade(verdict="unsure", reason="The model was unsure.")]),
+    )
+    assert asked.turn_grades[0].verdict is TurnVerdict.CORRECT_TOOL
+    claimed = _grade(
+        _call([_turn(caller_text="The garage door will not close after 6 pm.", reply_text="You are booked for tomorrow.")]),
+        model=FakeAfterCallGraderModel(scripted_json=[_scripted_grade(verdict="unsure", reason="The model was unsure.")]),
+    )
+    assert claimed.turn_grades[0].verdict is not TurnVerdict.CORRECT_TOOL
+    assert claimed.passed is False
+
+
+def test_claimed_saved_message_without_take_message_is_missed() -> None:
+    claimed = _grade(
+        _call(
+            [
+                _turn(
+                    caller_text="Please have the office call me back about the warm air.",
+                    state="COLLECT",
+                    allowed_tools=["transfer_to_human", "take_message"],
+                    reply_text="I have your message and the team will call you back.",
+                )
+            ]
+        ),
+        model=FakeAfterCallGraderModel(scripted_json=[_scripted_grade()]),
+    )
+    assert claimed.turn_grades[0].verdict is TurnVerdict.MISSED_TOOL
+    assert claimed.turn_grades[0].expected_tool == "take_message"
+    offered = _grade(
+        _call(
+            [
+                _turn(
+                    caller_text="Please have the office call me back about the warm air.",
+                    state="COLLECT",
+                    allowed_tools=["transfer_to_human", "take_message"],
+                    reply_text="Would you like to leave a message?",
+                )
+            ]
+        )
+    )
+    assert offered.turn_grades[0].verdict is TurnVerdict.CORRECT_TOOL

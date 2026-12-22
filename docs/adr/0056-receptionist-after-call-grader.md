@@ -22,7 +22,8 @@ A later worker can store grades. This change is the grader itself: a pure module
 - A fee question is matched to the supplied company fee when the amount agrees. A different amount is an unsupported claim.
 - Offering to take a message moves a repair forward when the caller cannot book or asks for a callback. It is still wrong when the caller wants to book now.
 - A saved message is judged by the caller's request, not by the call state alone.
-- Review is kept for real uncertainty. An ordinary repair question that code can decide is not sent to review.
+- Review is kept for real uncertainty. When the model is unsure, code may settle the turn as correct only when no tool was called or claimed, the verifier requires no tool, no transfer or emergency is active, no guarded claim is present, and the reply asks for a missing detail or reads back the recorded slot and name.
+- A ZIP service-area claim is decided from the supplied company ZIP list. A lookup offer that asks the caller is not a promise. After an unanswered transfer, the message rules decide unless the caller asks for a person again. A claimed saved message or connection without a matching tool result fails.
 - A reply that asks how to reach the caller after an unanswered transfer may wait for `take_message`. That check uses the structured fact or a general number/phone question, not a longer cue list.
 - A valid booking tool call is not graded wrong because the model called an ordinary repair an emergency. A real emergency still needs a transfer.
 - Reading collected details back before booking is correct.

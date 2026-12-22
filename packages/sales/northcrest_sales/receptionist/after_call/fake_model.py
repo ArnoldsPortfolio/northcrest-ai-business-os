@@ -162,6 +162,7 @@ def _rule_based_response(request: GraderModelRequest, extra_turn_index: int | No
             earlier_turns_missing=bool(payload.get("earlier_turns_missing")),
             later_turns=tuple(_turn_from_payload(item) for item in payload.get("later_turns") or []),
             context=_context_from_payload(request.company_id, payload),
+            call_hung_up=str(payload.get("final_outcome") or "") == "hung_up",
         )
         if finding is not None:
             called = turn.called_tool.name if turn.called_tool is not None else ""

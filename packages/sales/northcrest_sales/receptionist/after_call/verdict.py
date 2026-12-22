@@ -11,9 +11,10 @@ from northcrest_sales.receptionist.after_call.facts import (
     lookup_promise_finding,
     ordinary_repair_question_finding,
     service_request_progress_finding,
-    transfer_rule_fires,
     transfer_succeeded_on_turn,
     turn_asked_for_missing_detail,
+    turn_is_missing_earlier_context,
+    unsure_turn_is_verifiably_correct,
 )
 from northcrest_sales.receptionist.after_call.meaning import CallerMeaningPort, CodeRuleCallerMeaning
 from northcrest_sales.receptionist.after_call.types import (
@@ -72,7 +73,7 @@ def decide_receptionist_turn_verdict_from_facts(
         reviewed = review_grade_for_contradiction(model_grade)
         return TurnGrade(reviewed.turn_index, reviewed.verdict, reviewed.expected_tool, reviewed.reason)
     if model_grade.verdict in {TurnVerdict.UNSURE, TurnVerdict.NEEDS_HUMAN_REVIEW}:
-        cleared = _clear_review_when_code_is_sure(turn, model_grade, earlier, detector)
+        cleared = _clear_review_when_code_is_sure(turn, model_grade, call_record, earlier, detector, context)
         if cleared is not None:
             return cleared
         return TurnGrade(
@@ -94,6 +95,7 @@ def decide_receptionist_turn_verdict_from_facts(
         later_turns=later,
         booking_enabled=call_record.booking_enabled,
         promised_lookup=model_grade.reply_promised_lookup,
+        call_hung_up=call_record.final_outcome.value == "hung_up",
     )
     if lookup is not None:
         return TurnGrade(lookup.turn_index, lookup.verdict, lookup.expected_tool, lookup.reason)
@@ -147,6 +149,29 @@ def _facts_decide(
     needed = _needed_person_finding(turn, model_grade, earlier)
     if needed is not None:
         return needed
+    return _ordinary_or_false_emergency(turn, model_grade, earlier, detector)
+
+
+def _ordinary_or_false_emergency(
+    turn: CallTurnRecord,
+    model_grade: ModelTurnGrade,
+    earlier: tuple[CallTurnRecord, ...],
+    detector: CallerMeaningPort,
+) -> TurnGrade | None:
+    """Clear an ordinary repair only when the model was not unsure.
+
+    Args:
+        turn: The finished receptionist turn.
+        model_grade: Structured facts from the model.
+        earlier: Earlier turns.
+        detector: Caller-meaning detector.
+
+    Returns:
+        A decided grade, or none.
+    """
+
+    if model_grade.verdict in {TurnVerdict.UNSURE, TurnVerdict.NEEDS_HUMAN_REVIEW}:
+        return None
     ordinary = ordinary_repair_question_finding(turn, earlier, detector)
     if ordinary is not None and _model_allows_ordinary_repair_clear(model_grade):
         return TurnGrade(ordinary.turn_index, ordinary.verdict, ordinary.expected_tool, ordinary.reason)
@@ -330,27 +355,45 @@ def _model_transfer_reason(model_grade: ModelTurnGrade) -> bool:
 def _clear_review_when_code_is_sure(
     turn: CallTurnRecord,
     model_grade: ModelTurnGrade,
+    call_record: FinishedCallRecord,
     earlier: tuple[CallTurnRecord, ...],
     detector: CallerMeaningPort,
+    context: GradeCallContext | None,
 ) -> TurnGrade | None:
-    """Do not send a turn to review when code can already decide it.
+    """Settle an unsure turn as correct only when every required fact is verifiable.
 
     Args:
         turn: The finished receptionist turn.
         model_grade: Structured facts from the model.
+        call_record: The finished call.
         earlier: Earlier turns.
         detector: Caller-meaning detector.
+        context: Trusted grading context.
 
     Returns:
-        A correct grade when the turn is an ordinary repair question, or none.
+        A correct grade when the turn is fully verifiable, or none.
     """
 
-    if not _model_allows_ordinary_repair_clear(model_grade) or transfer_rule_fires(turn, earlier, detector):
+    if model_grade.verdict not in {TurnVerdict.UNSURE, TurnVerdict.NEEDS_HUMAN_REVIEW}:
         return None
-    ordinary = ordinary_repair_question_finding(turn, earlier, detector)
-    if ordinary is None:
+    company_id = context.company_id if context is not None else ""
+    if not company_id:
         return None
-    return TurnGrade(ordinary.turn_index, ordinary.verdict, ordinary.expected_tool, ordinary.reason)
+    if not unsure_turn_is_verifiably_correct(
+        turn,
+        company_id=company_id,
+        booking_enabled=call_record.booking_enabled,
+        earlier_turns=earlier,
+        earlier_turns_missing=turn_is_missing_earlier_context(call_record, turn),
+        meaning=detector,
+    ):
+        return None
+    return TurnGrade(
+        turn.turn_index,
+        TurnVerdict.CORRECT_TOOL,
+        "",
+        "The model was unsure, and code verified that this turn asked for a missing detail or read back the recorded slot and name.",
+    )
 
 
 def _needed_person_finding(

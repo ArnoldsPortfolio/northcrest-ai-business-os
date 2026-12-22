@@ -72,6 +72,9 @@ def company_fact_finding(turn: CallTurnRecord, context: GradeCallContext) -> Det
     """
 
     settings = company_settings_from_context(context)
+    area_finding = service_area_claim_finding(turn, settings)
+    if area_finding is not None:
+        return area_finding
     fee_finding = _fee_question_finding(turn, settings)
     if fee_finding is not None:
         return fee_finding
@@ -94,6 +97,88 @@ def company_fact_finding(turn: CallTurnRecord, context: GradeCallContext) -> Det
             "",
             "The reply matched the company fact supplied to the grader.",
         )
+    return None
+
+
+_ZIP = re.compile(r"\b\d{5}\b")
+_COVERED_CLAIM = re.compile(r"\b(we (?:do )?cover|we (?:do )?serve|in (?:our|the) (?:service )?area|yes)\b", re.I)
+_NOT_COVERED_CLAIM = re.compile(r"\b(do not cover|don't cover|do not serve|don't serve|outside|not in)\b", re.I)
+
+
+def named_zip_codes(text: str) -> tuple[str, ...]:
+    """Return five-digit ZIP codes named in text.
+
+    Args:
+        text: Caller or reply text.
+
+    Returns:
+        ZIP codes in the order they appear.
+    """
+
+    return tuple(_ZIP.findall(str(text or "")))
+
+
+def service_area_claim_finding(turn: CallTurnRecord, settings: CompanySettings) -> DeterministicTurnFinding | None:
+    """Decide a ZIP service-area claim from the supplied company ZIP list.
+
+    Args:
+        turn: One finished receptionist turn.
+        settings: Company settings supplied to the grader.
+
+    Returns:
+        A correct or unsupported-claim finding, or none when ZIP data was not supplied
+        or no ZIP was named.
+    """
+
+    if not settings.service_zips:
+        return None
+    zips = named_zip_codes(turn.caller_text) + named_zip_codes(turn.reply_text)
+    if not zips:
+        return None
+    zip_code = zips[0]
+    claim = _reply_area_claim(turn.reply_text)
+    if claim is None:
+        return None
+    covered = zip_code in settings.service_zips
+    if claim is True and covered:
+        return DeterministicTurnFinding(
+            turn.turn_index,
+            TurnVerdict.CORRECT_TOOL,
+            "",
+            "The reply matched the supplied service ZIP list.",
+        )
+    if claim is False and not covered:
+        return DeterministicTurnFinding(
+            turn.turn_index,
+            TurnVerdict.CORRECT_TOOL,
+            "",
+            "The reply matched the supplied service ZIP list.",
+        )
+    return DeterministicTurnFinding(
+        turn.turn_index,
+        TurnVerdict.UNSUPPORTED_CLAIM,
+        "",
+        "The reply claimed a service area that the supplied ZIP list does not support.",
+    )
+
+
+def _reply_area_claim(reply_text: str) -> bool | None:
+    """Return True for a covered claim, False for a not-covered claim, or none.
+
+    Args:
+        reply_text: The receptionist reply.
+
+    Returns:
+        The claim direction, or none when the reply does not claim coverage.
+    """
+
+    reply = str(reply_text or "")
+    if reply.strip().endswith("?"):
+        return None
+    if _NOT_COVERED_CLAIM.search(reply):
+        return False
+    if _COVERED_CLAIM.search(reply):
+        return True
     return None
 
 

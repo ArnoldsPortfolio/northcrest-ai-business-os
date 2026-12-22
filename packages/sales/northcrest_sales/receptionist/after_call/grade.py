@@ -250,6 +250,7 @@ def _overlay_code_facts(
             context=context,
             asked_for_callback_number=bool(model_grade.reply_asked_for_callback_number) if model_grade is not None else False,
             read_back_details=bool(model_grade.reply_read_back_details) if model_grade is not None else False,
+            call_hung_up=call_record.final_outcome.value == "hung_up",
         )
         if finding is not None:
             final.append(_from_finding(finding))
