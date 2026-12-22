@@ -6,14 +6,10 @@ import os
 import time
 from dataclasses import dataclass
 
-import httpx
+from northcrest_adapters.stripe_http import StripeError, stripe_post
+from northcrest_adapters.stripe_idempotency import invoice_checkout_key, next_generation
 
-API = "https://api.stripe.com/v1/checkout/sessions"
 TOLERANCE_SECONDS = 300
-
-
-class StripeError(Exception):
-    """A Stripe call failed. The text never includes a key."""
 
 
 @dataclass(frozen=True)
@@ -32,7 +28,19 @@ def cents(amount: float) -> int:
 
 
 def create_checkout(config: StripeConfig, *, amount: float, title: str, tenant_id: str, invoice_id: str, email: str, return_url: str) -> str:
-    """A fresh Checkout page for what is still owed. Returns its web address."""
+    """A Checkout page for what is still owed. Returns its web address. Retries reuse the same Idempotency-Key."""
+    form = _invoice_form(amount=amount, title=title, tenant_id=tenant_id, invoice_id=invoice_id, email=email, return_url=return_url)
+    key = invoice_checkout_key(invoice_id, cents(amount))
+    body = stripe_post(config.secret_key, "/v1/checkout/sessions", form, key)
+    if _replayed_unusable(body):
+        body = stripe_post(config.secret_key, "/v1/checkout/sessions", form, next_generation(key, str(body.get("id") or "")))
+    url = str(body.get("url") or "")
+    if not url:
+        raise StripeError("Stripe did not return a payment page.")
+    return url
+
+
+def _invoice_form(*, amount: float, title: str, tenant_id: str, invoice_id: str, email: str, return_url: str) -> dict[str, str]:
     form = {
         "mode": "payment",
         "line_items[0][quantity]": "1",
@@ -47,16 +55,12 @@ def create_checkout(config: StripeConfig, *, amount: float, title: str, tenant_i
     }
     if email:
         form["customer_email"] = email
-    try:
-        response = httpx.post(API, data=form, headers={"Authorization": f"Bearer {config.secret_key}"}, timeout=20)
-    except httpx.HTTPError as exc:
-        raise StripeError("Stripe could not be reached. Try again in a minute.") from exc
-    if response.status_code != 200:
-        raise StripeError("Stripe did not accept the payment page request.")
-    url = str(response.json().get("url") or "")
-    if not url:
-        raise StripeError("Stripe did not return a payment page.")
-    return url
+    return form
+
+
+def _replayed_unusable(body: dict) -> bool:
+    """Stripe may replay a saved Checkout Session that has since expired."""
+    return str(body.get("status") or "") == "expired"
 
 
 def valid_stripe_signature(secret: str, header: str, body: bytes, now: float | None = None) -> bool:
