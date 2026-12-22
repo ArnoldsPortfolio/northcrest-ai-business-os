@@ -48,12 +48,15 @@ class FakeBooking:
 
 
 class FakeTransfer:
-    def __init__(self, *, answered: bool = True) -> None:
+    def __init__(self, *, answered: bool = True, saved: bool = True) -> None:
         self.answered = answered
+        self.saved = saved
         self.summaries: list[str] = []
         self.messages: list[dict] = []
+        self.dials = 0
 
     def transfer_to_human(self, reason: str, summary: str) -> dict:
+        self.dials += 1
         self.summaries.append(summary)
         if self.answered:
             return {"ok": True, "answered": True, "status": "answered", "reason": reason, "summary": summary}
@@ -62,4 +65,6 @@ class FakeTransfer:
     def take_message(self, reason: str, summary: str, callback_number: str) -> dict:
         row = {"reason": reason, "summary": summary, "callback_number": callback_number, "urgent": True}
         self.messages.append(row)
+        if not self.saved:
+            return {"ok": False, "saved": False, "urgent_callback": True, "status": "save_failed", **row}
         return {"ok": True, "saved": True, "urgent_callback": True, "status": "message_taken", **row}

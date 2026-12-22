@@ -209,15 +209,17 @@ def test_session_emergency_keyword_speaks_safety_line() -> None:
     session = CallSession(TENANT, company_name="Desert Peak HVAC")
     decision = session.hear("I smell gas near the furnace")
     assert decision.emergency is True
-    assert decision.state is CallState.EMERGENCY
-    assert decision.speak == SAFETY_LINE
-    assert decision.allowed_tools == ()
+    assert decision.transfer is True
+    assert decision.speak.startswith(SAFETY_LINE)
+    assert "Please hold" in decision.speak
 
 
 def test_session_classifier_alone_triggers_emergency() -> None:
     session = CallSession(TENANT, classifier=HitEmergency())
     decision = session.hear("please evacuate now")
-    assert decision.state is CallState.EMERGENCY
+    assert decision.emergency is True
+    assert decision.speak.startswith(SAFETY_LINE)
+    assert decision.transfer is True
 
 
 def test_session_human_request_transfers_from_understand() -> None:

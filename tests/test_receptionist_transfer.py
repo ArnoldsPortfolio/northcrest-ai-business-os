@@ -87,7 +87,9 @@ def test_emergency_still_overrides_a_transfer_request() -> None:
     session = CallSession(TENANT)
     decision = session.hear("I smell gas, transfer me to a person")
     assert decision.emergency is True
-    assert decision.state is CallState.EMERGENCY
+    assert decision.transfer is True
+    assert decision.speak.startswith("Please get to a safe place and call 911 or your utility now.")
+    assert session.machine.state is CallState.TRANSFER
 
 
 def test_offer_guard_keeps_at_most_two_returned_slots() -> None:

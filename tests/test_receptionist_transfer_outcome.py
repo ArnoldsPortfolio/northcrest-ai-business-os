@@ -1,0 +1,144 @@
+"""Transfer outcome correctness: hold before dial, honest save failure, emergency handoff."""
+
+import time
+
+from northcrest_ports.voice_cascade import LlmEvent, LlmToolCall
+from northcrest_sales.receptionist.fake_llm import FakeReceptionistLlm
+from northcrest_sales.receptionist.fakes import FakeTransfer
+from northcrest_sales.receptionist.session import SAFETY_LINE, CallSession
+from northcrest_sales.receptionist.state_machine import CallState
+from northcrest_sales.receptionist.transfer import CALLBACK_LINE, FOLLOW_UP_LINE, HOLD_LINE, TransferControl
+from northcrest_sales.receptionist.turn import ReceptionistTurn
+from northcrest_sales.receptionist.verifier import DecisionKind
+
+TENANT = "tenant-desert-peak"
+
+
+class HoldOrderPort(FakeTransfer):
+    """Fails the test if the dial starts before the hold line is announced."""
+
+    def __init__(self, *, answered: bool = True) -> None:
+        super().__init__(answered=answered)
+        self.control: TransferControl | None = None
+        self.hold_before_dial = False
+
+    def transfer_to_human(self, reason: str, summary: str) -> dict:
+        assert self.control is not None
+        self.hold_before_dial = self.control.hold_announced
+        assert self.hold_before_dial is True
+        return super().transfer_to_human(reason, summary)
+
+
+def test_unanswered_and_unsaved_message_does_not_promise_hold() -> None:
+    port = FakeTransfer(answered=False, saved=False)
+    session = CallSession(TENANT, transfer_port=port)
+    session.slots.apply({"caller_name": "Lena Ortiz", "callback_phone": "7025550101"})
+    decision = session.hear("Please transfer me to a representative")
+    assert decision.transfer is True
+    assert HOLD_LINE in decision.speak
+    assert FOLLOW_UP_LINE in decision.speak
+    assert CALLBACK_LINE not in decision.speak
+    assert "I have your message" not in decision.speak
+    assert session.needs_follow_up is True
+    assert session.last_transfer_plan is not None
+    assert session.last_transfer_plan.status == "needs_follow_up"
+    assert session.last_transfer_plan.saved is False
+    assert port.messages
+
+
+def test_hold_line_is_announced_before_the_port_dials() -> None:
+    port = HoldOrderPort(answered=True)
+    session = CallSession(TENANT, transfer_port=port)
+    port.control = session.transfer
+    decision = session.hear("I want to talk to a person")
+    assert port.hold_before_dial is True
+    assert decision.speak == HOLD_LINE
+    assert port.dials == 1
+
+
+def test_unanswered_saved_callback_hears_hold_then_callback() -> None:
+    port = FakeTransfer(answered=False, saved=True)
+    session = CallSession(TENANT, transfer_port=port)
+    decision = session.hear("Please transfer me to a representative")
+    assert decision.speak == f"{HOLD_LINE} {CALLBACK_LINE}"
+    assert session.needs_follow_up is False
+    assert session.last_transfer_plan is not None
+    assert session.last_transfer_plan.saved is True
+
+
+def test_emergency_speaks_safety_then_starts_the_shared_transfer() -> None:
+    port = FakeTransfer(answered=True)
+    session = CallSession(TENANT, transfer_port=port)
+    decision = session.hear("I smell gas near the furnace")
+    assert decision.emergency is True
+    assert decision.transfer is True
+    assert decision.speak.startswith(SAFETY_LINE)
+    assert SAFETY_LINE == "Please get to a safe place and call 911 or your utility now. I am alerting the on-call team."
+    assert HOLD_LINE in decision.speak
+    assert port.dials == 1
+    assert session.machine.state is CallState.TRANSFER
+
+
+def test_model_code_and_verifier_triggers_share_begin_transfer() -> None:
+    model_port = FakeTransfer(answered=True)
+    model_session = CallSession(TENANT, transfer_port=model_port)
+    model_session.hear("hello")
+    llm = FakeReceptionistLlm(
+        script=[
+            [
+                LlmEvent(
+                    kind="tool_calls",
+                    tool_calls=(
+                        LlmToolCall(
+                            id="t1",
+                            name="transfer_to_human",
+                            arguments={"reason": "warranty question", "summary": "Lena asked about a warranty"},
+                        ),
+                    ),
+                ),
+                LlmEvent(kind="done"),
+            ]
+        ]
+    )
+    model_spoken = ReceptionistTurn(llm).run(model_session, "I have a question about the work you did last year")
+    assert model_spoken.code_only == "transfer"
+    assert model_port.dials == 1
+    assert model_spoken.tool_result["answered"] is True
+
+    code_port = FakeTransfer(answered=True)
+    code_session = CallSession(TENANT, transfer_port=code_port)
+    code_spoken = ReceptionistTurn(FakeReceptionistLlm()).run(code_session, "I want to talk to a person")
+    assert code_spoken.code_only == "transfer"
+    assert code_port.dials == 1
+
+    verifier_port = FakeTransfer(answered=True)
+    verifier_session = CallSession(TENANT, transfer_port=verifier_port)
+    verifier_session.hear("hello")
+    quiet = FakeReceptionistLlm(script=[[LlmEvent(kind="text", text="Sure, I can keep helping."), LlmEvent(kind="done")]])
+    verifier_spoken = ReceptionistTurn(quiet).run(verifier_session, "I need a refund")
+    needed = verifier_session.verify_no_tool("I need a refund")
+    assert needed.kind is DecisionKind.REQUIRE
+    assert verifier_spoken.code_only == "transfer"
+    assert verifier_port.dials == 1
+
+
+def test_a_second_transfer_on_the_same_call_does_not_dial_again() -> None:
+    port = FakeTransfer(answered=True)
+    session = CallSession(TENANT, transfer_port=port)
+    first = session.begin_transfer("caller asked for a person", "Lena asked for a person")
+    second = session.begin_transfer("caller asked for a person", "Lena asked for a person")
+    assert port.dials == 1
+    assert first.answered is True
+    assert second.answered is True
+    assert second.status == "answered"
+
+
+def test_transfer_control_overhead_stays_small() -> None:
+    port = FakeTransfer(answered=True)
+    control = TransferControl(port)
+    started = time.perf_counter()
+    for _ in range(2000):
+        control.code_wants_transfer("I want to talk to a person")
+    elapsed_ms = (time.perf_counter() - started) * 1000
+    per_turn_us = (elapsed_ms / 2000) * 1000
+    assert per_turn_us < 500

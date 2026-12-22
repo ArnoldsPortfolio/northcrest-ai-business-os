@@ -674,11 +674,12 @@ flowchart TD
   session --> guards["packages/sales/northcrest_sales/receptionist/guards.py"]
   session --> tools["packages/sales/northcrest_sales/receptionist/tools.py"]
   session --> verifier["packages/sales/northcrest_sales/receptionist/verifier.py"]
+  session --> transfer["packages/sales/northcrest_sales/receptionist/transfer.py TransferControl"]
   turn["packages/sales/northcrest_sales/receptionist/turn.py ReceptionistTurn"] --> session
   turn --> verifier
 ```
 
-`CallSession` takes the tenant id from the verified call. `voice_routes.py` and `voice.py` do not import this core. Confirmed by `tests/test_receptionist_core.py`.
+`CallSession` takes the tenant id from the verified call. `begin_transfer` announces the hold line, then calls the transfer port. `voice_routes.py` and `voice.py` do not import this core. Confirmed by `tests/test_receptionist_core.py` and `tests/test_receptionist_transfer_outcome.py`.
 
 ## Library: receptionist LLM benchmark (not on the live call path)
 
