@@ -202,8 +202,12 @@ def test_repeated_failures_require_transfer() -> None:
     assert first.action == "confirm_booking"
     second = decide_receptionist_tool_call(_request(CallState.CONFIRM, "book_appointment", confirmed=False, blocks=1))
     assert second.kind is DecisionKind.REQUIRE
-    assert second.action == "transfer_to_human"
-    assert second.message == OPERATOR_MESSAGES["repeated_failures"]
+    assert second.action == "confirm_booking"
+    assert second.reason_code == "booking_unconfirmed"
+    repeated = decide_receptionist_tool_call(_request(CallState.CONFIRM, "get_availability", blocks=1))
+    assert repeated.kind is DecisionKind.REQUIRE
+    assert repeated.action == "transfer_to_human"
+    assert repeated.message == OPERATOR_MESSAGES["repeated_failures"]
     failed = decide_receptionist_tool_call(_request(CallState.OFFER_TIMES, "get_availability", arguments={}, failures=1))
     assert failed.kind is DecisionKind.BLOCK
     assert failed.reason_code == "missing_argument"
@@ -310,7 +314,10 @@ def test_turn_asks_once_then_does_not_call_the_model_again() -> None:
         ("slot_mismatch", decide_receptionist_tool_call(_request(CallState.CONFIRM, "book_appointment", slots=dict(SLOTS, caller_name="Other Person")))),
         ("unoffered_slot", decide_receptionist_tool_call(_request(CallState.CONFIRM, "book_appointment", arguments=dict(BOOK_ARGS, slot_id="slot-z")))),
         ("booking_unconfirmed", decide_receptionist_tool_call(_request(CallState.CONFIRM, "book_appointment", confirmed=False))),
-        ("repeated_failures", decide_receptionist_tool_call(_request(CallState.CONFIRM, "book_appointment", confirmed=False, blocks=1))),
+        (
+            "repeated_failures",
+            decide_receptionist_tool_call(_request(CallState.CONFIRM, "get_availability", blocks=1)),
+        ),
         ("promised_transfer", decide_receptionist_tool_call(_request(CallState.UNDERSTAND, None, reply="I'll transfer you to a manager."))),
         ("unsupported_claim", decide_receptionist_tool_call(_request(CallState.CONFIRM, None, reply="I have saved your details."))),
         (

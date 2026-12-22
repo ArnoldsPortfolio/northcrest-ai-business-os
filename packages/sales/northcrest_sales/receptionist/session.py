@@ -140,6 +140,9 @@ class CallSession:
         self.confirmed_fingerprint = ""
         self.confirm_reasked = False
         self.facts_applied_this_turn = False
+        self.pending_time_text = ""
+        self.trade_from_quote = False
+        self.trade_weak = False
 
     def greeting(self) -> str:
         return GREETING_PLACEHOLDER.format(company=self.company_name)
@@ -169,6 +172,7 @@ class CallSession:
             return blocked
         zip_action = zip_update(self.slots, heard)
         apply_speech(self.slots, heard)
+        self._note_trade_strength(heard)
         self._collect(slots, correction)
         if zip_action == "ask":
             _AREA_LOG.info("receptionist area zip_unclear The caller stated more than one ZIP, so the receptionist asks which ZIP is theirs.")
@@ -318,6 +322,7 @@ class CallSession:
                 street_address=self.slots.get("street_address"),
                 job_type=str(args.get("job_type") or ""),
                 address=str(args.get("address") or ""),
+                trade_weak=self.trade_weak and not self.trade_from_quote,
             )
             result = self.availability.get_availability(
                 filled.job_type or str(args.get("job_type") or ""),
@@ -326,6 +331,7 @@ class CallSession:
             )
             self.last_availability = result
             self.offered_slot_ids = tuple(str(row.get("slot_id") or "") for row in list(result.get("slots") or [])[:2] if row.get("slot_id"))
+            self._rematch_stored_choice()
             return result
         if name == "book_appointment":
             filled = fill_booking_arguments(
@@ -912,6 +918,19 @@ class CallSession:
         _INTENT_LOG.info("receptionist intent %s %s", intent.status, intent.message)
         return self.wants_booking
 
+    def _note_trade_strength(self, heard: str) -> None:
+        """Remember whether the stored trade came from a weak word cue.
+
+        Args:
+            heard: The latest caller utterance.
+
+        Returns:
+            None. A quoted trade is not weak.
+        """
+        low = heard.lower()
+        if "ice cold" in low and self.slots.get("trade") == "hvac":
+            self.trade_weak = True
+
     def _note_slot_choice(self, heard: str) -> None:
         """Record a chosen time only when it matches a slot offered on this call.
 
@@ -921,7 +940,11 @@ class CallSession:
         Returns:
             None. An unmatched time leaves selected_slot_id unchanged.
         """
+        if heard:
+            self.pending_time_text = heard
         if self.machine.state not in {CallState.OFFER_TIMES, CallState.CONFIRM}:
+            return
+        if not self.offered_slot_ids:
             return
         choice = match_offered_slot(heard, self.last_availability)
         if choice.status == "slot_ambiguous":
@@ -938,6 +961,36 @@ class CallSession:
         spoken = _spoken_for(self.last_availability, chosen)
         if spoken:
             self.slots.values["appointment_time"] = spoken
+
+    def _rematch_stored_choice(self) -> None:
+        """Match a time the caller chose before the offered slots were stored.
+
+        Args:
+            None.
+
+        Returns:
+            None. The choice is kept only when exactly one offered slot fits.
+            A yes still waits for a read-back of that slot.
+        """
+        heard = self.pending_time_text
+        if not heard or not self.offered_slot_ids:
+            return
+        previous_state = self.machine.state
+        if self.machine.state not in {CallState.OFFER_TIMES, CallState.CONFIRM, CallState.COLLECT}:
+            return
+        choice = match_offered_slot(heard, self.last_availability)
+        chosen = choice.slot_id or offered_slot_id(heard, self.last_availability)
+        if choice.status == "slot_ambiguous" or not chosen:
+            return
+        self.slots.values["selected_slot_id"] = chosen
+        spoken = _spoken_for(self.last_availability, chosen)
+        if spoken:
+            self.slots.values["appointment_time"] = spoken
+        self._clear_confirmation()
+        self.readback_fingerprint = ""
+        if self.machine.state is CallState.OFFER_TIMES:
+            self.machine.apply(CallEvent.SLOT_SELECTED)
+        _INTENT_LOG.info("receptionist choice slot_rematched %s", previous_state.value)
 
     def apply_accepted_facts(self, facts: AcceptedFacts, heard: str) -> str:
         """Apply model-reported facts that already passed quote and value checks.
@@ -1006,12 +1059,11 @@ class CallSession:
             return
         if name == "caller_name" and self.slots.filled(name) and not self.name_from_quote:
             self.slots.correct(name, value)
-            self.name_from_quote = True
+            self._mark_quoted_source(name)
             self._clear_confirmation()
             self._remember_fact_turn(name, turn)
             return
-        if name == "caller_name":
-            self.name_from_quote = True
+        self._mark_quoted_source(name)
         if self.slots.filled(name) and self.slots.get(name) != value:
             self.slots.correct(name, value)
             if name in {"callback_phone", "caller_name", "street_address"}:
@@ -1021,6 +1073,21 @@ class CallSession:
             return
         self.slots.apply({name: value})
         self._remember_fact_turn(name, turn)
+
+    def _mark_quoted_source(self, name: str) -> None:
+        """Record that a quoted fact replaced a pattern guess.
+
+        Args:
+            name: The slot name.
+
+        Returns:
+            None.
+        """
+        if name == "caller_name":
+            self.name_from_quote = True
+        if name == "trade":
+            self.trade_from_quote = True
+            self.trade_weak = False
 
     def _remember_fact_turn(self, name: str, turn: int) -> None:
         """Remember which caller turn supplied a stored fact.

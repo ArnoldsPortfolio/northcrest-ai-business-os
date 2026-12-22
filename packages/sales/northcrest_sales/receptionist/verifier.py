@@ -35,6 +35,10 @@ RECOVERABLE_REASONS = frozenset(
         "availability_trade_mismatch",
         "availability_address_mismatch",
         "visit_transfer_blocked",
+        "booking_unconfirmed",
+        "contradictory_confirmation",
+        "unoffered_slot",
+        "ordinary_transfer_blocked",
     }
 )
 
@@ -381,6 +385,49 @@ def _decide_without_tool(request: VerifierRequest) -> VerifierDecision:
     return _allow("no_tool")
 
 
+def _ordinary_transfer(request: VerifierRequest) -> bool:
+    """Return whether a model transfer should be refused on an ordinary turn.
+
+    Args:
+        request: The normalized request, including the caller words.
+
+    Returns:
+        True when the caller did not ask for a person and the turn is an
+        ordinary visit, booking change, callback, or message.
+    """
+    if asks_for_person(request.heard_text):
+        return False
+    return ordinary_turn(request.heard_text, request.published_fee) or _wants_message_or_move(request.heard_text)
+
+
+def _wants_message_or_move(text: str) -> bool:
+    """Return whether the caller asked to move a visit or leave a message.
+
+    Args:
+        text: The caller utterance.
+
+    Returns:
+        True for a reschedule, cancel, callback, or message request.
+    """
+    low = str(text or "").lower()
+    return any(word in low for word in ("appointment", "message", "call me", "call back", "callback"))
+
+
+def _ordinary_transfer_decision(request: VerifierRequest) -> VerifierDecision:
+    """Refuse an ordinary transfer and ask for the useful next step.
+
+    Args:
+        request: The normalized request.
+
+    Returns:
+        A block with a reply that does not claim an appointment was moved.
+    """
+    if _wants_message_or_move(request.heard_text):
+        decision = _require("take_message", "ordinary_transfer_blocked", "I can take a message. I cannot change the appointment on this call.")
+        return decision
+    return _block("ordinary_transfer_blocked")
+
+
 def _plain_visit_transfer(request: VerifierRequest) -> bool:
     """Return whether a model transfer should be blocked on a plain visit.
 
@@ -425,6 +472,8 @@ def _decide_transfer(request: VerifierRequest) -> VerifierDecision:
         return _block("tenant_from_model")
     if not required and _plain_visit_transfer(request):
         return _block("visit_transfer_blocked")
+    if not required and _ordinary_transfer(request):
+        return _ordinary_transfer_decision(request)
     reason, summary = _verified_transfer_fields(request)
     decision = _allow("valid_transfer")
     return replace(decision, transfer_reason=reason, transfer_summary=summary)

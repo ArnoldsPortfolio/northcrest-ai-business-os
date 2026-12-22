@@ -241,6 +241,25 @@ def _accept_name(facts: ReportedFacts, caller_turns: tuple[str, ...]) -> str:
     return " ".join(parts)
 
 
+def _accept_unquoted_trade(value: str, caller_turns: tuple[str, ...]) -> str:
+    """Accept a closed-enum trade when the caller words do not name a different trade.
+
+    Args:
+        value: The model trade.
+        caller_turns: Caller utterances. Agent speech is not included.
+
+    Returns:
+        The trade, or empty when the value is unknown or the caller named another trade.
+    """
+    trade = value.strip().lower()
+    if trade not in KNOWN_TRADES:
+        return _reject("trade")
+    spoken = trades_from_text(" ".join(caller_turns))
+    if spoken and trade not in spoken:
+        return _reject("trade")
+    return trade
+
+
 def _accept_trade(facts: ReportedFacts, caller_turns: tuple[str, ...]) -> str:
     """Accept a reported trade when it is a known trade supported by the quote.
 
@@ -251,6 +270,9 @@ def _accept_trade(facts: ReportedFacts, caller_turns: tuple[str, ...]) -> str:
     Returns:
         The canonical trade, or an empty string.
     """
+    field = facts.fields.get("trade")
+    if field is not None and field.value and not field.quote:
+        return _accept_unquoted_trade(field.value, caller_turns)
     field = _supported(facts, "trade", caller_turns)
     if field is None:
         return ""

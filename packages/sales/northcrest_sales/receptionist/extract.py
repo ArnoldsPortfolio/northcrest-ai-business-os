@@ -168,11 +168,14 @@ def _introduced_name(text: str) -> str:
     named = _caller_name(text)
     if named:
         return named
-    match = re.search(r"\b([A-Z][A-Za-z'-]+)\s+([A-Z][A-Za-z'-]+)\s+here\b", text or "")
-    if match is None:
+    heard = text or ""
+    identified = bool(_PHONE.search(heard) or _ADDRESS.search(heard))
+    match = re.search(r"\b([A-Z][A-Za-z'-]+)\s+([A-Z][A-Za-z'-]+)(?:\s+here)?\b", heard)
+    if match is None or (not identified and "here" not in heard.lower()):
         return ""
     parts = [match.group(1), match.group(2)]
-    if any(part.casefold() in _NOT_NAMES for part in parts):
+    blocked = _NOT_NAMES | {"street", "avenue", "road", "drive", "lane", "court", "boulevard", "way"}
+    if any(part.casefold() in blocked for part in parts):
         return ""
     return " ".join(parts)
 

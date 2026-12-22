@@ -263,12 +263,45 @@ class TransferControl:
             return ""
         if any(phrase in low for phrase in ("visit fee", "charge for a visit", "how much is a visit")):
             return ""
-        if any(phrase in low for phrase in ("how much", "what do you charge")) and "visit" in low:
+        if _asks_visit_charge(low):
             return ""
         for phrase in JUDGMENT_PHRASES:
-            if phrase_is_affirmed(text, phrase):
+            if phrase_is_affirmed(text, phrase) and not _transfer_phrase_negated(text, phrase):
                 return f"needs a person for {phrase}"
         return ""
+
+
+def _asks_visit_charge(low: str) -> bool:
+    """Return whether the caller asked the charge to come look at a problem.
+
+    Args:
+        low: Lowercased caller text.
+
+    Returns:
+        True for a visit-fee question. A repair price quote is not included.
+    """
+    if "quote" in low or "estimate" in low:
+        return False
+    charge = "what do you charge" in low or "how much" in low
+    return charge and ("come look" in low or "visit" in low or "problem" in low)
+
+
+def _transfer_phrase_negated(text: str, phrase: str) -> bool:
+    """Return whether a transfer phrase is declined with isn't or is not.
+
+    Args:
+        text: The caller utterance.
+        phrase: The judgment phrase.
+
+    Returns:
+        True when the phrase is negated. This check is only for person transfers.
+    """
+    low = str(text or "").lower()
+    found = low.find(phrase)
+    if found < 0:
+        return False
+    window = low[max(0, found - 24) : found]
+    return "isn't" in window or "is not" in window or "not about" in window
 
 
 def _answered(result: dict) -> bool:

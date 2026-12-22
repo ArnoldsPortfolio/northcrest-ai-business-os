@@ -83,6 +83,7 @@ def fill_availability_arguments(
     street_address: str,
     job_type: str,
     address: str,
+    trade_weak: bool = False,
 ) -> AvailabilityFill:
     """Fill availability arguments from the session after a contradiction check.
 
@@ -103,14 +104,17 @@ def fill_availability_arguments(
         return _blocked("availability_missing_trade")
     if not session_street:
         return _blocked("availability_missing_address")
-    if _trade_contradicts(session_trade, job_type):
+    if _trade_contradicts(session_trade, job_type) and not (trade_weak and _model_trade_wins(job_type)):
         _LOG.info("receptionist availability availability_trade_mismatch %s", OPERATOR_MESSAGES["availability_trade_mismatch"])
         return _blocked("availability_trade_mismatch")
     if _address_contradicts(session_street, address):
         _LOG.info("receptionist availability availability_address_mismatch %s", OPERATOR_MESSAGES["availability_address_mismatch"])
         return _blocked("availability_address_mismatch")
     _LOG.info("receptionist availability availability_filled %s", OPERATOR_MESSAGES["availability_filled"])
-    return AvailabilityFill(True, session_trade, session_street, "availability_filled", OPERATOR_MESSAGES["availability_filled"])
+    chosen = session_trade
+    if trade_weak and _trade_contradicts(session_trade, job_type) and _model_trade_wins(job_type):
+        chosen = _canonical_trade(job_type)
+    return AvailabilityFill(True, chosen, session_street, "availability_filled", OPERATOR_MESSAGES["availability_filled"])
 
 
 def availability_arguments_agree(trade: str, street_address: str, job_type: str, address: str) -> bool:
@@ -158,6 +162,19 @@ def address_contradicts(session_street: str, proposed: str) -> bool:
         True only when the proposal has a different house number or street name.
     """
     return _address_contradicts(session_street, proposed)
+
+
+def _model_trade_wins(proposed: str) -> bool:
+    """Return whether the model named one closed trade.
+
+    Args:
+        proposed: The model job type.
+
+    Returns:
+        True when the proposal is one known trade. A weak session word does
+        not block that lookup.
+    """
+    return _canonical_trade(proposed) in {"hvac", "plumbing", "electrical", "roofing", "pest"}
 
 
 def _trade_contradicts(session_trade: str, proposed: str) -> bool:
