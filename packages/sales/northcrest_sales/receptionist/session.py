@@ -92,6 +92,8 @@ class CallSession:
         self.urgent_callback = False
         self.needs_follow_up = False
         self.last_transfer_plan: TransferPlan | None = None
+        self.emergency_active = False
+        self.safety_announced = False
         self._transfer_in_progress = False
         self._transfer_finished = False
         self._emergency = EmergencyGate()
@@ -116,6 +118,8 @@ class CallSession:
         out_of_scope: bool = False,
     ) -> TurnDecision:
         heard = str(text or "").strip()
+        if self.emergency_active:
+            return self._decision(SAFETY_LINE, emergency=True, transfer=True)
         blocked = self._override(heard, out_of_scope)
         if blocked is not None:
             return blocked
@@ -322,7 +326,7 @@ class CallSession:
             self.machine.apply(CallEvent.SAFETY_DONE)
         self.machine.apply(CallEvent.TRANSFER)
         callback = self.slots.get("callback_phone") if self.slots.filled("callback_phone") else ""
-        plan = self.transfer.start(reason, summary or self.human_summary(reason), callback)
+        plan = self.transfer.start(reason, summary or self.human_summary(reason), callback, hold=not self.emergency_active)
         self.last_transfer_plan = plan
         self.transfer_summary = plan.summary
         self.urgent_callback = plan.urgent_callback
@@ -352,14 +356,20 @@ class CallSession:
         return ", ".join(parts)
 
     def llm_tools(self):
+        if self.emergency_active:
+            return ()
         return tools_for(self.machine.spec().allowed_tools, booking_enabled=self.booking_enabled)
 
     def _allowed(self, names: tuple[str, ...]) -> tuple[str, ...]:
+        if self.emergency_active:
+            return ()
         return tuple(tool.name for tool in tools_for(names, booking_enabled=self.booking_enabled))
 
     def _override(self, heard: str, out_of_scope: bool) -> TurnDecision | None:
         if heard and self._emergency.triggered(heard, self._classifier):
             self.machine.apply(CallEvent.EMERGENCY)
+            self.emergency_active = True
+            self.safety_announced = True
             plan = self.begin_transfer("emergency", self.human_summary("emergency"))
             return self._decision(_emergency_speak(plan), emergency=True, transfer=True)
         reason = self.transfer.code_wants_transfer(heard, misses=self.machine.misses)
@@ -478,12 +488,13 @@ class CallSession:
 
     def _decision(self, speak: str, *, emergency: bool = False, transfer: bool = False) -> TurnDecision:
         spec = self.machine.spec()
+        tools = () if emergency or self.emergency_active else self._allowed(spec.allowed_tools)
         return TurnDecision(
             state=self.machine.state,
             speak=speak,
-            allowed_tools=self._allowed(spec.allowed_tools),
+            allowed_tools=tools,
             missing_slots=self.slots.missing(spec.required_slots),
-            emergency=emergency,
+            emergency=emergency or self.emergency_active,
             transfer=transfer,
         )
 
@@ -495,7 +506,8 @@ def _emergency_speak(plan: TransferPlan) -> str:
         plan: The transfer started after the safety line.
 
     Returns:
-        The unchanged safety line, followed by the hold or callback line.
+        The unchanged safety line alone when the transfer was answered. If nobody
+        answered, the callback or follow-up line follows. The hold line is never added.
     """
     if not plan.speak:
         return SAFETY_LINE

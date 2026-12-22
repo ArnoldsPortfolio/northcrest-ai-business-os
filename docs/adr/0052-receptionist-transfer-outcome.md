@@ -14,7 +14,8 @@ Shared transfer control already let the model or code start a handoff. Three out
 - `TransferControl` announces the hold line, then calls the port, then handles the result.
 - If nobody answers and the message saves, the caller hears the hold line and then the callback line.
 - If nobody answers and the message does not save, the caller hears an honest follow-up line. The outcome status is `needs_follow_up`. The hold line is not reused as a false promise.
-- An emergency still speaks the existing safety wording first. The wording is unchanged. After that line, code starts the shared transfer.
+- An emergency speaks the existing safety wording alone, before the dial. The wording is unchanged. The hold line is not spoken, because telling a caller who may be in danger to please hold could keep them in an unsafe place. After that line, code starts the shared transfer. If nobody answers, the callback or follow-up line may play after the safety line, and the urgent message is saved.
+- After the safety line, the shared transfer path moves the call from `EMERGENCY` to `TRANSFER`. That exit already exists so the on-call handoff can run. The emergency flag stays set for the rest of the call, no tools are offered, and booking cannot resume.
 - Transfer tool results include `answered`, `status`, `saved`, and `needs_follow_up` so a later verifier can treat them as truth.
 - Live Gather calls stay unchanged.
 

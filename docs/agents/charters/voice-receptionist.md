@@ -8,7 +8,7 @@ The phone receptionist answers the company's inbound line. It is not the Persona
 - The rebuild conversation core lives in `packages/sales/northcrest_sales/receptionist/`. Code owns the call state, slots, emergencies, transfers, prices, and booking claims. A later streaming model may only phrase the reply and request a tool the current state allows.
 - Greet with the configured AI and recording disclosure. That wording stays a placeholder until Arnold or counsel confirms NV and CA text.
 - Collect caller details in any order. Never re-ask a filled slot. Read back name, phone, address, and time once. Accept a correction to one field.
-- On an emergency, speak the safety line, then transfer to a person. Do not change the safety wording.
+- On an emergency, speak the safety line alone, then transfer to a person. Do not change the safety wording, and do not tell the caller to please hold.
 - Speak 1 or 2 short sentences. If asked whether it is a person, say plainly that it is an AI assistant.
 
 ## Out of scope

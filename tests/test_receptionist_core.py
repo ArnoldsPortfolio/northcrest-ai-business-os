@@ -2,6 +2,7 @@
 
 import pytest
 from northcrest_ports.voice_cascade import CallControlPort, LlmPort, SttPort, TtsPort
+from northcrest_sales.receptionist.fakes import FakeTransfer
 from northcrest_sales.receptionist.guards import (
     ArgumentGuard,
     ClaimGuard,
@@ -18,6 +19,7 @@ from northcrest_sales.receptionist.state_machine import (
     IllegalTransition,
 )
 from northcrest_sales.receptionist.tools import ALL_TOOLS
+from northcrest_sales.receptionist.transfer import HOLD_LINE
 
 TENANT = "tenant-desert-peak"
 
@@ -25,6 +27,21 @@ TENANT = "tenant-desert-peak"
 class HitEmergency:
     def is_emergency(self, text: str) -> bool:
         return "evacuate" in text.lower()
+
+
+class SafetyOrderPort(FakeTransfer):
+    """Fails if the dial starts before the safety line is announced, or if hold was announced."""
+
+    def __init__(self, session: CallSession) -> None:
+        super().__init__(answered=True)
+        self.session = session
+        self.safety_before_dial = False
+
+    def transfer_to_human(self, reason: str, summary: str) -> dict:
+        self.safety_before_dial = self.session.safety_announced
+        assert self.safety_before_dial is True
+        assert self.session.transfer.hold_announced is False
+        return super().transfer_to_human(reason, summary)
 
 
 def test_nine_states_each_define_goal_slots_tools_and_exits() -> None:
@@ -207,19 +224,42 @@ def test_session_requires_tenant_from_the_verified_call() -> None:
 
 def test_session_emergency_keyword_speaks_safety_line() -> None:
     session = CallSession(TENANT, company_name="Desert Peak HVAC")
+    port = SafetyOrderPort(session)
+    session.transfer_port = port
+    session.transfer = session.transfer.__class__(port, published_fee=session.published_fee)
     decision = session.hear("I smell gas near the furnace")
+    assert decision.speak == SAFETY_LINE
+    assert HOLD_LINE not in decision.speak
+    assert decision.allowed_tools == ()
     assert decision.emergency is True
     assert decision.transfer is True
-    assert decision.speak.startswith(SAFETY_LINE)
-    assert "Please hold" in decision.speak
+    assert port.safety_before_dial is True
+    assert port.dials == 1
+    assert decision.state is CallState.TRANSFER
+    later = session.hear("yes, book Tuesday", wants_booking=True)
+    assert later.emergency is True
+    assert later.allowed_tools == ()
+    assert port.dials == 1
 
 
 def test_session_classifier_alone_triggers_emergency() -> None:
     session = CallSession(TENANT, classifier=HitEmergency())
+    port = SafetyOrderPort(session)
+    session.transfer_port = port
+    session.transfer = session.transfer.__class__(port, published_fee=session.published_fee)
     decision = session.hear("please evacuate now")
+    assert decision.speak == SAFETY_LINE
+    assert HOLD_LINE not in decision.speak
+    assert decision.allowed_tools == ()
     assert decision.emergency is True
-    assert decision.speak.startswith(SAFETY_LINE)
     assert decision.transfer is True
+    assert port.safety_before_dial is True
+    assert port.dials == 1
+    assert decision.state is CallState.TRANSFER
+    later = session.hear("can I book a visit", wants_booking=True)
+    assert later.emergency is True
+    assert later.allowed_tools == ()
+    assert port.dials == 1
 
 
 def test_session_human_request_transfers_from_understand() -> None:
