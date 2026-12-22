@@ -87,8 +87,16 @@ def test_a_full_call_saves_the_caller_as_a_lead(owner: TestClient) -> None:
     second = _post(ROOT + "/turn", {"CallSid": "CAtest1", "SpeechResult": "my furnace is making a voice test noise"})
     assert "your name" in second.text
     third = _post(ROOT + "/turn", {"CallSid": "CAtest1", "SpeechResult": "Dana Reyes"})
-    assert "<Hangup/>" in third.text and "call you back" in third.text
+    assert "address or ZIP" in third.text
+    fourth = _post(ROOT + "/turn", {"CallSid": "CAtest1", "SpeechResult": "42 Maple Street 80301"})
+    assert "Dana Reyes" in fourth.text and "42 Maple Street 80301" in fourth.text and "Is that right" in fourth.text
+    assert _lead_count(owner) == 0
+    fifth = _post(ROOT + "/turn", {"CallSid": "CAtest1", "SpeechResult": "yes that is right"})
+    assert "<Hangup/>" in fifth.text and "call you back" in fifth.text
     assert _lead_count(owner) == 1
+    with psycopg.connect(MIGRATE) as conn:
+        problem, postal = conn.execute("SELECT problem, postal_code FROM leads WHERE external_id = 'call:CAtest1'").fetchone()
+    assert "Where: 42 Maple Street 80301" in problem and postal == "80301" and "did not confirm" not in problem
     calls = owner.get("/v1/voice/status").json()["calls"]
     mine = next(c for c in calls if c["from_number"] == CALLER)
     assert mine["outcome"] == "lead_saved" and mine["lead_id"]
@@ -99,7 +107,9 @@ def test_a_repeat_delivery_does_not_make_a_second_lead(owner: TestClient) -> Non
     _post(ROOT, {"CallSid": "CAtest1"})
     _post(ROOT + "/turn", {"CallSid": "CAtest1", "SpeechResult": "voice test leak"})
     _post(ROOT + "/turn", {"CallSid": "CAtest1", "SpeechResult": "Sam"})
-    _post(ROOT + "/turn", {"CallSid": "CAtest1", "SpeechResult": "Sam"})
+    _post(ROOT + "/turn", {"CallSid": "CAtest1", "SpeechResult": "12 Oak Road"})
+    _post(ROOT + "/turn", {"CallSid": "CAtest1", "SpeechResult": "yes"})
+    _post(ROOT + "/turn", {"CallSid": "CAtest1", "SpeechResult": "yes"})
     assert _lead_count(owner) == 1
 
 
@@ -232,3 +242,29 @@ def test_open_hours_and_emergency_words() -> None:
     assert not is_open(saturday, "America/Denver", settings)
     assert not is_open(night, "America/Denver", settings)
     assert is_urgent("there is a Gas Leak", "gas leak, smoke") and not is_urgent("tune up please", "gas leak, smoke")
+
+
+def test_filler_is_not_a_name_or_a_problem_and_each_question_is_asked_again(owner: TestClient) -> None:
+    _setup(owner)
+    _post(ROOT, {"CallSid": "CAtest1"})
+    vague = _post(ROOT + "/turn", {"CallSid": "CAtest1", "SpeechResult": "um hi"})
+    assert "few words" in vague.text and _lead_count(owner) == 0
+    assert "your name" in _post(ROOT + "/turn", {"CallSid": "CAtest1", "SpeechResult": "my heater is broken"}).text
+    assert "I need a name" in _post(ROOT + "/turn", {"CallSid": "CAtest1", "SpeechResult": "yes"}).text
+    assert "address or ZIP" in _post(ROOT + "/turn", {"CallSid": "CAtest1", "SpeechResult": "Pat Lee"}).text
+    assert "numbers" in _post(ROOT + "/turn", {"CallSid": "CAtest1", "SpeechResult": "my house"}).text
+
+
+def test_saying_no_to_the_read_back_starts_over_once_then_flags_it(owner: TestClient) -> None:
+    _setup(owner)
+    _post(ROOT, {"CallSid": "CAtest1"})
+    for said in ["my heater is broken", "Pat Lee", "9 Elm Avenue 80302"]:
+        _post(ROOT + "/turn", {"CallSid": "CAtest1", "SpeechResult": said})
+    again = _post(ROOT + "/turn", {"CallSid": "CAtest1", "SpeechResult": "no that is wrong"})
+    assert "go through it again" in again.text and _lead_count(owner) == 0
+    for said in ["the furnace smells odd", "Pat Lee", "9 Elm Avenue 80302"]:
+        _post(ROOT + "/turn", {"CallSid": "CAtest1", "SpeechResult": said})
+    done = _post(ROOT + "/turn", {"CallSid": "CAtest1", "SpeechResult": "no"})
+    assert "<Hangup/>" in done.text and _lead_count(owner) == 1
+    with psycopg.connect(MIGRATE) as conn:
+        assert "did not confirm" in conn.execute("SELECT problem FROM leads WHERE external_id = 'call:CAtest1'").fetchone()[0]
