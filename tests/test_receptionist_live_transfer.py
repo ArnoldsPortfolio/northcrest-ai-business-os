@@ -21,9 +21,9 @@ from northcrest_sales.receptionist.live_transfer import (
     LiveTransferSettings,
     SimulatedLiveTransfer,
 )
-from northcrest_sales.receptionist.session import CallSession
+from northcrest_sales.receptionist.session import SAFETY_LINE, CallSession
 from northcrest_sales.receptionist.summary import TransferSummary
-from northcrest_sales.receptionist.transfer import HOLD_LINE
+from northcrest_sales.receptionist.transfer import CALLBACK_LINE, EMERGENCY_FOLLOW_UP_LINE, FOLLOW_UP_LINE, HOLD_LINE
 from northcrest_sales.receptionist.transfer_store import MemoryTransferStore
 from northcrest_sales.receptionist.turn import ReceptionistTurn
 from northcrest_sales.receptionist.verifier import DecisionKind
@@ -143,6 +143,25 @@ def test_missing_number_does_not_dial_and_saves_a_message() -> None:
     assert result["status"] == "missing_number"
     assert result["saved"] is True
     assert live.dial_twiml().endswith("<Hangup/></Response>")
+
+
+def test_unanswered_emergency_live_transfer_uses_the_safe_follow_up() -> None:
+    from northcrest_api.core_transfer_routes import unanswered_line
+
+    live = _live(call_sid="CAemerg")
+    port = SimulatedLiveTransfer(live, outcome="no-answer", saved=False)
+    session = CallSession(TENANT, transfer_port=port)
+    decision = session.hear("I smell gas near the furnace")
+    assert decision.speak == f"{SAFETY_LINE} {EMERGENCY_FOLLOW_UP_LINE}"
+    assert FOLLOW_UP_LINE not in decision.speak
+    assert CALLBACK_LINE not in decision.speak
+    assert HOLD_LINE not in decision.speak
+    row = live.store.get(TENANT, "CAemerg")
+    assert row is not None
+    assert row.reason == "emergency"
+    assert unanswered_line({"saved": False, "reason": "emergency"}) == EMERGENCY_FOLLOW_UP_LINE
+    assert unanswered_line({"saved": True, "reason": "emergency"}) == CALLBACK_LINE
+    assert unanswered_line({"saved": False, "reason": "asked"}) == FOLLOW_UP_LINE
 
 
 def test_after_hours_non_urgent_takes_a_message_emergency_still_dials() -> None:

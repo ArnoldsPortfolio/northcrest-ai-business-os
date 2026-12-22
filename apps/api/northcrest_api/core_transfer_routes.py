@@ -13,7 +13,7 @@ from northcrest_db.transfer_store import TransferStore
 from northcrest_db.voice_store import VoiceStore
 from northcrest_sales.intake import digits
 from northcrest_sales.receptionist.live_transfer import LiveTransfer, LiveTransferSettings, live_transfer_enabled
-from northcrest_sales.receptionist.transfer import CALLBACK_LINE, FOLLOW_UP_LINE
+from northcrest_sales.receptionist.transfer import CALLBACK_LINE, EMERGENCY_FOLLOW_UP_LINE, FOLLOW_UP_LINE
 from northcrest_sales.voice import is_open
 from psycopg.rows import dict_row
 
@@ -30,6 +30,22 @@ def _xml(body: str) -> Response:
 
 def _say_hangup(line: str) -> str:
     return f'<?xml version="1.0" encoding="UTF-8"?><Response><Say>{line}</Say><Hangup/></Response>'
+
+
+def unanswered_line(result: dict) -> str:
+    """Choose the line spoken after nobody accepted the transfer.
+
+    Args:
+        result: Structured dial result with saved and reason.
+
+    Returns:
+        The saved-callback line, the emergency follow-up, or the ordinary follow-up.
+    """
+    if result.get("saved"):
+        return CALLBACK_LINE
+    if str(result.get("reason") or "").strip().lower() == "emergency":
+        return EMERGENCY_FOLLOW_UP_LINE
+    return FOLLOW_UP_LINE
 
 
 def _tenant_for(params: dict[str, str]) -> str | None:
@@ -122,8 +138,7 @@ async def core_transfer_dial(request: Request) -> Response:
         result = _live(conn, tenant, params.get("CallSid", ""), params.get("From", "")).dial_result(params.get("DialCallStatus", ""))
     if result.get("answered"):
         return _xml(HANGUP)
-    line = CALLBACK_LINE if result.get("saved") else FOLLOW_UP_LINE
-    return _xml(_say_hangup(line))
+    return _xml(_say_hangup(unanswered_line(result)))
 
 
 @router.post("/v1/webhooks/signalwire/voice/core-transfer/status")

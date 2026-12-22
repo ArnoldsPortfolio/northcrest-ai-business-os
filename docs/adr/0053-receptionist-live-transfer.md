@@ -16,6 +16,7 @@ The conversation core can start a transfer, but the transfer port was still an i
 - Hours follow the live Gather rule: a non-urgent transfer dials only while the office is open and a transfer number is set. An emergency may dial at any hour. After hours, a request for a person takes a message.
 - Webhook routes check `X-SignalWire-Signature` the same way as the existing SignalWire routes. The routes stay off unless `RECEPTIONIST_LIVE_TRANSFER=1`.
 - Live Gather paths in `voice.py` are unchanged. The conversation core is still not on the live call path.
+- If a core-transfer dial is unanswered and the callback message does not save, an emergency speaks the emergency follow-up. Ordinary transfers keep the existing stay-on-the-line follow-up. The saved-message line is unchanged.
 
 ## Consequences
 
