@@ -13,6 +13,7 @@ from northcrest_sales.receptionist.person_embed import SentenceBank, choose_thre
 from northcrest_sales.receptionist.person_sets import DEVELOPMENT, HELD_OUT
 from northcrest_sales.receptionist.session import CallSession
 from northcrest_sales.receptionist.state_machine import CallState
+from northcrest_sales.receptionist.structured import encode_reply
 from northcrest_sales.receptionist.turn import ReceptionistTurn
 from northcrest_sales.receptionist.verifier import DecisionKind, VerifierRequest, decide_receptionist_tool_call
 
@@ -143,8 +144,7 @@ def test_turn_does_not_speak_the_label_and_transfers_on_a_needed_reason() -> Non
     llm = FakeReceptionistLlm(
         script=[
             [
-                LlmEvent(kind="text", text="LABEL reason=refund, summary=wants money returned\n"),
-                LlmEvent(kind="text", text="I can check that."),
+                LlmEvent(kind="text", text=encode_reply("I can check that.", person_reason="refund", person_summary="wants money returned")),
                 LlmEvent(kind="done"),
             ]
         ]
@@ -164,9 +164,8 @@ def test_turn_loop_strips_a_comma_label_split_across_chunks() -> None:
     llm = FakeReceptionistLlm(
         script=[
             [
-                LlmEvent(kind="text", text="LAB"),
-                LlmEvent(kind="text", text="EL reason=none, summary=hours question\n"),
-                LlmEvent(kind="text", text="We open at 8."),
+                LlmEvent(kind="text", text=encode_reply("We open at 8.", person_reason="none", person_summary="hours question")[:20]),
+                LlmEvent(kind="text", text=encode_reply("We open at 8.", person_reason="none", person_summary="hours question")[20:]),
                 LlmEvent(kind="done"),
             ]
         ]
@@ -186,8 +185,7 @@ def test_turn_loop_strips_a_label_with_a_missing_prefix() -> None:
     llm = FakeReceptionistLlm(
         script=[
             [
-                LlmEvent(kind="text", text="reason=none, summary=booking\n"),
-                LlmEvent(kind="text", text="I can book that visit."),
+                LlmEvent(kind="text", text=encode_reply("I can book that visit.", person_reason="none", person_summary="booking")),
                 LlmEvent(kind="done"),
             ]
         ]
@@ -202,13 +200,17 @@ def test_turn_loop_strips_a_label_with_a_missing_prefix() -> None:
 
 
 def test_malformed_label_leaves_the_spoken_turn_in_place() -> None:
-    llm = FakeReceptionistLlm(script=[[LlmEvent(kind="text", text="What is going on with the system? LABEL nope"), LlmEvent(kind="done")]])
+    llm = FakeReceptionistLlm(
+        script=[[LlmEvent(kind="text", text=encode_reply("What is going on with the system?", person_reason="nope")), LlmEvent(kind="done")]]
+    )
     session = CallSession(TENANT)
     session.hear("hello")
     spoken = ReceptionistTurn(llm).run(session, "The AC is warm.")
     assert "LABEL" not in spoken.text
+    assert "person_reason" not in spoken.text
     assert spoken.code_only == ""
     assert spoken.label_valid is False
+    assert "What is going on with the system?" in spoken.text
     assert session.machine.state is not CallState.TRANSFER
 
 

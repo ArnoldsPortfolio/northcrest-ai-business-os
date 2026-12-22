@@ -7,6 +7,8 @@ from dataclasses import dataclass, replace
 from enum import Enum
 from typing import Mapping
 
+from northcrest_sales.receptionist.availability import fill_availability_arguments
+from northcrest_sales.receptionist.booking import fill_booking_arguments
 from northcrest_sales.receptionist.guards import ArgumentGuard, EmergencyGate, ToolPermission
 from northcrest_sales.receptionist.label import PersonLabel
 from northcrest_sales.receptionist.ordinary import asks_for_person, ordinary_turn
@@ -14,10 +16,37 @@ from northcrest_sales.receptionist.state_machine import CallState
 from northcrest_sales.receptionist.tools import ALL_TOOLS, BOOKING_TOOLS
 from northcrest_sales.receptionist.transfer import MAX_TOOL_FAILURES, TransferControl
 
+RECOVERABLE_REASONS = frozenset(
+    {
+        "missing_argument",
+        "invalid_argument",
+        "missing_collected_slot",
+        "availability_missing_trade",
+        "availability_missing_address",
+        "slot_mismatch",
+        "booking_name_mismatch",
+        "booking_phone_mismatch",
+        "booking_address_mismatch",
+        "booking_problem_mismatch",
+        "booking_missing_name",
+        "booking_missing_phone",
+        "booking_missing_address",
+        "booking_missing_problem",
+        "availability_trade_mismatch",
+        "availability_address_mismatch",
+        "visit_transfer_blocked",
+        "booking_unconfirmed",
+        "contradictory_confirmation",
+        "unoffered_slot",
+        "ordinary_transfer_blocked",
+        "booking_already_done",
+    }
+)
+
 MAX_BLOCK_TURNS = 1
 
 _YES = re.compile(
-    r"\b(yes|yeah|yep|that's right|that is right|that is correct|that's correct|please book|go ahead|confirm)\b",
+    r"\b(yes|yeah|yep|that's right|that is right|that is correct|that's correct|please book|go ahead)\b",
     re.I,
 )
 _NO = re.compile(
@@ -105,6 +134,18 @@ OPERATOR_MESSAGES: dict[str, str] = {
     "tenant_from_model": "The model supplied a tenant id, which is not allowed.",
     "missing_collected_slot": "A required caller detail has not been collected yet.",
     "slot_mismatch": "A tool argument does not match the detail collected from the caller.",
+    "availability_trade_mismatch": "The proposed job type names a different trade than the one collected from the caller.",
+    "availability_address_mismatch": "The proposed address names a different street than the one collected from the caller.",
+    "availability_missing_trade": "The call has no collected trade, so availability cannot be filled.",
+    "availability_missing_address": "The call has no collected street address, so availability cannot be filled.",
+    "booking_name_mismatch": "The proposed caller name does not match the name collected on this call.",
+    "booking_phone_mismatch": "The proposed callback number does not match the number collected on this call.",
+    "booking_address_mismatch": "The proposed address names a different street than the one collected from the caller.",
+    "booking_problem_mismatch": "The proposed problem names a different trade than the one collected from the caller.",
+    "booking_missing_name": "The call has no collected caller name, so the booking cannot be filled.",
+    "booking_missing_phone": "The call has no collected callback number, so the booking cannot be filled.",
+    "booking_missing_address": "The call has no collected street address, so the booking cannot be filled.",
+    "booking_missing_problem": "The call has no collected problem, so the booking cannot be filled.",
     "unoffered_slot": "The booking slot was not offered on this call.",
     "booking_unconfirmed": "The caller has not confirmed the booking.",
     "repeated_failures": "The tool check failed again, so the next action is a transfer.",
@@ -112,6 +153,8 @@ OPERATOR_MESSAGES: dict[str, str] = {
     "promised_transfer": "The reply promised a transfer that no tool call supports, so the next action is a transfer.",
     "unsupported_claim": "The reply claimed a booking or saved detail that no tool result supports.",
     "contradictory_confirmation": "The caller both refused and accepted, so one clear confirmation is required.",
+    "booking_already_done": "That visit is already booked, so the same booking is not offered again.",
+    "ordinary_transfer_blocked": "The caller asked for an ordinary visit, message, or booking change, so a transfer is not required.",
     "second_booking_same_turn": "A booking was already requested on this turn, so a second booking is blocked.",
     "transfer_unanswered": "The transfer was not answered, so the next action is a message.",
     "connected_without_answer": "The reply claimed the caller was connected without an answered transfer.",
@@ -159,11 +202,17 @@ class VerifierRequest:
     tool_results: tuple[Mapping[str, object], ...] = ()
     tools_called: tuple[str, ...] = ()
     transfer_outcome: str = ""
+    in_area: bool | None = None
+    wants_booking: bool = False
+    person_reason: str = "none"
     person_label: PersonLabel | None = None
     embedding_needs_person: bool = False
     embedding_strong: bool = False
     embedding_reason: str = ""
     embedding_message: str = ""
+    name_from_quote: bool = True
+    trade_weak: bool = False
+    visit_booked: bool = False
 
 
 @dataclass(frozen=True)
@@ -300,6 +349,8 @@ def _decide_proposed_tool(request: VerifierRequest) -> VerifierDecision:
         return _required_transfer(request, needed)
     if call.name == "book_appointment" and "book_appointment" in request.tools_called:
         return _block("second_booking_same_turn")
+    if call.name == "book_appointment" and request.visit_booked:
+        return _require("take_message", "booking_already_done", "That visit is already booked. I can take a message if you need a change.")
     failed = _first_failed_check(request)
     if failed is not None:
         return _after_failed_check(request, failed)
@@ -341,6 +392,72 @@ def _decide_without_tool(request: VerifierRequest) -> VerifierDecision:
     return _allow("no_tool")
 
 
+def _ordinary_transfer(request: VerifierRequest) -> bool:
+    """Return whether a model transfer should be refused on an ordinary turn.
+
+    Args:
+        request: The normalized request, including the caller words.
+
+    Returns:
+        True when the caller did not ask for a person and the turn is an
+        ordinary visit, booking change, callback, or message.
+    """
+    if asks_for_person(request.heard_text):
+        return False
+    return ordinary_turn(request.heard_text, request.published_fee) or _wants_message_or_move(request.heard_text)
+
+
+def _wants_message_or_move(text: str) -> bool:
+    """Return whether the caller asked to move a visit or leave a message.
+
+    Args:
+        text: The caller utterance.
+
+    Returns:
+        True for a reschedule, cancel, callback, or message request.
+    """
+    from northcrest_sales.receptionist.ordinary import visit_request
+
+    if visit_request(text):
+        return True
+    low = str(text or "").lower()
+    return any(word in low for word in ("appointment", "message", "call me", "call back", "callback"))
+
+
+def _ordinary_transfer_decision(request: VerifierRequest) -> VerifierDecision:
+    """Refuse an ordinary transfer and ask for the useful next step.
+
+    Args:
+        request: The normalized request.
+
+    Returns:
+        A block with a reply that does not claim an appointment was moved.
+    """
+    if _wants_message_or_move(request.heard_text):
+        decision = _require("take_message", "ordinary_transfer_blocked", "I can take a message. I cannot change the appointment on this call.")
+        return decision
+    return _block("ordinary_transfer_blocked")
+
+
+def _plain_visit_transfer(request: VerifierRequest) -> bool:
+    """Return whether a model transfer should be blocked on a plain visit.
+
+    Args:
+        request: The normalized request for a proposed transfer.
+
+    Returns:
+        True when the caller is an in-area visit, did not ask for a person,
+        and the person label gives no real reason.
+    """
+    if request.in_area is not True or not request.wants_booking:
+        return False
+    if request.person_reason and request.person_reason != "none":
+        return False
+    heard = str(request.heard_text or "").lower()
+    person_cues = ("person", "representative", "operator", "human", "manager", "transfer me", "someone to talk")
+    return not any(cue in heard for cue in person_cues)
+
+
 def _decide_transfer(request: VerifierRequest) -> VerifierDecision:
     """Allow a transfer the caller needs. Repair a bad reason or summary.
 
@@ -364,6 +481,10 @@ def _decide_transfer(request: VerifierRequest) -> VerifierDecision:
         return _block("tool_not_allowed_in_state")
     if not required and not arguments_ok.allowed and "tenant" in arguments_ok.reason:
         return _block("tenant_from_model")
+    if not required and _plain_visit_transfer(request):
+        return _block("visit_transfer_blocked")
+    if not required and _ordinary_transfer(request):
+        return _ordinary_transfer_decision(request)
     reason, summary = _verified_transfer_fields(request)
     decision = _allow("valid_transfer")
     return replace(decision, transfer_reason=reason, transfer_summary=summary)
@@ -405,6 +526,10 @@ def _match_collected_slots(request: VerifierRequest) -> VerifierDecision | None:
     call = request.tool_call
     if call is None:
         return _block("invalid_request")
+    if call.name == "get_availability":
+        return _match_availability(request)
+    if call.name == "book_appointment":
+        return _match_booking(request)
     mapping = _SLOT_FOR_ARG.get(call.name) or {}
     for argument, slot in mapping.items():
         collected = str(request.slots.get(slot) or "").strip()
@@ -415,6 +540,113 @@ def _match_collected_slots(request: VerifierRequest) -> VerifierDecision | None:
             continue
         if not _values_match(slot, collected, proposed):
             return _require(f"ask_{slot}", "slot_mismatch", _ASK.get(slot, "I still need one detail."))
+    return None
+
+
+def _match_booking(request: VerifierRequest) -> VerifierDecision | None:
+    """Check book_appointment against the trusted session details.
+
+    Args:
+        request: The normalized request whose tool call is book_appointment.
+
+    Returns:
+        A require or block decision when a detail is missing or contradicted.
+        None when the proposal agrees and the session values can be used.
+        The slot id, chosen time, and clear yes are checked separately.
+    """
+    call = request.tool_call
+    if call is None:
+        return _block("invalid_request")
+    filled = fill_booking_arguments(
+        caller_name=str(request.slots.get("caller_name") or ""),
+        callback_phone=str(request.slots.get("callback_phone") or ""),
+        street_address=str(request.slots.get("street_address") or ""),
+        problem=str(request.slots.get("problem_summary") or ""),
+        trade=str(request.slots.get("trade") or ""),
+        name_from_quote=request.name_from_quote,
+        proposed_name=str(call.arguments.get("caller_name") or ""),
+        proposed_phone=str(call.arguments.get("callback_phone") or ""),
+        proposed_address=str(call.arguments.get("street_address") or ""),
+        proposed_problem=str(call.arguments.get("problem") or ""),
+        trade_weak=request.trade_weak,
+    )
+    if filled.reason_code == "booking_missing_name":
+        return _require("ask_caller_name", "missing_collected_slot", _ASK["caller_name"])
+    if filled.reason_code == "booking_missing_phone":
+        return _require("ask_callback_phone", "missing_collected_slot", _ASK["callback_phone"])
+    if filled.reason_code == "booking_missing_address":
+        return _require("ask_street_address", "missing_collected_slot", _ASK["street_address"])
+    if filled.reason_code == "booking_missing_problem":
+        return _require("ask_problem_summary", "missing_collected_slot", _ASK["problem_summary"])
+    if filled.reason_code == "booking_problem_mismatch":
+        return _block("booking_problem_mismatch")
+    if not filled.allowed:
+        return _require(_booking_ask(filled.reason_code), "slot_mismatch", _ASK.get(_booking_slot(filled.reason_code), "I still need one detail."))
+    return None
+
+
+def _booking_ask(reason_code: str) -> str:
+    """Return the ask action for a booking contradiction.
+
+    Args:
+        reason_code: The fill reason code.
+
+    Returns:
+        An ask action name.
+    """
+    mapping = {
+        "booking_name_mismatch": "ask_caller_name",
+        "booking_phone_mismatch": "ask_callback_phone",
+        "booking_address_mismatch": "ask_street_address",
+        "booking_problem_mismatch": "ask_problem_summary",
+    }
+    return mapping.get(reason_code, "ask_caller_name")
+
+
+def _booking_slot(reason_code: str) -> str:
+    """Return the slot name for a booking contradiction.
+
+    Args:
+        reason_code: The fill reason code.
+
+    Returns:
+        A collected slot name.
+    """
+    mapping = {
+        "booking_name_mismatch": "caller_name",
+        "booking_phone_mismatch": "callback_phone",
+        "booking_address_mismatch": "street_address",
+        "booking_problem_mismatch": "problem_summary",
+    }
+    return mapping.get(reason_code, "caller_name")
+
+
+def _match_availability(request: VerifierRequest) -> VerifierDecision | None:
+    """Check get_availability against the trusted session trade and address.
+
+    Args:
+        request: The normalized request whose tool call is get_availability.
+
+    Returns:
+        A require or block decision when a detail is missing or contradicted.
+        None when the proposal agrees and the session values can be used.
+    """
+    call = request.tool_call
+    if call is None:
+        return _block("invalid_request")
+    filled = fill_availability_arguments(
+        trade=str(request.slots.get("trade") or ""),
+        street_address=str(request.slots.get("street_address") or ""),
+        job_type=str(call.arguments.get("job_type") or ""),
+        address=str(call.arguments.get("address") or ""),
+        trade_weak=request.trade_weak,
+    )
+    if filled.reason_code == "availability_missing_trade":
+        return _require("ask_trade", filled.reason_code, _ASK["trade"])
+    if filled.reason_code == "availability_missing_address":
+        return _require("ask_street_address", filled.reason_code, _ASK["street_address"])
+    if not filled.allowed:
+        return _block(filled.reason_code)
     return None
 
 
@@ -456,6 +688,8 @@ def _after_failed_check(request: VerifierRequest, decision: VerifierDecision) ->
     Returns:
         Require transfer when the failure bound is reached. Otherwise the original decision.
     """
+    if decision.reason_code in RECOVERABLE_REASONS:
+        return decision
     if request.tool_failures + 1 >= MAX_TOOL_FAILURES or request.block_turns >= MAX_BLOCK_TURNS:
         return _required_transfer(request, "repeated_failures")
     return decision

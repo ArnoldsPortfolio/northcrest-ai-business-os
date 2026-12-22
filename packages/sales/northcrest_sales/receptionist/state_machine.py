@@ -95,6 +95,7 @@ SPECS: dict[CallState, StateSpec] = {
         exits=(
             "all required slots filled and wants booking -> OFFER_TIMES",
             "callback only -> CONFIRM",
+            "corrected ZIP out of area -> CLOSE",
             "emergency -> EMERGENCY",
             "transfer -> TRANSFER",
         ),
@@ -109,15 +110,23 @@ SPECS: dict[CallState, StateSpec] = {
         goal="Offer real open times from get_availability.",
         required_slots=("selected_slot_id",),
         allowed_tools=("get_availability", "transfer_to_human"),
-        exits=("valid slot_id -> CONFIRM", "no slots fit -> CONFIRM"),
-        instructions=(f"Call get_availability, then offer at most two slots the tool returned. Do not invent a time. {_STYLE}"),
+        exits=("valid slot_id -> CONFIRM", "no slots fit -> CONFIRM", "corrected ZIP out of area -> CLOSE"),
+        instructions=(
+            "If the caller gave no day, call get_availability for the soonest openings. "
+            f"Offer at most two slots the tool returned. Do not invent a time. {_STYLE}"
+        ),
     ),
     CallState.CONFIRM: StateSpec(
         state=CallState.CONFIRM,
         goal="Read back name, phone, address, and time once. Commit only after the caller confirms.",
         required_slots=("caller_confirmed",),
         allowed_tools=("book_appointment", "take_message", "transfer_to_human"),
-        exits=("tool confirmed -> CLOSE", "slot taken -> OFFER_TIMES"),
+        exits=(
+            "tool confirmed -> CLOSE",
+            "slot taken -> OFFER_TIMES",
+            "wants booking before times were offered -> OFFER_TIMES",
+            "corrected ZIP out of area -> CLOSE",
+        ),
         instructions=(
             "Read back the collected details once. If they correct one field, change only that field. "
             "Call take_message or book_appointment only after they confirm. "
@@ -157,7 +166,11 @@ _FORWARD: dict[tuple[CallState, CallEvent], CallState] = {
     (CallState.UNDERSTAND, CallEvent.FAQ_DONE): CallState.CLOSE,
     (CallState.TRIAGE, CallEvent.IN_AREA): CallState.COLLECT,
     (CallState.TRIAGE, CallEvent.OUT_OF_AREA): CallState.CLOSE,
+    (CallState.COLLECT, CallEvent.OUT_OF_AREA): CallState.CLOSE,
+    (CallState.OFFER_TIMES, CallEvent.OUT_OF_AREA): CallState.CLOSE,
+    (CallState.CONFIRM, CallEvent.OUT_OF_AREA): CallState.CLOSE,
     (CallState.COLLECT, CallEvent.CALLBACK_ONLY): CallState.CONFIRM,
+    (CallState.OFFER_TIMES, CallEvent.CALLBACK_ONLY): CallState.CONFIRM,
     (CallState.OFFER_TIMES, CallEvent.SLOT_SELECTED): CallState.CONFIRM,
     (CallState.OFFER_TIMES, CallEvent.NO_SLOTS): CallState.CONFIRM,
     (CallState.CONFIRM, CallEvent.CONFIRMED): CallState.CLOSE,
@@ -165,6 +178,7 @@ _FORWARD: dict[tuple[CallState, CallEvent], CallState] = {
     (CallState.TRANSFER, CallEvent.TRANSFER_ANSWERED): CallState.CLOSE,
     (CallState.TRANSFER, CallEvent.TRANSFER_FAILED): CallState.CLOSE,
     (CallState.EMERGENCY, CallEvent.SAFETY_DONE): CallState.TRANSFER,
+    (CallState.CLOSE, CallEvent.IN_AREA): CallState.COLLECT,
     (CallState.CLOSE, CallEvent.HANGUP): CallState.CLOSE,
 }
 
@@ -227,6 +241,10 @@ class CallStateMachine:
         return self._state
 
     def _booking_exit(self) -> CallState:
+        if self._state is CallState.CONFIRM and self._booking_enabled:
+            self._misses = 0
+            self._state = CallState.OFFER_TIMES
+            return self._state
         if self._state is not CallState.COLLECT:
             raise IllegalTransition(f"{self._state.value} cannot take wants_booking")
         self._misses = 0

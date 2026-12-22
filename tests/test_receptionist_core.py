@@ -353,6 +353,8 @@ def test_booking_tools_stay_hidden_until_booking_is_enabled() -> None:
     session.machine._state = CallState.CONFIRM
     assert {tool.name for tool in session.llm_tools()} == {"take_message", "transfer_to_human"}
     enabled = CallSession(TENANT, booking_enabled=True)
+    enabled.wants_booking = True
+    enabled.in_area = True
     enabled.machine._state = CallState.OFFER_TIMES
     assert {tool.name for tool in enabled.llm_tools()} == {"get_availability", "transfer_to_human"}
 

@@ -12,6 +12,7 @@ from collections.abc import Iterator
 
 from northcrest_ports.voice_cascade import LlmEvent, LlmToolCall, LlmTurnRequest
 from northcrest_sales.receptionist.models import resolve_receptionist_model
+from northcrest_sales.receptionist.structured import reply_schema
 
 API_URL = "https://api.anthropic.com/v1/messages"
 API_VERSION = "2026-10-21"
@@ -111,6 +112,8 @@ def anthropic_payload(spec, request: LlmTurnRequest, prior_blocks: list[dict] | 
     }
     if request.tools:
         payload["tools"] = [_anthropic_tool(tool) for tool in request.tools]
+    if request.response_schema:
+        payload["output_config"] = {**payload["output_config"], "format": {"type": "json_schema", "schema": reply_schema()}}
     return payload
 
 

@@ -21,6 +21,7 @@ from northcrest_sales.receptionist.person_match import (
 from northcrest_sales.receptionist.person_sets import DEVELOPMENT
 from northcrest_sales.receptionist.session import CallSession
 from northcrest_sales.receptionist.state_machine import CallState
+from northcrest_sales.receptionist.structured import encode_reply
 from northcrest_sales.receptionist.turn import ReceptionistTurn
 from northcrest_sales.receptionist.verifier import DecisionKind, VerifierRequest, decide_receptionist_tool_call
 
@@ -148,7 +149,7 @@ def test_either_label_or_embedding_can_require_a_transfer() -> None:
 
 
 def test_turn_transfers_when_embedding_flags_a_person_and_the_label_does_not() -> None:
-    llm = FakeReceptionistLlm(script=[[LlmEvent(kind="text", text="LABEL reason=none, summary=\nI can help."), LlmEvent(kind="done")]])
+    llm = FakeReceptionistLlm(script=[[LlmEvent(kind="text", text=encode_reply("I can help.", person_reason="none")), LlmEvent(kind="done")]])
     session = CallSession(TENANT, person_matcher=_matcher())
     session.hear("hello")
     spoken = ReceptionistTurn(llm).run(session, "I want my money back.")
@@ -161,7 +162,7 @@ def test_turn_loop_uses_a_fast_match_when_the_reply_takes_over_half_a_second() -
         delay_s=0.55,
         script=[
             [
-                LlmEvent(kind="text", text="LABEL reason=none, summary=\nI can help."),
+                LlmEvent(kind="text", text=encode_reply("I can help.", person_reason="none")),
                 LlmEvent(kind="done"),
             ]
         ],

@@ -184,6 +184,9 @@ def test_turn_sends_only_current_state_and_one_follow_up() -> None:
     llm = FakeReceptionistLlm()
     session = CallSession(TENANT, booking_enabled=True)
     session.hear("hello")
+    session.slots.apply({"trade": "hvac", "street_address": "18 Pine Street", "problem_summary": "AC not cooling"})
+    session.wants_booking = True
+    session.in_area = True
     session.machine._state = CallState.OFFER_TIMES
     llm.script = [
         [
@@ -204,7 +207,10 @@ def test_turn_sends_only_current_state_and_one_follow_up() -> None:
     spoken = ReceptionistTurn(llm).run(session, "what times do you have?")
     assert len(llm.requests) == 2
     assert session.machine.spec().instructions in llm.requests[0].instructions
-    assert "LABEL reason=" in llm.requests[0].instructions
+    assert llm.requests[0].instructions.startswith("Return one JSON object")
+    assert "person_reason" in llm.requests[0].instructions
+    assert "LABEL reason=" not in llm.requests[0].instructions
+    assert llm.requests[0].response_schema is not None
     assert {tool.name for tool in llm.requests[0].tools} == {"get_availability", "transfer_to_human"}
     assert llm.requests[1].tool_calls[0].id == "c1"
     assert llm.requests[1].tool_results[0]["id"] == "c1"
@@ -215,6 +221,9 @@ def test_turn_sends_only_current_state_and_one_follow_up() -> None:
 def test_tool_turn_latency_includes_the_round_trip() -> None:
     session = CallSession(TENANT, booking_enabled=True)
     session.hear("hello")
+    session.slots.apply({"trade": "hvac", "street_address": "18 Pine Street", "problem_summary": "AC not cooling"})
+    session.wants_booking = True
+    session.in_area = True
     session.machine._state = CallState.OFFER_TIMES
     spoken = ReceptionistTurn(_SlowToolThenText()).run(session, "what times do you have?")
     assert spoken.timing.model_calls == 2
@@ -268,7 +277,7 @@ def test_stream_assembly_does_not_double_a_single_reply() -> None:
     )
     session = CallSession(TENANT)
     spoken = ReceptionistTurn(llm).run(session, "the AC is warm")
-    assert spoken.raw_text == "Sorry, that's stressful. Is this urgent?"
+    assert spoken.text == "Sorry, that's stressful. Is this urgent?"
     assert spoken.doubled is False
 
 
@@ -281,7 +290,7 @@ def test_doubled_model_reply_is_collapsed_and_counted() -> None:
     session = CallSession(TENANT)
     spoken = ReceptionistTurn(llm).run(session, "the AC is warm")
     assert spoken.doubled is True
-    assert spoken.raw_text == doubled
+    assert spoken.text == "Sorry, that's stressful. Is this urgent right now, and what ZIP code or area are you in?"
     assert spoken.text == "Sorry, that's stressful. Is this urgent right now, and what ZIP code or area are you in?"
     assert spoken.handed_sentences == (
         "Sorry, that's stressful.",
@@ -348,6 +357,9 @@ def test_tool_follow_up_receives_structured_area_facts() -> None:
     llm = FakeReceptionistLlm()
     session = CallSession(TENANT, booking_enabled=True)
     session.hear("the furnace died")
+    session.slots.apply({"trade": "hvac", "street_address": "18 Pine Street", "problem_summary": "the furnace died"})
+    session.wants_booking = True
+    session.in_area = True
     session.machine._state = CallState.OFFER_TIMES
     llm.script = [
         [

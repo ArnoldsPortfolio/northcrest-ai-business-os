@@ -9,20 +9,16 @@ from dataclasses import dataclass, field
 from northcrest_ports.voice_cascade import LlmEvent, LlmMessage, LlmPort, LlmToolCall, LlmTurnRequest
 
 from northcrest_sales.receptionist.extract import apply_speech
-from northcrest_sales.receptionist.label import (
-    LABEL_INSTRUCTION,
-    PersonLabel,
-    speakable_chunk,
-    speech_contains_label,
-    split_spoken_and_label,
-)
+from northcrest_sales.receptionist.label import PersonLabel
 from northcrest_sales.receptionist.ordinary import asks_for_person, ordinary_turn
 from northcrest_sales.receptionist.repeat import collapse_repeat
+from northcrest_sales.receptionist.reported import accept_reported_facts, facts_from_reply
 from northcrest_sales.receptionist.session import CallSession
+from northcrest_sales.receptionist.state_machine import CallState
 from northcrest_sales.receptionist.stream import SentenceStream
-from northcrest_sales.receptionist.tools import tools_for
+from northcrest_sales.receptionist.structured import SAFE_REPLY, STRUCTURED_INSTRUCTION, SpokenFieldStream, StructuredReply, reply_schema
 from northcrest_sales.receptionist.transfer import CALLBACK_LINE, EMERGENCY_FOLLOW_UP_LINE, FOLLOW_UP_LINE, HOLD_LINE
-from northcrest_sales.receptionist.verifier import DecisionKind, VerifierDecision
+from northcrest_sales.receptionist.verifier import RECOVERABLE_REASONS, DecisionKind, VerifierDecision
 
 MAX_MODEL_CALLS = 2
 _LOG = logging.getLogger("northcrest.receptionist.label")
@@ -58,6 +54,7 @@ class SpokenTurn:
     tool_result: dict = field(default_factory=dict)
     doubled: bool = False
     handed_sentences: tuple[str, ...] = ()
+    structured: dict = field(default_factory=dict)
     label_valid: bool = False
     label_needs_person: bool = False
     label_spoken: bool = False
@@ -75,6 +72,9 @@ class ReceptionistTurn:
         session.tools_called_this_turn = ()
         session.person_label = None
         apply_speech(session.slots, caller_text)
+        # hear() sets in_area from this session's tenant ZIP check and wants_booking
+        # from the caller utterance. Unknown stays unknown. The model does not set these.
+        readback_was_open = bool(session.readback_fingerprint)
         decision = session.hear(caller_text)
         if decision.emergency:
             return SpokenTurn(
@@ -97,11 +97,12 @@ class ReceptionistTurn:
             return _start_required_transfer(session, needed)
         if needed.kind is DecisionKind.REQUIRE and needed.action == "take_message":
             return _take_required_message(session, needed)
+        session.lookup_openings_if_ready()
         request = self._request(session, caller_text, history or [], (), ())
         session.start_person_match(caller_text)
         first = self._stream(request, started, session)
         session.finish_person_match()
-        return self._finish_model_turn(session, caller_text, history or [], first, started)
+        return self._finish_model_turn(session, caller_text, history or [], first, started, readback_was_open)
 
     def _finish_model_turn(
         self,
@@ -110,8 +111,9 @@ class ReceptionistTurn:
         history: list[LlmMessage],
         first: SpokenTurn,
         started: float,
+        readback_was_open: bool,
     ) -> SpokenTurn:
-        """Finish one model turn after the label, a tool call, or a spoken reply.
+        """Apply the label and facts, then finish a tool call or a spoken reply.
 
         Args:
             session: The current call.
@@ -121,15 +123,55 @@ class ReceptionistTurn:
             started: Turn start time.
 
         Returns:
-            The spoken turn after label, tool, or reply checks.
+            The spoken turn after the label, facts, tool, or reply checks.
         """
-        if self._ask_label:
+        spoken, asked = self._reply_after_facts(session, caller_text, history, first, started)
+        if spoken.code_only == "transfer":
+            return spoken
+        if asked:
+            spoken.text = asked
+        spoken = _code_confirmation(session, spoken)
+        spoken = _speak_stored_result(session, spoken)
+        session.mark_readback(spoken.text)
+        return _reask_unclear_yes(session, caller_text, spoken, readback_was_open)
+
+    def _reply_after_facts(
+        self,
+        session: CallSession,
+        caller_text: str,
+        history: list[LlmMessage],
+        first: SpokenTurn,
+        started: float,
+    ) -> tuple[SpokenTurn, str]:
+        """Apply the label and facts from the reply that carries the JSON.
+
+        Args:
+            session: The current call.
+            caller_text: The latest caller utterance.
+            history: Earlier messages.
+            first: The first model result.
+            started: Turn start time.
+
+        Returns:
+            The spoken turn and any ask line from an ambiguous time.
+        """
+        labelled = self._after_label(session, caller_text, first)
+        if labelled is not None:
+            return labelled, ""
+        if not first.tool_name:
+            asked = self._apply_model_facts(session, caller_text, first)
             labelled = self._after_label(session, caller_text, first)
             if labelled is not None:
-                return labelled
-        if first.tool_name:
-            return self._after_tool(session, caller_text, history, first, started)
-        return self._after_reply(session, caller_text, first)
+                return labelled, ""
+            return self._after_reply(session, caller_text, first), asked
+        spoken = self._after_tool(session, caller_text, history, first, started)
+        asked = ""
+        if spoken.structured and not session.facts_applied_this_turn:
+            asked = self._apply_model_facts(session, caller_text, spoken)
+        labelled = self._after_label(session, caller_text, spoken)
+        if labelled is not None:
+            return labelled, ""
+        return spoken, asked
 
     def _after_tool(
         self,
@@ -178,11 +220,12 @@ class ReceptionistTurn:
         spec = session.machine.spec()
         messages = tuple(history) + (LlmMessage(role="user", content=caller_text),)
         return LlmTurnRequest(
-            instructions=f"{spec.instructions} {LABEL_INSTRUCTION}" if self._ask_label else spec.instructions,
+            instructions=f"{STRUCTURED_INSTRUCTION} {spec.instructions}{_openings_note(session)}",
             messages=messages,
-            tools=tools_for(spec.allowed_tools, booking_enabled=session.booking_enabled),
+            tools=session.llm_tools(),
             tool_results=tool_results,
             tool_calls=tool_calls,
+            response_schema=reply_schema(),
         )
 
     def _stream(self, request: LlmTurnRequest, turn_started: float, session: CallSession) -> SpokenTurn:
@@ -194,38 +237,87 @@ class ReceptionistTurn:
         timing = TurnTiming(model_calls=1)
         call_timing = CallTiming()
         sentences = SentenceStream()
-        pending = ""
+        decoder = SpokenFieldStream()
+        structured: dict = {}
         for event in self._llm.stream_turn(request):
             raw, tool_name, tool_call_id, tool_arguments = _apply(event, raw, tool_name, tool_call_id, tool_arguments)
-            if event.kind == "text":
-                spoken_piece, pending = speakable_chunk(event.text, pending)
-                if spoken_piece:
-                    sentences.feed(spoken_piece)
+            if event.kind == "text" and not tool_name:
+                piece = decoder.feed(event.text)
+                if piece:
+                    sentences.feed(piece)
+            if event.kind == "structured" and event.structured:
+                structured = dict(event.structured)
             _mark(timing, turn_started, raw)
             _mark_call(call_timing, call_started, raw)
             if event.kind == "usage":
                 timing.input_tokens += event.input_tokens
                 timing.output_tokens += event.output_tokens
+        parsed = decoder.finish()
+        if parsed.valid:
+            structured = parsed.fields
         sentences.finish()
         timing.calls = [call_timing]
-        spoken_text, label = split_spoken_and_label(raw)
-        if self._ask_label:
-            _note_label(label)
-        handed = tuple(sentence for sentence in sentences.handed if not speech_contains_label(sentence))
+        spoken_text = parsed.spoken if parsed.valid else ""
+        handed = tuple(sentences.handed)
         collapsed = " ".join(handed).strip()
+        if not parsed.valid and not tool_name:
+            collapsed = SAFE_REPLY
+            spoken_text = SAFE_REPLY
+            handed = (SAFE_REPLY,)
+        label = self._record_label(session, structured, parsed)
         return SpokenTurn(
             text=collapsed or spoken_text,
             raw_text=raw.strip(),
             label_valid=label.valid,
             label_needs_person=label.needs_person if label.valid else False,
-            label_spoken=speech_contains_label(spoken_text),
+            label_spoken=_label_was_spoken(spoken_text),
             tool_name=tool_name,
             tool_call_id=tool_call_id,
             tool_arguments=tool_arguments,
             timing=timing,
-            doubled=bool(sentences.dropped) or raw.strip() != collapse_repeat(raw.strip()),
+            doubled=bool(sentences.dropped) or spoken_text != collapse_repeat(spoken_text),
             handed_sentences=handed,
+            structured=structured,
         )
+
+    def _record_label(self, session: CallSession, structured: dict, parsed: StructuredReply) -> PersonLabel:
+        """Store the label from one structured reply.
+
+        Args:
+            session: The current call.
+            structured: Parsed fields, or an empty dict.
+            parsed: The structured reply, including whether the label is valid.
+
+        Returns:
+            The stored label. When this arm does not ask for a label, the label
+            is invalid and is not stored.
+        """
+        if not self._ask_label:
+            return PersonLabel(False, "none", "", False, "The person label was not requested.")
+        label = session.note_person_label(structured, valid=parsed.valid and parsed.label_valid)
+        _note_label(label)
+        return label
+
+    def _apply_model_facts(self, session: CallSession, caller_text: str, spoken: SpokenTurn) -> str:
+        """Apply validated facts from the same model call.
+
+        Args:
+            session: The current call.
+            caller_text: The latest caller utterance.
+            spoken: The model turn, including the structured reply.
+
+        Returns:
+            An ask line when the reported time matches more than one offered slot.
+            Empty when no ask is needed. Missing facts leave the pattern first pass in place.
+        """
+        accepted = accept_reported_facts(
+            facts_from_reply(spoken.structured),
+            caller_text,
+            session.last_availability,
+            tuple(session.caller_turns),
+            trade_weak=session.trade_weak and not session.trade_from_quote,
+        )
+        return session.apply_accepted_facts(accepted, caller_text)
 
     def _after_label(self, session: CallSession, caller_text: str, spoken: SpokenTurn) -> SpokenTurn | None:
         """Apply a valid person label after the same model call.
@@ -233,14 +325,17 @@ class ReceptionistTurn:
         Args:
             session: The current call.
             caller_text: The latest caller utterance.
-            spoken: The model turn, including the unspoken label.
+            spoken: The model turn, including the unspoken label fields.
 
         Returns:
             A transfer or message turn when the label requires a person.
             None when the label is missing, malformed, or does not need a person.
         """
-        _spoken, label = split_spoken_and_label(spoken.raw_text)
-        session.person_label = label
+        if not self._ask_label:
+            return None
+        label = session.person_label
+        if label is None:
+            return None
         if label.valid and label.needs_person and ordinary_turn(caller_text, session.published_fee) and not asks_for_person(caller_text):
             _LOG.info("receptionist label The person label was ignored because the caller asked for a visit, a settings fact, or a message.")
             return None
@@ -291,6 +386,106 @@ class ReceptionistTurn:
         spoken.blocked_claim = checked.blocked_claim
         spoken.text = checked.speak or spoken.text
         return spoken
+
+
+def _reask_unclear_yes(session: CallSession, caller_text: str, spoken: SpokenTurn, readback_was_open: bool) -> SpokenTurn:
+    """Replace an unclear confirmation with one plain re-ask.
+
+    Args:
+        session: The current call.
+        caller_text: The latest caller utterance.
+        spoken: The turn that may have answered the read-back.
+        readback_was_open: True when the read-back was already open before this turn.
+
+    Returns:
+        The same turn, or the re-ask. An unclear yes never books.
+    """
+    if not readback_was_open or spoken.code_only in {"transfer", "emergency"} or session._confirmation_matches():
+        return spoken
+    reask = session.unclear_confirmation(caller_text)
+    if not reask:
+        return spoken
+    spoken.text = reask
+    spoken.handed_sentences = (reask,)
+    return spoken
+
+
+def _code_confirmation(session: CallSession, spoken: SpokenTurn) -> SpokenTurn:
+    """Speak a booking confirmation only after a successful booking result.
+
+    Args:
+        session: The current call.
+        spoken: The turn that may have booked.
+
+    Returns:
+        The same turn, or a code confirmation line after a successful booking.
+    """
+    result = spoken.tool_result or {}
+    if spoken.tool_name == "book_appointment" and (result.get("confirmed") is True or result.get("booked") is True):
+        when = session.slots.get("appointment_time") or "the time you chose"
+        line = f"Your visit is booked for {when}."
+        spoken.text = line
+        spoken.handed_sentences = (line,)
+        session.mark_visit_booked()
+        return spoken
+    return spoken
+
+
+def _speak_stored_result(session: CallSession, spoken: SpokenTurn) -> SpokenTurn:
+    """Speak the stored openings or read-back when the model reply is empty or failed.
+
+    Args:
+        session: The current call.
+        spoken: The model turn after a lookup or a reply.
+
+    Returns:
+        The same turn, or a truthful line built from the stored result.
+        A yes still counts only after this read-back is spoken.
+    """
+    text = str(spoken.text or "").strip()
+    failed = not text or text == SAFE_REPLY
+    if not failed and not _missed_openings(session, text):
+        return spoken
+    line = session.stored_openings_line()
+    if not line:
+        return spoken
+    spoken.text = line
+    spoken.handed_sentences = (line,)
+    return spoken
+
+
+def _missed_openings(session: CallSession, text: str) -> bool:
+    """Return whether the reply failed to offer the stored openings.
+
+    Args:
+        session: The current call.
+        text: The reply just produced.
+
+    Returns:
+        True when openings are stored, no slot is chosen, and the reply names none of them.
+    """
+    if session.machine.state is not CallState.OFFER_TIMES:
+        return False
+    if session.slots.filled("selected_slot_id") or not session.offered_slot_ids:
+        return False
+    spoken = [str(row.get("spoken") or "").lower() for row in list(session.last_availability.get("slots") or [])[:2]]
+    low = text.lower()
+    return not any(item and item in low for item in spoken)
+
+
+def _openings_note(session: CallSession) -> str:
+    """Return the stored openings for the model, after the static instructions.
+
+    Args:
+        session: The current call.
+
+    Returns:
+        A short note when openings are already stored. Empty otherwise.
+    """
+    line = session.stored_openings_line()
+    if not line or session.slots.filled("selected_slot_id"):
+        return ""
+    return f" Stored openings: {line}"
 
 
 def _blocked_turn(
@@ -347,10 +542,19 @@ def _execute(session: CallSession, first: SpokenTurn, call: LlmToolCall, decisio
     """
     result = {"id": call.id, "name": first.tool_name, "ok": decision.allowed, "reason": decision.reason_code}
     if not decision.allowed:
-        session.transfer.note_tool_failure()
+        if decision.reason_code not in RECOVERABLE_REASONS and decision.kind is not DecisionKind.BLOCK:
+            session.transfer.note_tool_failure()
         result.update({"status": "unknown", "found": False})
         return result
     arguments = dict(first.tool_arguments)
+    if first.tool_name == "get_availability":
+        arguments["job_type"] = session.slots.get("trade") or arguments.get("job_type") or ""
+        arguments["address"] = session.slots.get("street_address") or arguments.get("address") or ""
+    if first.tool_name == "book_appointment":
+        arguments["caller_name"] = session.slots.get("caller_name") or arguments.get("caller_name") or ""
+        arguments["callback_phone"] = session.slots.get("callback_phone") or arguments.get("callback_phone") or ""
+        arguments["street_address"] = session.slots.get("street_address") or arguments.get("street_address") or ""
+        arguments["problem"] = session.slots.get("problem_summary") or arguments.get("problem") or ""
     if first.tool_name == "transfer_to_human":
         arguments["reason"] = decision.transfer_reason or arguments.get("reason") or "model asked"
         arguments["summary"] = decision.transfer_summary or arguments.get("summary") or session.human_summary()
@@ -499,6 +703,19 @@ def _mark_call(timing: CallTiming, started: float, text: str) -> None:
 
 def _has_sentence(text: str) -> bool:
     return any(mark in text for mark in ".?!")
+
+
+def _label_was_spoken(spoken_text: str) -> bool:
+    """Return whether spoken text contains label fields.
+
+    Args:
+        spoken_text: The decoded spoken field.
+
+    Returns:
+        True when the caller would hear a label field name or a LABEL marker.
+    """
+    lowered = spoken_text.lower()
+    return "person_reason" in lowered or "label reason=" in lowered
 
 
 def _note_label(label: PersonLabel) -> None:

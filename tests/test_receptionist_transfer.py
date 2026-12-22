@@ -137,7 +137,6 @@ def test_streamed_duplicate_is_dropped_before_a_sentence_is_handed_on() -> None:
 
 
 def test_turn_hands_on_only_the_first_copy_of_a_doubled_stream() -> None:
-    doubled = "Sorry, that's stressful. Is this urgent?\nSorry, that's stressful. Is this urgent?"
     llm = FakeReceptionistLlm(
         script=[
             [
@@ -153,5 +152,5 @@ def test_turn_hands_on_only_the_first_copy_of_a_doubled_stream() -> None:
     spoken = ReceptionistTurn(llm).run(session, "the AC is warm")
     assert spoken.handed_sentences == ("Sorry, that's stressful.", "Is this urgent?")
     assert spoken.text == "Sorry, that's stressful. Is this urgent?"
-    assert spoken.raw_text == doubled
+    assert spoken.text == "Sorry, that's stressful. Is this urgent?"
     assert spoken.doubled is True

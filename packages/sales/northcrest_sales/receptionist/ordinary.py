@@ -15,7 +15,7 @@ _VISIT = re.compile(
 )
 _BOOKING = re.compile(
     r"\b(book|booking|schedule|reschedule|cancel)\b|"
-    r"\b(move|change) (?:the |my )?(?:visit|appointment)\b",
+    r"\b(move|moving|change|changing|push) (?:the |my )?(?:\w+\s+){0,3}(?:visit|appointment|service|booking)\b",
     re.I,
 )
 _SETTINGS = re.compile(
@@ -151,6 +151,8 @@ def ordinary_turn(text: str, published_fee: str = "") -> bool:
     if not heard or asks_for_person(heard):
         return False
     if diagnosis_question(heard):
+        return False
+    if _QUOTE.search(heard) and not settings_question(heard, published_fee):
         return False
     if _affirmed_judgment(heard):
         return False

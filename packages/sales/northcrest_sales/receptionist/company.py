@@ -38,7 +38,7 @@ class FactDesk:
 
 def _asks_hours(text: str) -> bool:
     low = text.lower()
-    return any(word in low for word in ("hours", "what time do you open", "are you open"))
+    return any(phrase in low for phrase in ("what time do you open", "are you open", "opening hours", "business hours", "what are your hours"))
 
 
 def _asks_visit_fee(text: str) -> bool:

@@ -713,11 +713,17 @@ flowchart TD
   session --> guards["packages/sales/northcrest_sales/receptionist/guards.py"]
   session --> tools["packages/sales/northcrest_sales/receptionist/tools.py"]
   session --> verifier["packages/sales/northcrest_sales/receptionist/verifier.py"]
+  session --> area["packages/sales/northcrest_sales/receptionist/area.py"]
+  session --> intent["packages/sales/northcrest_sales/receptionist/intent.py"]
+  session --> choice["packages/sales/northcrest_sales/receptionist/choice.py"]
+  session --> availability["packages/sales/northcrest_sales/receptionist/availability.py"]
+  session --> booking["packages/sales/northcrest_sales/receptionist/booking.py"]
   session --> transfer["packages/sales/northcrest_sales/receptionist/transfer.py TransferControl"]
   session --> live["packages/sales/northcrest_sales/receptionist/live_transfer.py LiveTransfer"]
   live --> adapter["packages/adapters/northcrest_adapters/signalwire_transfer.py"]
   turn["packages/sales/northcrest_sales/receptionist/turn.py ReceptionistTurn"] --> session
   turn --> verifier
+  turn --> reported["packages/sales/northcrest_sales/receptionist/reported.py"]
   turn --> label["packages/sales/northcrest_sales/receptionist/label.py"]
   turn --> ordinary["packages/sales/northcrest_sales/receptionist/ordinary.py"]
   verifier --> label
@@ -726,7 +732,7 @@ flowchart TD
   routes --> live
 ```
 
-`CallSession` takes the tenant id from the verified call. `begin_transfer` announces the hold line, then calls the transfer port. An emergency skips the hold line, speaks the safety line first, and uses an emergency follow-up if the callback message does not save. `run_tool` refuses model-requested tools while the emergency flag is set. Core-transfer webhooks stay off unless `RECEPTIONIST_LIVE_TRANSFER=1`. `voice.py` Gather paths do not import this adapter. Confirmed by `tests/test_receptionist_core.py`, `tests/test_receptionist_transfer_outcome.py`, and `tests/test_receptionist_live_transfer.py`.
+`CallSession` takes the tenant id from the verified call. `area.py` checks that tenant's ZIP list. `intent.py` records a booking request from the caller utterance. `availability.py` and `booking.py` fill tool arguments from the session after a contradiction check. After a successful booking the call closes, and a change to that visit is taken as a message. When offer-times details are ready, code looks up openings and speaks them if the model reply is empty. `when.py` uses a day the caller named as the lookup date. `structured.py` reads one strict JSON reply from the same model call. Only the decoded spoken field is handed to speech. `reported.py` accepts a fact only when the caller's quoted words are in that turn. `begin_transfer` announces the hold line, then calls the transfer port. An emergency skips the hold line, speaks the safety line first, and uses an emergency follow-up if the callback message does not save. `run_tool` refuses model-requested tools while the emergency flag is set. Core-transfer webhooks stay off unless `RECEPTIONIST_LIVE_TRANSFER=1`. `voice.py` Gather paths do not import this adapter. Confirmed by `tests/test_receptionist_core.py`, `tests/test_receptionist_booking_path.py`, `tests/test_receptionist_booking_facts.py`, `tests/test_receptionist_transfer_outcome.py`, and `tests/test_receptionist_live_transfer.py`.
 
 ## Library: receptionist LLM benchmark (not on the live call path)
 

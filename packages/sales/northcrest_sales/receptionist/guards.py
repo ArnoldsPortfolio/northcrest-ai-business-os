@@ -67,7 +67,7 @@ _ARRIVAL = re.compile(
     re.I,
 )
 _BOOKED = re.compile(
-    r"\b(you(?:'re| are) booked|appointment is (?:booked|confirmed|set)|i(?:'ve| have) booked|"
+    r"\b(you(?:'re| are) booked|you(?:'re| are) confirmed|appointment is (?:booked|confirmed|set)|i(?:'ve| have) booked|i(?:'ve| have) confirmed|"
     r"you(?:'re| are) all set|you(?:'re| are) on the (?:calendar|schedule)|i(?:'ve| have) scheduled)\b",
     re.I,
 )

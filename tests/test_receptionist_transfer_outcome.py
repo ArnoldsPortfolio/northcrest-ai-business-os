@@ -118,6 +118,7 @@ def test_mid_booking_emergency_speaks_safety_and_stops_booking() -> None:
         "Lena, 7025550101, 18 Pine Street",
         slots={"caller_name": "Lena Ortiz", "callback_phone": "7025550101", "street_address": "18 Pine Street"},
         wants_booking=True,
+        in_area=True,
     )
     assert session.machine.state in {CallState.OFFER_TIMES, CallState.CONFIRM}
     decision = session.hear("wait, I smell gas in the kitchen")
