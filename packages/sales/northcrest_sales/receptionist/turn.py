@@ -2,13 +2,20 @@
 
 from __future__ import annotations
 
+import logging
 import time
 from dataclasses import dataclass, field
 
 from northcrest_ports.voice_cascade import LlmEvent, LlmMessage, LlmPort, LlmToolCall, LlmTurnRequest
 
 from northcrest_sales.receptionist.extract import apply_speech
-from northcrest_sales.receptionist.label import LABEL_INSTRUCTION, speakable_chunk, split_spoken_and_label
+from northcrest_sales.receptionist.label import (
+    LABEL_INSTRUCTION,
+    PersonLabel,
+    speakable_chunk,
+    speech_contains_label,
+    split_spoken_and_label,
+)
 from northcrest_sales.receptionist.repeat import collapse_repeat
 from northcrest_sales.receptionist.session import CallSession
 from northcrest_sales.receptionist.stream import SentenceStream
@@ -16,6 +23,7 @@ from northcrest_sales.receptionist.tools import tools_for
 from northcrest_sales.receptionist.verifier import DecisionKind, VerifierDecision
 
 MAX_MODEL_CALLS = 2
+_LOG = logging.getLogger("northcrest.receptionist.label")
 
 
 @dataclass
@@ -50,6 +58,7 @@ class SpokenTurn:
     handed_sentences: tuple[str, ...] = ()
     label_valid: bool = False
     label_needs_person: bool = False
+    label_spoken: bool = False
 
 
 class ReceptionistTurn:
@@ -186,20 +195,22 @@ class ReceptionistTurn:
         sentences.finish()
         timing.calls = [call_timing]
         spoken_text, label = split_spoken_and_label(raw)
-        handed = " ".join(sentences.handed)
-        if "LABEL" in handed.upper():
-            handed = spoken_text
+        if self._ask_label:
+            _note_label(label)
+        handed = tuple(sentence for sentence in sentences.handed if not speech_contains_label(sentence))
+        collapsed = " ".join(handed).strip()
         return SpokenTurn(
-            text=handed,
+            text=collapsed or spoken_text,
             raw_text=raw.strip(),
             label_valid=label.valid,
             label_needs_person=label.needs_person if label.valid else False,
+            label_spoken=speech_contains_label(spoken_text),
             tool_name=tool_name,
             tool_call_id=tool_call_id,
             tool_arguments=tool_arguments,
             timing=timing,
             doubled=bool(sentences.dropped) or raw.strip() != collapse_repeat(raw.strip()),
-            handed_sentences=tuple(sentences.handed),
+            handed_sentences=handed,
         )
 
     def _after_label(self, session: CallSession, caller_text: str, spoken: SpokenTurn) -> SpokenTurn | None:
@@ -438,3 +449,17 @@ def _mark_call(timing: CallTiming, started: float, text: str) -> None:
 
 def _has_sentence(text: str) -> bool:
     return any(mark in text for mark in ".?!")
+
+
+def _note_label(label: PersonLabel) -> None:
+    """Log a missing or malformed label so a silent miss cannot hide.
+
+    Args:
+        label: The parsed person label.
+
+    Returns:
+        None. A valid label is not logged here.
+    """
+    if label.valid:
+        return
+    _LOG.info("receptionist label %s", label.message)

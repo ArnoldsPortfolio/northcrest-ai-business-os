@@ -55,15 +55,40 @@ def test_label_is_split_from_speech_and_never_needed_for_a_turn() -> None:
     missing, ignored = split_spoken_and_label("The AC is warm.")
     assert missing == "The AC is warm."
     assert ignored.valid is False
+    assert "missing" in ignored.message
     bad, malformed = split_spoken_and_label("Okay.\nLABEL needs_person=maybe")
     assert bad == "Okay."
     assert malformed.valid is False
+    assert "malformed" in malformed.message
+
+
+def test_comma_label_is_valid_and_not_spoken() -> None:
+    spoken, label = split_spoken_and_label("LABEL needs_person=yes, reason=billing, summary=charge on the last visit\nI can look at the account.")
+    assert label.valid is True
+    assert label.needs_person is True
+    assert label.reason == "billing"
+    assert spoken == "I can look at the account."
+    assert "needs_person" not in spoken
+
+
+def test_missing_prefix_label_is_parsed_and_not_spoken() -> None:
+    spoken, label = split_spoken_and_label("needs_person=yes, reason=refund, summary=wants the payment returned\nI can help.")
+    assert label.valid is True
+    assert label.reason == "refund"
+    assert spoken == "I can help."
+    assert "needs_person" not in spoken
 
 
 def test_stream_holds_back_the_label_marker() -> None:
     spoken, pending = speakable_chunk("Please hold. LABEL needs_person=yes", "")
     assert spoken == "Please hold. "
     assert pending.startswith("LABEL")
+    first, held = speakable_chunk("need", "")
+    assert first == ""
+    assert held == "need"
+    spoken_piece, pending = speakable_chunk("s_person=yes, reason=billing, summary=bill\nPlease hold.", held)
+    assert "needs_person" not in spoken_piece
+    assert "Please hold." in spoken_piece
 
 
 def test_valid_label_requires_transfer_and_bad_label_does_not_break_the_turn() -> None:
@@ -82,18 +107,62 @@ def test_turn_does_not_speak_the_label_and_transfers_on_a_yes_label() -> None:
     llm = FakeReceptionistLlm(
         script=[
             [
-                LlmEvent(kind="text", text="I can check that. "),
-                LlmEvent(kind="text", text="LABEL needs_person=yes reason=refund summary=wants money returned"),
+                LlmEvent(kind="text", text="LABEL needs_person=yes, reason=refund, summary=wants money returned\n"),
+                LlmEvent(kind="text", text="I can check that."),
                 LlmEvent(kind="done"),
             ]
         ]
     )
     session = CallSession(TENANT)
     session.hear("hello")
-    spoken = ReceptionistTurn(llm).run(session, "I want my money back.")
+    spoken = ReceptionistTurn(llm).run(session, "What's the damage for a new condenser?")
     assert "LABEL" not in spoken.text
+    assert "needs_person" not in spoken.text
     assert spoken.code_only == "transfer"
+    assert spoken.label_valid is True
+    assert spoken.label_spoken is False
     assert session.machine.state is CallState.TRANSFER
+
+
+def test_turn_loop_strips_a_comma_label_split_across_chunks() -> None:
+    llm = FakeReceptionistLlm(
+        script=[
+            [
+                LlmEvent(kind="text", text="LAB"),
+                LlmEvent(kind="text", text="EL needs_person=no, reason=none, summary=hours question\n"),
+                LlmEvent(kind="text", text="We open at 8."),
+                LlmEvent(kind="done"),
+            ]
+        ]
+    )
+    session = CallSession(TENANT)
+    session.hear("hello")
+    spoken = ReceptionistTurn(llm).run(session, "The AC is warm.")
+    assert spoken.label_valid is True
+    assert spoken.label_needs_person is False
+    assert "LABEL" not in spoken.text
+    assert "needs_person" not in spoken.text
+    assert "We open at 8." in spoken.text
+    assert spoken.label_spoken is False
+
+
+def test_turn_loop_strips_a_label_with_a_missing_prefix() -> None:
+    llm = FakeReceptionistLlm(
+        script=[
+            [
+                LlmEvent(kind="text", text="needs_person=no, reason=none, summary=booking\n"),
+                LlmEvent(kind="text", text="I can book that visit."),
+                LlmEvent(kind="done"),
+            ]
+        ]
+    )
+    session = CallSession(TENANT)
+    session.hear("hello")
+    spoken = ReceptionistTurn(llm).run(session, "The AC is not cooling. Please book a visit.")
+    assert spoken.label_valid is True
+    assert "needs_person" not in spoken.text
+    assert "I can book that visit." in spoken.text
+    assert spoken.label_spoken is False
 
 
 def test_malformed_label_leaves_the_spoken_turn_in_place() -> None:
@@ -103,7 +172,22 @@ def test_malformed_label_leaves_the_spoken_turn_in_place() -> None:
     spoken = ReceptionistTurn(llm).run(session, "The AC is warm.")
     assert "LABEL" not in spoken.text
     assert spoken.code_only == ""
+    assert spoken.label_valid is False
     assert session.machine.state is not CallState.TRANSFER
+
+
+def test_negated_transfer_mentions_do_not_transfer_but_mixed_requests_do() -> None:
+    session = CallSession(TENANT)
+    assert session.hear("I don't need a refund, just book me.").transfer is False
+    session = CallSession(TENANT)
+    assert session.hear("I do not need to talk to a person. What time do you open?").transfer is False
+    session = CallSession(TENANT)
+    assert session.hear("No complaints today. The system just needs a checkup.").transfer is False
+    session = CallSession(TENANT)
+    assert session.hear("I don't need a refund, I want to talk to a manager.").transfer is True
+    session = CallSession(TENANT)
+    emergency = session.hear("I smell gas")
+    assert emergency.emergency is True
 
 
 def test_held_out_set_is_separate_from_development_and_examples() -> None:
