@@ -66,17 +66,99 @@ def test_unanswered_saved_callback_hears_hold_then_callback() -> None:
     assert session.last_transfer_plan.saved is True
 
 
+class SafetyOrderPort(FakeTransfer):
+    """Fails if an emergency dial starts before the safety line is announced."""
+
+    def __init__(self, session: CallSession, *, answered: bool = True, saved: bool = True) -> None:
+        super().__init__(answered=answered, saved=saved)
+        self.session = session
+        self.safety_before_dial = False
+
+    def transfer_to_human(self, reason: str, summary: str) -> dict:
+        self.safety_before_dial = self.session.safety_announced
+        assert self.safety_before_dial is True
+        assert self.session.transfer.hold_announced is False
+        return super().transfer_to_human(reason, summary)
+
+
 def test_emergency_speaks_safety_then_starts_the_shared_transfer() -> None:
-    port = FakeTransfer(answered=True)
-    session = CallSession(TENANT, transfer_port=port)
+    session = CallSession(TENANT)
+    port = SafetyOrderPort(session, answered=True)
+    session.transfer_port = port
+    session.transfer = TransferControl(port)
     decision = session.hear("I smell gas near the furnace")
+    assert decision.speak == SAFETY_LINE
+    assert SAFETY_LINE == "Please get to a safe place and call 911 or your utility now. I am alerting the on-call team."
+    assert HOLD_LINE not in decision.speak
+    assert decision.allowed_tools == ()
     assert decision.emergency is True
     assert decision.transfer is True
-    assert decision.speak.startswith(SAFETY_LINE)
-    assert SAFETY_LINE == "Please get to a safe place and call 911 or your utility now. I am alerting the on-call team."
-    assert HOLD_LINE in decision.speak
+    assert port.safety_before_dial is True
     assert port.dials == 1
-    assert session.machine.state is CallState.TRANSFER
+    assert decision.state is CallState.TRANSFER
+    later = session.hear("book me for Tuesday", wants_booking=True)
+    assert later.emergency is True
+    assert later.allowed_tools == ()
+    assert port.dials == 1
+
+
+def test_mid_booking_emergency_speaks_safety_and_stops_booking() -> None:
+    session = CallSession(TENANT, booking_enabled=True)
+    port = SafetyOrderPort(session, answered=True)
+    session.transfer_port = port
+    session.transfer = TransferControl(port)
+    session.hear("hello")
+    session.hear(
+        "the AC is out",
+        slots={"problem_summary": "AC not cooling", "trade": "hvac", "urgency": "today", "zip_or_area": "89101"},
+        service_issue=True,
+        in_area=True,
+    )
+    session.hear(
+        "Lena, 7025550101, 18 Pine Street",
+        slots={"caller_name": "Lena Ortiz", "callback_phone": "7025550101", "street_address": "18 Pine Street"},
+        wants_booking=True,
+    )
+    assert session.machine.state in {CallState.OFFER_TIMES, CallState.CONFIRM}
+    decision = session.hear("wait, I smell gas in the kitchen")
+    assert decision.speak == SAFETY_LINE
+    assert HOLD_LINE not in decision.speak
+    assert decision.allowed_tools == ()
+    assert decision.emergency is True
+    assert decision.transfer is True
+    assert port.safety_before_dial is True
+    assert port.dials == 1
+    assert decision.state is CallState.TRANSFER
+    later = session.hear("yes that time works", wants_booking=True)
+    assert later.emergency is True
+    assert later.allowed_tools == ()
+    assert session.booking.booked == []
+    assert port.dials == 1
+
+
+def test_unanswered_emergency_saves_an_urgent_message_without_the_hold_line() -> None:
+    session = CallSession(TENANT)
+    port = SafetyOrderPort(session, answered=False, saved=True)
+    session.transfer_port = port
+    session.transfer = TransferControl(port)
+    session.slots.apply({"caller_name": "Lena Ortiz", "callback_phone": "7025550101"})
+    decision = session.hear("I smell gas near the furnace")
+    assert decision.speak == f"{SAFETY_LINE} {CALLBACK_LINE}"
+    assert HOLD_LINE not in decision.speak
+    assert decision.allowed_tools == ()
+    assert decision.emergency is True
+    assert decision.transfer is True
+    assert port.safety_before_dial is True
+    assert port.dials == 1
+    assert port.messages
+    assert port.messages[0]["urgent"] is True
+    assert session.last_transfer_plan is not None
+    assert session.last_transfer_plan.saved is True
+    assert decision.state is CallState.CLOSE
+    later = session.hear("can someone come today", wants_booking=True)
+    assert later.emergency is True
+    assert later.allowed_tools == ()
+    assert port.dials == 1
 
 
 def test_model_code_and_verifier_triggers_share_begin_transfer() -> None:

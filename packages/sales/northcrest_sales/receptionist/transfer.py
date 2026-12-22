@@ -143,24 +143,27 @@ class TransferControl:
         self.hold_announced = True
         return HOLD_LINE
 
-    def start(self, reason: str, summary: str, callback_number: str = "") -> TransferPlan:
+    def start(self, reason: str, summary: str, callback_number: str = "", *, hold: bool = True) -> TransferPlan:
         """Dial after the hold line, then handle answered, saved, or unsaved outcomes.
 
         Args:
             reason: Why this call is being transferred.
             summary: The short summary for the human. Built by code from collected slots.
             callback_number: The caller's callback number when one was collected.
+            hold: When false, skip the hold line. An emergency uses this so the
+                caller hears only the safety line before the dial.
 
         Returns:
-            The transfer plan. The hold line is announced before the port is called.
-            An unanswered transfer with a failed save uses the follow-up line, never
-            the hold line as a false promise that someone is coming.
+            The transfer plan. The hold line is announced before the port is called
+            unless hold is false. An unanswered transfer with a failed save uses the
+            follow-up line, never the hold line as a false promise that someone is coming.
         """
-        self.announce_hold()
+        if hold:
+            self.announce_hold()
         result = self._dial(reason, summary)
         if _answered(result):
-            return self._answered_plan(reason, summary)
-        return self._unanswered_plan(reason, summary, callback_number)
+            return self._answered_plan(reason, summary, hold=hold)
+        return self._unanswered_plan(reason, summary, callback_number, hold=hold)
 
     def _dial(self, reason: str, summary: str) -> dict:
         """Call the transfer port after the hold line has been announced.
@@ -175,66 +178,59 @@ class TransferControl:
         result = self._port.transfer_to_human(reason, summary)
         return result if isinstance(result, dict) else {}
 
-    def _answered_plan(self, reason: str, summary: str) -> TransferPlan:
+    def _answered_plan(self, reason: str, summary: str, *, hold: bool = True) -> TransferPlan:
         """Build the plan for an accepted transfer.
 
         Args:
             reason: Why this call is being transferred.
             summary: The short summary for the human.
+            hold: When false, the spoken line stays empty so an emergency can
+                keep the safety line alone.
 
         Returns:
-            A plan whose spoken line is the hold line already announced.
+            A plan whose spoken line is the hold line already announced, or empty
+            when hold was skipped.
         """
         return TransferPlan(
-            speak=HOLD_LINE,
+            speak=HOLD_LINE if hold else "",
             summary=summary,
             reason=reason,
             answered=True,
             urgent_callback=False,
-            hold_line=HOLD_LINE,
+            hold_line=HOLD_LINE if hold else "",
             saved=False,
             needs_follow_up=False,
             status="answered",
             operator_message=OPERATOR_MESSAGES["answered"],
         )
 
-    def _unanswered_plan(self, reason: str, summary: str, callback_number: str) -> TransferPlan:
+    def _unanswered_plan(self, reason: str, summary: str, callback_number: str, *, hold: bool = True) -> TransferPlan:
         """Take a callback message after nobody accepted the transfer.
 
         Args:
             reason: Why this call is being transferred.
             summary: The short summary for the human.
             callback_number: The caller's callback number when one was collected.
+            hold: When false, the spoken line is only the callback or follow-up line.
 
         Returns:
             A saved-callback plan, or a follow-up plan when the message was not saved.
         """
         callback = self._port.take_message(reason, summary, callback_number)
         saved = isinstance(callback, dict) and bool(callback.get("saved"))
-        if saved:
-            return TransferPlan(
-                speak=_spoken_after_hold(CALLBACK_LINE),
-                summary=summary,
-                reason=reason,
-                answered=False,
-                urgent_callback=True,
-                hold_line=HOLD_LINE,
-                saved=True,
-                needs_follow_up=False,
-                status="callback_saved",
-                operator_message=OPERATOR_MESSAGES["callback_saved"],
-            )
+        outcome = CALLBACK_LINE if saved else FOLLOW_UP_LINE
+        speak = _spoken_after_hold(outcome) if hold else outcome
         return TransferPlan(
-            speak=_spoken_after_hold(FOLLOW_UP_LINE),
+            speak=speak,
             summary=summary,
             reason=reason,
             answered=False,
             urgent_callback=True,
-            hold_line=HOLD_LINE,
-            saved=False,
-            needs_follow_up=True,
-            status="needs_follow_up",
-            operator_message=OPERATOR_MESSAGES["callback_unsaved"],
+            hold_line=HOLD_LINE if hold else "",
+            saved=saved,
+            needs_follow_up=not saved,
+            status="callback_saved" if saved else "needs_follow_up",
+            operator_message=OPERATOR_MESSAGES["callback_saved" if saved else "callback_unsaved"],
         )
 
     def _judgment_topic(self, text: str) -> str:
