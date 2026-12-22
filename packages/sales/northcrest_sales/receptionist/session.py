@@ -11,7 +11,7 @@ from northcrest_sales.receptionist.availability import fill_availability_argumen
 from northcrest_sales.receptionist.booking import fill_booking_arguments
 from northcrest_sales.receptionist.choice import match_offered_slot, offered_slot_id
 from northcrest_sales.receptionist.company import CompanySettings, FactDesk
-from northcrest_sales.receptionist.extract import apply_speech, zip_update
+from northcrest_sales.receptionist.extract import apply_speech, trade_cue_is_weak, zip_update
 from northcrest_sales.receptionist.fakes import FakeAvailability, FakeBooking, FakeTransfer
 from northcrest_sales.receptionist.guards import (
     ClaimGuard,
@@ -937,9 +937,11 @@ class CallSession:
         Returns:
             None. A quoted trade is not weak.
         """
-        low = heard.lower()
-        if "ice cold" in low and self.slots.get("trade") == "hvac":
-            self.trade_weak = True
+        if self.trade_from_quote:
+            self.trade_weak = False
+            return
+        spoken = " ".join(self.caller_turns) or heard
+        self.trade_weak = bool(self.slots.get("trade")) and trade_cue_is_weak(spoken)
 
     def _note_slot_choice(self, heard: str) -> None:
         """Record a chosen time only when it matches a slot offered on this call.

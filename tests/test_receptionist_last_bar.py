@@ -28,6 +28,29 @@ def _open_visit(problem: str) -> CallSession:
     return session
 
 
+def test_weak_cue_does_not_drop_the_reported_trade() -> None:
+    heard = "The upstairs rooms have been ice cold since Monday."
+    accepted = accept_reported_facts(
+        facts_from_reply({"trade": "plumbing", "trade_quote": "plumbing"}),
+        heard,
+        caller_turns=(heard,),
+        trade_weak=True,
+    )
+    assert accepted.trade == "plumbing"
+    named = "The AC is ice cold and will not start."
+    blocked = accept_reported_facts(
+        facts_from_reply({"trade": "plumbing", "trade_quote": "plumbing"}),
+        named,
+        caller_turns=(named,),
+        trade_weak=False,
+    )
+    assert blocked.trade == ""
+    session = _open_visit(heard)
+    assert session.trade_weak is True
+    session.apply_accepted_facts(accepted, heard)
+    assert session.slots.get("trade") == "plumbing"
+
+
 def test_weak_hvac_guess_yields_to_a_plumbing_lookup() -> None:
     session = _open_visit("Our showers have been ice cold since Sunday.")
     assert session.slots.get("trade") == "hvac"

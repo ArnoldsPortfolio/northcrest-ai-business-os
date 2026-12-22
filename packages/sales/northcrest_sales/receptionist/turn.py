@@ -312,6 +312,7 @@ class ReceptionistTurn:
             caller_text,
             session.last_availability,
             tuple(session.caller_turns),
+            trade_weak=session.trade_weak and not session.trade_from_quote,
         )
         return session.apply_accepted_facts(accepted, caller_text)
 

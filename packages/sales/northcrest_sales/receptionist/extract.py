@@ -45,6 +45,8 @@ _TRADE = (
     ("roofing", ("roof", "shingle")),
     ("pest", ("pest", "termite", "rodent", "roach")),
 )
+# A symptom can point at a trade without the caller naming that trade.
+_WEAK_TRADE_CUES = frozenset({"ice cold"})
 _OTHER_ZIP = re.compile(
     r"\b(?:neighbor|neighbour|landlord|other house|their house|someone else|not my)\b",
     re.I,
@@ -104,6 +106,35 @@ def trades_from_text(text: str) -> tuple[str, ...]:
         if any(_trade_word_hit(low, word) for word in words):
             found.append(trade)
     return tuple(found)
+
+
+def trade_cue_is_weak(text: str) -> bool:
+    """Return whether the trade guess came only from a weak symptom cue.
+
+    Args:
+        text: Caller speech from this call.
+
+    Returns:
+        True when every matched trade cue is weak. A named trade word is not weak.
+    """
+    hits = _trade_cue_hits(text)
+    return bool(hits) and all(word in _WEAK_TRADE_CUES for word in hits)
+
+
+def _trade_cue_hits(text: str) -> tuple[str, ...]:
+    """Return the trade cue words present in caller speech.
+
+    Args:
+        text: Caller speech.
+
+    Returns:
+        The matched cue words, in the configured order.
+    """
+    low = str(text or "").lower()
+    hits: list[str] = []
+    for _trade, words in _TRADE:
+        hits.extend(word for word in words if _trade_word_hit(low, word))
+    return tuple(hits)
 
 
 def zip_update(slots, text: str) -> str:

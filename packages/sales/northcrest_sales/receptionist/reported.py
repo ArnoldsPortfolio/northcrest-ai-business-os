@@ -171,6 +171,7 @@ def accept_reported_facts(
     caller_text: str,
     availability: dict | None = None,
     caller_turns: tuple[str, ...] | None = None,
+    trade_weak: bool = False,
 ) -> AcceptedFacts:
     """Accept reported facts only when the quote is in a caller turn and the value is valid.
 
@@ -179,6 +180,7 @@ def accept_reported_facts(
         caller_text: The latest caller utterance.
         availability: The last get_availability result, used to validate a chosen time.
         caller_turns: Every caller utterance on this call, oldest first. Agent speech is not included.
+        trade_weak: True when the stored trade came only from a weak symptom cue.
 
     Returns:
         Accepted values. Invalid or unsupported fields stay empty. An ambiguous
@@ -191,7 +193,7 @@ def accept_reported_facts(
         return AcceptedFacts(message=facts.message or OPERATOR_MESSAGES["facts_missing"])
     accepted = {
         "name": _accept_name(facts, turns),
-        "trade": _accept_trade(facts, turns),
+        "trade": _accept_trade(facts, turns, trade_weak),
         "visit": _accept_visit(facts, turns),
         "street": _accept_street(facts, turns),
         "zip_or_area": _accept_zip(facts, turns),
@@ -241,38 +243,41 @@ def _accept_name(facts: ReportedFacts, caller_turns: tuple[str, ...]) -> str:
     return " ".join(parts)
 
 
-def _accept_unquoted_trade(value: str, caller_turns: tuple[str, ...]) -> str:
+def _accept_unquoted_trade(value: str, caller_turns: tuple[str, ...], trade_weak: bool = False) -> str:
     """Accept a closed-enum trade when the caller words do not name a different trade.
 
     Args:
         value: The model trade.
         caller_turns: Caller utterances. Agent speech is not included.
+        trade_weak: True when the stored trade came only from a weak symptom cue.
 
     Returns:
         The trade, or empty when the value is unknown or the caller named another trade.
+        A weak cue does not count as the caller naming a trade.
     """
     trade = value.strip().lower()
     if trade not in KNOWN_TRADES:
         return _reject("trade")
     spoken = trades_from_text(" ".join(caller_turns))
-    if spoken and trade not in spoken:
+    if spoken and trade not in spoken and not trade_weak:
         return _reject("trade")
     return trade
 
 
-def _accept_trade(facts: ReportedFacts, caller_turns: tuple[str, ...]) -> str:
+def _accept_trade(facts: ReportedFacts, caller_turns: tuple[str, ...], trade_weak: bool = False) -> str:
     """Accept a reported trade when it is a known trade supported by the quote.
 
     Args:
         facts: Parsed model facts.
-        caller_text: The latest caller utterance.
+        caller_turns: Caller utterances. Agent speech is not included.
+        trade_weak: True when the stored trade came only from a weak symptom cue.
 
     Returns:
         The canonical trade, or an empty string.
     """
     field = facts.fields.get("trade")
     if field is not None and field.value and (not field.quote or _quote_turn(field.quote, caller_turns) < 0):
-        return _accept_unquoted_trade(field.value, caller_turns)
+        return _accept_unquoted_trade(field.value, caller_turns, trade_weak)
     field = _supported(facts, "trade", caller_turns)
     if field is None:
         return ""
