@@ -112,7 +112,7 @@ def _clean(monkeypatch):
         conn.execute(
             """
             UPDATE tenant_entitlements SET plan_tier = 'tier_3', feature_overrides = '{}'::jsonb,
-              stripe_customer_id = NULL, stripe_subscription_id = NULL
+              stripe_customer_id = NULL, stripe_subscription_id = NULL, subscription_status = 'none'
             WHERE tenant_id IN (SELECT tenant_id FROM users WHERE email IN (%s, %s))
             """,
             (SUMMIT, RED),

@@ -24,6 +24,6 @@ Self-signup companies start on a pilot. Paid companies need more modules and hig
 
 ## Consequences
 
-- Product Checkout for our own subscription is still a later step. Until then the platform admin sets the tier, and webhooks work once Stripe sends a mapped price and a tenant id or stored customer id.
+- Self-serve Checkout and the billing portal are [ADR 0037](0037-saas-subscription-checkout.md). Until those price ids are set, the platform admin can still set the tier, and webhooks apply once Stripe sends a mapped price and a tenant id or stored customer id.
 - `prototype_features` stays off on every tier unless the platform admin turns it on for that company.
 - Paid tier caps are hard numbers, including `tier_3`: 1,500 SMS, 5,000 emails, 20,000,000 AI tokens a month (1,000,000 a day), and 1,000 voice minutes. Pilot voice minutes stay on `PILOT_MONTHLY_VOICE_MINUTE_LIMIT` (default 0, no cap). A per-company override of 0 still means no cap.

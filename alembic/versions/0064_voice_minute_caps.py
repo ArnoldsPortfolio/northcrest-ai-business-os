@@ -1,13 +1,13 @@
 """Monthly voice minutes on the same usage row as email and SMS.
 
-Revision ID: 0063_voice_minute_caps
-Revises: 0062_tenant_sms_onboarding
+Revision ID: 0064_voice_minute_caps
+Revises: 0063_saas_subscription
 """
 
 from alembic import op
 
-revision = "0063_voice_minute_caps"
-down_revision = "0062_tenant_sms_onboarding"
+revision = "0064_voice_minute_caps"
+down_revision = "0063_saas_subscription"
 branch_labels = None
 depends_on = None
 
