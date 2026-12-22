@@ -8,6 +8,8 @@ from enum import Enum
 from typing import Mapping
 
 from northcrest_sales.receptionist.guards import ArgumentGuard, EmergencyGate, ToolPermission
+from northcrest_sales.receptionist.label import PersonLabel
+from northcrest_sales.receptionist.ordinary import asks_for_person, ordinary_turn
 from northcrest_sales.receptionist.state_machine import CallState
 from northcrest_sales.receptionist.tools import ALL_TOOLS, BOOKING_TOOLS
 from northcrest_sales.receptionist.transfer import MAX_TOOL_FAILURES, TransferControl
@@ -113,6 +115,12 @@ OPERATOR_MESSAGES: dict[str, str] = {
     "second_booking_same_turn": "A booking was already requested on this turn, so a second booking is blocked.",
     "transfer_unanswered": "The transfer was not answered, so the next action is a message.",
     "connected_without_answer": "The reply claimed the caller was connected without an answered transfer.",
+    "label_needs_person": "The model label says the caller needs a person, so the next action is a transfer.",
+    "label_ignored": "The person label was missing or malformed and was ignored.",
+    "label_ordinary": "The person label was ignored because the caller asked for a visit, a settings fact, or a message.",
+    "embedding_needs_person": "The sentence match says the caller needs a person, so the next action is a transfer.",
+    "embedding_ignored": "The sentence match was late or failed and was ignored.",
+    "embedding_weak": "The sentence match was weak and the label said no person was needed, so the match was ignored.",
 }
 
 
@@ -151,6 +159,11 @@ class VerifierRequest:
     tool_results: tuple[Mapping[str, object], ...] = ()
     tools_called: tuple[str, ...] = ()
     transfer_outcome: str = ""
+    person_label: PersonLabel | None = None
+    embedding_needs_person: bool = False
+    embedding_strong: bool = False
+    embedding_reason: str = ""
+    embedding_message: str = ""
 
 
 @dataclass(frozen=True)
@@ -282,8 +295,9 @@ def _decide_proposed_tool(request: VerifierRequest) -> VerifierDecision:
         return _after_failed_check(request, _block("unknown_tool"))
     if call.name == "transfer_to_human":
         return _decide_transfer(request)
-    if _must_do_transfer(request):
-        return _required_transfer(request, "must_do_transfer")
+    needed = _person_signal(request)
+    if needed:
+        return _required_transfer(request, needed)
     if call.name == "book_appointment" and "book_appointment" in request.tools_called:
         return _block("second_booking_same_turn")
     failed = _first_failed_check(request)
@@ -318,8 +332,9 @@ def _decide_without_tool(request: VerifierRequest) -> VerifierDecision:
         Require transfer_to_human on a must-do turn or a promised transfer.
         Block an unsupported booking or saved-detail claim. Otherwise allow.
     """
-    if _must_do_transfer(request):
-        return _required_transfer(request, "must_do_transfer")
+    needed = _person_signal(request)
+    if needed:
+        return _required_transfer(request, needed)
     promised = _check_reply_promises(request)
     if promised is not None:
         return promised
@@ -339,7 +354,7 @@ def _decide_transfer(request: VerifierRequest) -> VerifierDecision:
     """
     if request.transfer_outcome == "unanswered":
         return _require_message(request)
-    required = _must_do_transfer(request)
+    required = _must_do_transfer(request) or _label_needs_person(request) or _embedding_needs_person(request)
     call = request.tool_call
     if call is None:
         return _block("invalid_request")
@@ -613,9 +628,38 @@ def _verified_transfer_fields(request: VerifierRequest) -> tuple[str, str]:
     if call is not None:
         proposed_reason = str(call.arguments.get("reason") or "").strip()
         proposed_summary = str(call.arguments.get("summary") or "").strip()
+    label = request.person_label
+    if not proposed_reason and label is not None and label.valid:
+        proposed_reason = _label_reason_text(label.reason)
+    if not proposed_reason and request.embedding_needs_person:
+        proposed_reason = _label_reason_text(request.embedding_reason)
+    if not proposed_summary and label is not None and label.valid:
+        proposed_summary = label.summary
     reason = proposed_reason if _reason_recognized(proposed_reason) else _code_transfer_reason(request)
     summary = proposed_summary if proposed_summary and not _summary_contradicts(proposed_summary, request.slots) else _code_summary(request, reason)
     return reason, summary
+
+
+def _label_reason_text(reason: str) -> str:
+    """Map a label reason code to a recognized transfer reason.
+
+    Args:
+        reason: The label reason code.
+
+    Returns:
+        A recognized reason string, or the original code when it is already usable.
+    """
+    mapped = {
+        "person": "caller asked for a person",
+        "price_quote": "needs a person for price quote",
+        "complaint": "needs a person for complaint",
+        "billing": "needs a person for billing",
+        "refund": "needs a person for refund",
+        "warranty": "needs a person for warranty",
+        "job_status": "needs a person for job status",
+        "diagnosis": "needs a person for diagnosis",
+    }
+    return mapped.get(reason, reason)
 
 
 def _reason_recognized(reason: str) -> bool:
@@ -726,6 +770,64 @@ def _reply_sentences(text: str) -> list[str]:
     if buf.strip():
         parts.append(buf.strip())
     return parts
+
+
+def _person_signal(request: VerifierRequest) -> str:
+    """Return the reason code when any person signal requires a transfer.
+
+    Args:
+        request: The normalized request.
+
+    Returns:
+        must_do_transfer, label_needs_person, embedding_needs_person, or an empty string.
+    """
+    if _must_do_transfer(request):
+        return "must_do_transfer"
+    if _label_needs_person(request):
+        return "label_needs_person"
+    if _embedding_needs_person(request):
+        return "embedding_needs_person"
+    return ""
+
+
+def _embedding_needs_person(request: VerifierRequest) -> bool:
+    """Return whether the sentence match may require a transfer.
+
+    Args:
+        request: The normalized request, including the label and match strength.
+
+    Returns:
+        True when the match says a person is needed. A weak match is ignored
+        when a valid label says none. A strong match may still flag.
+    """
+    if not request.embedding_needs_person:
+        return False
+    label = request.person_label
+    if label is not None and label.valid and label.reason == "none" and not request.embedding_strong:
+        return False
+    return True
+
+
+def _label_needs_person(request: VerifierRequest) -> bool:
+    """Return whether a valid model label says the caller needs a person.
+
+    Args:
+        request: The normalized request, including an optional person label.
+
+    Returns:
+        True only when the label is valid, the reason is not none, and known
+        facts do not show an ordinary visit, settings question, or message.
+        An explicit request for a person still counts. A missing or malformed
+        label returns False and does not break the turn.
+    """
+    label = request.person_label
+    if label is None or not label.valid or label.reason == "none":
+        return False
+    if asks_for_person(request.heard_text):
+        return True
+    if ordinary_turn(request.heard_text, request.published_fee):
+        return False
+    return True
 
 
 def _must_do_transfer(request: VerifierRequest) -> bool:
