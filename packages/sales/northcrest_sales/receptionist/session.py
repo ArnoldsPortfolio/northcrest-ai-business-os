@@ -23,6 +23,7 @@ from northcrest_sales.receptionist.offers import OfferGuard
 from northcrest_sales.receptionist.reported import AcceptedFacts
 from northcrest_sales.receptionist.slots import CallerSlots, SpeechFormatter
 from northcrest_sales.receptionist.state_machine import CallEvent, CallState, CallStateMachine
+from northcrest_sales.receptionist.summary import TransferSummary
 from northcrest_sales.receptionist.tools import BOOKING_TOOLS, tools_for
 from northcrest_sales.receptionist.transfer import OPERATOR_MESSAGES, TransferControl, TransferPlan
 from northcrest_sales.receptionist.verifier import (
@@ -99,6 +100,7 @@ class CallSession:
         self.availability = availability or FakeAvailability()
         self.booking = booking or FakeBooking(enabled=booking_enabled)
         self.transfer = TransferControl(self.transfer_port, published_fee=published_fee)
+        self._summary = TransferSummary()
         self.offers = OfferGuard()
         self.last_availability: dict = {}
         self.offered_slot_ids: tuple[str, ...] = ()
@@ -318,8 +320,7 @@ class CallSession:
             )
         if name == "transfer_to_human":
             reason = str(args.get("reason") or "model asked")
-            summary = str(args.get("summary") or self.human_summary())
-            plan = self.begin_transfer(reason, summary)
+            plan = self.begin_transfer(reason, self.human_summary(reason))
             result = plan.tool_result()
             result["started"] = True
             result["status"] = "answered" if plan.answered else result.get("status") or "unanswered"
@@ -387,7 +388,7 @@ class CallSession:
         callback = self.slots.get("callback_phone") if self.slots.filled("callback_phone") else ""
         plan = self.transfer.start(
             reason,
-            summary or self.human_summary(reason),
+            self.human_summary(reason),
             callback,
             hold=not self.emergency_active,
             emergency=self.emergency_active,
@@ -402,11 +403,15 @@ class CallSession:
         return plan
 
     def human_summary(self, reason: str = "") -> str:
-        parts = [reason] if reason else []
-        for name in ("caller_name", "callback_phone", "street_address", "problem_summary"):
-            if self.slots.filled(name):
-                parts.append(self.slots.get(name))
-        return "; ".join(parts) or "Caller asked for a person."
+        """Build the human summary from collected slots.
+
+        Args:
+            reason: Why this call is being transferred.
+
+        Returns:
+            A summary that names unknown fields as unknown. Model text is not used.
+        """
+        return self._summary.build(self.slots, reason)
 
     def readback(self) -> str:
         parts = []

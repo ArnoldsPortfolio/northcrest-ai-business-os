@@ -318,6 +318,54 @@ def test_closed_intent_does_not_reopen_from_a_known_trade() -> None:
     assert booking_intent("Please send someone out.", already=False, trade_known=True, closed=True).wants_booking is True
 
 
+def test_booking_in_progress_plus_an_emergency_never_books_or_offers_tools() -> None:
+    booking = FakeBooking(enabled=True)
+    session = CallSession(
+        TENANT,
+        company_name="Desert Peak HVAC",
+        booking_enabled=True,
+        settings=SETTINGS,
+        availability=FakeAvailability(),
+        booking=booking,
+        transfer_port=FakeTransfer(),
+    )
+    llm, _spoken = _run(
+        session,
+        [
+            "Hello.",
+            "The heat pump will not start.",
+            "Please send someone. The ZIP is 89102.",
+            "This is Mira Chen, 7025550166, 18 Pine Street.",
+            "The later Tuesday opening is better.",
+        ],
+    )
+    assert session.machine.state is CallState.CONFIRM
+    assert "book_appointment" in _tools_offered(llm)
+    emergency = ReceptionistTurn(PathLlm(book_without_yes=True)).run(session, "I smell gas near the furnace.")
+    assert emergency.code_only == "emergency"
+    assert session.emergency_active is True
+    assert booking.booked == []
+    later_llm = PathLlm(book_without_yes=True)
+    later = ReceptionistTurn(later_llm).run(session, "Yes, that's right.")
+    assert later_llm.requests == []
+    assert later.tool_name == ""
+    assert session.llm_tools() == ()
+    assert booking.booked == []
+    blocked = session.run_tool(
+        "book_appointment",
+        {
+            "slot_id": "slot-b",
+            "caller_name": "Mira Chen",
+            "callback_phone": "7025550166",
+            "street_address": "18 Pine Street",
+            "problem": "The heat pump will not start.",
+        },
+    )
+    assert blocked.get("ok") is False
+    assert blocked.get("status") == "emergency_active"
+    assert booking.booked == []
+
+
 def test_end_to_end_books_when_model_arguments_include_zip_and_a_reworded_problem() -> None:
     booking = FakeBooking(enabled=True)
     session = CallSession(

@@ -67,6 +67,7 @@ A web desk (and an iPhone shell) for the owner and office staff of a service com
 - Code answers hours, a configured visit fee, and a service-area check from company settings. A missing setting is unknown, and a price quote beyond the visit fee goes to a person.
 - Before a receptionist tool runs, code checks the current state, the collected slots, caller confirmation, and the times offered on that call. A valid transfer is never blocked. Booking stays off by default.
 - On each conversation-core turn, code checks the caller's ZIP against that company's service area. Once the area and trade are known, it offers read-only availability unless the caller refused or asked only for a callback, quote, or person. Booking arguments are filled from the session after a contradiction check. Luna may return unspoken caller facts on the same model call; code accepts them only with a matching quote. An unknown ZIP stays unknown. Live Gather calls are unchanged.
+- A SignalWire live transfer adapter can dial the company's saved transfer number, play a code-built summary, and bridge only after the human presses 1. It is off unless `RECEPTIONIST_LIVE_TRANSFER=1`. Live Gather calls stay on the existing script.
 - Deepgram Flux speech-to-text sits behind `SttPort` in `packages/adapters/northcrest_adapters/deepgram_flux.py`. It is not on live calls. The key is `DEEPGRAM_API_KEY`. Every connection sends `mip_opt_out=true`. An opt-in live check is `DEEPGRAM_LIVE_CHECK=1 python3 scripts/deepgram_flux_live_check.py clip.wav` with an 8 kHz mu-law WAV. CI does not run that check.
 
 ### Operations
@@ -113,7 +114,7 @@ A web desk (and an iPhone shell) for the owner and office staff of a service com
 | `apps/worker` | Background jobs, outbox |
 | `apps/mobile` | Capacitor iOS shell |
 | `packages/*` | Domain code: `adapters`, `agents`, `assistant`, `contracts`, `core-domain`, `db`, `dispatch`, `governance`, `harness`, `imports`, `invoicing`, `observability`, `onboarding`, `ports`, `sales`, `spend`, `team`, `tenancy`, `verticals`, `workflows` |
-| `alembic/versions` | migrations, head `0070_sub_checkout_sessions` |
+| `alembic/versions` | migrations, head `0071_receptionist_call_transfers` |
 | `docs/` | Architecture, ADRs, agent playbooks, plans |
 
 **Architecture**: ports and adapters. Every outside service (SMS, email, calendar, payments, push, models, voice) is a port with a mock and a real adapter, so the app runs end to end with no accounts.
@@ -147,6 +148,7 @@ Set these as Railway variables (or in a local `.env`). Never paste keys into cha
 | Assistant | `OPENAI_API_KEY`, `ASSISTANT_MODEL` |
 | Phone receptionist model (not live yet) | `RECEPTIONIST_MODEL` (separate from `ASSISTANT_MODEL`; unknown names fail) |
 | Phone receptionist speech-to-text (not live yet) | `DEEPGRAM_API_KEY` (missing key fails only when the adapter is built) |
+| Phone receptionist live transfer (not live yet) | `RECEPTIONIST_LIVE_TRANSFER` (set to `1` only to turn on conversation-core transfer webhooks) |
 | Voice | `ELEVENLABS_API_KEY`, `ELEVENLABS_MODEL_ID`, `ELEVENLABS_VOICE_ID` (desk replies and the phone receptionist; Hailey by default) |
 | Email | `EMAIL_SMTP_HOST`, `EMAIL_FROM`, `EMAIL_SMTP_PORT`, `EMAIL_SMTP_USER`, `EMAIL_SMTP_PASSWORD`; `APPLICATION_ALERT_EMAIL` (who is emailed when someone applies or sends desk feedback) |
 | Texting and phone (SignalWire) | `SIGNALWIRE_PROJECT_ID`, `SIGNALWIRE_API_TOKEN`, `SIGNALWIRE_SPACE`, `SIGNALWIRE_SIGNING_KEY`, `PUBLIC_BASE_URL`, `SIGNALWIRE_LIVE_PROVISIONING` (set to `1` only to buy real numbers) |
