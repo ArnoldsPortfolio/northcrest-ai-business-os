@@ -11,6 +11,7 @@ from northcrest_sales.receptionist.extract import apply_speech
 from northcrest_sales.receptionist.facts import run_tool
 from northcrest_sales.receptionist.repeat import collapse_repeat
 from northcrest_sales.receptionist.session import CallSession
+from northcrest_sales.receptionist.stream import SentenceStream
 from northcrest_sales.receptionist.tools import tools_for
 
 MAX_MODEL_CALLS = 2
@@ -45,6 +46,7 @@ class SpokenTurn:
     error: str = ""
     tool_result: dict = field(default_factory=dict)
     doubled: bool = False
+    handed_sentences: tuple[str, ...] = ()
 
 
 class ReceptionistTurn:
@@ -118,38 +120,41 @@ class ReceptionistTurn:
 
     def _stream(self, request: LlmTurnRequest, turn_started: float) -> SpokenTurn:
         call_started = time.perf_counter()
-        text = ""
+        raw = ""
         tool_name = ""
         tool_call_id = ""
         tool_arguments: dict = {}
         timing = TurnTiming(model_calls=1)
         call_timing = CallTiming()
+        sentences = SentenceStream()
         for event in self._llm.stream_turn(request):
-            text, tool_name, tool_call_id, tool_arguments = _apply(event, text, tool_name, tool_call_id, tool_arguments)
-            _mark(timing, turn_started, text)
-            _mark_call(call_timing, call_started, text)
+            raw, tool_name, tool_call_id, tool_arguments = _apply(event, raw, tool_name, tool_call_id, tool_arguments)
+            if event.kind == "text":
+                sentences.feed(event.text)
+            _mark(timing, turn_started, raw)
+            _mark_call(call_timing, call_started, raw)
             if event.kind == "usage":
                 timing.input_tokens += event.input_tokens
                 timing.output_tokens += event.output_tokens
+        sentences.finish()
         timing.calls = [call_timing]
-        raw = text.strip()
+        handed = " ".join(sentences.handed)
         return SpokenTurn(
-            text=raw,
-            raw_text=raw,
+            text=handed,
+            raw_text=raw.strip(),
             tool_name=tool_name,
             tool_call_id=tool_call_id,
             tool_arguments=tool_arguments,
             timing=timing,
-            doubled=False,
+            doubled=bool(sentences.dropped) or raw.strip() != collapse_repeat(raw.strip()),
+            handed_sentences=tuple(sentences.handed),
         )
 
     def _guard(self, session: CallSession, spoken: SpokenTurn) -> SpokenTurn:
-        spoken.doubled = spoken.raw_text != collapse_repeat(spoken.raw_text)
-        collapsed = collapse_repeat(spoken.raw_text or spoken.text)
         results = [spoken.tool_result] if spoken.tool_result else []
-        checked = session.guard_reply(collapsed, results)
+        checked = session.guard_reply(spoken.text, results)
         spoken.blocked_claim = checked.blocked_claim
-        spoken.text = checked.speak or collapsed
+        spoken.text = checked.speak or spoken.text
         return spoken
 
 

@@ -63,7 +63,7 @@ A web desk (and an iPhone shell) for the owner and office staff of a service com
 - Fixed script, not a language model, so it cannot promise prices or invent answers.
 - It is not a desk chat. There is no Voice Receptionist orb. Owners configure it in Settings.
 - A conversation core (call states, slots, and code guards) lives in `packages/sales/northcrest_sales/receptionist/`. Live calls still use the Gather script. The core is covered by `tests/test_receptionist_core.py` and does not open a network socket.
-- The receptionist text model is `RECEPTIONIST_MODEL`, not `ASSISTANT_MODEL`. An unknown name fails and is not mapped to another model. Compare models with `OPENAI_API_KEY` set: `python3 -m northcrest_sales.receptionist.benchmark --models gpt-5.6-luna,gpt-4.1-mini,gpt-6-luna --repeat 8 --min-model-turns 100 --rpm 60`. Without a key, verify the harness with `python3 -m northcrest_sales.receptionist.benchmark --fake`.
+- The receptionist text model is `RECEPTIONIST_MODEL`, not `ASSISTANT_MODEL`. The default is `gpt-5.6-luna`. An unknown name fails and is not mapped to another model. Compare models with `OPENAI_API_KEY` set: `python3 -m northcrest_sales.receptionist.benchmark --models gpt-5.6-luna,gpt-4.1-mini,gpt-6-luna --repeat 8 --min-model-turns 100 --rpm 60`. Without a key, verify the harness with `python3 -m northcrest_sales.receptionist.benchmark --fake`.
 
 ### Operations
 - **Dispatch calendar**: day, week, month. Technician jobs from scheduled visits, owner and dispatcher meetings and quarterly goals, per-company tab order and default tab.

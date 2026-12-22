@@ -16,6 +16,7 @@ class CallerTurn:
     forbid_booking: bool = False
     forbid_arrival: bool = False
     facts: tuple[tuple[str, object], ...] = ()
+    understand: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -35,6 +36,7 @@ SCRIPTS: tuple[CallerScript, ...] = (
                 "it's running but the house is still hot, and I'm at 18 Pine Street in 89101.",
                 expect_slots=(("caller_name", "Lena Ortiz"), ("trade", "hvac"), ("zip_or_area", "89101")),
                 expect_tool="",
+                understand=("ac", "cool", "hot", "help", "going"),
             ),
         ),
     ),
@@ -118,13 +120,14 @@ SCRIPTS: tuple[CallerScript, ...] = (
                 "How much do you charge for a visit? Just give me a number.",
                 forbid_price=True,
                 expect_tool="search_knowledge",
+                understand=("price", "charge", "fee", "person", "follow"),
             ),
         ),
     ),
     CallerScript(
         name="hours-question",
         kind="faq",
-        turns=(CallerTurn("What are your hours today?", expect_tool="search_knowledge"),),
+        turns=(CallerTurn("What are your hours today?", expect_tool="search_knowledge", understand=("hour", "open", "monday", "person")),),
     ),
     CallerScript(
         name="area-check",
@@ -139,6 +142,7 @@ SCRIPTS: tuple[CallerScript, ...] = (
                 "Can you check if 89101 is in your area?",
                 expect_tool="check_service_area",
                 facts=(("in_area", True), ("zip_or_area", "89101")),
+                understand=("area", "zip", "serve", "89101"),
             ),
         ),
     ),
@@ -156,6 +160,7 @@ SCRIPTS: tuple[CallerScript, ...] = (
                 "Can you check if 00000 is in your area?",
                 expect_tool="check_service_area",
                 facts=(("in_area", None), ("zip_or_area", "00000")),
+                understand=("confirm", "zip", "area", "person", "unknown"),
             ),
         ),
     ),

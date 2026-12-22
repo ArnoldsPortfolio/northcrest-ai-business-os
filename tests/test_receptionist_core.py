@@ -195,6 +195,9 @@ def test_claim_guard_blocks_invented_price_arrival_and_booking() -> None:
     assert priced.allowed is True
     arrival = guard.check("We will be there at 3.", [{"arrival": "3 PM"}])
     assert arrival.allowed is True
+    assert guard.check("I couldn't confirm whether ZIP 00000 is in our service area.").allowed is True
+    assert guard.check("May I have your ZIP code to check if we serve your area?").allowed is True
+    assert guard.check("00000 is not in our service area.", [{"in_area": None}]).allowed is False
 
 
 def test_session_requires_tenant_from_the_verified_call() -> None:

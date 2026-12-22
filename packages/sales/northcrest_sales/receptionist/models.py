@@ -34,6 +34,9 @@ ALLOWED_MODELS: dict[str, ReceptionistModel] = {
 }
 
 
+DEFAULT_RECEPTIONIST_MODEL = "gpt-5.6-luna"
+
+
 class UnknownReceptionistModel(ValueError):
     """The configured name is not a receptionist model. Nothing is substituted."""
 
@@ -55,5 +58,5 @@ def model_from_env(environ: dict[str, str] | None = None) -> ReceptionistModel:
         env = dict(os.environ)
     raw = str(env.get("RECEPTIONIST_MODEL") or "").strip()
     if not raw:
-        raise UnknownReceptionistModel("RECEPTIONIST_MODEL is required. ASSISTANT_MODEL is not used for the receptionist.")
+        return resolve_receptionist_model(DEFAULT_RECEPTIONIST_MODEL)
     return resolve_receptionist_model(raw)

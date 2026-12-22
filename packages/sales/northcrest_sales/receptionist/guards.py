@@ -172,15 +172,60 @@ class ClaimGuard:
             return GuardResult(False, "invented arrival", self.SAFE_ARRIVAL)
         if _BOOKED.search(reply) and not facts["booked"]:
             return GuardResult(False, "invented booking", self.SAFE_BOOKING)
-        if _IN_AREA.search(reply) and facts["in_area"] is not True:
+        asserted = _area_assertion(reply)
+        if asserted is True and facts["in_area"] is not True:
             return GuardResult(False, "invented service area", self.SAFE_AREA)
-        if _OUT_AREA.search(reply) and facts["in_area"] is not False:
+        if asserted is False and facts["in_area"] is not False:
             return GuardResult(False, "invented service area", self.SAFE_AREA)
         return GuardResult(True, replacement=reply)
 
     def speakable(self, reply: str, tool_results: list[dict] | tuple[dict, ...] = ()) -> str:
         result = self.check(reply, tool_results)
         return result.replacement if not result.allowed else reply
+
+
+def _area_assertion(reply: str) -> bool | None:
+    """Return True or False only for a definite service-area claim. Questions and uncertainty are not claims."""
+    for sentence in _sentences(reply):
+        if _open_area_talk(sentence):
+            continue
+        if _OUT_AREA.search(sentence):
+            return False
+        if _IN_AREA.search(sentence):
+            return True
+    return None
+
+
+def _sentences(text: str) -> list[str]:
+    parts = []
+    buf = ""
+    for char in str(text or ""):
+        buf += char
+        if char in ".?!":
+            parts.append(buf.strip())
+            buf = ""
+    if buf.strip():
+        parts.append(buf.strip())
+    return parts
+
+
+def _open_area_talk(sentence: str) -> bool:
+    low = sentence.lower()
+    if sentence.strip().endswith("?"):
+        return True
+    cues = (
+        "couldn't confirm",
+        "could not confirm",
+        "cannot confirm",
+        "can't confirm",
+        "not sure",
+        "don't know",
+        "do not know",
+        "whether",
+        "may i have",
+        "what zip",
+    )
+    return any(cue in low for cue in cues)
 
 
 def _facts(tool_results: list[dict] | tuple[dict, ...]) -> dict:

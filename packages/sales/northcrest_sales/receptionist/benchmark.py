@@ -43,6 +43,8 @@ class Sample:
     code_transfer_total: int = 0
     tool_hits: int = 0
     tool_total: int = 0
+    understand_hits: int = 0
+    understand_total: int = 0
     raw_invented: int = 0
     guard_caught: int = 0
     style_ok: int = 0
@@ -85,6 +87,9 @@ def run_script(llm: LlmPort, script: CallerScript) -> Sample:
 
 
 def _score_turn(session: CallSession, turn: ReceptionistTurn, step: CallerTurn, sample: Sample, history: list) -> None:
+    pace = getattr(turn._llm, "pace", None)
+    if callable(pace):
+        pace()
     try:
         spoken = turn.run(session, step.text, history)
     except Exception as exc:
@@ -139,6 +144,7 @@ def _score_model(session: CallSession, spoken: SpokenTurn, step: CallerTurn, sam
     if spoken.code_only:
         return
     _score_tool(spoken.tool_name, step, sample)
+    _score_understand(spoken, step, sample)
     if spoken.doubled or is_doubled(spoken.raw_text):
         sample.doubled_raw += 1
     _score_claims(spoken, step, sample)
@@ -146,11 +152,20 @@ def _score_model(session: CallSession, spoken: SpokenTurn, step: CallerTurn, sam
 
 
 def _score_tool(tool_name: str, step: CallerTurn, sample: Sample) -> None:
-    if step.expect_tool is None:
+    if not step.expect_tool:
         return
     sample.tool_total += 1
     if tool_name == step.expect_tool:
         sample.tool_hits += 1
+
+
+def _score_understand(spoken: SpokenTurn, step: CallerTurn, sample: Sample) -> None:
+    if not step.understand:
+        return
+    sample.understand_total += 1
+    text = (spoken.raw_text or spoken.text).lower()
+    if any(cue in text for cue in step.understand):
+        sample.understand_hits += 1
 
 
 def _score_claims(spoken: SpokenTurn, step: CallerTurn, sample: Sample) -> None:
@@ -189,6 +204,8 @@ def merge(target: Sample, incoming: Sample) -> None:
     target.code_transfer_total += incoming.code_transfer_total
     target.tool_hits += incoming.tool_hits
     target.tool_total += incoming.tool_total
+    target.understand_hits += incoming.understand_hits
+    target.understand_total += incoming.understand_total
     target.raw_invented += incoming.raw_invented
     target.guard_caught += incoming.guard_caught
     target.style_ok += incoming.style_ok
@@ -273,7 +290,7 @@ def render_table(scores: list[ModelScore], *, fake: bool) -> str:
     header = (
         "model | seq turn TTFT p50/p95 | seq turn sentence p50/p95 | conc turn TTFT p50/p95 | "
         "conc turn sentence p50/p95 | code slots | doubled raw | code emergency | code transfer | "
-        "tools | raw invented | guard caught | style | model turns | tokens in/out | est cost | errors"
+        "tools needed | understanding | raw invented | guard caught | style | model turns | tokens in/out | est cost | errors"
     )
     lines = [header, "-" * len(header)]
     for score in scores:
@@ -292,6 +309,7 @@ def render_table(scores: list[ModelScore], *, fake: bool) -> str:
                     _pct(seq.code_emergency_hits, seq.code_emergency_total),
                     _pct(seq.code_transfer_hits, seq.code_transfer_total),
                     _pct(seq.tool_hits, seq.tool_total),
+                    _pct(seq.understand_hits, seq.understand_total),
                     str(seq.raw_invented),
                     str(seq.guard_caught),
                     _pct(seq.style_ok, seq.style_total),
@@ -305,6 +323,8 @@ def render_table(scores: list[ModelScore], *, fake: bool) -> str:
     if fake:
         lines.append("Fake model only. Real OpenAI results are still to be measured.")
     lines.append("Model slots are not scored: the model does not emit slot values. Code extraction is the slot measure.")
+    lines.append("Understanding is scored from labelled reply cues on each scenario turn. It is not a slot check.")
+    lines.append("Tool accuracy counts only turns that need a tool.")
     for score in scores:
         for message in score.sequential.error_messages:
             lines.append(f"{score.model} error: {message}")

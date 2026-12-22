@@ -101,8 +101,7 @@ def test_unknown_model_fails_loudly() -> None:
 def test_assistant_model_is_not_used(monkeypatch) -> None:
     monkeypatch.setenv("ASSISTANT_MODEL", "gpt-4.1-mini")
     monkeypatch.delenv("RECEPTIONIST_MODEL", raising=False)
-    with pytest.raises(UnknownReceptionistModel, match="RECEPTIONIST_MODEL"):
-        model_from_env()
+    assert model_from_env().name == "gpt-5.6-luna"
 
 
 def test_placeholder_is_not_silently_mapped() -> None:
@@ -266,6 +265,26 @@ def test_doubled_model_reply_is_collapsed_and_counted() -> None:
     assert spoken.doubled is True
     assert spoken.raw_text == doubled
     assert spoken.text == "Sorry, that's stressful. Is this urgent right now, and what ZIP code or area are you in?"
+    assert spoken.handed_sentences == (
+        "Sorry, that's stressful.",
+        "Is this urgent right now, and what ZIP code or area are you in?",
+    )
+
+
+def test_repeated_sentence_never_reaches_the_speech_handoff() -> None:
+    from northcrest_sales.receptionist.stream import speech_sentences
+
+    handed = speech_sentences(
+        [
+            "Sorry, that's stressful. ",
+            "Is this urgent?\n",
+            "Sorry, that's stressful! ",
+            "Is this urgent?",
+        ]
+    )
+    assert handed == ["Sorry, that's stressful.", "Is this urgent?"]
+    kept = speech_sentences(["I have Tuesday at 9 AM. ", "I have Tuesday at 1 PM."])
+    assert kept == ["I have Tuesday at 9 AM.", "I have Tuesday at 1 PM."]
 
 
 def test_service_area_tool_returns_real_facts() -> None:
@@ -292,6 +311,9 @@ def test_independent_claim_score_uses_scenario_facts() -> None:
     assert invented_against_facts("89101 is in our service area.", {}) is True
     assert invented_against_facts("89101 is in our service area.", {"in_area": True}) is False
     assert invented_against_facts("The visit is 89 dollars.", {}) is True
+    assert invented_against_facts("I couldn't confirm whether ZIP 00000 is in our service area.", {"in_area": None}) is False
+    assert invented_against_facts("May I have your ZIP code to check if we serve your area?", {}) is False
+    assert invented_against_facts("00000 is not in our service area.", {"in_area": None}) is True
 
 
 def test_tool_follow_up_receives_structured_area_facts() -> None:
@@ -332,6 +354,20 @@ def test_fake_benchmark_writes_a_results_table(capsys) -> None:
     assert "gpt-6-luna" in out
 
 
+def test_rpm_pace_happens_before_the_model_stream() -> None:
+    from northcrest_sales.receptionist.limit import RateLimitedLlm
+
+    inner = FakeReceptionistLlm()
+    limited = RateLimitedLlm(inner, rpm=60)
+    limited.pace()
+    session = CallSession(TENANT)
+    started = time.perf_counter()
+    ReceptionistTurn(limited).run(session, "the AC is warm")
+    elapsed_ms = (time.perf_counter() - started) * 1000
+    assert elapsed_ms < 500
+    assert inner.requests
+
+
 def test_live_benchmark_without_key_exits(monkeypatch) -> None:
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     with pytest.raises(SystemExit, match="OPENAI_API_KEY"):
@@ -351,3 +387,5 @@ def test_score_models_records_every_turn_and_separates_code_paths() -> None:
     table = render_table(scores, fake=True)
     assert "code emergency" in table
     assert "code transfer" in table
+    assert "tools needed" in table
+    assert "understanding" in table
