@@ -1,4 +1,4 @@
-# ADR 0044: Receptionist transfer outcome correctness
+# ADR 0052: Receptionist transfer outcome correctness
 
 Date: 2026-12-22
 Status: Proposed — waiting for Arnold's review

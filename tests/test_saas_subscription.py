@@ -35,16 +35,23 @@ OTHER = "00000000-0000-0000-0000-000000000099"
 class FakeStripe:
     def __init__(self) -> None:
         self.calls: list[tuple[str, dict]] = []
+        self.keys: list[str] = []
 
-    def post(self, path: str, form: dict[str, str]) -> dict:
+    def post(self, path: str, form: dict[str, str], idempotency_key: str = "") -> dict:
         self.calls.append((path, dict(form)))
+        self.keys.append(idempotency_key)
         if path == "/v1/customers":
             return {"id": "cus_made"}
         if path == "/v1/checkout/sessions":
-            return {"id": "cs_1", "url": "https://checkout.stripe.test/c/pay"}
+            return {"id": "cs_1", "url": "https://checkout.stripe.test/c/pay", "status": "open"}
+        if path.endswith("/expire"):
+            return {"id": path.split("/")[-2], "status": "expired"}
         if path == "/v1/billing_portal/sessions":
             return {"id": "bps_1", "url": "https://billing.stripe.test/p/session"}
         raise AssertionError(path)
+
+    def get(self, path: str) -> dict:
+        return {"id": path.rsplit("/", 1)[-1], "status": "open", "url": "https://checkout.stripe.test/c/pay"}
 
 
 class MemoryStore:
@@ -118,6 +125,7 @@ def test_a_missing_price_is_refused_before_a_customer_is_created(monkeypatch) ->
 def test_stripe_form_client_refuses_a_non_page(monkeypatch) -> None:
     def fake_post(url, data=None, headers=None, timeout=None):
         assert headers["Authorization"] == "Bearer sk_test_x"
+        assert headers["Idempotency-Key"]
         assert "sk_test_x" not in json.dumps(data)
 
         class Response:
@@ -128,7 +136,7 @@ def test_stripe_form_client_refuses_a_non_page(monkeypatch) -> None:
 
         return Response()
 
-    monkeypatch.setattr("northcrest_adapters.stripe_billing.httpx.post", fake_post)
+    monkeypatch.setattr("northcrest_adapters.stripe_http.httpx.post", fake_post)
     billing = ProductSubscriptionBilling(StripeConfig("sk_test_x", "whsec"), StripeFormClient("sk_test_x"))
     with pytest.raises(Exception, match="checkout page"):
         billing.checkout_url(tier="tier_1", tenant_id="t", customer_id="cus_1", success_url="https://ok", cancel_url="https://cancel")
@@ -200,6 +208,7 @@ def _tenant() -> str:
 def _reset() -> None:
     with psycopg.connect(MIGRATE, autocommit=True) as conn:
         conn.execute("DELETE FROM stripe_events")
+        conn.execute("DELETE FROM subscription_checkout_sessions")
         conn.execute(
             """
             UPDATE tenant_entitlements
@@ -240,6 +249,7 @@ def test_only_the_owner_can_open_checkout_for_the_session_company(monkeypatch, _
 
     def fake_post(url, data=None, headers=None, timeout=None):
         assert headers["Authorization"] == "Bearer sk_test_x"
+        assert headers["Idempotency-Key"]
         calls.append((url, dict(data)))
 
         class Response:
@@ -254,7 +264,7 @@ def test_only_the_owner_can_open_checkout_for_the_session_company(monkeypatch, _
 
         return Response()
 
-    monkeypatch.setattr("northcrest_adapters.stripe_billing.httpx.post", fake_post)
+    monkeypatch.setattr("northcrest_adapters.stripe_http.httpx.post", fake_post)
     owner = _login(OWNER)
     dispatcher = _login(DISPATCHER)
     assert dispatcher.get("/v1/subscription").status_code == 403

@@ -127,9 +127,11 @@ flowchart TD
   routes --> session
   routes --> saas["packages/adapters/northcrest_adapters/saas_subscription.py SaasSubscription"]
   saas --> billing["packages/adapters/northcrest_adapters/stripe_billing.py ProductSubscriptionBilling"]
-  billing --> stripe["Stripe Checkout or Billing Portal"]
+  billing --> keys["packages/adapters/northcrest_adapters/stripe_idempotency.py"]
+  keys --> http["packages/adapters/northcrest_adapters/stripe_http.py Idempotency-Key"]
+  http --> stripe["Stripe Checkout or Billing Portal"]
   hook["POST /v1/webhooks/stripe"] --> verify["packages/adapters/northcrest_adapters/stripe_pay.py valid_stripe_signature"]
-  verify --> claim["packages/db/northcrest_db/stripe_event_log.py StripeEventLog"]
+  verify --> claim["packages/db/northcrest_db/stripe_event_log.py StripeEventLog processing/done/failed"]
   verify --> parse["stripe_pay.py subscription parsers"]
   parse --> life["packages/adapters/northcrest_adapters/subscription_lifecycle.py SubscriptionLifecycle"]
   life --> decide["packages/core-domain/northcrest_core/subscription.py decide"]
@@ -242,6 +244,25 @@ flowchart TD
 `DispatchCalendar.board` reads the session role. A technician passes their user id into `DispatchCalendarStore.jobs`, which keeps rows where `technicians.user_id` matches. Owners and dispatchers pass no user filter. `reject_body_tenant` drops a body tenant id before a meeting or goal is written. `save_tabs` writes only the `dispatch_calendar` key. Confirmed by `tests/test_dispatch_calendar.py`, `tests/test_dispatch_api.py`, and `tests/test_dispatch_migration.py`.
 
 The grid is `features/dispatch/components/month-grid.tsx`, `week-grid.tsx`, and `day-agenda.tsx`. It does not call a calendar vendor.
+
+## Runtime: sales calendar
+
+```mermaid
+flowchart TD
+  page["app/(desk)/sales/page.tsx"] --> desk["features/sales/components/SalesDesk.tsx"]
+  desk --> calUi["features/sales/components/SalesCalendar.tsx"]
+  calUi --> helpers["features/dispatch/public.ts"]
+  calUi --> apiCall["GET /v1/sales/calendar"]
+  apiCall --> proxy["apps/admin-web/app/api/backend/[...path]/route.ts"]
+  proxy --> routes["apps/api/northcrest_api/sales_routes.py"]
+  routes --> salesCal["packages/sales/northcrest_sales/appointments.py SalesAppointments"]
+  salesCal --> access["packages/sales/northcrest_sales/access.py SalesAccess"]
+  salesCal --> dispatch["packages/dispatch/northcrest_dispatch/service.py DispatchCalendar.appointments"]
+  dispatch --> store["packages/db/northcrest_db/dispatch_store.py jobs"]
+  store --> appt[("appointments, contacts, leads, jobs, technicians")]
+```
+
+`SalesAppointments.calendar` refuses any role `SalesAccess` refuses, then calls `DispatchCalendar.appointments`, which uses the same `jobs` query as the Dispatch board. A visit links to `/sales?lead=` and `/customers?contact=` when those ids are present. Confirmed by `tests/test_sales_appointments.py`, `tests/test_sales_calendar_api.py`, and `apps/admin-web/features/sales/__tests__/calendar.test.ts`.
 
 ## Runtime: Personal Assistant Agent chat
 
@@ -427,8 +448,12 @@ flowchart TD
 | `packages/core-domain/northcrest_core/consent.py` | Consent and quiet hours. A missing flag is not a grant |
 | `packages/db/northcrest_db/consent_records.py` | Reads consent_records for one channel. Fail closed |
 | `packages/sales/northcrest_sales/` | Sales board: stage, owner, and the numbers |
+| `packages/sales/northcrest_sales/appointments.py` | Sales calendar. Sales access, then Dispatch visits |
 | `packages/db/northcrest_db/sales_store.py` | Lead, quote, and invoice rows for that board |
-| `apps/api/northcrest_api/sales_routes.py` | `/v1/sales`. Tenant from the session |
+| `apps/api/northcrest_api/sales_routes.py` | `/v1/sales`. Tenant from the session. `/calendar` reads Dispatch appointments |
+| `apps/admin-web/features/sales/components/SalesCalendar.tsx` | Sales Calendar tab |
+| `apps/admin-web/features/dispatch/public.ts` | Time zone and range helpers Sales may import |
+| `docs/adr/0038-sales-calendar.md` | Sales calendar reads Dispatch appointments |
 | `alembic/versions/0016_sales_stage.py` | Lead stage and `quotes.lead_id` |
 | `packages/agents/northcrest_agents/lead_graph.py` | LangGraph lead capture |
 | `packages/agents/northcrest_agents/studio.py` | Studio graph payload (backend only; the desk no longer uses it) |
@@ -462,6 +487,9 @@ flowchart TD
 | `packages/assistant/northcrest_assistant/voices.py` | Voice catalog. One entry in this build |
 | `packages/assistant/northcrest_assistant/voice_budget.py` | Character cap and per-tenant speak rate |
 | `packages/adapters/northcrest_adapters/elevenlabs_voice.py` | Streaming text-to-speech. Key stays on the adapter. Desk replies and phone prompts |
+| `packages/adapters/northcrest_adapters/stripe_http.py` | Stripe form POST with a caller-supplied Idempotency-Key |
+| `packages/adapters/northcrest_adapters/stripe_idempotency.py` | Derives stable Stripe Idempotency-Key values |
+| `docs/adr/0042-stripe-idempotency-keys.md` | Stripe create calls reuse a stable Idempotency-Key |
 | `packages/sales/northcrest_sales/receptionist_speech.py` | Phone receptionist Play or Say, signed audio token, clip cache |
 | `packages/ports/northcrest_ports/voice_cascade.py` | SttPort, LlmPort, TtsPort, CallControlPort. No live adapter yet |
 | `packages/sales/northcrest_sales/receptionist/` | Call states, slots, and code guards. Not imported by live voice routes |
@@ -534,6 +562,16 @@ flowchart TD
 | `alembic/versions/0063_saas_subscription.py` | subscription_status and Stripe event ledger |
 | `alembic/versions/0064_voice_minute_caps.py` | voice channel on pilot_outbound_usage, monthly_voice_minute_limit on tenant_quotas |
 | `alembic/versions/0065_user_avatars.py` | user_avatars personal profile photos, tenant row-level security |
+| `alembic/versions/0068_stripe_event_processing.py` | stripe_events status processing, done, or failed |
+| `alembic/versions/0069_invoice_checkout_sessions.py` | one live Checkout Session per invoice |
+| `packages/adapters/northcrest_adapters/invoice_checkout.py` | Reuse or retire the invoice Checkout Session |
+| `packages/db/northcrest_db/invoice_checkout_store.py` | invoice_checkout_sessions under row-level security |
+| `docs/adr/0044-invoice-checkout-reuse.md` | One open Checkout Session per unpaid invoice |
+| `alembic/versions/0070_sub_checkout_sessions.py` | one live subscription Checkout Session per company |
+| `packages/adapters/northcrest_adapters/subscription_checkout.py` | Reuse or retire the company Checkout Session |
+| `packages/db/northcrest_db/subscription_checkout_store.py` | subscription_checkout_sessions, platform role |
+| `docs/adr/0045-subscription-checkout-reuse.md` | One open subscription Checkout Session per company |
+| `docs/adr/0043-stripe-webhook-crash-recovery.md` | Stripe webhook events stay retryable until handling finishes |
 | `apps/api/northcrest_api/observability_routes.py` | Platform admin GET /v1/admin/observability |
 | `apps/admin-web/features/observability/ObservabilityScreen.tsx` | Platform admin /observability desk page |
 | `apps/worker/northcrest_worker/webhook_checks.py` | Records whether webhook env vars are set |

@@ -3,10 +3,11 @@
 import os
 from typing import Protocol
 
-import httpx
 from northcrest_core.subscription import PAID_TIERS
 
-from northcrest_adapters.stripe_pay import StripeConfig, StripeError
+from northcrest_adapters.stripe_http import StripeError, stripe_get, stripe_post
+from northcrest_adapters.stripe_idempotency import customer_create_key, next_generation, portal_session_key, subscription_checkout_key
+from northcrest_adapters.stripe_pay import StripeConfig
 
 _PRICE_ENV = {
     "tier_1": "STRIPE_PRICE_TIER_1",
@@ -25,26 +26,17 @@ class StripeFormClient:
     def __init__(self, secret_key: str) -> None:
         self._secret_key = secret_key
 
-    def post(self, path: str, form: dict[str, str]) -> dict:
-        try:
-            response = httpx.post(
-                f"https://api.stripe.com{path}",
-                data=form,
-                headers={"Authorization": f"Bearer {self._secret_key}"},
-                timeout=20,
-            )
-        except httpx.HTTPError as exc:
-            raise StripeError("Stripe could not be reached. Try again in a minute.") from exc
-        if response.status_code != 200:
-            raise StripeError("Stripe did not accept the request.")
-        body = response.json()
-        if not isinstance(body, dict):
-            raise StripeError("Stripe did not return a usable response.")
-        return body
+    def post(self, path: str, form: dict[str, str], idempotency_key: str = "") -> dict:
+        return stripe_post(self._secret_key, path, form, idempotency_key)
+
+    def get(self, path: str) -> dict:
+        return stripe_get(self._secret_key, path)
 
 
 class StripePoster(Protocol):
-    def post(self, path: str, form: dict[str, str]) -> dict: ...
+    def post(self, path: str, form: dict[str, str], idempotency_key: str = "") -> dict: ...
+
+    def get(self, path: str) -> dict: ...
 
 
 class ProductSubscriptionBilling:
@@ -62,13 +54,35 @@ class ProductSubscriptionBilling:
             form["email"] = email
         if name:
             form["name"] = name[:200]
-        data = self._client.post("/v1/customers", form)
+        data = self._client.post("/v1/customers", form, customer_create_key(tenant_id, email, name))
         customer_id = str(data.get("id") or "")
         if not customer_id or len(customer_id) > 255:
             raise StripeError("Stripe did not return a customer.")
         return customer_id
 
-    def checkout_url(self, *, tier: str, tenant_id: str, customer_id: str, success_url: str, cancel_url: str) -> str:
+    def checkout_url(self, *, tier: str, tenant_id: str, customer_id: str, success_url: str, cancel_url: str, generation: str = "") -> str:
+        return _page_url(
+            self.checkout_session(
+                tier=tier,
+                tenant_id=tenant_id,
+                customer_id=customer_id,
+                success_url=success_url,
+                cancel_url=cancel_url,
+                generation=generation,
+            ),
+            "Stripe did not return a checkout page.",
+        )
+
+    def checkout_session(
+        self,
+        *,
+        tier: str,
+        tenant_id: str,
+        customer_id: str,
+        success_url: str,
+        cancel_url: str,
+        generation: str = "",
+    ) -> dict:
         price = self._require_price(tier)
         form = {
             "mode": "subscription",
@@ -83,13 +97,29 @@ class ProductSubscriptionBilling:
             "subscription_data[metadata][tenant_id]": tenant_id,
             "subscription_data[metadata][plan_tier]": tier,
         }
-        return _page_url(self._client.post("/v1/checkout/sessions", form), "Stripe did not return a checkout page.")
+        key = subscription_checkout_key(tenant_id, tier, customer_id, success_url, cancel_url, generation)
+        body = self._client.post("/v1/checkout/sessions", form, key)
+        if str(body.get("status") or "") == "expired":
+            body = self._client.post("/v1/checkout/sessions", form, next_generation(key, str(body.get("id") or "")))
+        return body
+
+    def retrieve_checkout(self, session_id: str) -> dict:
+        return self._client.get(f"/v1/checkout/sessions/{session_id}")
+
+    def expire_checkout(self, session_id: str) -> dict:
+        return self._client.post(f"/v1/checkout/sessions/{session_id}/expire", {}, f"expire:{session_id}")
 
     def portal_url(self, *, customer_id: str, return_url: str) -> str:
         if not customer_id:
             raise StripeError("This company has no billing account yet.")
         form = {"customer": customer_id, "return_url": return_url}
-        return _page_url(self._client.post("/v1/billing_portal/sessions", form), "Stripe did not return a billing page.")
+        key = portal_session_key(customer_id, return_url)
+        body = self._client.post("/v1/billing_portal/sessions", form, key)
+        url = str(body.get("url") or "")
+        if url.startswith("https://"):
+            return url
+        body = self._client.post("/v1/billing_portal/sessions", form, next_generation(key, str(body.get("id") or "expired")))
+        return _page_url(body, "Stripe did not return a billing page.")
 
     def _require_price(self, tier: str) -> str:
         if tier not in PAID_TIERS:

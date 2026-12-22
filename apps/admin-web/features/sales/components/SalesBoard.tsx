@@ -2,6 +2,8 @@
 
 import { PageHeader } from "@/components/page-header";
 import { api } from "@/lib/api";
+import { cn } from "@/lib/utils";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { STAGES, hours, money, percent, sourceLabel, stageLabel } from "../labels";
 import { ImportSheet } from "./ImportSheet";
@@ -44,6 +46,8 @@ type Board = {
 };
 
 export function SalesBoard() {
+  const params = useSearchParams();
+  const focusLead = params.get("lead");
   const [board, setBoard] = useState<Board | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -82,6 +86,11 @@ export function SalesBoard() {
     load();
   }
 
+  useEffect(() => {
+    if (!focusLead || !board) return;
+    document.getElementById(`lead-${focusLead}`)?.scrollIntoView({ block: "center" });
+  }, [board, focusLead]);
+
   if (error) return <p className="text-sm">{error}</p>;
   if (!board) return <p className="text-sm">Loading sales…</p>;
   const sources = board.kpis.by_source.map((row) => `${sourceLabel(row.source)} ${row.count}`).join(" · ");
@@ -101,7 +110,7 @@ export function SalesBoard() {
       {notice ? <p className="text-sm">{notice}</p> : null}
       <ul className="space-y-3">
         {board.leads.map((lead) => (
-          <LeadCard key={lead.id} lead={lead} staff={board.staff} onMove={move} onAssign={assign} />
+          <LeadCard key={lead.id} lead={lead} staff={board.staff} focused={lead.id === focusLead} onMove={move} onAssign={assign} />
         ))}
         {board.leads.length === 0 ? <li className="text-sm">No leads yet.</li> : null}
       </ul>
@@ -122,18 +131,20 @@ function Stat({ label, value, detail }: { label: string; value: string; detail: 
 function LeadCard({
   lead,
   staff,
+  focused,
   onMove,
   onAssign,
 }: {
   lead: Lead;
   staff: Staff[];
+  focused: boolean;
   onMove: (lead: Lead, stage: string, lostReason: string) => void;
   onAssign: (lead: Lead, userId: string) => void;
 }) {
   const [reason, setReason] = useState(lead.lost_reason);
   const quoteNote = lead.quote_from === "contact" ? "From this customer, not this lead yet" : "On this lead";
   return (
-    <li className="rounded-3xl border border-line glass-card p-4">
+    <li id={`lead-${lead.id}`} className={cn("rounded-3xl border border-line glass-card p-4", focused ? "is-focused" : "")}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="font-medium">{lead.name}</p>
