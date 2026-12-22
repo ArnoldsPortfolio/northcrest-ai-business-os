@@ -16,6 +16,7 @@ The phone receptionist answers the company's inbound line. It is not the Persona
 - Inventing a price, an arrival time, or a booking a tool did not return.
 - Using the Personal Assistant, its model setting, or its budget.
 - Taking a tenant id from the model or the caller.
+- Running the after-call tool grader during a live call. That review happens only after hang-up.
 
 ## Must never
 

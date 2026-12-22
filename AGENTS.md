@@ -7,7 +7,7 @@ Read this file first. It is the short source of truth: where the project stands,
 - **Stage:** late implementation, early validation. The build is wide and tested. Almost no outside service has been proven live. The goal now is to prove the core slice, not to add breadth.
 - **Core slice:** sign in, import contacts, chat, form to lead, invoice with pay link, email.
 - **Built and merged:** assistant chat and voice (several jobs per request, `email_me`, revenue goal), Sales and Customers CRM, import wizard with undo, invoicing and Stripe pay link, phone receptionist, Home cards, lead forms, email campaigns, guided tour, get-started intake form with platform-admin review, instant self-signup, per-company pilot caps, plan tiers and feature flags, owner automation schedules, department channels with teammate SMS fallback, platform-admin observability dashboard, self-serve Phone and SMS number provisioning and the hosted SMS opt-in page, public pricing page, self-serve Stripe subscription checkout, billing portal, and subscription lifecycle webhooks, Pro (`tier_3`) hard usage caps and monthly voice-minute metering.
-- **In this change (not merged):** personal profile photos (upload, replace, remove, and display). A company logo is not part of this.
+- **In this change (not merged):** after-call receptionist tool grader. It runs only after hang-up, from a finished call record, and is not on the live call path.
 - **Tested with simulated outside calls only:** Stripe, SignalWire (replaced Twilio), QuickBooks, Salesforce, Jobber, Plaid, Meta, HubSpot, APNs, email (SMTP).
 - **Migration head:** `0065_user_avatars`. `tests/test_agent_chat_history.py` asserts the head, so update it with any new migration.
 - **Next, in order:**

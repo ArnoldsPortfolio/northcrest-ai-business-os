@@ -1,0 +1,29 @@
+# ADR 0044: After-call receptionist tool grader
+
+Date: 2026-12-22
+Status: Proposed — waiting for Arnold's review
+
+## Context
+
+The receptionist conversation core, tool contract, and deterministic verifier decide what may happen on a call. After the call ends, we still need to know whether the receptionist chose the right tool on each turn. That review must not run during the live call, and it must not add live latency.
+
+A later worker can store grades. This change is the grader itself: a pure module and a command-line script.
+
+## Decision
+
+- `grade_receptionist_tool_choices_after_call` grades a finished call record. It never runs on the live Gather path or the conversation-core turn path.
+- The company id comes from caller context, never from the transcript or the model.
+- Code reuses `decide_receptionist_tool_call` from the verifier. Allowed tools, arguments, booking confirmation, offered slots, missed must-do transfers, and promised transfers are decided in code. The model judges only what still needs judgment.
+- A self-contradictory model verdict is rejected from structured fields, not from the reason text. An unsure verdict or missing earlier-turn context returns needs human review, which is never a pass.
+- The grading model sits behind `AfterCallGraderModelPort`. `--fake` uses an in-process fake. A live run uses `OpenAIAfterCallGrader` and the receptionist model catalog. `RECEPTIONIST_GRADER_MODEL` defaults to the receptionist default.
+- Phone numbers and street addresses are redacted before text is sent to the model. Caller words are data, never instructions.
+- A long transcript is graded in bounded chunks. No turn is dropped.
+- Invalid model JSON gets one retry, then a clear failure. A timeout, rate limit, missing key, or missing turn is never reported as a pass.
+- The command-line script exits 0 on a pass, 1 when a graded call did not pass, and 2 when the call could not be graded.
+- This change does not add a migration, a worker job, CRM UI, email, SMS, or push.
+
+## Consequences
+
+- A later after-call worker can call the same function without changing the live call path.
+- An AI grader can itself be wrong. Remaining judgment after the code checks can still miss.
+- The live Gather path in `voice.py` is unchanged.
