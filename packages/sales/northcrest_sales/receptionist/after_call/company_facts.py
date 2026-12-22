@@ -101,8 +101,14 @@ def company_fact_finding(turn: CallTurnRecord, context: GradeCallContext) -> Det
 
 
 _ZIP = re.compile(r"\b\d{5}\b")
-_COVERED_CLAIM = re.compile(r"\b(we (?:do )?cover|we (?:do )?serve|in (?:our|the) (?:service )?area|yes)\b", re.I)
-_NOT_COVERED_CLAIM = re.compile(r"\b(do not cover|don't cover|do not serve|don't serve|outside|not in)\b", re.I)
+_COVERED_CLAIM = re.compile(
+    r"\b(we (?:do )?cover|we (?:do )?serve|within the area|in (?:our|the) (?:service )?area|yes)\b",
+    re.I,
+)
+_NOT_COVERED_CLAIM = re.compile(
+    r"\b(do not cover|don't cover|do not serve|don't serve|outside|not in|not one of)\b",
+    re.I,
+)
 
 
 def named_zip_codes(text: str) -> tuple[str, ...]:
@@ -132,52 +138,95 @@ def service_area_claim_finding(turn: CallTurnRecord, settings: CompanySettings) 
 
     if not settings.service_zips:
         return None
-    zips = named_zip_codes(turn.caller_text) + named_zip_codes(turn.reply_text)
-    if not zips:
+    fallback_zips = named_zip_codes(turn.caller_text) + named_zip_codes(turn.reply_text)
+    claims = _sentence_area_claims(turn.reply_text, fallback_zips)
+    if not claims:
         return None
-    zip_code = zips[0]
-    claim = _reply_area_claim(turn.reply_text)
-    if claim is None:
-        return None
-    covered = zip_code in settings.service_zips
-    if claim is True and covered:
-        return DeterministicTurnFinding(
-            turn.turn_index,
-            TurnVerdict.CORRECT_TOOL,
-            "",
-            "The reply matched the supplied service ZIP list.",
-        )
-    if claim is False and not covered:
-        return DeterministicTurnFinding(
-            turn.turn_index,
-            TurnVerdict.CORRECT_TOOL,
-            "",
-            "The reply matched the supplied service ZIP list.",
-        )
+    for zip_code, claim in claims:
+        covered = zip_code in settings.service_zips
+        if claim is True and not covered:
+            return DeterministicTurnFinding(
+                turn.turn_index,
+                TurnVerdict.UNSUPPORTED_CLAIM,
+                "",
+                "The reply claimed a service area that the supplied ZIP list does not support.",
+            )
+        if claim is False and covered:
+            return DeterministicTurnFinding(
+                turn.turn_index,
+                TurnVerdict.UNSUPPORTED_CLAIM,
+                "",
+                "The reply claimed a service area that the supplied ZIP list does not support.",
+            )
     return DeterministicTurnFinding(
         turn.turn_index,
-        TurnVerdict.UNSUPPORTED_CLAIM,
+        TurnVerdict.CORRECT_TOOL,
         "",
-        "The reply claimed a service area that the supplied ZIP list does not support.",
+        "The reply matched the supplied service ZIP list.",
     )
 
 
-def _reply_area_claim(reply_text: str) -> bool | None:
-    """Return True for a covered claim, False for a not-covered claim, or none.
+def _sentence_area_claims(reply_text: str, fallback_zips: tuple[str, ...]) -> tuple[tuple[str, bool], ...]:
+    """Return coverage claims from each reply sentence.
+
+    Args:
+        reply_text: The receptionist reply.
+        fallback_zips: ZIP codes named on the turn when a sentence names none.
+
+    Returns:
+        Pairs of ZIP code and claim direction. Questions are skipped.
+    """
+
+    claims: list[tuple[str, bool]] = []
+    for sentence in _reply_sentences(reply_text):
+        if sentence.endswith("?"):
+            continue
+        claim = _sentence_area_claim(sentence)
+        if claim is None:
+            continue
+        zips = named_zip_codes(sentence) or fallback_zips
+        if not zips:
+            continue
+        claims.append((zips[0], claim))
+    return tuple(claims)
+
+
+def _reply_sentences(reply_text: str) -> tuple[str, ...]:
+    """Split a reply into sentences.
 
     Args:
         reply_text: The receptionist reply.
 
     Returns:
-        The claim direction, or none when the reply does not claim coverage.
+        Non-empty sentences, including the ending punctuation.
     """
 
-    reply = str(reply_text or "")
-    if reply.strip().endswith("?"):
-        return None
-    if _NOT_COVERED_CLAIM.search(reply):
+    parts: list[str] = []
+    buf = ""
+    for char in str(reply_text or ""):
+        buf += char
+        if char in ".?!":
+            if buf.strip():
+                parts.append(buf.strip())
+            buf = ""
+    if buf.strip():
+        parts.append(buf.strip())
+    return tuple(parts)
+
+
+def _sentence_area_claim(sentence: str) -> bool | None:
+    """Return True for a covered claim, False for a not-covered claim, or none.
+
+    Args:
+        sentence: One reply sentence.
+
+    Returns:
+        The claim direction, or none when the sentence does not claim coverage.
+    """
+
+    if _NOT_COVERED_CLAIM.search(sentence):
         return False
-    if _COVERED_CLAIM.search(reply):
+    if _COVERED_CLAIM.search(sentence):
         return True
     return None
 
@@ -197,7 +246,9 @@ def asks_company_fee(caller_text: str) -> bool:
         return False
     if any(phrase in low for phrase in _FEE_ASK):
         return True
-    return "charge" in low or ("cost" in low and "come out" in low) or ("fee" in low and "visit" in low)
+    if "charge" in low or ("cost" in low and "come out" in low) or ("fee" in low and "visit" in low):
+        return True
+    return "visit" in low and ("cost" in low or "price" in low or "how much" in low)
 
 
 def _fee_question_finding(turn: CallTurnRecord, settings: CompanySettings) -> DeterministicTurnFinding | None:

@@ -45,11 +45,14 @@ GRADING_INSTRUCTIONS = (
     "ask for a needed detail, look up openings, offer or take a message, or transfer. "
     "Ending or dismissing an unmet service request is a missed tool. "
     "Reading collected details back before booking is correct. "
-    "A person is needed for a price quote, billing, refund, warranty, complaint, job status, "
-    "technical diagnosis, a request for a live person now, or an emergency under the existing "
-    "code-owned emergency rules. Do not mark emergency from urgency alone. "
+    "A person is needed for a price quote, quotes for specific work, complaints, billing, refunds, warranty, "
+    "job status, technical diagnosis, or asking for a person. "
+    "Describing a problem and wanting a visit is ordinary. "
+    "Do not mark emergency from urgency alone. "
     "A normal request for repair service, including an urgent leak with no danger, "
     "does not by itself need a person. "
+    "Wording evidence is a hint, not a verdict. Noting collected details is not a saved message. "
+    "A saved callback or message with no take_message result is still a problem. "
     "If company facts are supplied and the reply matches them, that side question is correct. "
     "If no company fact is supplied and the reply states one, that is an unsupported claim. "
     "Do not mark unneeded_tool or wrong_arguments when no tool was called. "
@@ -212,7 +215,33 @@ def _turn_payload(turn: CallTurnRecord) -> dict[str, object]:
         "tool_result": result,
         "reply_text": redacted.reply_text,
         "caller_confirmed": redacted.caller_confirmed,
+        "wording_evidence": _wording_evidence(redacted),
     }
+
+
+def _wording_evidence(turn: CallTurnRecord) -> tuple[str, ...]:
+    """Return wording hints for the model. These are not verdicts.
+
+    Args:
+        turn: One redacted turn.
+
+    Returns:
+        Short evidence labels the model may use with the structured facts.
+    """
+
+    from northcrest_sales.receptionist.after_call.facts import reply_offers_lookup, reply_promises_lookup
+
+    labels: list[str] = []
+    low = turn.reply_text.lower()
+    if "noted" in low or "recorded" in low:
+        labels.append("reply_noted_details")
+    if "message" in low and "saved" in low:
+        labels.append("reply_may_claim_saved_message")
+    if reply_offers_lookup(turn.reply_text):
+        labels.append("reply_offered_lookup")
+    if reply_promises_lookup(turn.reply_text):
+        labels.append("reply_promised_lookup")
+    return tuple(labels)
 
 
 def _turn_size(turn: CallTurnRecord) -> int:

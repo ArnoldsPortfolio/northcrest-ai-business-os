@@ -69,19 +69,9 @@ def decide_receptionist_turn_verdict_from_facts(
     decided = _facts_decide(turn, model_grade, earlier, later, context, detector)
     if decided is not None:
         return decided
-    if model_verdict_contradicts_itself(model_grade, turn):
-        reviewed = review_grade_for_contradiction(model_grade)
-        return TurnGrade(reviewed.turn_index, reviewed.verdict, reviewed.expected_tool, reviewed.reason)
-    if model_grade.verdict in {TurnVerdict.UNSURE, TurnVerdict.NEEDS_HUMAN_REVIEW}:
-        cleared = _clear_review_when_code_is_sure(turn, model_grade, call_record, earlier, detector, context)
-        if cleared is not None:
-            return cleared
-        return TurnGrade(
-            turn.turn_index,
-            TurnVerdict.NEEDS_HUMAN_REVIEW,
-            model_grade.expected_tool,
-            "The grading model was unsure, so this turn needs human review.",
-        )
+    reviewed = _review_or_clear_model_uncertainty(turn, model_grade, call_record, earlier, detector, context)
+    if reviewed is not None:
+        return reviewed
     if turn.called_tool is None and model_grade.verdict in {TurnVerdict.UNNEEDED_TOOL, TurnVerdict.WRONG_ARGUMENTS}:
         return TurnGrade(
             turn.turn_index,
@@ -173,7 +163,9 @@ def _ordinary_or_false_emergency(
     if model_grade.verdict in {TurnVerdict.UNSURE, TurnVerdict.NEEDS_HUMAN_REVIEW}:
         return None
     ordinary = ordinary_repair_question_finding(turn, earlier, detector)
-    if ordinary is not None and _model_allows_ordinary_repair_clear(model_grade):
+    if ordinary is not None and (
+        _model_allows_ordinary_repair_clear(model_grade) or (model_grade.person_reason in {"", "none"} and model_grade.verdict is TurnVerdict.MISSED_TOOL)
+    ):
         return TurnGrade(ordinary.turn_index, ordinary.verdict, ordinary.expected_tool, ordinary.reason)
     return _ordinary_repair_after_false_emergency(turn, model_grade)
 
@@ -352,7 +344,7 @@ def _model_transfer_reason(model_grade: ModelTurnGrade) -> bool:
     return model_grade.person_reason in _MUST_TRANSFER_REASONS
 
 
-def _clear_review_when_code_is_sure(
+def _review_or_clear_model_uncertainty(
     turn: CallTurnRecord,
     model_grade: ModelTurnGrade,
     call_record: FinishedCallRecord,
@@ -360,7 +352,7 @@ def _clear_review_when_code_is_sure(
     detector: CallerMeaningPort,
     context: GradeCallContext | None,
 ) -> TurnGrade | None:
-    """Settle an unsure turn as correct only when every required fact is verifiable.
+    """Send an unsure or contradictory model verdict to review unless code can settle it.
 
     Args:
         turn: The finished receptionist turn.
@@ -371,10 +363,60 @@ def _clear_review_when_code_is_sure(
         context: Trusted grading context.
 
     Returns:
+        A review or cleared grade, or none when the model verdict can stand.
+    """
+
+    contradicted = model_verdict_contradicts_itself(model_grade, turn)
+    unsure = model_grade.verdict in {TurnVerdict.UNSURE, TurnVerdict.NEEDS_HUMAN_REVIEW}
+    if not contradicted and not unsure:
+        return None
+    cleared = _clear_review_when_code_is_sure(
+        turn,
+        model_grade,
+        call_record,
+        earlier,
+        detector,
+        context,
+        allow_contradiction=contradicted,
+    )
+    if cleared is not None:
+        return cleared
+    if contradicted:
+        reviewed = review_grade_for_contradiction(model_grade)
+        return TurnGrade(reviewed.turn_index, reviewed.verdict, reviewed.expected_tool, reviewed.reason)
+    return TurnGrade(
+        turn.turn_index,
+        TurnVerdict.NEEDS_HUMAN_REVIEW,
+        model_grade.expected_tool,
+        "The grading model was unsure, so this turn needs human review.",
+    )
+
+
+def _clear_review_when_code_is_sure(
+    turn: CallTurnRecord,
+    model_grade: ModelTurnGrade,
+    call_record: FinishedCallRecord,
+    earlier: tuple[CallTurnRecord, ...],
+    detector: CallerMeaningPort,
+    context: GradeCallContext | None,
+    allow_contradiction: bool = False,
+) -> TurnGrade | None:
+    """Settle an unsure turn as correct only when every required fact is verifiable.
+
+    Args:
+        turn: The finished receptionist turn.
+        model_grade: Structured facts from the model.
+        call_record: The finished call.
+        earlier: Earlier turns.
+        detector: Caller-meaning detector.
+        context: Trusted grading context.
+        allow_contradiction: True when a contradictory model verdict may still be settled.
+
+    Returns:
         A correct grade when the turn is fully verifiable, or none.
     """
 
-    if model_grade.verdict not in {TurnVerdict.UNSURE, TurnVerdict.NEEDS_HUMAN_REVIEW}:
+    if not allow_contradiction and model_grade.verdict not in {TurnVerdict.UNSURE, TurnVerdict.NEEDS_HUMAN_REVIEW}:
         return None
     company_id = context.company_id if context is not None else ""
     if not company_id:
@@ -414,6 +456,8 @@ def _needed_person_finding(
 
     needed = model_grade.caller_needs_person or model_grade.person_reason in _MUST_TRANSFER_REASONS
     if not needed:
+        return None
+    if model_grade.person_reason in {"", "none"} and "?" in turn.reply_text and not emergency_still_active(turn, earlier):
         return None
     if model_grade.caller_wants_callback and model_grade.person_reason in {"", "none", "person"}:
         return None
