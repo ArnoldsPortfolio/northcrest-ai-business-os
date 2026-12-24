@@ -162,7 +162,7 @@ function EmailSection({ data, call }: { data: MarketingDto; call: Call }) {
     <section aria-label="Email" className="space-y-4">
       <h2 className="text-lg font-bold text-ink">Email campaigns</h2>
       {data.email_ready ? null : (
-        <p className="text-sm text-muted">Email is not set up yet. Add the EMAIL settings in Railway, then come back.</p>
+        <p className="text-sm text-muted">Email sending is not switched on yet. Ask your Northcrest admin to turn it on, then come back.</p>
       )}
       <div className="glass-tile space-y-2 rounded-2xl p-4">
         <label className="block text-sm font-bold text-ink" htmlFor="mail-address">

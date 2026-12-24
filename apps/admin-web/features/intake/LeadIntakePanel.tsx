@@ -103,7 +103,7 @@ export function LeadIntakePanel() {
             onChange={(event) => setKind(event.target.value as "webhook" | "meta")}
             className={field}
           >
-            <option value="webhook">Signed webhook (forms, Zapier, Make)</option>
+            <option value="webhook">Website form or Zapier (sends leads in automatically)</option>
             <option value="meta">Meta lead ads</option>
           </select>
           <input

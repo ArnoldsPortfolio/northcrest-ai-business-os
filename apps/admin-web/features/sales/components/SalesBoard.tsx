@@ -165,7 +165,7 @@ function LeadCard({
           <button
             key={stage}
             type="button"
-            className="rounded-full border border-line px-3 py-1 text-sm"
+            className="min-h-10 rounded-full border border-line px-3 py-1 text-sm"
             onClick={() => onMove(lead, stage, reason)}
           >
             {stageLabel(stage)}

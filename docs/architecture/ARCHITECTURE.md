@@ -1345,3 +1345,11 @@ The menu item "Finance" opens `/invoices` (page title Finance); Vendors is now a
 ## Phone receptionist: CRM save and per-company engine switch
 
 `voice_settings.engine` (migration 0072) is `gather` (default, the script that answers today) or `cascade` (the new conversation core). Only an owner changes it, through the same settings call; leaving it out of a save keeps the current choice. `VoiceService.answer` hands the call to a connected cascade runtime only when the company chose `cascade`; if no runtime is connected, it raises, or it returns nothing, the Gather script answers, so the caller never hears silence. No cascade runtime is connected yet, so `cascade` currently behaves like `gather`. In the core, `CallSession.save_lead` writes the collected slots through a `LeadSink` (`IntakeLeadSink` uses `IntakeService.ingest`, source Phone call, id `call:<sid>`, the same shape the Gather script saves); `take_message` reports saved only when the lead saved, and an unconfirmed call is marked for the callback. See `docs/plans/receptionist-cutover.md`.
+
+## Pilot readiness (get-started checklist, calmer navigation)
+
+- `GET /v1/setup/progress` (owner only) returns five plain steps with a yes or no each: customers, email, website form, phone receptionist, first invoice. It counts rows only. It leaves out steps whose plan feature is off (form needs Marketing, invoice needs Finance) so nobody is sent to a locked page. Code: `apps/api/northcrest_api/progress_routes.py`.
+- The Command Center shows a "Get started" card from that route: one big next step, the rest small, hidden when everything is done. Code: `apps/admin-web/features/setup/GetStarted.tsx`.
+- Finance shows five tabs (Overview, Customer invoices, Supplier invoices, Cash flow, Review) and a "More" menu for the rest. Soon agents link to the Personal Assistant.
+- `scripts/restore_drill.sh` dumps and restores the database into a scratch database and compares every table's row count. `docs/runbooks/pilot-readiness.md` holds the pilot checklist, the counsel and app-review packets and the incident plan.
+- Tests: `tests/test_setup_progress.py`, `tests/test_pilot_flow.py` (sign-up to first lead, tenant walls), `tests/test_voice_callers.py` (five kinds of callers through the live phone script).

@@ -540,6 +540,34 @@ function route(path: string): unknown | undefined {
   if (clean === "/v1/jobs") return { items: jobs };
   if (clean === "/v1/intake/sources") return intakeOverview;
   if (clean === "/v1/setup/status") return setupStatus;
+  if (clean === "/v1/setup/progress") {
+    const steps = [
+      {
+        id: "customers",
+        label: "Add your customers",
+        why: "Bring in your contact list so the app knows who you work with.",
+        href: "/import",
+        done: true,
+      },
+      {
+        id: "email",
+        label: "Connect your email",
+        why: "See customer emails next to their jobs, and reply from here.",
+        href: "/mail",
+        done: false,
+      },
+      { id: "form", label: "Put a form on your website", why: "Every answer becomes a lead in Sales.", href: "/marketing", done: true },
+      {
+        id: "phone",
+        label: "Turn on the phone receptionist",
+        why: "Missed calls are answered and saved as leads.",
+        href: "/settings",
+        done: false,
+      },
+      { id: "invoice", label: "Send your first invoice", why: "Get paid faster with a pay link.", href: "/invoices", done: true },
+    ];
+    return { steps, done: 3, total: 5, next: "email" };
+  }
   if (clean === "/v1/devices/status")
     return { provider: "mock", live: false, devices: 0, note: "No push provider is connected yet, so notifications are only recorded." };
   if (clean === "/v1/texting/status") return textingStatus;

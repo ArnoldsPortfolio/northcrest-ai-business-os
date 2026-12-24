@@ -299,7 +299,7 @@ function ReviewStep({
     <div className="space-y-3">
       <h2 className="text-base font-medium text-ink">Review and submit</h2>
       <p className="text-sm text-muted">
-        {kind === "local" ? "Local number, A2P 10DLC" : "Toll-free number"} · {picked}
+        {kind === "local" ? "Local number (carrier approval needed)" : "Toll-free number"} · {picked}
       </p>
       <p className="text-sm text-ink">{profile.legal_business_name}</p>
       <p className="text-sm text-muted">

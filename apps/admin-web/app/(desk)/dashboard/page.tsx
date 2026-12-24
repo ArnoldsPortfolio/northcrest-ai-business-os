@@ -12,6 +12,7 @@ import { AgentDrawer } from "@/features/metrics/components/AgentDrawer";
 import { AgentTable } from "@/features/metrics/components/AgentTable";
 import { KpiCard } from "@/features/metrics/components/KpiCard";
 import { VolumeChart } from "@/features/metrics/components/VolumeChart";
+import { GetStarted } from "@/features/setup/GetStarted";
 import { usePorts } from "@/lib/ports";
 import { useResource } from "@/lib/use-resource";
 import { useState } from "react";
@@ -86,6 +87,7 @@ export default function CommandCenterPage() {
         hint="Everything your agents and engineers did, at a glance."
         actions={<EditToggle editing={editing} onToggle={() => setEditing(!editing)} onReset={() => update(DEFAULT_LAYOUT)} />}
       />
+      <GetStarted />
       <CustomizeGrid
         editing={editing}
         layout={layout}
