@@ -211,7 +211,7 @@ export function BillingScreen() {
               </TabsTrigger>
             ))}
           </TabsList>
-          <label className="ml-2 inline-flex shrink-0 items-center">
+          <label className="relative ml-2 inline-flex shrink-0 items-center">
             <span className="sr-only">More finance pages</span>
             <select
               value={MORE_SECTIONS.some((item) => item.id === section) ? section : ""}

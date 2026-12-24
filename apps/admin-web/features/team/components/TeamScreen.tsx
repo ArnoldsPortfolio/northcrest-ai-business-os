@@ -147,7 +147,7 @@ function MemberRow({
         </select>
       </label>
       {member.lastOwner ? <p className="mt-2 text-muted">A company needs one owner.</p> : null}
-      <button type="button" className="mt-2 text-sm underline" disabled={member.lastOwner} onClick={() => onRemove(member.id)}>
+      <button type="button" className="mt-2 min-h-10 text-sm underline" disabled={member.lastOwner} onClick={() => onRemove(member.id)}>
         Remove from company
       </button>
     </li>
@@ -165,7 +165,7 @@ function InviteList({ invites, onRevoke }: { invites: PendingInviteRow[]; onRevo
             <span>
               {invite.email} · {invite.roleLabel}
             </span>
-            <button type="button" className="underline" onClick={() => onRevoke(invite.id)}>
+            <button type="button" className="min-h-10 underline" onClick={() => onRevoke(invite.id)}>
               Revoke
             </button>
           </li>

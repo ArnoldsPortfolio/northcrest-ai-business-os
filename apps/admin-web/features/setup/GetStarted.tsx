@@ -39,7 +39,10 @@ export function GetStartedView({ progress }: { progress: Progress }) {
             <p className="font-medium">{next.label}</p>
             <p className="text-sm text-muted">{next.why}</p>
           </div>
-          <Link href={next.href} className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white">
+          <Link
+            href={next.href}
+            className="inline-flex min-h-10 items-center rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white"
+          >
             Do this next
           </Link>
         </div>
@@ -48,7 +51,13 @@ export function GetStartedView({ progress }: { progress: Progress }) {
         {progress.steps.map((step) => (
           <li key={step.id} className={step.done ? "text-muted line-through" : ""}>
             <span aria-hidden="true">{step.done ? "✓ " : "○ "}</span>
-            {step.done ? <span>{step.label}</span> : <Link href={step.href}>{step.label}</Link>}
+            {step.done ? (
+              <span>{step.label}</span>
+            ) : (
+              <Link href={step.href} className="inline-flex min-h-10 items-center">
+                {step.label}
+              </Link>
+            )}
           </li>
         ))}
       </ul>

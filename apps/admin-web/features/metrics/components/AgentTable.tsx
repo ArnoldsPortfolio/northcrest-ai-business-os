@@ -69,7 +69,7 @@ export function AgentTable({ rows, onOpen, activeKey }: Props) {
                 <button
                   type="button"
                   onClick={() => onOpen(row.agentKey)}
-                  className="rounded-lg text-left hover:text-ink"
+                  className="min-h-10 rounded-lg text-left hover:text-ink"
                   aria-label={`Open details for ${row.displayName}`}
                 >
                   <span className="inline-flex items-center gap-2">
