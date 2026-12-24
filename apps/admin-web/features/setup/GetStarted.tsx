@@ -47,9 +47,9 @@ export function GetStartedView({ progress }: { progress: Progress }) {
           </Link>
         </div>
       ) : null}
-      <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+      <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
         {progress.steps.map((step) => (
-          <li key={step.id} className={step.done ? "text-muted line-through" : ""}>
+          <li key={step.id} className={`inline-flex min-h-8 items-center ${step.done ? "text-muted line-through" : ""}`}>
             <span aria-hidden="true">{step.done ? "✓ " : "○ "}</span>
             {step.done ? (
               <span>{step.label}</span>
