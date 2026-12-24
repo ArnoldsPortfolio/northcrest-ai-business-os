@@ -50,7 +50,7 @@ export function MetaAdsPanel({ canManage = true }: { canManage?: boolean }) {
       if (next.connected && next.account) setReport(await api<MetaReport>(`/v1/ads/meta/report?days=${days}`));
       else setReport(null);
     } catch {
-      setNote("Meta ads could not be loaded.");
+      setNote("We could not reach Meta ads just now. Everything else still works. Try again in a minute.");
     }
   }, [days]);
   useEffect(() => {

@@ -66,6 +66,10 @@ const SECTIONS: { id: Section; label: string }[] = [
   { id: "vendors", label: "Vendors" },
 ];
 
+// Five tabs a new user sees first. Everything else sits under "More".
+const PRIMARY_SECTIONS: Section[] = ["overview", "customers", "suppliers", "cash", "review"];
+const MORE_SECTIONS = SECTIONS.filter((item) => !PRIMARY_SECTIONS.includes(item.id));
+
 const FINANCE_SECTIONS: Section[] = ["insights", "forecast", "close", "expenses", "profit", "bank", "tax"];
 
 const isSection = (value: string | null): value is Section => SECTIONS.some((item) => item.id === value);
@@ -196,9 +200,9 @@ export function BillingScreen() {
       />
       <Notice text={notice} onClose={() => setNotice("")} />
       <Tabs value={section} onValueChange={(value) => go(value as Section)} className="mb-4">
-        <div className="-mx-1 overflow-x-auto px-1 pb-1">
+        <div className="-mx-1 flex items-center overflow-x-auto px-1 pb-1">
           <TabsList className="w-max flex-nowrap">
-            {SECTIONS.map((item) => (
+            {SECTIONS.filter((item) => PRIMARY_SECTIONS.includes(item.id)).map((item) => (
               <TabsTrigger key={item.id} value={item.id} className="shrink-0 whitespace-nowrap">
                 {item.label}
                 {item.id === "review" && reviewCount > 0 ? (
@@ -207,6 +211,21 @@ export function BillingScreen() {
               </TabsTrigger>
             ))}
           </TabsList>
+          <label className="ml-2 inline-flex shrink-0 items-center">
+            <span className="sr-only">More finance pages</span>
+            <select
+              value={MORE_SECTIONS.some((item) => item.id === section) ? section : ""}
+              onChange={(event) => event.target.value && go(event.target.value as Section)}
+              className={`h-9 rounded-xl border px-3 text-sm ${MORE_SECTIONS.some((item) => item.id === section) ? "border-accent" : "border-line"} bg-transparent`}
+            >
+              <option value="">More</option>
+              {MORE_SECTIONS.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
       </Tabs>
 

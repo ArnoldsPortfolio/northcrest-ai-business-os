@@ -66,6 +66,7 @@ from northcrest_api.onboarding_routes import router as onboarding_router
 from northcrest_api.outlook_routes import router as outlook_router
 from northcrest_api.payment_routes import router as payment_router
 from northcrest_api.platform_routes import router as platform_router
+from northcrest_api.progress_routes import router as progress_router
 from northcrest_api.rate_limit import clear as clear_rate_limit
 from northcrest_api.rate_limit import normalize_email, record_failure, reject_if_blocked
 from northcrest_api.sales_routes import router as sales_router
@@ -123,6 +124,7 @@ app.include_router(connector_router)
 app.include_router(payment_router)
 app.include_router(subscription_router)
 app.include_router(voice_router)
+app.include_router(progress_router)
 app.include_router(core_transfer_router)
 app.include_router(home_router)
 app.include_router(marketing_router)

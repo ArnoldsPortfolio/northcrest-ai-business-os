@@ -16,15 +16,33 @@ export const HUB_AGENTS: HubAgent[] = [
     title: "Personal Assistant Agent",
     blurb: "Keeps the owner's day in order.",
   },
-  { key: "marketing-agent", orb: null, title: "Marketing Agent", blurb: "Coming soon.", placeholder: true },
+  {
+    key: "marketing-agent",
+    orb: null,
+    title: "Marketing Agent",
+    blurb: "On the way. Your Personal Assistant covers this for now.",
+    placeholder: true,
+  },
   {
     key: "sales-lead-follow-up",
     orb: "sales",
     title: "Sales Agent",
     blurb: "Checks in on open quotes after a grant exists.",
   },
-  { key: "finance-agent", orb: null, title: "Finance Agent", blurb: "Coming soon.", placeholder: true },
-  { key: "operations-agent", orb: null, title: "Operations Agent", blurb: "Coming soon.", placeholder: true },
+  {
+    key: "finance-agent",
+    orb: null,
+    title: "Finance Agent",
+    blurb: "On the way. Your Personal Assistant covers this for now.",
+    placeholder: true,
+  },
+  {
+    key: "operations-agent",
+    orb: null,
+    title: "Operations Agent",
+    blurb: "On the way. Your Personal Assistant covers this for now.",
+    placeholder: true,
+  },
 ];
 
 /** The agents that have a chat behind them. */

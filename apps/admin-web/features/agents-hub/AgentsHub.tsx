@@ -25,11 +25,15 @@ export function AgentsHub() {
         {HUB_AGENTS.map((agent) => {
           if (agent.placeholder || !agent.orb) {
             return (
-              <div key={agent.key} className="glass-tile flex flex-col items-center gap-3 rounded-3xl px-2 py-4 opacity-60">
+              <Link
+                key={agent.key}
+                href="/"
+                className="glass-tile flex flex-col items-center gap-3 rounded-3xl px-2 py-4 transition-transform duration-200 hover:-translate-y-0.5"
+              >
                 <span aria-hidden className="h-24 w-24 rounded-full border border-dashed border-ink/30" />
                 <span className="text-center text-sm font-medium text-ink">{agent.title}</span>
-                <span className="text-xs text-muted">Coming soon</span>
-              </div>
+                <span className="px-1 text-center text-xs text-muted">On the way. Ask your assistant for now.</span>
+              </Link>
             );
           }
           return (
