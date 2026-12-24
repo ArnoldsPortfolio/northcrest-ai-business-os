@@ -37,7 +37,7 @@ Follow `docs/runbooks/staging-smoke-test.md`. Then add the live-key checks it sk
 ## 2. Pilot walk-through (one real company)
 
 - [ ] Sign up and finish first-run setup in under 5 minutes.
-- [ ] Get-started checklist shows 0 of 5. Do each next step in order. It shows 5 of 5 and disappears.
+- [ ] Get-started checklist starts at 0 (five steps, four if the plan has no Marketing or Finance). Do each next step in order. It reaches all done and disappears.
 - [ ] Import customers from a real file. Re-import does not double them.
 - [ ] Connect email. A real customer email shows next to the right customer.
 - [ ] Call the receptionist number. Give a problem, name and address. A lead appears in Sales with source "Phone call".

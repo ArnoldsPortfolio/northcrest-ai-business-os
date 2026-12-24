@@ -1,9 +1,13 @@
 """What a new owner has set up so far, as plain yes or no steps. Counts only: no names, numbers or secrets leave this route."""
 
 from fastapi import APIRouter, HTTPException, Request
+from northcrest_db.entitlement_store import TenantEntitlementStore
 from northcrest_db.session import tenant_connection
 
 router = APIRouter(tags=["setup"])
+
+# Steps that need a plan feature are left out when the company does not have it, so nobody is sent to a locked page.
+_NEEDS = {"form": "marketing", "invoice": "finance"}
 
 # id, plain label, what it unlocks, where to go, and the count that says it is done
 _STEPS = (
@@ -30,7 +34,10 @@ def setup_progress(request: Request) -> dict:
         raise HTTPException(status_code=403, detail="Only the owner sees setup progress")
     steps = []
     with tenant_connection(_dsn(), user.tenant_id) as conn:
+        allowed = TenantEntitlementStore(conn).current()
         for step_id, label, why, href, source in _STEPS:
+            if step_id in _NEEDS and not allowed.allows(_NEEDS[step_id]):
+                continue
             done = int(conn.execute(f"SELECT count(*) AS n FROM {source}").fetchone()["n"]) > 0
             steps.append({"id": step_id, "label": label, "why": why, "href": href, "done": done})
     next_step = next((step["id"] for step in steps if not step["done"]), "")
