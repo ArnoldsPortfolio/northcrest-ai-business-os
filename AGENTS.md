@@ -33,6 +33,7 @@ Read this file first. It is the short source of truth: where the project stands,
 - Seed data and examples use fictional people and companies.
 - Legal and compliance sentences (consent, recording, quiet hours, fees, deletion, email footer) stay marked placeholders for Arnold or his counsel.
 - Keep the architecture current in the same change: `docs/architecture/ARCHITECTURE.md`, its C4 diagrams, any ADR the change overturns, and `MERMAID.md` (generate it with [MERMAID_ARCHITECTURE_PROMPT.md](MERMAID_ARCHITECTURE_PROMPT.md); do not invent execution paths). Update `README.md` when a feature changes.
+- Anything a user can see follows [UX_STANDARDS.md](docs/UX_STANDARDS.md): one obvious next step, plain words, about five choices up front, loading/empty/error states, works at 390 px, accessible.
 - Agents in the product follow `docs/agents/`. Those files govern runtime behavior. This file governs work in the repository.
 
 ## Checks before a pull request
