@@ -137,3 +137,45 @@ describe("Connect an inbox panel", () => {
     expect(button(host, "Sync now")).toBeUndefined();
   });
 });
+
+describe("Forward email in", () => {
+  beforeEach(() => {
+    document.body.innerHTML = "";
+    api.mockReset();
+  });
+
+  it("makes an inbox and shows the key once", async () => {
+    api.mockImplementation(async (path: string) =>
+      path === "/v1/mail/webhook/connect"
+        ? {
+            id: "w1",
+            key: "ncm_secret",
+            endpoint: "https://x.test/v1/webhooks/mail",
+            message: "Inbox added. Copy the key now: it is shown only once.",
+          }
+        : { configured: true },
+    );
+    const { host, onChanged } = await show([]);
+    await act(async () => button(host, "Forward email in")?.click());
+    const input = host.querySelector("input[type=email]") as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, "office@summitpeak.example");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => button(host, "Make inbox")?.click());
+    expect(host.textContent).toContain("ncm_secret");
+    expect(host.textContent).toContain("https://x.test/v1/webhooks/mail");
+    await act(async () => button(host, "I saved the key")?.click());
+    expect(onChanged).toHaveBeenCalled();
+    expect(host.textContent).not.toContain("ncm_secret");
+  });
+
+  it("shows a forwarding inbox with a New key button and no Sync", async () => {
+    api.mockResolvedValue({ configured: true });
+    const { host } = await show([{ ...account, id: "w1", provider: "webhook", address: "inbox@summitpeak.example" }]);
+    expect(host.textContent).toContain("Email forwarding");
+    expect(host.textContent).toContain("waiting for the first email");
+    expect(button(host, "New key")).toBeTruthy();
+    expect(button(host, "Sync now")).toBeUndefined();
+  });
+});

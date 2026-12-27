@@ -1361,3 +1361,13 @@ The menu item "Finance" opens `/invoices` (page title Finance); Vendors is now a
 - Moving: mouse drag (browser drag and drop) plus touch and pen drag through `features/dispatch/pointer-drag.ts`, which sends a `calendar-pointer-drop` event to the day column or month cell under the finger and scrolls the page near the top and bottom edges. A move shows "Moved ... Undo" for 10 seconds.
 - On a phone the calendar opens on Day, with the controls in three short rows.
 - Sales leads are compact rows with a stage filter (with counts) and a search box. A row opens to move the stage and set the owner. "Why we lost it" only appears after choosing Lost. Ad spend and spreadsheet import sit in a closed section under the list. Filter logic: `features/sales/filter.ts`.
+
+## Inbound email webhook
+
+An owner can add an inbox that receives forwarded email (Email dashboard, Connect an inbox, Forward email in). It is a `mail_accounts` row with provider `webhook` (migration 0073). The key is made once, shown once, and only its SHA-256 hash is stored (`webhook_key_hash`, last four characters in `webhook_key_hint`); "New key" replaces it and disconnecting removes it.
+
+- Public route: `POST /v1/webhooks/mail` with the key in `x-mail-key` or `Authorization: Bearer`. The key is resolved by `app_resolve_mail_key(hash)`, a narrow security-definer function that returns the account and company ids only; everything after runs inside that company's row-level security. Bodies over 512 KB are refused (413).
+- Body: JSON with `from`, `to`, `subject`, `text` (or `html`), optional `message_id`, `in_reply_to`, `references`, `date`, `attachments`. Common Postmark, Mailgun, SendGrid and Zapier field names are accepted. Parsing lives in `northcrest_adapters/mail_inbound.py`.
+- Storing: `northcrest_db/mail_inbound.py` feeds the same `MailIngest` that Gmail, Outlook and IMAP use, so priority, category, summary, reply flag and tasks are set the same way. Posting the same Message-ID twice stores it once. A reply joins its conversation by the Message-ID it answers; otherwise the same sender and same subject (ignoring Re:/Fwd:) within 30 days join it; otherwise it starts a new conversation.
+- Inbound only: replying from the dashboard is refused with "This inbox only receives mail", and the screen shows a "Reply in your mail app" link instead of the reply box. Sync does nothing for this kind of inbox.
+- Setup for a company: Postmark inbound, Mailgun routes, SendGrid Inbound Parse or a Zapier "Email by Zapier" zap each need a small step that posts the fields above as JSON with the key header. Test with a real forwarding service in test mode before relying on it.

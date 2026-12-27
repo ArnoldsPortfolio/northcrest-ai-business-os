@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { useEffect, useState } from "react";
 import { ImapForm } from "./ImapForm";
+import { KeyCard, WebhookForm } from "./WebhookForm";
 import { type Account, serverDetail } from "./mail";
 
 type Props = {
@@ -16,7 +17,7 @@ const PROVIDERS = [
   { key: "outlook", name: "Outlook" },
 ] as const;
 
-const LABELS: Record<string, string> = { gmail: "Gmail", outlook: "Outlook", imap: "IMAP" };
+const LABELS: Record<string, string> = { gmail: "Gmail", outlook: "Outlook", imap: "IMAP", webhook: "Email forwarding" };
 
 /** Connect, sync and disconnect real Gmail and Outlook inboxes. The provider handles the sign-in; no password passes through this app. */
 export function MailConnectPanel({ accounts, onChanged }: Props) {
@@ -24,7 +25,10 @@ export function MailConnectPanel({ accounts, onChanged }: Props) {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [form, setForm] = useState(false);
-  const connected = accounts.filter((account) => ["gmail", "outlook", "imap"].includes(account.provider));
+  const [hook, setHook] = useState(false);
+  const [fresh, setFresh] = useState<{ key: string; endpoint: string; message: string } | null>(null);
+  const [copied, setCopied] = useState("");
+  const connected = accounts.filter((account) => ["gmail", "outlook", "imap", "webhook"].includes(account.provider));
 
   useEffect(() => {
     for (const { key } of PROVIDERS) {
@@ -46,6 +50,27 @@ export function MailConnectPanel({ accounts, onChanged }: Props) {
       onChanged("");
     } finally {
       setBusy("");
+    }
+  }
+
+  async function newKey(id: string) {
+    setBusy(`key-${id}`);
+    setError("");
+    try {
+      setFresh(await api(`/v1/mail/webhook/${id}/rotate`, { method: "POST", body: "{}" }));
+    } catch (caught) {
+      setError((caught instanceof Error ? serverDetail(caught) : "") || "A new key could not be made.");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function copy(what: string, text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(what);
+    } catch {
+      setCopied("");
     }
   }
 
@@ -80,7 +105,30 @@ export function MailConnectPanel({ accounts, onChanged }: Props) {
         <Button size="sm" variant="outline" onClick={() => setForm(true)} disabled={form}>
           Connect another mailbox
         </Button>
+        <Button size="sm" variant="outline" onClick={() => setHook(true)} disabled={hook}>
+          Forward email in
+        </Button>
       </div>
+      {hook ? (
+        <WebhookForm
+          onCancel={() => setHook(false)}
+          onDone={(message) => {
+            setHook(false);
+            onChanged(message);
+          }}
+        />
+      ) : null}
+      {fresh ? (
+        <KeyCard
+          made={fresh}
+          copied={copied}
+          onCopy={copy}
+          onDone={() => {
+            setFresh(null);
+            onChanged("New key saved. The old key no longer works.");
+          }}
+        />
+      ) : null}
       {form ? (
         <ImapForm
           onCancel={() => setForm(false)}
@@ -111,11 +159,20 @@ export function MailConnectPanel({ accounts, onChanged }: Props) {
               {account.address} ({LABELS[account.provider] ?? account.provider}) ·{" "}
               {account.disconnected
                 ? "disconnected"
-                : account.last_synced_at
-                  ? `synced ${new Date(account.last_synced_at).toLocaleString()}`
-                  : "not synced yet"}
+                : account.provider === "webhook"
+                  ? account.last_synced_at
+                    ? `last email ${new Date(account.last_synced_at).toLocaleString()}`
+                    : "waiting for the first email"
+                  : account.last_synced_at
+                    ? `synced ${new Date(account.last_synced_at).toLocaleString()}`
+                    : "not synced yet"}
             </span>
-            {account.disconnected ? null : (
+            {account.provider === "webhook" ? (
+              <Button size="sm" variant="outline" disabled={busy === `key-${account.id}`} onClick={() => newKey(account.id)}>
+                {account.disconnected ? "Make a new key" : "New key"}
+              </Button>
+            ) : null}
+            {account.disconnected || account.provider === "webhook" ? null : (
               <Button
                 size="sm"
                 variant="outline"
