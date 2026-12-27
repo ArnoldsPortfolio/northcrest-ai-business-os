@@ -73,8 +73,8 @@ function sheetTitle(editor: Editor | null): string {
   if (!editor) return "Dispatch";
   if (editor.kind === "job") return "Technician job";
   if (editor.kind === "goal") return editor.goal ? "Edit goal" : "New goal";
-  if (editor.meeting) return editor.meeting.calendar === "personal" ? "Edit personal entry" : "Edit meeting";
-  return editor.calendar === "personal" ? "New personal entry" : "New meeting";
+  if (editor.meeting) return editor.meeting.calendar === "personal" ? "Edit personal entry" : "Edit event";
+  return editor.calendar === "personal" ? "New personal entry" : "New event";
 }
 
 function JobDetail({
@@ -183,7 +183,7 @@ function MeetingForm({
       return;
     }
     if (ends <= starts) {
-      setError("The meeting must end after it starts");
+      setError("The event must end after it starts");
       return;
     }
     const input: MeetingInput = {
@@ -202,7 +202,7 @@ function MeetingForm({
       else await port.createMeeting(input);
       onSaved();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "The meeting could not be saved");
+      setError(caught instanceof Error ? caught.message : "The event could not be saved");
       setPending(false);
     }
   }
@@ -250,7 +250,7 @@ function MeetingForm({
         </label>
         {error ? <p className="text-sm text-ink">{error}</p> : null}
         <Button type="submit" disabled={pending}>
-          {pending ? "Saving" : "Save meeting"}
+          {pending ? "Saving" : "Save event"}
         </Button>
       </form>
       {meeting ? (

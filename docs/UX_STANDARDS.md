@@ -24,6 +24,13 @@ Analogy: a good restaurant host seats you without a lecture, answers before you 
 11. **Respect the user's time.** Get a new owner to a first success in under two minutes. One next step at a time, not a wall of setup.
 12. **Test with real people.** Opinions, ours included, are guesses until someone uses it. Prefer watching three real owners over debating for a day.
 
+## Moving and creating things
+
+- Anything a person can drag MUST also work by touch (press, move, let go) and MUST show where it will land.
+- A move MUST be undoable for a few seconds ("Moved X to Tue 2:00 PM. Undo").
+- Something a person creates MUST be visible the moment it is saved. If the current filter or tab would hide it, switch to one that shows it and say so.
+- Long lists show compact rows. Details open on tap. Filters and search sit above the list, with counts.
+
 ## Dead ends are bugs
 
 - A placeholder MUST lead somewhere useful (for example "On the way. Ask your assistant for now.") or be removed. "Coming soon" with nothing behind it is a dead end.

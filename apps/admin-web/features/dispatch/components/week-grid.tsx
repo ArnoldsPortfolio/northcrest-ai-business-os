@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DRAG_TYPE, type DragRef, decodeDrag, encodeDrag, minutesAtOffset } from "../move";
 import { HOURS, HOUR_PX, placeTimed, sliceLabel, sliceOnDay } from "../place";
+import { POINTER_DROP, type PointerDropDetail, mouseStyleDragAllowed, startPointerDrag } from "../pointer-drag";
 import { civilLabel } from "../range";
 import { type EntryKind, toneClass } from "../tone";
 
@@ -104,6 +105,17 @@ function DayColumn({
   onCreateAt,
 }: { day: string; entries: TimedEntry[]; timeZone: string; onDropEntry?: DropEntry; onCreateAt?: CreateAt }) {
   const [over, setOver] = useState(false);
+  const column = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = column.current;
+    if (!element || !onDropEntry) return;
+    const handle = (event: Event) => {
+      const { ref, clientY } = (event as CustomEvent<PointerDropDetail>).detail;
+      onDropEntry(ref, day, minutesAtOffset(clientY - element.getBoundingClientRect().top));
+    };
+    element.addEventListener(POINTER_DROP, handle);
+    return () => element.removeEventListener(POINTER_DROP, handle);
+  }, [day, onDropEntry]);
   const outside = entries.filter((entry) => {
     const slice = sliceOnDay(entry.startsAt, entry.endsAt, day, timeZone);
     return placeTimed(slice.start, slice.end).kind === "outside";
@@ -111,7 +123,9 @@ function DayColumn({
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: a pointer shortcut. Keyboard users add entries with the New button.
     <div
-      className={`relative border-l border-line ${over ? "bg-ink/5" : ""}`}
+      ref={column}
+      data-drop-day={onDropEntry ? day : undefined}
+      className={`relative border-l border-line data-[drop-over]:bg-ink/10 ${over ? "bg-ink/5" : ""}`}
       style={{ height: HOURS.length * HOUR_PX }}
       onClick={(event) => {
         // Only a click on empty space starts a new entry. A click on an entry opens that entry.
@@ -152,7 +166,7 @@ function WeekBlock({ day, entry, index, timeZone }: { day: string; entry: TimedE
         type="button"
         onClick={entry.onOpen}
         {...dragProps(entry)}
-        className="absolute left-1 right-1 rounded-md border border-dashed border-ink/40 glass-card px-1 py-0.5 text-left text-[10px] leading-tight"
+        className={`absolute left-1 right-1 rounded-md border border-dashed border-ink/40 glass-card px-1 py-0.5 text-left text-[10px] leading-tight ${entry.drag ? "touch-none [&_*]:touch-none" : ""}`}
         style={{ top: placed.side === "before" ? 0 : undefined, bottom: placed.side === "after" ? 0 : undefined }}
       >
         <span className="block truncate">{sliceLabel(entry.startsAt, entry.endsAt, day, timeZone)}</span>
@@ -165,7 +179,7 @@ function WeekBlock({ day, entry, index, timeZone }: { day: string; entry: TimedE
       type="button"
       onClick={entry.onOpen}
       {...dragProps(entry)}
-      className={`absolute overflow-hidden rounded-md border border-l-4 px-1 py-0.5 text-left text-[10px] leading-tight sm:text-xs ${toneClass(entry.kind)}`}
+      className={`absolute overflow-hidden rounded-md border border-l-4 px-1 py-0.5 text-left text-[10px] leading-tight sm:text-xs ${toneClass(entry.kind)} ${entry.drag ? "touch-none [&_*]:touch-none" : ""}`}
       style={{ top: placed.top, height: placed.height, left: 4 + index * 4, right: 4 }}
     >
       <span className="block truncate font-medium">{entry.title}</span>
@@ -180,7 +194,12 @@ export function dragProps(entry: { drag?: DragRef }) {
   if (!ref) return {};
   return {
     draggable: true,
+    onPointerDown: (event: React.PointerEvent) => startPointerDrag(event, ref, "Moving"),
     onDragStart: (event: React.DragEvent) => {
+      if (!mouseStyleDragAllowed()) {
+        event.preventDefault();
+        return;
+      }
       event.dataTransfer.setData(DRAG_TYPE, encodeDrag(ref));
       event.dataTransfer.effectAllowed = "move";
     },

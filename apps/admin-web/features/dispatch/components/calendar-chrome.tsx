@@ -31,7 +31,7 @@ export function CalendarChrome({
   onCreate: () => void;
 }) {
   return (
-    <div className="mb-4 flex flex-col gap-3">
+    <div className="mb-3 flex flex-col gap-2 sm:mb-4 sm:gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex items-center gap-1">
           <Button
@@ -59,33 +59,33 @@ export function CalendarChrome({
           </Button>
         </div>
         <p className="text-sm font-medium sm:text-base">{rangeLabel(anchor, view)}</p>
-        <div className="w-full sm:ml-auto sm:w-auto">
-          <Tabs value={view} onValueChange={(value) => onView(value as CalendarView)}>
-            <TabsList aria-label="Calendar view">
-              {VIEWS.map((item) => (
-                <TabsTrigger key={item} value={item} className="capitalize">
-                  {item}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
-        </div>
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Tabs value={tab} onValueChange={(value) => onTab(value as CalendarTab)}>
-          <TabsList aria-label="Calendar tabs">
-            {tabs.map((item) => (
-              <TabsTrigger key={item} value={item}>
-                {TAB_LABEL[item]}
+      <div className="flex items-center justify-between gap-2">
+        <Tabs value={view} onValueChange={(value) => onView(value as CalendarView)}>
+          <TabsList aria-label="Calendar view">
+            {VIEWS.map((item) => (
+              <TabsTrigger key={item} value={item} className="capitalize">
+                {item}
               </TabsTrigger>
             ))}
           </TabsList>
         </Tabs>
         {canManage ? (
-          <Button type="button" size="sm" onClick={onCreate}>
-            {tab === "goals" ? "New goal" : tab === "personal" ? "New personal entry" : "New meeting"}
+          <Button type="button" size="sm" className="min-h-10 shrink-0" onClick={onCreate}>
+            {tab === "goals" ? "New goal" : tab === "personal" ? "New personal entry" : "New event"}
           </Button>
         ) : null}
+      </div>
+      <div className="-mx-1 overflow-x-auto px-1 pb-1">
+        <Tabs value={tab} onValueChange={(value) => onTab(value as CalendarTab)}>
+          <TabsList aria-label="Calendar tabs" className="w-max flex-nowrap">
+            {tabs.map((item) => (
+              <TabsTrigger key={item} value={item} className="shrink-0 whitespace-nowrap">
+                {TAB_LABEL[item]}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
       </div>
     </div>
   );

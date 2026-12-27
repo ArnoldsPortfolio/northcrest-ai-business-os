@@ -1,12 +1,12 @@
 "use client";
 
+import { DispatchBoard } from "@/features/dispatch/components/DispatchBoard";
 import { PipelineBoard } from "@/features/pipeline/components/PipelineBoard";
 import { cn } from "@/lib/utils";
 import { useRouter, useSearchParams } from "next/navigation";
 import { salesHref, salesView } from "../view";
 import { CompaniesTable } from "./CompaniesTable";
 import { SalesBoard } from "./SalesBoard";
-import { SalesCalendar } from "./SalesCalendar";
 
 const VIEWS = [
   { id: "leads", label: "Leads & companies" },
@@ -42,7 +42,7 @@ export function SalesDesk() {
         })}
       </div>
       {view === "pipeline" ? <PipelineBoard /> : null}
-      {view === "calendar" ? <SalesCalendar /> : null}
+      {view === "calendar" ? <DispatchBoard /> : null}
       {view === "leads" ? (
         <div className="space-y-8">
           <SalesBoard />
