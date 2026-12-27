@@ -31,7 +31,19 @@ export function DispatchBoard() {
   const [loading, setLoading] = useState(true);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [notice, setNotice] = useState("");
+  const [flash, setFlash] = useState<{ text: string; undo?: () => Promise<void> } | null>(null);
   const moved = useRef(false);
+
+  useEffect(() => {
+    // A phone shows one day at a time: seven columns do not fit a thumb.
+    if (window.matchMedia("(max-width: 639px)").matches) setView("day");
+  }, []);
+
+  useEffect(() => {
+    if (!flash) return;
+    const timer = setTimeout(() => setFlash(null), 10000);
+    return () => clearTimeout(timer);
+  }, [flash]);
 
   const reload = useCallback(() => {
     setLoading(true);
@@ -62,17 +74,38 @@ export function DispatchBoard() {
     if (!board) return;
     setNotice("");
     try {
+      let undo: () => Promise<void>;
+      let title: string;
+      let next: { startsAt: string; endsAt: string };
       if (ref.kind === "meeting") {
         const meeting = board.meetings.find((item) => item.id === ref.id);
         if (!meeting) return;
-        const next = movedTimes(meeting.startsAt, meeting.endsAt, day, minutes, board.timezone);
-        await dispatch.updateMeeting(meeting.id, { title: meeting.title, notes: meeting.notes, location: meeting.location, ...next });
+        title = meeting.title;
+        next = movedTimes(meeting.startsAt, meeting.endsAt, day, minutes, board.timezone);
+        const base = { title: meeting.title, notes: meeting.notes, location: meeting.location };
+        await dispatch.updateMeeting(meeting.id, { ...base, ...next });
+        undo = () =>
+          dispatch.updateMeeting(meeting.id, { ...base, startsAt: meeting.startsAt, endsAt: meeting.endsAt }).then(() => undefined);
       } else {
         const job = board.jobs.find((item) => item.id === ref.id);
         if (!job) return;
-        const next = movedTimes(job.startsAt, job.endsAt, day, minutes, board.timezone);
+        title = job.title;
+        next = movedTimes(job.startsAt, job.endsAt, day, minutes, board.timezone);
         await dispatch.moveJob(job.id, next.startsAt, next.endsAt);
+        undo = () => dispatch.moveJob(job.id, job.startsAt, job.endsAt).then(() => undefined);
       }
+      setFlash({
+        text: `Moved ${title} to ${new Date(next.startsAt).toLocaleString("en-US", { timeZone: board.timezone, weekday: "short", hour: "numeric", minute: "2-digit" })}.`,
+        undo: async () => {
+          try {
+            await undo();
+            setFlash({ text: `Put ${title} back.` });
+            reload();
+          } catch {
+            setNotice("That could not be undone. Move it again by hand.");
+          }
+        },
+      });
       reload();
     } catch (caught) {
       setNotice(caught instanceof Error ? caught.message : "That did not move");
@@ -91,7 +124,7 @@ export function DispatchBoard() {
 
   return (
     <div>
-      <PageHeader title="Calendar" hint="Technician visits, team meetings, your personal entries, and the quarter." />
+      <PageHeader title="Calendar" hint="Visits, events and goals. Click a time to add an event. Drag one to move it." />
       <CalendarChrome
         anchor={anchor}
         view={view}
@@ -157,6 +190,16 @@ export function DispatchBoard() {
       {view === "day" && tabNow === "goals" && activeGoals.length === 0 ? (
         <p className="rounded-2xl border border-dashed border-line px-4 py-8 text-center text-sm text-muted">{emptyCopy(tabNow)}</p>
       ) : null}
+      {flash ? (
+        <output className="mt-2 flex flex-wrap items-center gap-3 rounded-2xl border border-line px-4 py-2 text-sm text-ink">
+          <span>{flash.text}</span>
+          {flash.undo ? (
+            <button type="button" className="min-h-10 font-medium text-accent underline" onClick={() => void flash.undo?.()}>
+              Undo
+            </button>
+          ) : null}
+        </output>
+      ) : null}
       {notice ? (
         <p role="alert" className="rounded-2xl border border-line px-4 py-2 text-sm text-ink">
           {notice}
@@ -181,6 +224,11 @@ export function DispatchBoard() {
         port={dispatch}
         onClose={() => setEditor(null)}
         onSaved={() => {
+          // A new event must never vanish: show it on a tab that includes it.
+          if (editor?.kind === "meeting" && !editor.meeting) {
+            if (tabNow !== "all" && board.tabs.tabs.includes("all")) setTab("all");
+            setFlash({ text: "Event added." });
+          }
           setEditor(null);
           reload();
         }}

@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DRAG_TYPE, type DragRef, decodeDrag } from "../move";
 import { isQuarterMarker } from "../place";
+import { POINTER_DROP } from "../pointer-drag";
 import { civilLabel, sameMonth } from "../range";
 import { type EntryKind, toneClass } from "../tone";
 import type { GoalItem } from "../types";
@@ -88,13 +89,23 @@ function MonthCell({
   const muted = sameMonth(day, anchor) ? "text-ink" : "text-muted";
   const [over, setOver] = useState(false);
   const ring = day === today ? "ring-1 ring-ink" : "";
+  const cell = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = cell.current;
+    if (!element || !onDropEntry) return;
+    const handle = (event: Event) => onDropEntry((event as CustomEvent<{ ref: DragRef }>).detail.ref, day, null);
+    element.addEventListener(POINTER_DROP, handle);
+    return () => element.removeEventListener(POINTER_DROP, handle);
+  }, [day, onDropEntry]);
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: a pointer shortcut. Keyboard users add entries with the New button.
     <div
+      ref={cell}
+      data-drop-day={onDropEntry ? day : undefined}
       onClick={(event) => {
         if (onCreate && !(event.target as HTMLElement).closest("button")) onCreate(day);
       }}
-      className={`min-h-16 rounded-lg p-1 sm:min-h-24 ${over ? "bg-ink/15" : "bg-ink/[0.03]"} ${ring}`}
+      className={`min-h-16 rounded-lg p-1 data-[drop-over]:bg-ink/15 sm:min-h-24 ${over ? "bg-ink/15" : "bg-ink/[0.03]"} ${ring}`}
       onDragOver={(event) => {
         if (!onDropEntry || !event.dataTransfer.types.includes(DRAG_TYPE)) return;
         event.preventDefault();
@@ -130,7 +141,7 @@ function MonthCell({
             onClick={chip.onOpen}
             {...dragProps(chip)}
             title={chip.label}
-            className={`line-clamp-2 whitespace-normal rounded-md border border-l-4 px-1 text-left text-[10px] leading-tight sm:text-xs ${toneClass(chip.kind)}`}
+            className={`line-clamp-2 whitespace-normal rounded-md border border-l-4 px-1 text-left text-[10px] leading-tight sm:text-xs ${toneClass(chip.kind)} ${chip.drag ? "touch-none [&_*]:touch-none" : ""}`}
           >
             {chip.label}
           </button>

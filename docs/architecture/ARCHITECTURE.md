@@ -1353,3 +1353,11 @@ The menu item "Finance" opens `/invoices` (page title Finance); Vendors is now a
 - Finance shows five tabs (Overview, Customer invoices, Supplier invoices, Cash flow, Review) and a "More" menu for the rest. Soon agents link to the Personal Assistant.
 - `scripts/restore_drill.sh` dumps and restores the database into a scratch database and compares every table's row count. `docs/runbooks/pilot-readiness.md` holds the pilot checklist, the counsel and app-review packets and the incident plan.
 - Tests: `tests/test_setup_progress.py`, `tests/test_pilot_flow.py` (sign-up to first lead, tenant walls), `tests/test_voice_callers.py` (five kinds of callers through the live phone script).
+
+## Calendar and Sales UX pass
+
+- Sales has one calendar. The Sales Calendar tab now shows the same Calendar as the main menu item (`DispatchBoard`). The old read-only Sales agenda was removed. `GET /v1/sales/calendar` stays for any outside use.
+- Creating: click a time or press "New event". A saved event always shows: if the current tab would hide it, the screen switches to All.
+- Moving: mouse drag (browser drag and drop) plus touch and pen drag through `features/dispatch/pointer-drag.ts`, which sends a `calendar-pointer-drop` event to the day column or month cell under the finger and scrolls the page near the top and bottom edges. A move shows "Moved ... Undo" for 10 seconds.
+- On a phone the calendar opens on Day, with the controls in three short rows.
+- Sales leads are compact rows with a stage filter (with counts) and a search box. A row opens to move the stage and set the owner. "Why we lost it" only appears after choosing Lost. Ad spend and spreadsheet import sit in a closed section under the list. Filter logic: `features/sales/filter.ts`.

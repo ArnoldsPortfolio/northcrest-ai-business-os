@@ -5,7 +5,8 @@ import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { STAGES, hours, money, percent, sourceLabel, stageLabel } from "../labels";
+import { type StageFilter, filterLeads, stageCounts } from "../filter";
+import { STAGES, STAGE_LABELS, hours, money, percent, sourceLabel, stageLabel } from "../labels";
 import { ImportSheet } from "./ImportSheet";
 import { SpendForm } from "./SpendForm";
 
@@ -51,6 +52,8 @@ export function SalesBoard() {
   const [board, setBoard] = useState<Board | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [stage, setStage] = useState<StageFilter>("all");
+  const [query, setQuery] = useState("");
 
   function load() {
     api<Board>("/v1/sales")
@@ -93,6 +96,7 @@ export function SalesBoard() {
 
   if (error) return <p className="text-sm">{error}</p>;
   if (!board) return <p className="text-sm">Loading sales…</p>;
+  const shown = filterLeads(board.leads, stage, query);
   const sources = board.kpis.by_source.map((row) => `${sourceLabel(row.source)} ${row.count}`).join(" · ");
   return (
     <div className="space-y-4">
@@ -105,15 +109,73 @@ export function SalesBoard() {
         <Stat label="How fast we reply" value={hours(board.kpis.speed_to_lead_hours)} detail="Time until someone is marked talked to" />
         <Stat label="Still owed" value={money(board.kpis.outstanding)} detail="Invoice balances" />
       </div>
-      <SpendForm />
-      <ImportSheet />
       {notice ? <p className="text-sm">{notice}</p> : null}
-      <ul className="space-y-3">
-        {board.leads.map((lead) => (
+      <LeadFilters leads={board.leads} stage={stage} query={query} onStage={setStage} onQuery={setQuery} />
+      <ul className="space-y-2">
+        {shown.map((lead) => (
           <LeadCard key={lead.id} lead={lead} staff={board.staff} focused={lead.id === focusLead} onMove={move} onAssign={assign} />
         ))}
-        {board.leads.length === 0 ? <li className="text-sm">No leads yet.</li> : null}
+        {board.leads.length === 0 ? (
+          <li className="text-sm">No leads yet. They show up here when a form, a call or a text comes in.</li>
+        ) : null}
+        {board.leads.length > 0 && shown.length === 0 ? (
+          <li className="text-sm text-muted">No leads match. Try another stage or fewer words.</li>
+        ) : null}
       </ul>
+      <details className="rounded-3xl border border-line glass-card p-4">
+        <summary className="min-h-10 cursor-pointer text-sm font-medium">Ad spend and spreadsheet import</summary>
+        <div className="mt-3 space-y-4">
+          <SpendForm />
+          <ImportSheet />
+        </div>
+      </details>
+    </div>
+  );
+}
+
+function LeadFilters({
+  leads,
+  stage,
+  query,
+  onStage,
+  onQuery,
+}: {
+  leads: Lead[];
+  stage: StageFilter;
+  query: string;
+  onStage: (stage: StageFilter) => void;
+  onQuery: (query: string) => void;
+}) {
+  const counts = stageCounts(leads);
+  const options: StageFilter[] = ["all", ...STAGES];
+  return (
+    <div className="space-y-2">
+      <label className="block">
+        <span className="sr-only">Search leads</span>
+        <input
+          type="search"
+          value={query}
+          onChange={(event) => onQuery(event.target.value)}
+          placeholder="Search by name, phone or email"
+          className="min-h-11 w-full rounded-2xl border border-line bg-transparent px-4 text-sm"
+        />
+      </label>
+      <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1" role="group" aria-label="Lead stage">
+        {options.map((option) => (
+          <button
+            key={option}
+            type="button"
+            aria-pressed={stage === option}
+            onClick={() => onStage(option)}
+            className={cn(
+              "min-h-10 shrink-0 whitespace-nowrap rounded-full border px-3 text-sm",
+              stage === option ? "border-accent bg-accent text-white" : "border-line text-muted",
+            )}
+          >
+            {option === "all" ? "All" : STAGE_LABELS[option]} {counts[option]}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
@@ -141,60 +203,107 @@ function LeadCard({
   onMove: (lead: Lead, stage: string, lostReason: string) => void;
   onAssign: (lead: Lead, userId: string) => void;
 }) {
+  const [open, setOpen] = useState(focused);
+  const [askingWhy, setAskingWhy] = useState(false);
   const [reason, setReason] = useState(lead.lost_reason);
   const quoteNote = lead.quote_from === "contact" ? "From this customer, not this lead yet" : "On this lead";
+  const moneyLine = lead.invoice_total
+    ? `Invoice ${money(lead.invoice_total)}`
+    : lead.quote_total
+      ? `Quote ${money(lead.quote_total)}`
+      : "";
+  const current = (STAGES as readonly string[]).includes(lead.stage) ? lead.stage : "new";
   return (
-    <li id={`lead-${lead.id}`} className={cn("rounded-3xl border border-line glass-card p-4", focused ? "is-focused" : "")}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="font-medium">{lead.name}</p>
-          <p className="text-sm">
+    <li id={`lead-${lead.id}`} className={cn("rounded-3xl border border-line glass-card", focused ? "is-focused" : "")}>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className="flex min-h-14 w-full items-center justify-between gap-3 p-4 text-left"
+      >
+        <span className="min-w-0">
+          <span className="block truncate font-medium">{lead.name}</span>
+          <span className="block truncate text-sm text-muted">
             {sourceLabel(lead.source)}
             {lead.campaign ? ` · ${lead.campaign}` : ""} · {lead.phone || lead.email || "No phone or email"}
+          </span>
+        </span>
+        <span className="shrink-0 text-right">
+          <span className="block rounded-full border border-line px-2.5 py-0.5 text-xs">{stageLabel(lead.stage)}</span>
+          {moneyLine ? <span className="mt-1 block text-xs text-muted">{moneyLine}</span> : null}
+        </span>
+      </button>
+      {open ? (
+        <div className="space-y-3 border-t border-line p-4">
+          <p className="text-sm">
+            Quote {money(lead.quote_total)} <span className="text-muted">({quoteNote})</span>
+            {" · "}Invoice {money(lead.invoice_total)}
+            {lead.balance_amount ? ` · Still open ${money(lead.balance_amount)}` : ""}
           </p>
+          <div className="flex flex-wrap gap-2" role="group" aria-label={`Move ${lead.name} to`}>
+            {STAGES.map((stage) => (
+              <button
+                key={stage}
+                type="button"
+                aria-pressed={current === stage}
+                className={cn(
+                  "min-h-10 rounded-full border px-3 py-1 text-sm",
+                  current === stage ? "border-accent bg-accent text-white" : "border-line",
+                )}
+                onClick={() => {
+                  if (stage === "lost") {
+                    setAskingWhy(true);
+                    return;
+                  }
+                  setAskingWhy(false);
+                  onMove(lead, stage, "");
+                }}
+              >
+                {stageLabel(stage)}
+              </button>
+            ))}
+          </div>
+          {askingWhy || (current === "lost" && lead.lost_reason) ? (
+            <div className="space-y-2">
+              <label className="block text-sm">
+                Why we lost it
+                <input
+                  className="mt-1 min-h-11 w-full rounded-xl border border-line bg-transparent px-3 py-2"
+                  value={reason}
+                  onChange={(event) => setReason(event.target.value)}
+                />
+              </label>
+              {askingWhy ? (
+                <button
+                  type="button"
+                  className="min-h-10 rounded-full bg-accent px-4 text-sm text-white"
+                  onClick={() => {
+                    onMove(lead, "lost", reason);
+                    setAskingWhy(false);
+                  }}
+                >
+                  Mark lost
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+          <label className="block text-sm">
+            Who owns it
+            <select
+              className="mt-1 min-h-11 w-full rounded-xl border border-line bg-transparent px-3 py-2"
+              value={lead.owner_id}
+              onChange={(event) => onAssign(lead, event.target.value)}
+            >
+              <option value="">{lead.owner_name || "No one yet"}</option>
+              {staff.map((person) => (
+                <option key={person.id} value={person.id}>
+                  {person.full_name}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
-        <p className="text-sm">{stageLabel(lead.stage)}</p>
-      </div>
-      <p className="mt-2 text-sm">
-        Quote {money(lead.quote_total)} <span className="text-muted">({quoteNote})</span>
-        {" · "}Invoice {money(lead.invoice_total)}
-        {lead.balance_amount ? ` · Still open ${money(lead.balance_amount)}` : ""}
-      </p>
-      <div className="mt-3 flex flex-wrap gap-2">
-        {STAGES.map((stage) => (
-          <button
-            key={stage}
-            type="button"
-            className="min-h-10 rounded-full border border-line px-3 py-1 text-sm"
-            onClick={() => onMove(lead, stage, reason)}
-          >
-            {stageLabel(stage)}
-          </button>
-        ))}
-      </div>
-      <label className="mt-3 block text-sm">
-        Why we lost it
-        <input
-          className="mt-1 w-full rounded-xl border border-line px-3 py-2"
-          value={reason}
-          onChange={(event) => setReason(event.target.value)}
-        />
-      </label>
-      <label className="mt-3 block text-sm">
-        Who owns it
-        <select
-          className="mt-1 w-full rounded-xl border border-line bg-transparent px-3 py-2"
-          value={lead.owner_id}
-          onChange={(event) => onAssign(lead, event.target.value)}
-        >
-          <option value="">{lead.owner_name || "No one yet"}</option>
-          {staff.map((person) => (
-            <option key={person.id} value={person.id}>
-              {person.full_name}
-            </option>
-          ))}
-        </select>
-      </label>
+      ) : null}
     </li>
   );
 }
