@@ -160,6 +160,8 @@ def reply(thread_id: str, body: ReplyBody, request: Request) -> dict:
     def send(store: MailStore, user) -> dict:
         external_id = None
         thread = store.thread(checked)
+        if thread.get("account_provider") == "webhook":
+            raise MailRejected("This inbox only receives mail. Reply from your own mail app.")
         if thread.get("account_provider") in mailbox.SERVICES:
             if not body.body.strip():
                 raise MailRejected("Write a reply first.")

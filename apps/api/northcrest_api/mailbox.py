@@ -33,10 +33,19 @@ def config(provider: str, base_url: str):
 
 def sync(conn: Connection, account_id: str, base_url: str) -> int:
     provider = _account(conn, account_id)["provider"]
+    if provider == "webhook":
+        return 0  # mail arrives by itself; there is nothing to pull
     return _pick(provider)[1].sync(conn, account_id, config(provider, base_url))
 
 
 def disconnect(conn: Connection, account_id: str) -> None:
+    if _account(conn, account_id)["provider"] == "webhook":
+        conn.execute(
+            "UPDATE mail_accounts SET webhook_key_hash = NULL, disconnected_at = now(), "
+            "sync_error = 'Disconnected. Make a new key to receive mail again.' WHERE id = %(id)s",
+            {"id": account_id},
+        )
+        return
     _pick(_account(conn, account_id)["provider"])[1].disconnect(conn, account_id)
 
 

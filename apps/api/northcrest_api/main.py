@@ -58,6 +58,7 @@ from northcrest_api.insights_routes import router as insights_router
 from northcrest_api.intake_routes import router as intake_router
 from northcrest_api.job_routes import router as job_router
 from northcrest_api.mail_routes import router as mail_router
+from northcrest_api.mail_webhook_routes import router as mail_webhook_router
 from northcrest_api.marketing_routes import router as marketing_router
 from northcrest_api.meta_ads_routes import router as meta_ads_router
 from northcrest_api.observability_capture import ObservabilityCapture
@@ -105,6 +106,7 @@ app.include_router(gmail_router)
 app.include_router(outlook_router)
 app.include_router(imap_router)
 app.include_router(mail_router)
+app.include_router(mail_webhook_router)
 app.include_router(governance_router)
 app.include_router(workflow_router)
 app.include_router(harness_router)

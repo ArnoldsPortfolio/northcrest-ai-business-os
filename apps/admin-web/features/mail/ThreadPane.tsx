@@ -414,61 +414,74 @@ export function ThreadPane({ threadId, members, categories, myName, onBack, onCh
           {error}
         </p>
       ) : null}
-      <form
-        className="space-y-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (draft.trim()) send();
-        }}
-      >
-        <QuickReplies thread={thread} myName={myName} draft={draft} onInsert={setDraft} onNotice={onChanged} />
-        <label className="block text-sm">
-          Reply from {thread.account_address}
-          <textarea
-            className="mt-1 w-full rounded-2xl border border-line bg-transparent p-3 text-sm"
-            rows={4}
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            placeholder={`Write to ${thread.contact_name || thread.contact_email}`}
-          />
-        </label>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button type="submit" disabled={busy || !draft.trim()}>
-            {gmail ? "Send reply" : "Save reply"}
-          </Button>
-          <label className="flex items-center gap-1.5 text-sm">
-            Remind me
-            <select
-              aria-label="Remind me"
-              className="rounded-xl border border-line bg-transparent px-2 py-1 text-sm"
-              value={remind}
-              onChange={(event) => setRemind(event.target.value)}
-            >
-              <option value="3">in 3 days</option>
-              <option value="7">in 1 week</option>
-              <option value="">never</option>
-            </select>
+      {thread.account_provider === "webhook" ? (
+        <p className="rounded-2xl border border-line px-4 py-3 text-sm">
+          This inbox only receives mail.{" "}
+          <a
+            className="min-h-10 font-medium text-accent underline"
+            href={`mailto:${thread.contact_email}?subject=${encodeURIComponent(`Re: ${thread.subject.replace(/^(re:\s*)+/i, "")}`)}`}
+          >
+            Reply in your mail app
+          </a>
+          . Notes, assigning and reminders still work here.
+        </p>
+      ) : (
+        <form
+          className="space-y-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (draft.trim()) send();
+          }}
+        >
+          <QuickReplies thread={thread} myName={myName} draft={draft} onInsert={setDraft} onNotice={onChanged} />
+          <label className="block text-sm">
+            Reply from {thread.account_address}
+            <textarea
+              className="mt-1 w-full rounded-2xl border border-line bg-transparent p-3 text-sm"
+              rows={4}
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              placeholder={`Write to ${thread.contact_name || thread.contact_email}`}
+            />
           </label>
-          {thread.status === "waiting" && thread.follow_up_draft ? (
-            <Button type="button" size="sm" variant="outline" onClick={() => setDraft(thread.follow_up_draft ?? "")}>
-              Use suggested follow-up
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="submit" disabled={busy || !draft.trim()}>
+              {gmail ? "Send reply" : "Save reply"}
             </Button>
-          ) : null}
-          {thread.account_provider === "sample" ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              disabled={busy}
-              onClick={() =>
-                act("simulate-reply", { body: "Thanks! Can you confirm the time? We need it by Friday." }, "Sample customer replied")
-              }
-            >
-              Simulate customer reply
-            </Button>
-          ) : null}
-        </div>
-      </form>
+            <label className="flex items-center gap-1.5 text-sm">
+              Remind me
+              <select
+                aria-label="Remind me"
+                className="rounded-xl border border-line bg-transparent px-2 py-1 text-sm"
+                value={remind}
+                onChange={(event) => setRemind(event.target.value)}
+              >
+                <option value="3">in 3 days</option>
+                <option value="7">in 1 week</option>
+                <option value="">never</option>
+              </select>
+            </label>
+            {thread.status === "waiting" && thread.follow_up_draft ? (
+              <Button type="button" size="sm" variant="outline" onClick={() => setDraft(thread.follow_up_draft ?? "")}>
+                Use suggested follow-up
+              </Button>
+            ) : null}
+            {thread.account_provider === "sample" ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={busy}
+                onClick={() =>
+                  act("simulate-reply", { body: "Thanks! Can you confirm the time? We need it by Friday." }, "Sample customer replied")
+                }
+              >
+                Simulate customer reply
+              </Button>
+            ) : null}
+          </div>
+        </form>
+      )}
     </div>
   );
 }
