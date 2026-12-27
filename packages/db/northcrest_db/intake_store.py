@@ -250,6 +250,64 @@ class IntakeStore:
     def lead_for_contact(self, contact_id: str) -> dict | None:
         return self._one("SELECT id FROM leads WHERE contact_id = %(c)s AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 1", {"c": contact_id})
 
+    # visits ---------------------------------------------------------------------------------------
+
+    def technicians(self) -> list[dict]:
+        return self._rows("SELECT id, full_name FROM technicians WHERE deleted_at IS NULL AND active ORDER BY full_name")
+
+    def lead_with_contact(self, lead_id: str) -> dict | None:
+        return self._one(
+            "SELECT l.id, l.contact_id, l.problem, c.full_name, c.phone FROM leads l JOIN contacts c ON c.id = l.contact_id "
+            "WHERE l.id = %(id)s AND l.deleted_at IS NULL",
+            {"id": lead_id},
+        )
+
+    def visit_clash(self, technician_id: str, starts_at: datetime, ends_at: datetime) -> bool:
+        return (
+            self._one(
+                "SELECT 1 AS hit FROM appointments WHERE technician_id = %(t)s AND deleted_at IS NULL AND status IN ('held', 'booked', 'in_progress') "
+                "AND starts_at < %(e)s AND ends_at > %(s)s LIMIT 1",
+                {"t": technician_id, "s": starts_at, "e": ends_at},
+            )
+            is not None
+        )
+
+    def insert_visit(self, contact_id: str, technician_id: str, starts_at: datetime, ends_at: datetime, title: str) -> str:
+        row = self._conn.execute(
+            "INSERT INTO appointments (tenant_id, contact_id, technician_id, starts_at, ends_at, status, title) "
+            "VALUES (app_tenant(), %(c)s, %(t)s, %(s)s, %(e)s, 'booked', %(title)s) RETURNING id",
+            {"c": contact_id, "t": technician_id, "s": starts_at, "e": ends_at, "title": title[:120]},
+        ).fetchone()
+        return str((row or {})["id"])
+
+    def next_visit(self, contact_id: str, now: datetime) -> dict | None:
+        """The soonest visit still ahead for this person, with the technician's name."""
+        return self._one(
+            "SELECT a.id, a.starts_at, t.full_name AS technician_name FROM appointments a JOIN technicians t ON t.id = a.technician_id "
+            "WHERE a.contact_id = %(c)s AND a.deleted_at IS NULL AND a.status IN ('held', 'booked') AND a.starts_at > %(now)s "
+            "ORDER BY a.starts_at LIMIT 1",
+            {"c": contact_id, "now": now},
+        )
+
+    def booked_candidates(self, delay_minutes: int, now: datetime) -> list[dict]:
+        """Leads with a visit booked after (or without) their first text, and no booking text yet. Consent is checked by the caller."""
+        return self._rows(
+            """
+            SELECT l.id AS lead_id, a.contact_id, c.full_name, c.phone
+            FROM appointments a
+            JOIN contacts c ON c.id = a.contact_id AND c.deleted_at IS NULL AND c.phone IS NOT NULL
+            JOIN LATERAL (SELECT id FROM leads WHERE contact_id = a.contact_id AND deleted_at IS NULL AND status = 'open'
+                          ORDER BY created_at DESC LIMIT 1) l ON true
+            WHERE a.deleted_at IS NULL AND a.status = 'booked' AND a.starts_at > %(now)s
+              AND a.created_at <= %(now)s - make_interval(mins => %(d)s)
+              AND a.created_at >= %(now)s - interval '3 days'
+              AND NOT EXISTS (SELECT 1 FROM sms_messages m WHERE m.lead_id = l.id AND m.automation_key = 'booked')
+              AND NOT EXISTS (SELECT 1 FROM sms_messages m WHERE m.lead_id = l.id AND m.automation_key = 'new_lead' AND m.created_at >= a.created_at)
+            ORDER BY a.created_at LIMIT 50
+            """,
+            {"now": now, "d": delay_minutes},
+        )
+
     def first_message_candidates(self, delay_minutes: int, now: datetime) -> list[dict]:
         """Leads that came in long enough ago and have not had the first text. Consent is checked by the caller."""
         return self._rows(

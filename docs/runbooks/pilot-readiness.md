@@ -53,6 +53,7 @@ Send counsel this list. Each is wording the app shows or says. Counsel replaces 
 | Call recording and AI disclosure (NV and CA) | `packages/sales/northcrest_sales/receptionist/session.py` (disclosure line); `docs/agents/charters/voice-receptionist.md` |
 | Text message consent, STOP and HELP replies, carrier wording | `packages/core-domain/northcrest_core/sms_onboarding.py`; `apps/admin-web/features/intake/TextingPanel.tsx` |
 | Recording, quiet hours and deletion copy | `apps/admin-web/app/(desk)/settings/page.tsx` |
+| Text consent for new leads: the web-form checkbox, the phone script's "we will also text this number a confirmation", and the staff checkbox record | `packages/sales/northcrest_sales/marketing.py` (`FORM_TEXT_CONSENT`); `packages/sales/northcrest_sales/voice.py` (`CALL_CONSENT`); `packages/sales/northcrest_sales/lead_entry.py` (`CONSENT_TEXT`) |
 | Email connect consent (Gmail, Outlook, IMAP) | `apps/admin-web/features/mail/MailConnectPanel.tsx` |
 | Meta ads consent | `apps/admin-web/features/marketing/MetaAdsPanel.tsx` |
 | Marketing email footer and unsubscribe | marketing email builder in `packages/` (search "unsubscribe") |

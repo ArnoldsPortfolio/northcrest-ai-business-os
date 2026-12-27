@@ -56,6 +56,7 @@ def _clean(monkeypatch):
     with psycopg.connect(MIGRATE, autocommit=True) as conn:
         conn.execute("DELETE FROM leads WHERE external_id LIKE 'call:CAtest%' OR problem LIKE '%voice test%'")
         conn.execute("DELETE FROM call_logs WHERE call_sid LIKE 'CAtest%'")
+        conn.execute("DELETE FROM consent_records WHERE phone = '+13035550123'")
         conn.execute("UPDATE voice_settings SET enabled = false, transfer_number = ''")
         conn.execute("UPDATE texting_settings SET from_number = ''")
 

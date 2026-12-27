@@ -1,14 +1,17 @@
 "use client";
 
 import { PageHeader } from "@/components/page-header";
+import { serverDetail } from "@/features/mail/mail";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { type StageFilter, filterLeads, stageCounts } from "../filter";
 import { STAGES, STAGE_LABELS, hours, money, percent, sourceLabel, stageLabel } from "../labels";
+import { AddLeadForm } from "./AddLeadForm";
 import { ImportSheet } from "./ImportSheet";
 import { SpendForm } from "./SpendForm";
+import { VisitFields, useTechnicians } from "./VisitFields";
 
 type Lead = {
   id: string;
@@ -54,6 +57,7 @@ export function SalesBoard() {
   const [notice, setNotice] = useState("");
   const [stage, setStage] = useState<StageFilter>("all");
   const [query, setQuery] = useState("");
+  const [adding, setAdding] = useState(false);
 
   function load() {
     api<Board>("/v1/sales")
@@ -109,11 +113,39 @@ export function SalesBoard() {
         <Stat label="How fast we reply" value={hours(board.kpis.speed_to_lead_hours)} detail="Time until someone is marked talked to" />
         <Stat label="Still owed" value={money(board.kpis.outstanding)} detail="Invoice balances" />
       </div>
-      {notice ? <p className="text-sm">{notice}</p> : null}
+      {notice ? <output className="block text-sm">{notice}</output> : null}
+      {adding ? (
+        <AddLeadForm
+          onCancel={() => setAdding(false)}
+          onDone={(message) => {
+            setAdding(false);
+            setNotice(message);
+            load();
+          }}
+        />
+      ) : (
+        <div>
+          <button
+            type="button"
+            className="min-h-11 rounded-full bg-accent px-5 text-sm font-medium text-white"
+            onClick={() => setAdding(true)}
+          >
+            Add a lead
+          </button>
+        </div>
+      )}
       <LeadFilters leads={board.leads} stage={stage} query={query} onStage={setStage} onQuery={setQuery} />
       <ul className="space-y-2">
         {shown.map((lead) => (
-          <LeadCard key={lead.id} lead={lead} staff={board.staff} focused={lead.id === focusLead} onMove={move} onAssign={assign} />
+          <LeadCard
+            key={lead.id}
+            lead={lead}
+            staff={board.staff}
+            focused={lead.id === focusLead}
+            onMove={move}
+            onAssign={assign}
+            onNotice={(message) => setNotice(message)}
+          />
         ))}
         {board.leads.length === 0 ? (
           <li className="text-sm">No leads yet. They show up here when a form, a call or a text comes in.</li>
@@ -196,12 +228,14 @@ function LeadCard({
   focused,
   onMove,
   onAssign,
+  onNotice,
 }: {
   lead: Lead;
   staff: Staff[];
   focused: boolean;
   onMove: (lead: Lead, stage: string, lostReason: string) => void;
   onAssign: (lead: Lead, userId: string) => void;
+  onNotice: (message: string) => void;
 }) {
   const [open, setOpen] = useState(focused);
   const [askingWhy, setAskingWhy] = useState(false);
@@ -287,6 +321,7 @@ function LeadCard({
               ) : null}
             </div>
           ) : null}
+          <BookVisit lead={lead} open={open} onNotice={onNotice} />
           <label className="block text-sm">
             Who owns it
             <select
@@ -305,6 +340,61 @@ function LeadCard({
         </div>
       ) : null}
     </li>
+  );
+}
+
+function BookVisit({ lead, open, onNotice }: { lead: Lead; open: boolean; onNotice: (message: string) => void }) {
+  const [showing, setShowing] = useState(false);
+  const [when, setWhen] = useState("");
+  const [who, setWho] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const people = useTechnicians(open && showing);
+
+  async function book() {
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/v1/leads/${lead.id}/visit`, { method: "POST", body: JSON.stringify({ starts_at: when, technician_id: who }) });
+      setShowing(false);
+      setWhen("");
+      onNotice(`Visit booked for ${lead.name}. A confirmation text goes out if they agreed to texts and texting is turned on.`);
+    } catch (caught) {
+      setError((caught instanceof Error ? serverDetail(caught) : "") || "The visit could not be booked.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!showing) {
+    return (
+      <button type="button" className="min-h-10 rounded-full border border-line px-4 text-sm" onClick={() => setShowing(true)}>
+        Book a visit
+      </button>
+    );
+  }
+  return (
+    <div className="space-y-2 rounded-2xl border border-line p-3">
+      <VisitFields people={people} when={when} who={who} onWhen={setWhen} onWho={setWho} />
+      {error ? (
+        <p role="alert" className="text-sm">
+          {error}
+        </p>
+      ) : null}
+      <div className="flex gap-2">
+        <button
+          type="button"
+          disabled={busy || !when || !who}
+          className="min-h-10 rounded-full bg-accent px-4 text-sm text-white disabled:opacity-50"
+          onClick={book}
+        >
+          {busy ? "Booking…" : "Book visit"}
+        </button>
+        <button type="button" className="min-h-10 rounded-full border border-line px-4 text-sm" onClick={() => setShowing(false)}>
+          Cancel
+        </button>
+      </div>
+    </div>
   );
 }
 

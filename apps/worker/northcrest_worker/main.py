@@ -6,9 +6,10 @@ import time
 import psycopg
 from psycopg.rows import dict_row
 
-from northcrest_worker import briefings, reminders, webhook_checks
+from northcrest_worker import briefings, reminders, texting, webhook_checks
 
 BRIEFING_EVERY_SECONDS = 300
+TEXTING_EVERY_SECONDS = 60
 
 
 def drain_once(dsn: str) -> int:
@@ -27,8 +28,12 @@ def drain_once(dsn: str) -> int:
 def main() -> None:
     dsn = os.environ["DATABASE_URL_WORKER"]
     last_briefing = 0.0
+    last_texting = 0.0
     while True:
         drain_once(dsn)
+        if time.monotonic() - last_texting > TEXTING_EVERY_SECONDS:
+            last_texting = time.monotonic()
+            texting.run_once(dsn)
         if time.monotonic() - last_briefing > BRIEFING_EVERY_SECONDS:
             last_briefing = time.monotonic()
             briefings.run_once(dsn)

@@ -539,6 +539,13 @@ function route(path: string): unknown | undefined {
   if (clean === "/v1/sales/calendar") return salesCalendar(path);
   if (clean === "/v1/jobs") return { items: jobs };
   if (clean === "/v1/intake/sources") return intakeOverview;
+  if (clean === "/v1/leads/options")
+    return {
+      technicians: [
+        { id: "tech-1", name: "Riley Brooks" },
+        { id: "tech-2", name: "Casey Nguyen" },
+      ],
+    };
   if (clean === "/v1/setup/status") return setupStatus;
   if (clean === "/v1/setup/progress") {
     const steps = [
@@ -627,6 +634,11 @@ function mutate(path: string, init: RequestInit): unknown | undefined {
     if (row) row.status = String(body.status);
     return {};
   }
+  if (path === "/v1/leads") {
+    leads.unshift({ ...leads[0], id: `lead-new-${leads.length}`, name: String(body.name ?? "New lead"), stage: "new", lost_reason: "" });
+    return { lead_id: leads[0].id, message: body.visit_at ? "Lead added and visit booked" : "Lead added" };
+  }
+  if (/^\/v1\/leads\/[^/]+\/visit$/.test(path)) return { message: "Visit booked" };
   if (path === "/v1/simulator/leads") return { tier: "A", score: 82 };
   if (path === "/v1/automation/settings") return { message: "Automation schedule saved", ...body };
   if (path === "/v1/subscription/checkout" || path === "/v1/subscription/portal") return { url: "https://billing.stripe.test/session" };

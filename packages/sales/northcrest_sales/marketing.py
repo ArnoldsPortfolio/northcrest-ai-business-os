@@ -7,6 +7,10 @@ import secrets
 _EMAIL = re.compile(r"^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$")
 _PHONE = re.compile(r"^[0-9+()\-.\s]{7,25}$")
 MAX_BATCH = 100
+# [Placeholder: counsel to review this consent wording]
+FORM_TEXT_CONSENT = (
+    "Text me about my request at this number. Message and data rates may apply. Reply STOP to opt out. [Placeholder: counsel to review this consent wording]"
+)
 
 
 def new_token() -> str:
@@ -105,6 +109,7 @@ def clean_submission(form: dict, data: dict) -> tuple[dict, str]:
         "postal_code": "",
         "source": form["source"],
         "updates": wants_updates,
+        "sms_consent": bool(phone and str(data.get("sms_consent") or "").lower() in ("1", "true", "on", "yes")),
     }, ""
 
 
@@ -117,6 +122,7 @@ def form_html(form: dict, company: str, action: str) -> str:
     rows = [_field("Your name", "name", required=True), _field("Email", "email", "email")]
     if form["ask_phone"]:
         rows.append(_field("Phone", "phone", "tel"))
+        rows.append(f"<label class='check'><input type='checkbox' name='sms_consent' value='1'> {html.escape(FORM_TEXT_CONSENT)}</label>")
     if form["ask_message"]:
         rows.append("<label>How can we help?<textarea name='message' rows='4'></textarea></label>")
     if form["offer_updates"]:

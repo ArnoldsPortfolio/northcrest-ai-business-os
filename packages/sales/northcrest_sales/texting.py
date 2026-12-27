@@ -18,13 +18,22 @@ from northcrest_sales.intake import clean_phone
 STOP_WORDS = frozenset({"stop", "stopall", "unsubscribe", "cancel", "end", "quit"})
 START_WORDS = frozenset({"start", "unstop"})
 HELP_WORDS = frozenset({"help", "info"})
-FIELDS = ("first_name", "company")
+FIELDS = ("first_name", "company", "next_step")
 MAX_BODY = 320
+NEW_LEAD_BODY = "Hi {first_name}, this is {company}. Thanks for reaching out. {next_step} Reply STOP to opt out."
+BOOKED_BODY = "Hi {first_name}, this is {company}. {next_step} Reply here if you need to change it. Reply STOP to opt out."
+ASK_DAY = "What day works best for a visit?"
 DEFAULTS = [
     {
         "key": "new_lead",
         "label": "First reply to a new lead",
-        "body": "Hi {first_name}, this is {company}. Thanks for reaching out. What day works best for a visit? Reply STOP to opt out.",
+        "body": NEW_LEAD_BODY,
+        "delay": 0,
+    },
+    {
+        "key": "booked",
+        "label": "Confirmation when a visit is booked",
+        "body": BOOKED_BODY,
         "delay": 0,
     },
     {
@@ -39,9 +48,19 @@ _TOKEN = re.compile(r"\{([a-z_]+)\}")
 _STATUS = {"queued": "sent", "accepted": "sent", "sending": "sent", "sent": "sent", "delivered": "delivered", "undelivered": "failed", "failed": "failed"}
 
 
-def render(body: str, name: str, company: str) -> str:
+def visit_sentence(visit: dict | None, zone: str) -> str:
+    """Restates the booked visit in the company's time zone, or asks for a day when nothing is booked yet."""
+    if not visit:
+        return ASK_DAY
+    local = visit["starts_at"].astimezone(ZoneInfo(zone or "America/Los_Angeles"))
+    when = f"{local.strftime('%A, %B')} {local.day} at {local.strftime('%I:%M %p').lstrip('0')}"
+    who = str(visit.get("technician_name") or "").split()
+    return f"Your visit is booked for {when}" + (f" with {who[0]}." if who else ".")
+
+
+def render(body: str, name: str, company: str, next_step: str = ASK_DAY) -> str:
     first = (name or "").split()[0] if (name or "").strip() else "there"
-    values = {"first_name": first, "company": company or "our team"}
+    values = {"first_name": first, "company": company or "our team", "next_step": next_step}
     return _TOKEN.sub(lambda found: values.get(found.group(1), found.group(0)), body)
 
 
@@ -138,7 +157,7 @@ class TextingService:
         if not body or len(body) > MAX_BODY:
             raise SalesRejected(f"The message must be between 1 and {MAX_BODY} characters")
         if unknown:
-            raise SalesRejected(f"Unknown field {{{unknown[0]}}}. You can use {{first_name}} and {{company}}")
+            raise SalesRejected(f"Unknown field {{{unknown[0]}}}. You can use {{first_name}}, {{company}} and {{next_step}}")
         try:
             delay = int(raw.get("delay_minutes") or 0)
         except (TypeError, ValueError):
@@ -230,6 +249,9 @@ class TextingService:
         if "new_lead" in by_key:
             rule = by_key["new_lead"]
             count += self._queue_all(self._store.first_message_candidates(rule["delay_minutes"], now), rule, company)
+        if "booked" in by_key:
+            rule = by_key["booked"]
+            count += self._queue_all(self._store.booked_candidates(rule["delay_minutes"], now), rule, company)
         if "follow_up" in by_key:
             rule = by_key["follow_up"]
             count += self._queue_all(self._store.follow_up_candidates(rule["delay_minutes"], now), rule, company)
@@ -237,11 +259,13 @@ class TextingService:
 
     def _queue_all(self, rows: list[dict], rule: dict, company: str) -> int:
         count = 0
+        zone = self._store.tenant()["timezone"]
         for row in rows:
             phone = clean_phone(row["phone"])
             if not phone:
                 continue
-            result = self._queue(row["contact_id"], row["lead_id"], phone, render(rule["body"], row["full_name"], company), rule["key"], None)
+            step = visit_sentence(self._store.next_visit(str(row["contact_id"]), self._now()), zone)
+            result = self._queue(row["contact_id"], row["lead_id"], phone, render(rule["body"], row["full_name"], company, step), rule["key"], None)
             count += result["status"] == "queued"
         return count
 

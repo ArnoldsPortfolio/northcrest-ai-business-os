@@ -40,6 +40,9 @@ _AGAIN = {
     1: "Sorry, I need a name. What is your name?",
     2: "Sorry, I need a street address or ZIP code with numbers. What is it?",
 }
+CALL_CONSENT = (
+    "The caller said yes on the phone after hearing that we would text this number a confirmation. [Placeholder: counsel to review this consent wording]"
+)
 _VOICE_CAP_LINE = "This line has reached its voice minutes for the month. Try again next month."
 
 
@@ -95,7 +98,7 @@ def _clean_speech(text: str) -> str:
 
 
 class VoiceService:
-    def __init__(self, store, intake, notify=None, now=None, speak=None, *, minutes=None, cascade=None) -> None:
+    def __init__(self, store, intake, notify=None, now=None, speak=None, *, minutes=None, cascade=None, on_lead=None) -> None:
         self._store = store
         self._intake = intake
         self._notify = notify or (lambda title, body, href: None)
@@ -104,6 +107,7 @@ class VoiceService:
         self._minutes = minutes
         self._voice_minutes = VoiceMinutes()
         self._cascade = cascade
+        self._on_lead = on_lead
 
     def _line(self, text: str) -> str:
         try:
@@ -244,7 +248,8 @@ class VoiceService:
         name = _NAME_LEAD.sub("", _last(answers, 1)).strip()
         need = _last(answers, 0)
         need = need if len(need) <= 140 else need[:140].rsplit(" ", 1)[0]
-        return f"Let me check. I have {name}, at {_last(answers, 2)}, calling about {need}. Is that right?"
+        check = f"Let me check. I have {name}, at {_last(answers, 2)}, calling about {need}. Is that right?"
+        return f"{check} If it is, say yes, and we will also text this number a confirmation."
 
     def _confirm(self, call: dict, sid: str, answers: list, heard: str, company: str) -> str:
         redone = any(a["step"] == -1 for a in answers)
@@ -301,12 +306,26 @@ class VoiceService:
             problem += " | The caller did not confirm these details. Check them on the callback."
         zip_code = re.search(r"\b\d{5}\b", place)
         lead = {"name": name, "phone": call["from_number"], "problem": problem, "postal_code": zip_code.group(0) if zip_code else ""}
+        if not (unconfirmed or gave_up):
+            # The caller said yes after hearing that a confirmation text would follow. [Placeholder: counsel to review this consent wording]
+            lead["sms_consent"] = True
+            lead["consent_text"] = CALL_CONSENT
         result = self._intake.ingest(None, "phone", lead, "Phone call", external_id=f"call:{sid}")
         self._store.update_call(sid, outcome="lead_saved" if result["lead_id"] else "no_details", lead_id=result["lead_id"], answers=answers)
         if result["outcome"] == "created":
             self._notify("Urgent call" if call["urgent"] else "New call", "A caller left their details", "/sales")
+            self._text_the_caller()
         thanks = "Thank you. I have your details and the team will call you back soon. Goodbye."
         return _response(self._line(thanks), "<Hangup/>")
+
+    def _text_the_caller(self) -> None:
+        """Send the confirmation text now. A failure here never changes what the caller hears."""
+        if self._on_lead is None:
+            return
+        try:
+            self._on_lead()
+        except Exception:  # noqa: BLE001
+            log.exception("confirmation text after a call failed")
 
     def ended(self, sid: str, seconds: int) -> None:
         span = self._store.advance_duration(sid, seconds, abandon_if_started=True)

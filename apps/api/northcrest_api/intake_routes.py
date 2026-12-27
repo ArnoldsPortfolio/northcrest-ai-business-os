@@ -28,6 +28,7 @@ from northcrest_db.team_channel_store import TeamChannelStore
 from northcrest_sales.errors import SalesForbidden, SalesNotFound, SalesRejected
 from northcrest_sales.intake import digits, meta_fields
 from northcrest_sales.intake_service import IntakeService, hash_key
+from northcrest_sales.lead_entry import LeadEntry
 from northcrest_sales.texting import TextingService
 from northcrest_team.channels import TeamInboundSms
 from psycopg.rows import dict_row
@@ -135,6 +136,47 @@ def rotate_source(source_id: str, request: Request) -> dict:
 def set_source_active(source_id: str, request: Request, body: dict = Body(...)) -> dict:
     checked = _record_id(source_id)
     return _run(request, lambda user, intake, _t: {"message": intake.set_active(user.role, checked, bool(body.get("active")))})
+
+
+# staff: add a lead by hand, book a visit ------------------------------------------------------------
+
+
+def _run_entry(request: Request, action) -> dict:
+    from northcrest_api.main import current_user
+
+    user = current_user(request)
+    with tenant_connection(_dsn(), user.tenant_id) as conn:
+        intake, texting = _services(conn, request)
+        entry = LeadEntry(intake, IntakeStore(conn))
+        result = _guard(lambda: action(user, entry, texting))
+    return jsonable(result)
+
+
+@router.get("/v1/leads/options")
+def lead_options(request: Request) -> dict:
+    return _run_entry(request, lambda user, entry, _t: entry.options(user.role))
+
+
+@router.post("/v1/leads")
+def add_lead(request: Request, body: dict = Body(...)) -> dict:
+    def act(user, entry, texting) -> dict:
+        result = entry.add(user.role, body)
+        texting.run_due()
+        return result
+
+    return _run_entry(request, act)
+
+
+@router.post("/v1/leads/{lead_id}/visit")
+def book_visit(lead_id: str, request: Request, body: dict = Body(...)) -> dict:
+    checked = _record_id(lead_id)
+
+    def act(user, entry, texting) -> dict:
+        result = entry.book_visit(user.role, checked, body)
+        texting.run_due()
+        return result
+
+    return _run_entry(request, act)
 
 
 # staff: texting ----------------------------------------------------------------------------------------
