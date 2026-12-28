@@ -17,6 +17,7 @@ const config: Config = {
         copper: "rgb(var(--fg) / <alpha-value>)",
         pine: "rgb(var(--fg) / <alpha-value>)",
         accent: "rgb(var(--accent) / <alpha-value>)",
+        "accent-strong": "rgb(var(--accent-strong) / <alpha-value>)",
         line: "var(--line)",
       },
       borderRadius: { "2xl": "1rem", "3xl": "1.5rem" },

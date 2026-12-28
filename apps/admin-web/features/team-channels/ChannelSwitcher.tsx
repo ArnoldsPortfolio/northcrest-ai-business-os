@@ -19,7 +19,9 @@ export function ChannelSwitcher({
             type="button"
             aria-pressed={selected}
             className={
-              selected ? "rounded-full bg-accent px-3 py-1 text-sm text-white" : "rounded-full border border-line px-3 py-1 text-sm"
+              selected
+                ? "min-h-10 rounded-full bg-accent-strong px-3 py-1 text-sm text-white"
+                : "min-h-10 rounded-full border border-line px-3 py-1 text-sm"
             }
             onClick={() => onSelect(channel.id)}
           >

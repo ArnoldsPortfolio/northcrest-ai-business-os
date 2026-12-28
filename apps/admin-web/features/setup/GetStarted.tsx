@@ -31,7 +31,7 @@ export function GetStartedView({ progress }: { progress: Progress }) {
         aria-valuemin={0}
         aria-valuemax={100}
       >
-        <div className="h-full rounded-full bg-accent" style={{ width: `${percent}%` }} />
+        <div className="h-full rounded-full bg-accent-strong" style={{ width: `${percent}%` }} />
       </div>
       {next ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-ink/10 p-3">
@@ -41,7 +41,7 @@ export function GetStartedView({ progress }: { progress: Progress }) {
           </div>
           <Link
             href={next.href}
-            className="inline-flex min-h-10 items-center rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white"
+            className="inline-flex min-h-10 items-center rounded-lg bg-accent-strong px-4 py-2 text-sm font-semibold text-white"
           >
             Do this next
           </Link>

@@ -66,7 +66,7 @@ export function MicStrip({
               // biome-ignore lint/suspicious/noArrayIndexKey: fixed-length strip
               key={index}
               aria-hidden
-              className="w-[3px] rounded-full bg-accent"
+              className="w-[3px] rounded-full bg-accent-strong"
               style={{ height: `${Math.round(h * 100)}%`, transition: reducedMotion ? "none" : "height 70ms linear" }}
             />
           ))}

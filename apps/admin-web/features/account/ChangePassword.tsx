@@ -70,7 +70,7 @@ export function ChangePassword() {
             <button
               type="submit"
               disabled={saving}
-              className="min-h-10 rounded-full bg-accent px-4 text-sm font-medium text-white disabled:opacity-100"
+              className="min-h-10 rounded-full bg-accent-strong px-4 text-sm font-medium text-white disabled:opacity-100"
             >
               {saving ? "Saving" : "Save password"}
             </button>
@@ -87,7 +87,7 @@ export function ChangePassword() {
             setProblem("");
             setOpen(true);
           }}
-          className="mt-3 min-h-10 rounded-full bg-accent px-4 text-sm font-medium text-white"
+          className="mt-3 min-h-10 rounded-full bg-accent-strong px-4 text-sm font-medium text-white"
         >
           Change password
         </button>

@@ -57,7 +57,11 @@ export function ObservabilityScreen() {
         </div>
         <div className="flex items-center gap-3">
           {updated ? <p className="text-sm text-muted">Updated {formatLocalTime(updated)}</p> : null}
-          <button type="button" onClick={() => load()} className="min-h-10 rounded-full bg-accent px-4 text-sm font-medium text-white">
+          <button
+            type="button"
+            onClick={() => load()}
+            className="min-h-10 rounded-full bg-accent-strong px-4 text-sm font-medium text-white"
+          >
             Refresh now
           </button>
         </div>

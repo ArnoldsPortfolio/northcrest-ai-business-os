@@ -68,7 +68,7 @@ export function ResetPasswordScreen({
             <button
               type="submit"
               disabled={pending}
-              className="min-h-12 w-full rounded-full bg-accent px-4 text-base font-medium text-white disabled:opacity-60"
+              className="min-h-12 w-full rounded-full bg-accent-strong px-4 text-base font-medium text-white disabled:opacity-60"
             >
               {pending ? "Saving…" : "Save password"}
             </button>

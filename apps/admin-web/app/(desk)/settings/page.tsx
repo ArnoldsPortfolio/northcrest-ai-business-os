@@ -132,8 +132,11 @@ export default function SettingsPage() {
         not shown to customers as policy.
       </p>
       <CalendarTabsSetting onSaved={load} />
-      {manage ? (
-        <pre className="overflow-auto rounded-3xl border border-line glass-card p-4 text-xs">{JSON.stringify(config, null, 2)}</pre>
+      {manage && config ? (
+        <details className="rounded-3xl border border-line glass-card p-4 text-xs">
+          <summary className="min-h-10 cursor-pointer py-2 text-sm">Advanced: raw settings</summary>
+          <pre className="overflow-auto">{JSON.stringify(config, null, 2)}</pre>
+        </details>
       ) : null}
       <TeamSettings />
       <GovernancePanel />

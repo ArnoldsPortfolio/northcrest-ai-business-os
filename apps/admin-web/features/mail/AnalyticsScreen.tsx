@@ -239,7 +239,7 @@ function Tiles({ data, drill, onDrill }: { data: Analytics; drill: Drill | null;
                 aria-label={`${day.day}: ${day.count} new`}
                 disabled={day.count === 0}
                 onClick={() => onDrill({ metric: "volume", day: day.day, label: `New on ${day.day}` })}
-                className="w-full rounded-t bg-accent/70 hover:bg-accent disabled:bg-ink/10"
+                className="w-full rounded-t bg-accent/70 hover:bg-accent-strong disabled:bg-ink/10"
                 style={{ height: `${Math.max(4, (day.count / peak) * 100)}%` }}
               />
             </li>

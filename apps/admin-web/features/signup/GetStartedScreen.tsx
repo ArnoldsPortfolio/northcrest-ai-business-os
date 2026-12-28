@@ -168,7 +168,7 @@ export function GetStartedScreen() {
                   type="button"
                   aria-pressed={on}
                   onClick={() => set("wants", toggleWant(fields.wants, want))}
-                  className={`min-h-10 rounded-full border px-3 text-sm ${on ? "border-accent bg-accent text-white" : "border-line"}`}
+                  className={`min-h-10 rounded-full border px-3 text-sm ${on ? "border-accent bg-accent-strong text-white" : "border-line"}`}
                 >
                   {want}
                 </button>
@@ -201,7 +201,7 @@ export function GetStartedScreen() {
         <button
           type="submit"
           disabled={pending}
-          className="min-h-12 w-full rounded-full bg-accent px-6 text-base font-medium text-white disabled:opacity-60"
+          className="min-h-12 w-full rounded-full bg-accent-strong px-6 text-base font-medium text-white disabled:opacity-60"
         >
           {pending ? "Sending…" : "Send"}
         </button>

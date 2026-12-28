@@ -127,7 +127,7 @@ export function SalesBoard() {
         <div>
           <button
             type="button"
-            className="min-h-11 rounded-full bg-accent px-5 text-sm font-medium text-white"
+            className="min-h-11 rounded-full bg-accent-strong px-5 text-sm font-medium text-white"
             onClick={() => setAdding(true)}
           >
             Add a lead
@@ -201,7 +201,7 @@ function LeadFilters({
             onClick={() => onStage(option)}
             className={cn(
               "min-h-10 shrink-0 whitespace-nowrap rounded-full border px-3 text-sm",
-              stage === option ? "border-accent bg-accent text-white" : "border-line text-muted",
+              stage === option ? "border-accent bg-accent-strong text-white" : "border-line text-muted",
             )}
           >
             {option === "all" ? "All" : STAGE_LABELS[option]} {counts[option]}
@@ -282,7 +282,7 @@ function LeadCard({
                 aria-pressed={current === stage}
                 className={cn(
                   "min-h-10 rounded-full border px-3 py-1 text-sm",
-                  current === stage ? "border-accent bg-accent text-white" : "border-line",
+                  current === stage ? "border-accent bg-accent-strong text-white" : "border-line",
                 )}
                 onClick={() => {
                   if (stage === "lost") {
@@ -310,7 +310,7 @@ function LeadCard({
               {askingWhy ? (
                 <button
                   type="button"
-                  className="min-h-10 rounded-full bg-accent px-4 text-sm text-white"
+                  className="min-h-10 rounded-full bg-accent-strong px-4 text-sm text-white"
                   onClick={() => {
                     onMove(lead, "lost", reason);
                     setAskingWhy(false);
@@ -385,7 +385,7 @@ function BookVisit({ lead, open, onNotice }: { lead: Lead; open: boolean; onNoti
         <button
           type="button"
           disabled={busy || !when || !who}
-          className="min-h-10 rounded-full bg-accent px-4 text-sm text-white disabled:opacity-50"
+          className="min-h-10 rounded-full bg-accent-strong px-4 text-sm text-white disabled:opacity-50"
           onClick={book}
         >
           {busy ? "Booking…" : "Book visit"}

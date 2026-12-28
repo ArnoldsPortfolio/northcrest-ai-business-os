@@ -22,7 +22,7 @@ export const MODULES = {
   governance: "Governance",
   sla: "Custom SLA",
   onboarding: "Dedicated onboarding",
-  multi_brand: "Multi-entity / multi-brand A2P",
+  multi_brand: "Multi-entity / multi-brand texting",
   custom_usage: "Custom usage bundles",
 } as const;
 
@@ -67,7 +67,7 @@ export const PROMISES = [
   { id: "seats", title: "Unlimited seats", detail: "No per-tech charge for office or field logins." },
   { id: "term", title: "Month to month", detail: "No annual lock-in on Starter, Growth, or Pro." },
   { id: "export", title: "One-click export", detail: "The owner downloads the company data from Settings." },
-  { id: "entity", title: "One entity, one brand", detail: "One legal entity and one A2P 10DLC phone brand per company." },
+  { id: "entity", title: "One entity, one brand", detail: "One legal entity and one registered texting brand per company." },
 ] as const;
 
 export const PLANS: readonly Plan[] = [
@@ -138,7 +138,12 @@ export const PLANS: readonly Plan[] = [
     inherits: "pro",
     adds: ["sla", "onboarding", "multi_brand", "custom_usage"],
     usage: null,
-    highlights: ["Everything in Pro", "Custom SLA and dedicated onboarding", "Multi-entity and multi-brand A2P", "Custom usage bundles"],
+    highlights: [
+      "Everything in Pro",
+      "Custom SLA and dedicated onboarding",
+      "Multi-entity and multi-brand texting",
+      "Custom usage bundles",
+    ],
     cta: TALK,
   },
 ];
@@ -154,7 +159,7 @@ export const FAQS = [
     id: "number",
     question: "Can I keep the shop phone number?",
     answer:
-      "Yes. Texting and the receptionist use a SignalWire number. Setup includes porting the number you already use, or buying a new one. Carrier registration (A2P 10DLC) is still required. Starter, Growth, and Pro each include one phone brand.",
+      "Yes. Texting and the receptionist use a SignalWire number. Setup includes porting the number you already use, or buying a new one. Carrier registration for texting is still required. Starter, Growth, and Pro each include one phone brand.",
   },
   {
     id: "term",
@@ -165,13 +170,13 @@ export const FAQS = [
     id: "seats",
     question: "Are unlimited seats a per-tech charge in disguise?",
     answer:
-      "No. You do not pay for each technician or each office login. Fair use on Starter, Growth, and Pro is one legal entity and one A2P 10DLC phone brand per company. A second entity, a second brand, or a shop past about 25 trucks is Enterprise.",
+      "No. You do not pay for each technician or each office login. Fair use on Starter, Growth, and Pro is one legal entity and one registered texting brand per company. A second entity, a second brand, or a shop past about 25 trucks is Enterprise.",
   },
   {
     id: "entity",
     question: "What counts as one company?",
     answer:
-      "One company is one legal entity. That company gets unlimited seats, one A2P 10DLC phone brand, and the usage caps printed on the plan. More than one entity or more than one brand is Enterprise, with a custom usage bundle.",
+      "One company is one legal entity. That company gets unlimited seats, one registered texting brand, and the usage caps printed on the plan. More than one entity or more than one brand is Enterprise, with a custom usage bundle.",
   },
 ] as const;
 
@@ -281,7 +286,7 @@ export function comparisonGroups(): ComparisonGroup[] {
         term("billing", "Billing", (plan) => (plan.id === "enterprise" ? "Custom agreement" : "Month to month")),
         term("export", "Data export", () => "One click"),
         term("entities", "Legal entities", (plan) => (plan.id === "enterprise" ? "Custom" : "1")),
-        term("brands", "A2P 10DLC brands", (plan) => (plan.id === "enterprise" ? "Custom" : "1")),
+        term("brands", "Registered texting brands", (plan) => (plan.id === "enterprise" ? "Custom" : "1")),
       ],
     },
   ];

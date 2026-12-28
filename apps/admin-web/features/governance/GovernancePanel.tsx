@@ -317,7 +317,7 @@ function Controls(props: { desk: Desk | null; cap: string; onCap: (value: string
     <section className="space-y-3 rounded-3xl border border-line p-4">
       <h3 className="text-sm font-medium">Kill switch and cost cap</h3>
       <p className="text-sm">
-        Spend this month {controls?.month_spend ?? "0"} of {controls?.monthly_cost_cap ?? "100"}. Tenant kill{" "}
+        Spend this month {controls?.month_spend ?? "0"} of {controls?.monthly_cost_cap ?? "100"}. Company stop{" "}
         {controls?.killed ? "on" : "off"}.
       </p>
       <div className="flex gap-2">
@@ -326,14 +326,14 @@ function Controls(props: { desk: Desk | null; cap: string; onCap: (value: string
           variant="outline"
           onClick={() => post("/v1/governance/controls/tenant-kill", { killed: true, reason: "owner stop" }).then(props.onRefresh)}
         >
-          Stop the tenant
+          Stop the whole company
         </Button>
         <Button
           type="button"
           variant="outline"
           onClick={() => post("/v1/governance/controls/tenant-kill", { killed: false, reason: "" }).then(props.onRefresh)}
         >
-          Clear tenant stop
+          Clear company stop
         </Button>
       </div>
       <form

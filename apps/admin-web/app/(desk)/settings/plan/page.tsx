@@ -9,7 +9,7 @@ function PlanSettings() {
   const params = useSearchParams();
   return (
     <div className="max-w-2xl space-y-4">
-      <Link href="/settings" className="text-xs text-muted underline">
+      <Link href="/settings" className="inline-flex min-h-10 items-center text-xs text-muted underline">
         Back to Settings
       </Link>
       <h1 className="display text-4xl">Plan and billing</h1>

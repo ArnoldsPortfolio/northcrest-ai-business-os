@@ -86,7 +86,11 @@ export function CustomersScreen() {
                       <td className="whitespace-nowrap px-4 py-3 font-medium">
                         {customer.full_name}
                         {threads ? (
-                          <button type="button" className="ml-2 text-xs text-accent" onClick={() => setPicked(customer)}>
+                          <button
+                            type="button"
+                            className="ml-2 inline-flex min-h-10 items-center text-xs text-accent"
+                            onClick={() => setPicked(customer)}
+                          >
                             Team thread
                           </button>
                         ) : null}

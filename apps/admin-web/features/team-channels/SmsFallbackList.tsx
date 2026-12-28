@@ -69,7 +69,7 @@ export function SmsFallbackList({
                     />
                     Text fallback
                   </label>
-                  <button type="submit" className="rounded-full bg-accent px-3 py-1 text-xs text-white">
+                  <button type="submit" className="rounded-full bg-accent-strong px-3 py-1 text-xs text-white">
                     Save
                   </button>
                 </form>

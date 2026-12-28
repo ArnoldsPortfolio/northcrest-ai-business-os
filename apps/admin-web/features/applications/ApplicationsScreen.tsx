@@ -120,7 +120,7 @@ function ApplicationCard({ row, onSaved }: { row: ApplicationRow; onSaved: () =>
           type="button"
           disabled={saving}
           onClick={() => void save()}
-          className="min-h-10 rounded-full bg-accent px-4 text-sm font-medium text-white disabled:opacity-50"
+          className="min-h-10 rounded-full bg-accent-strong px-4 text-sm font-medium text-white disabled:opacity-50"
         >
           Save
         </button>
@@ -131,7 +131,7 @@ function ApplicationCard({ row, onSaved }: { row: ApplicationRow; onSaved: () =>
           type="button"
           disabled={saving}
           onClick={() => void createCompany()}
-          className="min-h-10 rounded-full bg-accent px-4 text-sm font-medium text-white disabled:opacity-50"
+          className="min-h-10 rounded-full bg-accent-strong px-4 text-sm font-medium text-white disabled:opacity-50"
         >
           Create company and owner login
         </button>

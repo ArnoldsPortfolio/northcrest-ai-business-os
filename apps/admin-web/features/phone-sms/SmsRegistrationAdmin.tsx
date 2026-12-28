@@ -81,7 +81,7 @@ function RegistrationCard({ row, onSaved }: { row: Row; onSaved: () => void }) {
           ))}
         </select>
         <input className={FIELD} value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Rejection reason" />
-        <button type="button" className="rounded-full bg-accent px-4 py-2 text-sm text-white" onClick={save}>
+        <button type="button" className="rounded-full bg-accent-strong px-4 py-2 text-sm text-white" onClick={save}>
           Save status
         </button>
       </div>

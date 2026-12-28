@@ -127,7 +127,7 @@ export function ReceivablesTable({
                 type="button"
                 size="sm"
                 className="col-span-2 row-start-4 mt-1 min-h-11 w-full justify-self-end sm:w-auto lg:col-span-1 lg:row-auto lg:mt-0 lg:min-h-0 lg:w-auto"
-                variant={row.nextAction.key === "wait" || row.nextAction.key === "none" ? "ghost" : "default"}
+                variant={row.nextAction.key === "wait" || row.nextAction.key === "none" ? "ghost" : "outline"}
                 disabled={busy === row.id || row.nextAction.key === "none"}
                 onClick={() => act(row)}
               >
