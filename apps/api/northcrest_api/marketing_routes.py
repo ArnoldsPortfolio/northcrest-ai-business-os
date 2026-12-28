@@ -168,9 +168,26 @@ async def submit_form(token: str, request: Request):
             return _page("Please try later", "This form is getting a lot of traffic right now. Please try again tomorrow.", 429)
         PostgresLeadWriter(conn).create(fields)
         forms.count_submission(str(found["form_id"]))
+        _confirm_by_text(conn, request, fields, form["name"])
         if fields["updates"] and fields["email"]:
             MarketingStore(conn).add_subscribers([(fields["email"], fields["name"])], [marketing.new_token()], f"form: {form['name']}"[:60])
     return _page("Thank you", "We got your message and will be in touch soon.")
+
+
+def _confirm_by_text(conn, request: Request, fields: dict, form_name: str) -> None:
+    """Record the texting consent the visitor ticked, then send the confirmation now. A failure here never changes the thank-you page."""
+    from northcrest_db.intake_store import IntakeStore
+    from northcrest_sales.intake import clean_phone
+
+    from northcrest_api.intake_routes import _services
+
+    try:
+        phone = clean_phone(fields["phone"])
+        if fields.get("sms_consent") and phone:
+            IntakeStore(conn).record_consent(phone, True, f"web form: {form_name}"[:60], marketing.FORM_TEXT_CONSENT)
+        _services(conn, request)[1].run_due()
+    except Exception:  # noqa: BLE001
+        logging.getLogger(__name__).exception("confirmation text after a form failed")
 
 
 async def _read(request: Request, raw: bytes) -> dict:

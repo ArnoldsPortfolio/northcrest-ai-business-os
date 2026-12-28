@@ -59,7 +59,9 @@ export function TextingPanel() {
         <section aria-label="Automatic texts" className="space-y-3">
           <h2 className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">Automatic texts</h2>
           <p className="text-sm text-muted">
-            Use {info.fields.map((name) => `{${name}}`).join(" and ")} to fill in details. Both texts are off until you turn them on.
+            Use {info.fields.map((name) => `{${name}}`).join(", ")} to fill in details. {"{next_step}"} becomes the booked visit (day, time
+            and who is coming), or a question about which day works when nothing is booked yet. Every text is off until you turn it on, and
+            a text only goes to someone who agreed to be texted.
           </p>
           {info.automations.map((item) => (
             <AutomationCard

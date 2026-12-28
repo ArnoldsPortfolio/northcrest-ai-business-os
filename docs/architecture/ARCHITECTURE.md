@@ -1371,3 +1371,22 @@ An owner can add an inbox that receives forwarded email (Email dashboard, Connec
 - Storing: `northcrest_db/mail_inbound.py` feeds the same `MailIngest` that Gmail, Outlook and IMAP use, so priority, category, summary, reply flag and tasks are set the same way. Posting the same Message-ID twice stores it once. A reply joins its conversation by the Message-ID it answers; otherwise the same sender and same subject (ignoring Re:/Fwd:) within 30 days join it; otherwise it starts a new conversation.
 - Inbound only: replying from the dashboard is refused with "This inbox only receives mail", and the screen shows a "Reply in your mail app" link instead of the reply box. Sync does nothing for this kind of inbox.
 - Setup for a company: Postmark inbound, Mailgun routes, SendGrid Inbound Parse or a Zapier "Email by Zapier" zap each need a small step that posts the fields above as JSON with the key header. Test with a real forwarding service in test mode before relying on it.
+
+## Lead to confirmation text
+
+One path from a new lead to a text that restates the visit, whichever way the lead arrived:
+
+| Lead arrives by | Texting consent recorded when | Text sent |
+| --- | --- | --- |
+| Web form (`/v1/f/{token}`) | The visitor ticks "Text me about my request" (shown only when the form asks for a phone) | Right after the form is saved |
+| Staff type it in (Sales, Add a lead; `POST /v1/leads`) | Staff tick "They said it is OK to text them" | Right after it is saved |
+| Phone receptionist (Gather script) | The caller says yes after hearing "we will also text this number a confirmation" (not recorded for a caller who never confirmed) | Right after the call ends the script |
+| Lead webhook, Meta lead ads | Unchanged: the source sends consent wording | Unchanged |
+
+- **No consent, no text.** A lead without consent gets a `blocked` row in the thread, nothing is sent. Quiet hours hold a text until they end. `STOP` always wins.
+- **The wording.** Two automatic texts, both off until an owner turns them on (Settings, Texting): `new_lead` (first reply) and `booked` (confirmation when a visit is booked). `{next_step}` renders "Your visit is booked for Tuesday, December 29 at 10:00 AM with Riley." when the person has a booked visit ahead, in the company's time zone, and otherwise "What day works best for a visit?". If the visit was booked before the first text, that one text states it and no second text follows. If it is booked later, `booked` sends once. One confirmation per lead (the database allows one text per lead per automation); reminders before the visit are separate (`reminders.py`).
+- **Booking a visit.** `POST /v1/leads/{id}/visit` (owner and dispatcher) books an `appointments` row for the lead's person: day and time, a technician, 15 minutes to 8 hours. Past times and a technician who is already booked are refused in plain words. The visit shows on the Calendar like any other. `POST /v1/leads` can book at the same time.
+- **Sending without the app open.** The worker runs `northcrest_worker/texting.py` every 60 seconds for every company, so delayed texts, texts held for quiet hours, and `booked` texts go out on their own. Web-form, manual and phone leads also send immediately; a failure there never changes what the visitor or caller sees.
+- **Not connected yet.** The cascade receptionist engine's own `book_appointment` is still the in-memory fake in `receptionist/fakes.py`, and its lead sink records no texting consent. When a runtime is connected, make its booking write the same `appointments` row (the `booked` text then follows) and have it ask for consent the way the Gather script does.
+- Migration `0074_booking_confirmation_text` changes the stored first-reply text only for companies that never edited it.
+- Every consent sentence is marked `[Placeholder: counsel to review this consent wording]`. They are on the public form, the call script's consent record and the staff checkbox record. They are in the pilot counsel packet.

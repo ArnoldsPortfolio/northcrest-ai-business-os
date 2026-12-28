@@ -278,7 +278,7 @@ def test_automation_edits_are_checked_and_owner_only(owner: TestClient) -> None:
     assert owner.put("/v1/texting/settings", json={"from_number": "12"}).status_code == 400
     status = owner.get("/v1/texting/status").json()
     assert status["provider"] == "mock" and status["live"] is False and "nothing is sent" in status["note"]
-    assert {item["key"] for item in status["automations"]} == {"new_lead", "follow_up"}
+    assert {item["key"] for item in status["automations"]} == {"new_lead", "booked", "follow_up"}
     assert all(item["enabled"] is False for item in status["automations"])
 
 

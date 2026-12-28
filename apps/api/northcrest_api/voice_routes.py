@@ -3,16 +3,15 @@
 import psycopg
 from fastapi import APIRouter, Body, HTTPException, Request, Response
 from northcrest_adapters.signalwire_sms import SignalWireSms
-from northcrest_db.intake_store import IntakeStore, resolve_sms_number
+from northcrest_db.intake_store import resolve_sms_number
 from northcrest_db.session import tenant_connection
 from northcrest_db.voice_store import VoiceStore
 from northcrest_sales.errors import SalesForbidden, SalesRejected
 from northcrest_sales.intake import digits
-from northcrest_sales.intake_service import IntakeService
 from northcrest_sales.voice import VoiceService
 from psycopg.rows import dict_row
 
-from northcrest_api.intake_routes import _base_url, _dsn, _notifier, _provider_params
+from northcrest_api.intake_routes import _base_url, _dsn, _notifier, _provider_params, _services
 from northcrest_api.receptionist_voice import shared_speech
 from northcrest_api.serialize import jsonable
 
@@ -24,12 +23,14 @@ def _service(conn) -> VoiceService:
     from northcrest_db.pilot_usage import PilotUsage
 
     notify = _notifier(conn)
+    intake, texting = _services(conn)
     return VoiceService(
         VoiceStore(conn),
-        IntakeService(IntakeStore(conn), notify),
+        intake,
         notify,
         speak=shared_speech().markup,
         minutes=PilotUsage(conn),
+        on_lead=texting.run_due,
     )
 
 
