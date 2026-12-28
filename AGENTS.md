@@ -34,6 +34,7 @@ Read this file first. It is the short source of truth: where the project stands,
 - Legal and compliance sentences (consent, recording, quiet hours, fees, deletion, email footer) stay marked placeholders for Arnold or his counsel.
 - Keep the architecture current in the same change: `docs/architecture/ARCHITECTURE.md`, its C4 diagrams, any ADR the change overturns, and `MERMAID.md` (generate it with [MERMAID_ARCHITECTURE_PROMPT.md](MERMAID_ARCHITECTURE_PROMPT.md); do not invent execution paths). Update `README.md` when a feature changes.
 - Anything a user can see follows [UX_STANDARDS.md](docs/UX_STANDARDS.md): one obvious next step, plain words, about five choices up front, loading/empty/error states, works at 390 px, accessible.
+- Repeated jobs have a short how-to card in [docs/skills/](docs/skills/README.md): shipping a feature, migrations, public webhooks, outbound messages, UX review, frontend testing, the local test environment, phone script changes. Read the card before starting that kind of work.
 - Agents in the product follow `docs/agents/`. Those files govern runtime behavior. This file governs work in the repository.
 
 ## Checks before a pull request

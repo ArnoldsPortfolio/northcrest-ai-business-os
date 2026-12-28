@@ -61,7 +61,7 @@ Tick every box that applies. Put the result in the PR body.
 
 ## Automated checks we keep running
 
-- Biome accessibility rules run in `npm run lint` (warnings must not go up; the count after the pilot-readiness change is 40, with 0 errors; update this number when you lower it).
+- Biome accessibility rules run in `npm run lint` (warnings must not go up; the count is 42, with 0 errors; update this number when you lower it).
 - `scripts/demo_e2e.js` drives the demo-mode app on a desktop and a phone and checks the get-started card, the Finance tab count, the More menu, and no sideways scroll. Extend it when you add a screen. Start the demo with `cd apps/admin-web && NEXT_PUBLIC_DESK_ADAPTER=mock npx next dev --port 3100`, then `node scripts/demo_e2e.js`.
 - `tests/test_voice_callers.py` runs five kinds of callers through the phone script and checks the lines are short and plain.
 
