@@ -323,3 +323,15 @@ body {
 .chat-pane {
   background: transparent;
 }
+
+/* Phone tap targets (UX standards, principle 9): text fields and buttons without a set height reach 40 px. */
+@media (max-width: 639px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="hidden"]),
+  select,
+  textarea {
+    min-height: 2.5rem;
+  }
+  button:not([class*="h-"]):not([class*="size-"]):not([class*="aspect-"]) {
+    min-height: 2.5rem;
+  }
+}

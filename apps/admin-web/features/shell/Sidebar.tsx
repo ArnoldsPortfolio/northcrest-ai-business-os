@@ -13,7 +13,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Fragment, useEffect, useState } from "react";
 import { onDeskNav } from "./desk-nav";
-import { AGENT_APPROVALS, HOME_HREF, type NavItem, isActive, navForRole } from "./nav";
+import { AGENT_APPROVALS, HOME_HREF, MORE_HREFS, type NavItem, isActive, navForRole } from "./nav";
 import { readAgentsOpen, readCollapsed, writeAgentsOpen, writeCollapsed } from "./sidebar-preference";
 
 const NARROW = "(max-width: 767px)";
@@ -216,7 +216,9 @@ export function Sidebar() {
   const { session } = useSession();
   const canTalk = canUseAssistant(session.role) && session.features.assistant !== false;
   const nav = navForRole(session.role, session.features);
-  const workNav = nav.work;
+  const workNav = nav.work.filter((item) => !MORE_HREFS.includes(item.href));
+  const moreNav = nav.work.filter((item) => MORE_HREFS.includes(item.href));
+  const moreOpen = moreNav.some((item) => isActive(pathname, item.href));
   const [collapsed, setCollapsed] = useState(true);
   const [ready, setReady] = useState(false);
   const [phoneOpen, setPhoneOpen] = useState(false);
@@ -334,6 +336,25 @@ export function Sidebar() {
             collapsed={collapsed}
             onNavigate={collapsePhone}
           />
+          {moreNav.length > 0 ? (
+            <details open={moreOpen} className={cn(!phoneOpen && "max-md:hidden", collapsed && "md:hidden")}>
+              <summary className="flex min-h-10 cursor-pointer list-none items-center px-3 pt-4 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted">
+                More
+              </summary>
+              <ul className="space-y-0.5">
+                {moreNav.map((item) => (
+                  <NavLink
+                    key={item.href}
+                    item={item}
+                    pathname={pathname}
+                    phoneOpen={phoneOpen}
+                    collapsed={collapsed}
+                    onNavigate={collapsePhone}
+                  />
+                ))}
+              </ul>
+            </details>
+          ) : null}
         </nav>
         <div className={cn(!phoneOpen && "max-md:hidden", collapsed && "md:hidden")}>
           <TalkToAssistantButton onTalk={voice.openVoice} />

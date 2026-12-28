@@ -70,6 +70,7 @@ export function ImportSheet() {
       <p className="mt-1 text-sm">We show the rows before anything is saved. Imported people are not texted, emailed, or called.</p>
       <div className="mt-3 flex flex-wrap gap-2">
         <select
+          aria-label="What to import"
           className="rounded-xl border border-line bg-transparent px-3 py-2 text-sm"
           value={target}
           onChange={(event) => setTarget(event.target.value)}
@@ -77,7 +78,13 @@ export function ImportSheet() {
           <option value="leads">Leads</option>
           <option value="appointments">Visits</option>
         </select>
-        <input type="file" accept=".csv,.xlsx" className="text-sm" onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
+        <input
+          type="file"
+          aria-label="Spreadsheet file"
+          accept=".csv,.xlsx"
+          className="text-sm"
+          onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+        />
         <button type="button" className="rounded-full border border-line px-3 py-1 text-sm" onClick={() => send("preview")}>
           Preview
         </button>

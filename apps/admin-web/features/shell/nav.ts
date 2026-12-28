@@ -49,6 +49,9 @@ export const WORK_NAV: NavItem[] = [
 /** Sits at the very bottom of the Agents list, not in the work menu. */
 export const AGENT_APPROVALS: NavItem = { href: "/approvals", label: "Agent approvals", icon: ShieldCheck };
 
+/** Pages most owners open rarely. The sidebar folds them under More so the main list stays short. */
+export const MORE_HREFS = ["/onboarding", "/feedback", "/applications", "/quotas", "/observability"];
+
 export const ALL_NAV: NavItem[] = [...DESK_NAV, ...WORK_NAV, AGENT_APPROVALS];
 
 const HREF_FEATURE: Record<string, keyof FeatureFlags> = {

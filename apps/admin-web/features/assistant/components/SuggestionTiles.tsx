@@ -63,7 +63,7 @@ export function keepTiles(
   const asked = new Set(alreadySent.map((body) => body.trim()));
   const used = new Set(tiles.map((tile) => tile.title));
   const blob = `${goal} ${alreadySent.join(" ")} ${tiles.map((tile) => tile.title).join(" ")}`.toLowerCase();
-  const pool = [...prompts, ...GOAL_FALLBACKS];
+  const pool = [...new Set([...prompts, ...GOAL_FALLBACKS])];
   const extra = tilesFromPrompts(pool).filter((tile) => {
     if (asked.has(tile.send.trim()) || used.has(tile.title)) return false;
     return aligned(tile.title, blob);

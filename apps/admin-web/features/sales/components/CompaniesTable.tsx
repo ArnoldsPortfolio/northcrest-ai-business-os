@@ -28,7 +28,7 @@ export function CompaniesTable() {
   return (
     <section aria-label="Companies" className="space-y-3">
       <div>
-        <h1 className="text-lg font-semibold">Companies</h1>
+        <h2 className="text-lg font-semibold">Companies</h2>
         <p className="text-sm text-muted">
           Every company you work with, in one place.{" "}
           {mock

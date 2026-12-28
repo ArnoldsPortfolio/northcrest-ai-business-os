@@ -41,7 +41,7 @@ export function TextingPanel() {
   return (
     <div className="max-w-3xl space-y-5">
       <div>
-        <h1 className="display text-4xl">Texting</h1>
+        <h2 className="display text-4xl">Texting</h2>
         <p className="mt-1 text-sm text-muted">
           Text new leads automatically and reply by hand. Only people who agreed to texts are ever messaged.
         </p>
