@@ -1,7 +1,9 @@
 import { cn } from "@/lib/utils";
+import { FileText, Film } from "lucide-react";
+import { sizeLabel } from "../chat/attachments";
 import { RichText } from "../chat/rich-text";
 import { formatMoneyCell, splitBody } from "../message-table";
-import type { AssistantMessage } from "../types";
+import type { AssistantMessage, ChatFile } from "../types";
 
 /** Plain text stays as written. A Markdown table becomes a real table. */
 export function MessageBody({ body }: { body: string }) {
@@ -52,6 +54,38 @@ export function MessageBody({ body }: { body: string }) {
   );
 }
 
+/** Photos show as pictures, videos play, documents are links. Files open in a new tab. */
+export function AttachmentList({ files }: { files: ChatFile[] }) {
+  return (
+    <ul aria-label="Attached files" className="mb-2 flex flex-wrap gap-2">
+      {files.map((file) => (
+        <li key={file.id} className="max-w-full">
+          {file.kind === "image" ? (
+            <a href={file.url} target="_blank" rel="noreferrer" className="block">
+              <img src={file.url} alt={file.name} className="max-h-48 max-w-full rounded-xl object-cover" />
+            </a>
+          ) : file.kind === "video" ? (
+            <video src={file.url} controls preload="metadata" aria-label={file.name} className="max-h-56 max-w-full rounded-xl">
+              <track kind="captions" />
+            </video>
+          ) : (
+            <a
+              href={file.url}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-ink/20 px-3 py-1.5 text-sm text-ink hover:bg-ink/5"
+            >
+              {file.contentType.startsWith("video/") ? <Film size={16} aria-hidden /> : <FileText size={16} aria-hidden />}
+              <span className="max-w-[14rem] truncate">{file.name}</span>
+              <span className="text-xs text-muted">{sizeLabel(file.size)}</span>
+            </a>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function MessageBubble({ message }: { message: AssistantMessage }) {
   const mine = message.role === "owner";
   const wide = !mine && message.body.includes("|");
@@ -71,6 +105,7 @@ export function MessageBubble({ message }: { message: AssistantMessage }) {
           wide ? "w-full" : "max-w-[85%] md:max-w-[75%]",
         )}
       >
+        {message.attachments && message.attachments.length > 0 ? <AttachmentList files={message.attachments} /> : null}
         <MessageBody body={message.body} />
       </div>
     </div>

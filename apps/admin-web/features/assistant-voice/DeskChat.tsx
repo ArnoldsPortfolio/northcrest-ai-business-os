@@ -33,7 +33,7 @@ export function DeskChat({ onMic: _onMic }: { onMic: () => void }) {
 
   function ask(text: string) {
     const cleaned = text.trim();
-    if (!cleaned) return;
+    if (!cleaned && thread.files.length === 0) return;
     follow.followNow();
     void thread.sendText(cleaned);
   }
@@ -89,6 +89,9 @@ export function DeskChat({ onMic: _onMic }: { onMic: () => void }) {
         sending={thread.sending}
         phase={phase}
         onDraft={thread.setDraft}
+        files={thread.files}
+        onAddFiles={thread.addFiles}
+        onRemoveFile={thread.removeFile}
         onSend={() => ask(thread.draft)}
         onStop={thread.stop}
         queue={thread.queue}

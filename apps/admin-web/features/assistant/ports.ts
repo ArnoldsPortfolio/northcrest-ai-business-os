@@ -2,6 +2,7 @@ import type {
   AgentCatalogResponse,
   AgentProfile,
   AssistantStatus,
+  ChatFile,
   ProposedAction,
   Suggestion,
   ThreadDetail,
@@ -13,6 +14,8 @@ import type {
 export type StreamOptions = {
   onActivity?: (step: { id: string; label: string; state: "active" | "done" | "failed" }) => void;
   editMessageId?: string;
+  /** Files already uploaded with uploadAttachment. They ride on this message. */
+  attachmentIds?: string[];
 };
 
 export interface AssistantPort {
@@ -32,6 +35,7 @@ export interface AssistantPort {
     signal?: AbortSignal,
     options?: StreamOptions,
   ): Promise<TurnResult>;
+  uploadAttachment(file: File): Promise<ChatFile>;
   confirmAction(actionId: string): Promise<ProposedAction>;
   cancelAction(actionId: string): Promise<ProposedAction>;
   agents(): Promise<AgentCatalogResponse>;

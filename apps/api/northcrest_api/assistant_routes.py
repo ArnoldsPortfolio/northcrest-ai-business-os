@@ -8,6 +8,7 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
 from northcrest_assistant.access import AssistantAccess
+from northcrest_assistant.attachments import MAX_FILES, default_text
 from northcrest_assistant.errors import (
     AssistantForbidden,
     AssistantNotFound,
@@ -18,6 +19,7 @@ from northcrest_assistant.errors import (
     VoiceUpstreamError,
 )
 from northcrest_core.pilot import PilotCapExceeded
+from northcrest_db.chat_attachment_store import ChatAttachmentStore
 from northcrest_db.pilot_usage import PilotUsage, capped_mailer
 from northcrest_db.session import tenant_connection
 from northcrest_tenancy.binding import reject_body_tenant
@@ -50,6 +52,7 @@ class MessageBody(BaseModel):
     modality: str = "text"
     tenant_id: str | None = None
     edit_message_id: str | None = None
+    attachment_ids: list[str] = []
 
 
 class VoiceSessionBody(BaseModel):
@@ -175,7 +178,7 @@ def stream_message(thread_id: str, body: MessageBody, request: Request) -> Strea
     except PilotCapExceeded as exc:
         raise HTTPException(status_code=429, detail=str(exc)) from exc
     return StreamingResponse(
-        _events(database_url, user, checked, body.text, body.modality, body.edit_message_id),
+        _events(database_url, user, checked, body.text, body.modality, body.edit_message_id, body.attachment_ids),
         media_type="text/event-stream",
         headers={"cache-control": "no-cache", "x-accel-buffering": "no"},
     )
@@ -327,20 +330,43 @@ def speak_reply(body: SpeakBody, request: Request) -> Response:
     return Response(content=clip.content, media_type=clip.media_type, headers={"cache-control": "no-store"})
 
 
-def _events(database_url: str, user, thread_id: str, text: str, modality: str, edit_message_id: str | None = None) -> Iterator[str]:
+def _events(
+    database_url: str, user, thread_id: str, text: str, modality: str, edit_message_id: str | None = None, attachment_ids: list[str] | None = None
+) -> Iterator[str]:
     try:
         with tenant_connection(database_url, user.tenant_id) as conn:
             service = build_assistant(conn)
+            files = _files_for_send(conn, user, thread_id, attachment_ids or [])
+            if files and not (text or "").strip():
+                text = default_text([item["name"] for item in files])
             if service.legacy_graph:
                 result = service.send(user.role, user.user_id, thread_id, text, modality, user.tenant_id)
                 yield _sse({"delta": result["reply"]["body"]})
                 yield _sse({"done": True, "reply": result["reply"], "suggestions": result["suggestions"]})
                 return
-            for item in service.iter_live(user.role, user.user_id, thread_id, text, modality, edit_message_id):
+            for item in service.iter_live(user.role, user.user_id, thread_id, text, modality, edit_message_id, files):
                 yield _sse({"delta": item} if isinstance(item, str) else {"activity": item})
-            yield _sse({"done": True, **service.live_payload()})
+            payload = service.live_payload()
+            if files and payload.get("owner_message_id"):
+                ChatAttachmentStore(conn).link([item["id"] for item in files], thread_id, payload["owner_message_id"])
+            yield _sse({"done": True, **payload})
     except (AssistantNotFound, AssistantForbidden, AssistantRejected, PilotCapExceeded) as exc:
         yield _sse({"error": str(exc)})
+
+
+def _files_for_send(conn, user, thread_id: str, ids: list[str]) -> list[dict]:
+    if not ids:
+        return []
+    if len(ids) > MAX_FILES:
+        raise AssistantRejected(f"Attach up to {MAX_FILES} files at a time.")
+    try:
+        clean = [str(UUID(item)) for item in ids]
+    except ValueError:
+        raise AssistantRejected("One of the attached files is not available. Add it again.") from None
+    found = ChatAttachmentStore(conn).for_send(user.user_id, clean, thread_id)
+    if len(found) != len(clean):
+        raise AssistantRejected("One of the attached files is not available. Add it again.")
+    return found
 
 
 def _sse(payload: dict) -> str:

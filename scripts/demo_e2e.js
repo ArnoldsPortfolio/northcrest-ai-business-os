@@ -45,5 +45,16 @@ const assert = require('assert');
     await p.goto('http://localhost:3100/sales?view=calendar', { waitUntil: 'networkidle' }); await p.waitForTimeout(800);
     assert(await p.locator('button:has-text("New event")').count() === 1 && await p.locator('[data-drop-day]').count() >= 1); pass('sales: Calendar tab is the real calendar');
   }
+  // Chat: the + button adds a photo and a document, they wait beside the box, and the sent line shows them
+  for (const [name, dev] of [['desktop', { viewport: { width: 1280, height: 800 } }], ['phone', devices['iPhone 13']]]) {
+    const p = await (await b.newContext(dev)).newPage();
+    await p.goto('http://localhost:3100/', { waitUntil: 'networkidle' }); await p.waitForTimeout(800);
+    assert(await p.locator('button[aria-label="Add photos, videos or documents"]').count() === 1); pass(`${name}: chat has a + button`);
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+    await p.setInputFiles('input[data-attach-input]', [{ name: 'roof.png', mimeType: 'image/png', buffer: png }, { name: 'quote.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') }]);
+    await p.waitForSelector('button[aria-label="Remove quote.pdf"]'); pass(`${name}: picked files wait beside the box`);
+    await p.click('button[aria-label="Send"]'); await p.waitForSelector('img[alt="roof.png"]'); pass(`${name}: the sent line shows the photo`);
+    assert(await p.locator('button[aria-label="Remove quote.pdf"]').count() === 0); pass(`${name}: the tray is empty after sending`);
+  }
   console.log(ok, 'checks passed'); await b.close();
 })().catch(e => { console.log('FAIL', e.message.split('\n')[0]); process.exit(1); });

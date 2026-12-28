@@ -4,6 +4,7 @@ import type {
   AgentProfile,
   AssistantMessage,
   AssistantStatus,
+  ChatFile,
   ProposedAction,
   Suggestion,
   ThreadDetail,
@@ -337,7 +338,7 @@ export class MockAssistantAdapter implements AssistantPort {
       const at = thread.messages.findIndex((item) => item.id === options.editMessageId);
       if (at >= 0) thread.messages = thread.messages.slice(0, at);
     }
-    const turn = await this.sendMessage(threadId, text);
+    const turn = await this.sendMessage(threadId, text, "text", options.attachmentIds);
     const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
     const stopIfAsked = () => {
       if (signal?.aborted) throw new DOMException("Stopped", "AbortError");
@@ -359,7 +360,25 @@ export class MockAssistantAdapter implements AssistantPort {
     return { ...turn, ownerMessageId: this.lastOwnerId };
   }
 
-  async sendMessage(threadId: string, text: string): Promise<TurnResult> {
+  private files = new Map<string, ChatFile>();
+
+  /** Demo only: the file stays in this browser tab. */
+  async uploadAttachment(file: File): Promise<ChatFile> {
+    this.seq += 1;
+    const kind = file.type.startsWith("image/") ? "image" : file.type.startsWith("video/") ? "video" : "document";
+    const saved: ChatFile = {
+      id: `file-${this.seq}`,
+      name: file.name,
+      kind,
+      contentType: file.type,
+      size: file.size,
+      url: URL.createObjectURL(file),
+    };
+    this.files.set(saved.id, saved);
+    return saved;
+  }
+
+  async sendMessage(threadId: string, text: string, _modality?: "text" | "voice", attachmentIds: string[] = []): Promise<TurnResult> {
     this.seq += 1;
     const thread = this.threads.find((item) => item.id === threadId);
     const personal = !thread || thread.agentKey === "personal-assistant";
@@ -372,7 +391,15 @@ export class MockAssistantAdapter implements AssistantPort {
         : `Mock reply for ${thread.agentKey}. No model is called. The API runs this turn on the assistant graph.`,
       model: "mock",
     };
-    const owner: AssistantMessage = { id: `msg-owner-${this.seq}`, role: "owner", modality: "text", body: text, model: null };
+    const attachments = attachmentIds.map((id) => this.files.get(id)).filter((item): item is ChatFile => Boolean(item));
+    const owner: AssistantMessage = {
+      id: `msg-owner-${this.seq}`,
+      role: "owner",
+      modality: "text",
+      body: text,
+      model: null,
+      ...(attachments.length > 0 ? { attachments } : {}),
+    };
     this.lastOwnerId = owner.id;
     if (thread) {
       thread.messages = [...thread.messages, owner, reply];
