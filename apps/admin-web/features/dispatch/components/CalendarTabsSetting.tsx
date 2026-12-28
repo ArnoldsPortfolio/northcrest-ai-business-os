@@ -61,7 +61,7 @@ export function CalendarTabsSetting({ onSaved }: { onSaved?: () => void }) {
     <section className="rounded-3xl border border-line glass-card p-4">
       <h2 className="text-sm font-medium">Dispatch calendar</h2>
       <p className="mt-1 text-xs text-muted">
-        These tabs are shared by the company. Everyone on this tenant sees the same order, and the default tab opens first.
+        These tabs are shared by the company. Everyone in your company sees the same order, and the default tab opens first.
       </p>
       {manage ? (
         <LayoutEditor

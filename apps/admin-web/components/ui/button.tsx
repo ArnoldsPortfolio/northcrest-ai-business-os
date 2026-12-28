@@ -9,12 +9,12 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-accent text-white shadow-[inset_0_1px_0_rgb(var(--bg)/0.35),0_2px_6px_rgb(0_0_0/0.35)] hover:-translate-y-px hover:shadow-[inset_0_1px_0_rgb(var(--bg)/0.35),0_6px_14px_rgb(0_0_0/0.4)] active:translate-y-0 active:shadow-none",
+          "bg-accent-strong text-white shadow-[inset_0_1px_0_rgb(var(--bg)/0.35),0_2px_6px_rgb(0_0_0/0.35)] hover:-translate-y-px hover:shadow-[inset_0_1px_0_rgb(var(--bg)/0.35),0_6px_14px_rgb(0_0_0/0.4)] active:translate-y-0 active:shadow-none",
         ghost: "text-muted hover:bg-ink/5 hover:text-ink",
         outline:
           "border border-line bg-ink/[0.03] text-ink shadow-[inset_0_1px_0_rgb(var(--fg)/0.08),0_1px_2px_rgb(0_0_0/0.2)] hover:bg-ink/[0.07] active:shadow-none",
       },
-      size: { default: "h-9 px-4", sm: "h-8 px-3 text-xs", icon: "h-9 w-9" },
+      size: { default: "h-10 px-4 sm:h-9", sm: "h-10 px-3 text-xs sm:h-8", icon: "h-10 w-10 sm:h-9 sm:w-9" },
     },
     defaultVariants: { variant: "default", size: "default" },
   },

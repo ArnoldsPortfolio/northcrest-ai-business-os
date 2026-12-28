@@ -42,7 +42,7 @@ function ProfileBody({ profile }: { profile: AgentProfile }) {
         <ul>
           {profile.agent.tools.map((tool) => (
             <li key={tool.name}>
-              {tool.name}: {tool.available ? "reads this tenant" : "not stored on this desk yet"}
+              {tool.name}: {tool.available ? "reads your company data" : "not stored on this desk yet"}
             </li>
           ))}
         </ul>

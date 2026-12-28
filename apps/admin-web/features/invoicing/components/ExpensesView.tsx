@@ -75,7 +75,7 @@ export function ExpensesView({
               type="button"
               aria-pressed={filter === item.id}
               onClick={() => onFilter(item.id)}
-              className={`min-h-9 shrink-0 whitespace-nowrap rounded-full border px-3 text-xs ${filter === item.id ? "border-accent bg-accent text-white" : "border-line text-muted hover:text-ink"}`}
+              className={`min-h-9 shrink-0 whitespace-nowrap rounded-full border px-3 text-xs ${filter === item.id ? "border-accent bg-accent-strong text-white" : "border-line text-muted hover:text-ink"}`}
             >
               {item.label} <span className="text-muted">{counts[item.id]}</span>
             </button>
@@ -111,6 +111,7 @@ export function ExpensesView({
                     <Button
                       type="button"
                       size="sm"
+                      variant="outline"
                       className="min-h-11 flex-1 sm:flex-none lg:min-h-0"
                       disabled={pending}
                       onClick={() => approve(row)}

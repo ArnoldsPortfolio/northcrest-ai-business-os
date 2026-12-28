@@ -11,7 +11,7 @@ export function PricingScreen() {
     <div className="mx-auto min-h-dvh max-w-6xl px-5 pb-24 pt-6 sm:px-8">
       <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
         <Link href="/pricing" className="flex items-center gap-3" aria-current="page">
-          <span className="grid h-11 w-11 place-items-center rounded-2xl bg-accent text-white">
+          <span className="grid h-11 w-11 place-items-center rounded-2xl bg-accent-strong text-white">
             <Hexagon size={18} strokeWidth={2.4} aria-hidden />
           </span>
           <span className="display text-xl tracking-tight">North Crest</span>
@@ -21,7 +21,10 @@ export function PricingScreen() {
           <a href="#compare">Compare</a>
           <a href="#questions">Questions</a>
           <Link href={SIGN_IN.href}>{SIGN_IN.label}</Link>
-          <Link href={CREATE_ACCOUNT.href} className="inline-flex min-h-10 items-center rounded-full bg-accent px-4 font-medium text-white">
+          <Link
+            href={CREATE_ACCOUNT.href}
+            className="inline-flex min-h-10 items-center rounded-full bg-accent-strong px-4 font-medium text-white"
+          >
             {CREATE_ACCOUNT.label}
           </Link>
         </nav>
@@ -32,10 +35,13 @@ export function PricingScreen() {
         <h1 className="display mt-3 text-4xl tracking-tight sm:text-6xl sm:leading-[1.05]">Flat monthly pricing. Unlimited seats.</h1>
         <p className="mx-auto mt-5 max-w-2xl text-base text-muted sm:text-lg">
           One price for the whole shop. Month to month, with no annual lock-in and no per-tech charge. Export your data in one click. Each
-          company is one legal entity and one A2P 10DLC phone brand.
+          company is one legal entity and one registered texting brand.
         </p>
         <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-          <Link href={CREATE_ACCOUNT.href} className="inline-flex min-h-12 items-center rounded-full bg-accent px-6 font-medium text-white">
+          <Link
+            href={CREATE_ACCOUNT.href}
+            className="inline-flex min-h-12 items-center rounded-full bg-accent-strong px-6 font-medium text-white"
+          >
             {CREATE_ACCOUNT.label}
           </Link>
           <Link href={TALK.href} className="inline-flex min-h-12 items-center rounded-full border border-line px-6 font-medium glass-card">
@@ -66,7 +72,10 @@ export function PricingScreen() {
           including Enterprise.
         </p>
         <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-          <Link href={CREATE_ACCOUNT.href} className="inline-flex min-h-12 items-center rounded-full bg-accent px-6 font-medium text-white">
+          <Link
+            href={CREATE_ACCOUNT.href}
+            className="inline-flex min-h-12 items-center rounded-full bg-accent-strong px-6 font-medium text-white"
+          >
             {CREATE_ACCOUNT.label}
           </Link>
           <Link href={TALK.href} className="inline-flex min-h-12 items-center rounded-full border border-line px-6 font-medium">

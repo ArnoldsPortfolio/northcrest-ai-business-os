@@ -6,7 +6,7 @@ import { useState } from "react";
 import { type AvailableNumber, NUMBER_CHOICES, type NumberType, type OnboardingState, TRACKER, TRACKER_LABEL, trackerIndex } from "./types";
 
 const button = "rounded-full border border-ink/15 px-4 py-2 text-sm text-ink hover:bg-ink/5 disabled:opacity-50";
-const primary = "rounded-full bg-accent px-4 py-2 text-sm text-white disabled:opacity-50";
+const primary = "rounded-full bg-accent-strong px-4 py-2 text-sm text-white disabled:opacity-50";
 const field = "min-w-0 rounded-2xl border border-line bg-transparent px-3 py-2 text-sm";
 
 type Profile = {

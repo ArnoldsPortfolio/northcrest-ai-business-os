@@ -54,7 +54,7 @@ export function PipelineBoard() {
                   <article key={job.id} className="glass-tile mb-2 rounded-2xl p-3 text-sm">
                     {job.title}
                     {threads ? (
-                      <button type="button" className="mt-2 block text-xs text-accent" onClick={() => setPicked(job)}>
+                      <button type="button" className="mt-2 block min-h-10 text-xs text-accent" onClick={() => setPicked(job)}>
                         Team thread
                       </button>
                     ) : null}

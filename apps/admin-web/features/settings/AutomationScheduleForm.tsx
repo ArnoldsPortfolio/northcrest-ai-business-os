@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { type AutomationSettings, DEFAULT_AUTOMATION, automationProblem, offsetsText, parseOffsets } from "./automation-form";
 
 const field = "min-w-0 rounded-2xl border border-line bg-transparent px-3 py-2 text-sm";
-const button = "rounded-full bg-accent px-4 py-2 text-sm text-white disabled:opacity-50";
+const button = "rounded-full bg-accent-strong px-4 py-2 text-sm text-white disabled:opacity-50";
 
 function readable(error: unknown): string {
   const text = error instanceof Error ? error.message : "That did not work";

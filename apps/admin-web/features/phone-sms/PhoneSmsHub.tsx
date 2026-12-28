@@ -19,7 +19,7 @@ export function PhoneSmsHub({ initial = "number" }: { initial?: PhoneSmsTab }) {
   const [tab, setTab] = useState<PhoneSmsTab>(initial);
   return (
     <div className="max-w-3xl space-y-5">
-      <Link href="/settings" className="text-xs text-muted underline">
+      <Link href="/settings" className="inline-flex min-h-10 items-center text-xs text-muted underline">
         Back to Settings
       </Link>
       <div>
@@ -35,7 +35,7 @@ export function PhoneSmsHub({ initial = "number" }: { initial?: PhoneSmsTab }) {
             type="button"
             role="tab"
             aria-selected={tab === item.id}
-            className={`rounded-full px-4 py-2 text-sm ${tab === item.id ? "bg-accent text-white" : "border border-ink/15 text-ink hover:bg-ink/5"}`}
+            className={`rounded-full px-4 py-2 text-sm ${tab === item.id ? "bg-accent-strong text-white" : "border border-ink/15 text-ink hover:bg-ink/5"}`}
             onClick={() => setTab(item.id)}
           >
             {item.label}

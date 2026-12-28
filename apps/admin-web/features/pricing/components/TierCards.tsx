@@ -17,7 +17,7 @@ export function TierCards() {
             className={`relative flex flex-col rounded-3xl p-6 glass-card ${plan.popular ? "ring-2 ring-accent" : ""}`}
           >
             {plan.popular ? (
-              <p className="absolute -top-3 left-6 rounded-full bg-accent px-3 py-1 text-xs font-medium text-white">Most popular</p>
+              <p className="absolute -top-3 left-6 rounded-full bg-accent-strong px-3 py-1 text-xs font-medium text-white">Most popular</p>
             ) : null}
             <h3 className="display text-2xl tracking-tight">{plan.name}</h3>
             <p className="mt-1 min-h-10 text-sm text-muted">{plan.audience}</p>
@@ -34,7 +34,7 @@ export function TierCards() {
             {plan.usage ? <p className="mt-4 text-sm text-muted">{usageLine(plan)}</p> : null}
             <Link
               href={plan.cta.href}
-              className="mt-6 inline-flex min-h-12 items-center justify-center rounded-full bg-accent px-4 text-base font-medium text-white"
+              className="mt-6 inline-flex min-h-12 items-center justify-center rounded-full bg-accent-strong px-4 text-base font-medium text-white"
             >
               {plan.cta.label}
             </Link>

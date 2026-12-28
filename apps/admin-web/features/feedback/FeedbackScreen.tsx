@@ -120,7 +120,7 @@ function FeedbackForm({
                 type="button"
                 aria-pressed={on}
                 aria-label={`${score} out of 5`}
-                className={`grid h-11 w-11 place-items-center rounded-full border text-sm ${on ? "border-accent bg-accent text-white" : "border-line"}`}
+                className={`grid h-11 w-11 place-items-center rounded-full border text-sm ${on ? "border-accent bg-accent-strong text-white" : "border-line"}`}
                 onClick={() => onChange({ ...fields, rating: on ? null : score })}
               >
                 {score}

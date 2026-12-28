@@ -11,7 +11,7 @@ export function AssistantLauncher({ count, open = false, onOpen }: { count: numb
       aria-expanded={open}
       aria-keyshortcuts="Control+J Meta+J"
       onClick={onOpen}
-      className="fixed bottom-6 right-4 max-md:bottom-24 z-[45] grid h-14 w-14 place-items-center rounded-full border border-line bg-accent text-white shadow-[0_12px_32px_-12px_rgb(0_0_0/0.6)]"
+      className="fixed bottom-6 right-4 max-md:bottom-24 z-[45] grid h-14 w-14 place-items-center rounded-full border border-line bg-accent-strong text-white shadow-[0_12px_32px_-12px_rgb(0_0_0/0.6)]"
     >
       {open ? <X size={22} aria-hidden /> : <MessageCircle size={22} aria-hidden />}
       {count > 0 && !open ? (

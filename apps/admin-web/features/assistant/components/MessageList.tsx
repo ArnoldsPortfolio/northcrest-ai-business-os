@@ -9,7 +9,7 @@ export function MessageList({ messages }: { messages: AssistantMessage[] }) {
     return (
       <EmptyState
         title="Ask me anything about your business"
-        hint="The Personal Assistant Agent reads this tenant's fleet and suggests next steps."
+        hint="The Personal Assistant Agent reads your company's agents and suggests next steps."
       />
     );
   }

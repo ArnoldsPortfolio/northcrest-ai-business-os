@@ -57,7 +57,7 @@ export function FocusList({
               </span>
             </button>
             <span className="text-sm font-medium tabular-nums">{usd(item.amount)}</span>
-            <Button type="button" size="sm" disabled={busy === item.id} onClick={() => act(item)}>
+            <Button type="button" size="sm" variant="outline" disabled={busy === item.id} onClick={() => act(item)}>
               {busy === item.id ? "Working" : buttonLabel(item.nextAction)}
             </Button>
           </li>

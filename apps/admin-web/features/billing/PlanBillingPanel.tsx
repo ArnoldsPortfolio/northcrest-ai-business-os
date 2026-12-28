@@ -78,7 +78,7 @@ export function PlanBillingPanel({ query = "", compact = false }: { query?: stri
         <p className="text-sm text-ink">{planName(selected)} is selected. Plan changes happen in billing.</p>
       ) : null}
       {snapshot && !snapshot.stripe_configured ? (
-        <p className="text-sm text-muted">Online billing is not turned on for this server yet.</p>
+        <p className="text-sm text-muted">Online billing is not turned on yet. Ask your Northcrest admin.</p>
       ) : null}
       {problem ? <p className="text-sm text-ink">{problem}</p> : null}
       <div className="flex flex-wrap gap-2">

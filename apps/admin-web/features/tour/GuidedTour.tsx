@@ -57,7 +57,11 @@ export function GuidedTour() {
               {step.title}
             </h2>
             <p className="text-sm">{step.text}</p>
-            <Link href={step.href} onClick={close} className="inline-block rounded-xl bg-accent px-4 py-2 text-sm font-bold text-white">
+            <Link
+              href={step.href}
+              onClick={close}
+              className="inline-block rounded-xl bg-accent-strong px-4 py-2 text-sm font-bold text-white"
+            >
               {step.cta}
             </Link>
             <div className="flex items-center justify-between pt-2">

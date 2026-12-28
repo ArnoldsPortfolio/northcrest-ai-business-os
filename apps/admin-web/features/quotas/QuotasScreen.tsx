@@ -182,7 +182,7 @@ function QuotaCard({ row, onSaved }: { row: CompanyQuota; onSaved: () => void })
         type="button"
         disabled={pending}
         onClick={() => void save()}
-        className="min-h-10 rounded-full bg-accent px-4 text-sm font-medium text-white disabled:opacity-60"
+        className="min-h-10 rounded-full bg-accent-strong px-4 text-sm font-medium text-white disabled:opacity-60"
       >
         {pending ? "Saving…" : "Save limits"}
       </button>

@@ -13,7 +13,7 @@ export function VoiceConversationButton({ active, onToggle }: { active: boolean;
       aria-keyshortcuts="Alt+L"
       title={`${label} (Alt+L)`}
       onClick={onToggle}
-      className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-accent text-white transition-transform hover:opacity-90 active:scale-95 motion-reduce:transition-none"
+      className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-accent-strong text-white transition-transform hover:opacity-90 active:scale-95 motion-reduce:transition-none"
     >
       {active ? <X size={18} aria-hidden /> : <AudioLines size={20} aria-hidden />}
     </button>

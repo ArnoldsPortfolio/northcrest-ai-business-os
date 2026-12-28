@@ -93,7 +93,7 @@ function AgentLinks({
               >
                 <span aria-hidden className="h-6 w-6 shrink-0 rounded-full border border-dashed border-ink/30" />
                 <span className="leading-tight">{agent.title}</span>
-                <span className="ml-auto text-xs">Soon</span>
+                <span className="ml-auto text-xs">Ask Assistant</span>
               </Link>
             </li>
           );
@@ -308,7 +308,7 @@ export function Sidebar() {
           )}
           aria-label="North Crest"
         >
-          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-accent text-white">
+          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-accent-strong text-white">
             <Hexagon size={16} strokeWidth={2.6} aria-hidden />
           </span>
           <span className={cn(!phoneOpen && "max-md:sr-only", collapsed && "md:sr-only")}>
@@ -344,7 +344,7 @@ export function Sidebar() {
             aria-label="Talk to my assistant"
             onClick={voice.openVoice}
             className={cn(
-              "mx-auto mb-2 grid h-11 w-11 place-items-center rounded-xl bg-accent text-white",
+              "mx-auto mb-2 grid h-11 w-11 place-items-center rounded-xl bg-accent-strong text-white",
               phoneOpen && "max-md:hidden",
               !collapsed && "md:hidden",
             )}

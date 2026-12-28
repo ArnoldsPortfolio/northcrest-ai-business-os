@@ -50,7 +50,7 @@ export function MentionComposer({
           ))}
         </ul>
       ) : null}
-      <button type="submit" disabled={sending} className="rounded-full bg-accent px-4 py-2 text-sm text-white">
+      <button type="submit" disabled={sending} className="rounded-full bg-accent-strong px-4 py-2 text-sm text-white">
         Send
       </button>
     </form>

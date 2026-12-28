@@ -39,14 +39,7 @@ export function ConnectorsPanel() {
                     </div>
                     <p className="text-sm text-muted">{item.unlocks}</p>
                   </div>
-                  <button
-                    type="button"
-                    disabled
-                    title="Connecting is not built yet"
-                    className="self-start rounded-full border border-ink/15 px-4 py-2 text-sm text-ink opacity-50"
-                  >
-                    Connect (coming soon)
-                  </button>
+                  <p className="text-sm text-muted">Ask your Northcrest admin to turn this on.</p>
                 </article>
               ))}
             </div>
