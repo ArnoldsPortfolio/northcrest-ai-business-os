@@ -13,14 +13,23 @@ class ChatAttachmentStore:
         row = self._conn.execute("SELECT COALESCE(SUM(byte_size), 0)::bigint AS used FROM chat_attachments WHERE deleted_at IS NULL").fetchone()
         return int(row["used"])
 
-    def save(self, user_id: str, filename: str, kind: str, content_type: str, data: bytes, text_excerpt: str) -> dict:
+    def save(self, user_id: str, filename: str, kind: str, content_type: str, data: bytes, text_excerpt: str, scan_status: str = "unscanned") -> dict:
         row = self._conn.execute(
             """
-            INSERT INTO chat_attachments (tenant_id, user_id, filename, kind, content_type, byte_size, data, text_excerpt)
-            VALUES (app_tenant(), %(user_id)s, %(filename)s, %(kind)s, %(content_type)s, %(size)s, %(data)s, %(text)s)
+            INSERT INTO chat_attachments (tenant_id, user_id, filename, kind, content_type, byte_size, data, text_excerpt, scan_status)
+            VALUES (app_tenant(), %(user_id)s, %(filename)s, %(kind)s, %(content_type)s, %(size)s, %(data)s, %(text)s, %(scan)s)
             RETURNING id::text AS id, filename, kind, content_type, byte_size
             """,
-            {"user_id": user_id, "filename": filename, "kind": kind, "content_type": content_type, "size": len(data), "data": data, "text": text_excerpt},
+            {
+                "user_id": user_id,
+                "filename": filename,
+                "kind": kind,
+                "content_type": content_type,
+                "size": len(data),
+                "data": data,
+                "text": text_excerpt,
+                "scan": scan_status,
+            },
         ).fetchone()
         return _meta(row)
 

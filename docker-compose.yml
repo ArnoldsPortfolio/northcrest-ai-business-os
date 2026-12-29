@@ -55,11 +55,31 @@ services:
         condition: service_healthy
     restart: "no"
 
+  # Virus scanner for files people attach in chat. The first start downloads the virus definitions, which takes a few minutes.
+  clamav:
+    image: clamav/clamav:stable
+    environment:
+      CLAMD_CONF_StreamMaxLength: 30M
+      CLAMD_CONF_MaxFileSize: 30M
+      CLAMD_CONF_MaxScanSize: 60M
+    ports:
+      - "3310:3310"
+    volumes:
+      - northcrest_clamav:/var/lib/clamav
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 30s
+      timeout: 10s
+      retries: 20
+      start_period: 120s
+    restart: unless-stopped
+
   api:
     build:
       context: .
       dockerfile: infra/docker/Dockerfile.api
     environment:
+      CLAMAV_HOST: clamav
       NORTHCREST_ENV: local
       SESSION_SECRET: local-dev-only-change-me
       DEMO_PASSWORD: summit-peak-demo
@@ -193,3 +213,4 @@ services:
 
 volumes:
   northcrest_pg:
+  northcrest_clamav:

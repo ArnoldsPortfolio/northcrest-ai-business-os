@@ -1,13 +1,19 @@
 """Files sent in an assistant chat: upload, open, and list for a thread. The company comes from the session."""
 
+import logging
+import os
 from uuid import UUID
 
 from fastapi import APIRouter, File, HTTPException, Request, Response, UploadFile
+from fastapi.concurrency import run_in_threadpool
+from northcrest_adapters.action_log import PostgresActionLog
 from northcrest_adapters.assistant_store import AssistantThreadStore
+from northcrest_adapters.clamav import ClamScanner
 from northcrest_assistant.attachments import LIMITS, AttachmentRejected, check, extract_text
 from northcrest_db.chat_attachment_store import TENANT_STORAGE_LIMIT, ChatAttachmentStore
 from northcrest_db.session import tenant_connection
 
+logger = logging.getLogger("northcrest.assistant")
 router = APIRouter(prefix="/v1/assistant", tags=["assistant-attachments"])
 
 
@@ -19,12 +25,13 @@ async def upload(request: Request, file: UploadFile = File(...)) -> dict:
         found, name = check(file.filename or "", data)
     except AttachmentRejected as exc:
         raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
+    scan_status = await run_in_threadpool(_virus_check, database_url, user, name, data)
     text = extract_text(found, data)
     with tenant_connection(database_url, user.tenant_id) as conn:
         store = ChatAttachmentStore(conn)
         if store.used_bytes() + len(data) > TENANT_STORAGE_LIMIT:
             raise HTTPException(status_code=413, detail="Your company's chat file storage is full. Ask your Northcrest admin.")
-        return store.save(user.user_id, name, found.kind, found.content_type, data, text)
+        return store.save(user.user_id, name, found.kind, found.content_type, data, text, scan_status)
 
 
 @router.get("/attachments/{attachment_id}")
@@ -56,6 +63,49 @@ def thread_files(thread_id: str, request: Request) -> dict:
         if AssistantThreadStore(conn).get_thread(_uuid(thread_id), user.user_id) is None:
             raise HTTPException(status_code=404, detail="Thread not found")
         return {"items": ChatAttachmentStore(conn).for_thread(_uuid(thread_id))}
+
+
+def _virus_check(database_url: str, user, name: str, data: bytes) -> str:
+    """Returns the status to store. Raises 422 for an unsafe file and 503 when the file cannot be checked."""
+    scanner = ClamScanner.from_env()
+    if scanner is None:
+        if _scan_required():
+            raise HTTPException(status_code=503, detail="File checking is not set up yet. Ask your Northcrest admin.")
+        return "unscanned"
+    result = scanner.scan(data)
+    if result.status == "clean":
+        return "clean"
+    if result.status == "infected":
+        logger.warning("chat file blocked: %s (%s)", name, result.detail)
+        _ledger_block(database_url, user, name, result.detail)
+        raise HTTPException(status_code=422, detail="That file was blocked because it looks unsafe.")
+    logger.error("chat file scan failed: %s", result.detail)
+    raise HTTPException(status_code=503, detail="We could not check that file for viruses right now. Try again in a minute.")
+
+
+def _scan_required() -> bool:
+    if os.environ.get("CHAT_FILES_ALLOW_UNSCANNED", "").strip() == "1":
+        return False
+    return os.environ.get("NORTHCREST_ENV", "local") in {"production", "staging"}
+
+
+def _ledger_block(database_url: str, user, name: str, signature: str) -> None:
+    try:
+        with tenant_connection(database_url, user.tenant_id) as conn:
+            PostgresActionLog(conn).record(
+                {
+                    "tool": "block_chat_file",
+                    "level": 1,
+                    "approval": "owner_request",
+                    "summary": "Blocked an unsafe chat file",
+                    "args": {"file": name, "signature": signature},
+                    "state": "completed",
+                    "actor": user.user_id,
+                    "agent_key": "assistant",
+                }
+            )
+    except Exception:
+        logger.exception("blocked chat file was not written to the ledger")
 
 
 async def _read_limited(file: UploadFile) -> bytes:
