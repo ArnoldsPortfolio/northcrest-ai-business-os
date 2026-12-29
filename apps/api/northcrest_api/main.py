@@ -31,6 +31,7 @@ from pydantic import BaseModel
 
 from northcrest_api.account_routes import router as account_router
 from northcrest_api.application_routes import router as application_router
+from northcrest_api.assistant_attachment_routes import router as assistant_attachment_router
 from northcrest_api.assistant_routes import router as assistant_router
 from northcrest_api.assistant_wiring import build_governance
 from northcrest_api.auth import clear_session_cookie, issue_token, load_settings, read_session, set_session_cookie
@@ -99,6 +100,7 @@ app = FastAPI(
 app.include_router(account_router)
 app.include_router(avatar_router)
 app.include_router(auth_router)
+app.include_router(assistant_attachment_router)
 app.include_router(assistant_router)
 app.include_router(billing_router)
 app.include_router(dispatch_router)

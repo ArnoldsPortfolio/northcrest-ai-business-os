@@ -14,6 +14,7 @@ from northcrest_assistant.access import AssistantAccess
 from northcrest_assistant.action_service import present_action
 from northcrest_assistant.agent_catalog import PERSONAL_KEY, AgentCatalog, AgentSpec
 from northcrest_assistant.agent_replies import merge_draft, offline_reply, outbound_draft, system_for
+from northcrest_assistant.attachments import model_input
 from northcrest_assistant.clock import SystemClock
 from northcrest_assistant.context import ContextBuilder
 from northcrest_assistant.errors import AssistantForbidden, AssistantNotFound, AssistantRejected
@@ -71,7 +72,9 @@ class AssistantService:
         home=None,
         automation=None,
         pilot=None,
+        attachments=None,
     ) -> None:
+        self._attachments = attachments
         self._graph = graph
         self._threads = threads
         self._suggestions = suggestions
@@ -207,7 +210,16 @@ class AssistantService:
             "trace": list(final.get("verifier_trace") or []),
         }
 
-    def iter_live(self, role: str, user_id: str, thread_id: str, text: str, modality: str, edit_message_id: str | None = None) -> Iterator[str | dict]:
+    def iter_live(
+        self,
+        role: str,
+        user_id: str,
+        thread_id: str,
+        text: str,
+        modality: str,
+        edit_message_id: str | None = None,
+        files: list[dict] | None = None,
+    ) -> Iterator[str | dict]:
         self._require(role)
         self._require_pilot()
         row = self._require_thread(user_id, thread_id)
@@ -237,10 +249,11 @@ class AssistantService:
                 thread_id,
                 cleaned,
                 modality,
-                history,
+                self._history_with_files(thread_id, history),
                 "",
                 self._live_system(spec) + self._write_rules(role, user_id) + self._invoice_note(cleaned),
                 offline,
+                model_input(files or []),
             )
         except HarnessBlocked as exc:
             raise AssistantRejected(str(exc)) from exc
@@ -459,6 +472,18 @@ class AssistantService:
                 history.append({"role": role, "content": body})
         return history
 
+    def _history_with_files(self, thread_id: str, history: list[dict[str, str]]) -> list[dict]:
+        """The chat so far, with what earlier files said. Only the newest photos are shown again."""
+        files = self._attachments.history(thread_id) if self._attachments is not None else []
+        if not files:
+            return history
+        by_message: dict[str, list[dict]] = {}
+        for item in files:
+            by_message.setdefault(item["message_id"], []).append(item)
+        rows = [row for row in self._threads.list_messages(thread_id, _HISTORY_LIMIT) if row.get("body")]
+        shown = next((str(row.get("id")) for row in reversed(rows) if _has_photo(by_message.get(str(row.get("id")), []))), "")
+        return [_with_files(row, by_message.get(str(row.get("id")), []), str(row.get("id")) == shown) for row in rows]
+
     def _propose(self, thread_id: str) -> list:
         context = recent_text(self._history(thread_id))
         from northcrest_assistant.nodes.propose_next import ProposeNext
@@ -631,3 +656,19 @@ class _EmptyDepartments:
 
     def replace(self, keys: tuple[str, ...]) -> frozenset[str]:
         return frozenset(keys)
+
+
+def _has_photo(files: list[dict]) -> bool:
+    return any(item["kind"] == "image" for item in files)
+
+
+def _with_files(row: dict, files: list[dict], show_photos: bool) -> dict:
+    entry: dict = {"role": "assistant" if row.get("role") == "assistant" else "user", "content": str(row.get("body") or "")}
+    if not files:
+        return entry
+    note, images = model_input([dict(item, data=item["data"] if show_photos else b"") for item in files])
+    if note:
+        entry["files_text"] = note
+    if images:
+        entry["images"] = images
+    return entry

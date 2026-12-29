@@ -1,4 +1,4 @@
-import { api } from "@/lib/api";
+import { api, apiForm } from "@/lib/api";
 import type { AssistantPort, StreamOptions } from "../ports";
 import { takeEvents } from "../sse";
 import type {
@@ -6,6 +6,7 @@ import type {
   AgentProfile,
   AssistantMessage,
   AssistantStatus,
+  ChatFile,
   DeskAgent,
   ProposedAction,
   Suggestion,
@@ -47,6 +48,8 @@ type ProfileDto = {
   permissions: string;
   voice: string;
 };
+
+type FileDto = { id: string; name: string; kind: ChatFile["kind"]; content_type: string; size: number; message_id: string };
 
 type MessageDto = { id: string; role: AssistantMessage["role"]; modality: "text" | "voice"; body: string; model: string | null };
 
@@ -103,7 +106,22 @@ export class ApiAssistantAdapter implements AssistantPort {
 
   async getThread(threadId: string): Promise<ThreadDetail> {
     const body = await this.request<{ thread: ThreadDto; messages: MessageDto[] }>(`v1/assistant/threads/${threadId}`);
-    return { thread: mapThread(body.thread), messages: body.messages.map(mapMessage) };
+    const files = await this.request<{ items: FileDto[] }>(`v1/assistant/threads/${threadId}/attachments`).catch(() => ({
+      items: [] as FileDto[],
+    }));
+    const byMessage = new Map<string, ChatFile[]>();
+    for (const item of Array.isArray(files?.items) ? files.items : [])
+      byMessage.set(item.message_id, [...(byMessage.get(item.message_id) ?? []), mapFile(item)]);
+    return {
+      thread: mapThread(body.thread),
+      messages: body.messages.map((message) => ({ ...mapMessage(message), attachments: byMessage.get(message.id) })),
+    };
+  }
+
+  async uploadAttachment(file: File): Promise<ChatFile> {
+    const form = new FormData();
+    form.append("file", file);
+    return mapFile(await apiForm<FileDto>("v1/assistant/attachments", form, "POST"));
   }
 
   async renameThread(threadId: string, title: string): Promise<ThreadSummary> {
@@ -163,7 +181,7 @@ export class ApiAssistantAdapter implements AssistantPort {
       signal,
       method: "POST",
       headers: { "content-type": "application/json", accept: "text/event-stream" },
-      body: JSON.stringify({ text, modality, edit_message_id: options.editMessageId }),
+      body: JSON.stringify({ text, modality, edit_message_id: options.editMessageId, attachment_ids: options.attachmentIds ?? [] }),
     });
     if (!response.ok || !response.body) {
       throw new Error(await streamFailure(response));
@@ -281,5 +299,16 @@ export function mapSuggestion(body: SuggestionDto): Suggestion {
     status: body.status,
     dedupeKey: body.dedupe_key,
     prompt: body.prompt ?? "",
+  };
+}
+
+function mapFile(item: Pick<FileDto, "id" | "name" | "kind" | "content_type" | "size">): ChatFile {
+  return {
+    id: item.id,
+    name: item.name,
+    kind: item.kind,
+    contentType: item.content_type,
+    size: item.size,
+    url: `/api/backend/v1/assistant/attachments/${item.id}`,
   };
 }

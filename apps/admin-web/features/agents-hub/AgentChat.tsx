@@ -237,6 +237,9 @@ export function AgentChat({ agentKey }: { agentKey: string }) {
         sending={thread.sending}
         phase={phase}
         onDraft={thread.setDraft}
+        files={thread.files}
+        onAddFiles={thread.addFiles}
+        onRemoveFile={thread.removeFile}
         onSend={() => {
           follow.followNow();
           void thread.send();

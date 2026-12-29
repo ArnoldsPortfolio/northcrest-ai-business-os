@@ -41,7 +41,7 @@ export const MessageItem = memo(function MessageItem({
 }: Props) {
   const answer = message.role === "assistant";
   // Lines still waiting for their server id cannot be edited yet.
-  const editable = message.role === "owner" && !message.id.startsWith("local-");
+  const editable = message.role === "owner" && !message.id.startsWith("local-") && !message.attachments?.length;
   const showConfirm = Boolean(
     answer && isLastAnswer && !busy && !mark && asksConfirm(message.body) && onConfirmYes && onConfirmNo && onConfirmOther,
   );

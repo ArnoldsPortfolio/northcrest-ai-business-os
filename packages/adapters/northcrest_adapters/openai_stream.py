@@ -41,7 +41,7 @@ class OpenAITokenStream:
 
         response = OpenAI(api_key=self._api_key).chat.completions.create(
             model=self._model,
-            messages=messages,  # type: ignore[arg-type]
+            messages=api_messages(messages),  # type: ignore[arg-type]
             stream=True,
             stream_options={"include_usage": True},
         )
@@ -61,7 +61,7 @@ class OpenAITokenStream:
         extra = {"tools": tools, "parallel_tool_calls": True} if tools else {}
         response = OpenAI(api_key=self._api_key).chat.completions.create(
             model=self._model,
-            messages=messages,  # type: ignore[arg-type]
+            messages=api_messages(messages),  # type: ignore[arg-type]
             stream=True,
             stream_options={"include_usage": True},
             **extra,  # type: ignore[arg-type]
@@ -80,6 +80,24 @@ class OpenAITokenStream:
                 _gather(pending, piece)
         if pending:
             yield ("calls", [pending[index] for index in sorted(pending)])
+
+
+def api_messages(messages: list[dict]) -> list[dict]:
+    """Files travel on a message as `files_text` and `images`. The model call turns them into content parts."""
+    out: list[dict] = []
+    for item in messages:
+        extra_text = item.get("files_text")
+        images = item.get("images")
+        if not extra_text and not images:
+            out.append(item)
+            continue
+        text = str(item.get("content") or "")
+        if extra_text:
+            text = f"{text}\n\n{extra_text}".strip()
+        parts: list[dict] = [{"type": "text", "text": text}]
+        parts.extend({"type": "image_url", "image_url": {"url": url}} for url in images or [])
+        out.append({key: value for key, value in item.items() if key not in ("files_text", "images", "content")} | {"content": parts})
+    return out
 
 
 def _gather(pending: dict[int, dict], piece) -> None:

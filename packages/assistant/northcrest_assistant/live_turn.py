@@ -6,6 +6,7 @@ from typing import Protocol
 
 from northcrest_harness.gates import InputGate
 
+from northcrest_assistant.attachments import ATTACHMENT_NOTE
 from northcrest_assistant.confirm import honest_saves, pending_reply
 from northcrest_assistant.intent import wants_invoice
 from northcrest_assistant.permissions import refusal_reply, refused_in
@@ -64,6 +65,7 @@ class LiveTurn:
         note: str = "",
         system: str = "",
         offline: str = "",
+        files: tuple[str, list[str]] = ("", []),
     ) -> Iterator[str | dict]:
         cleaned = self._gate.admit(text)
         self.owner_saved = self._threads.append_message(NewMessage(thread_id, "owner", modality, cleaned))  # type: ignore[arg-type]
@@ -80,7 +82,7 @@ class LiveTurn:
         yield {"id": "reason", "tool": "reason", "label": "Working through the request", "state": "done"}
         hold_text = bool(blocked) or wants_invoice(cleaned)
         parts: list[str] = []
-        for delta in self._deltas(history, cleaned, note, system, offline):
+        for delta in self._deltas(history, cleaned, note, system, offline, files):
             if isinstance(delta, str):
                 parts.append(delta)
                 if not hold_text:
@@ -137,7 +139,15 @@ class LiveTurn:
             return own
         return followups.grounded(desk, reply, ran)
 
-    def _deltas(self, history: list[dict[str, str]], text: str, note: str = "", system: str = "", offline: str = "") -> Iterator[str | dict]:
+    def _deltas(
+        self,
+        history: list[dict[str, str]],
+        text: str,
+        note: str = "",
+        system: str = "",
+        offline: str = "",
+        files: tuple[str, list[str]] = ("", []),
+    ) -> Iterator[str | dict]:
         if self._tokens is None:
             logger.warning("OPENAI_API_KEY is not set; the assistant reply is not a model answer")
             yield offline.strip() or MISSING_MODEL
@@ -147,7 +157,16 @@ class LiveTurn:
             prompt = f"{prompt} {note.strip()}"
         if STYLE_RULE not in prompt:
             prompt = f"{prompt}\n\n{STYLE_RULE}"
-        messages = [{"role": "system", "content": prompt}, *history, {"role": "user", "content": text}]
+        file_text, images = files
+        if file_text and ATTACHMENT_NOTE not in prompt:
+            prompt = f"{prompt}\n\n{ATTACHMENT_NOTE}"
+        # File words ride in their own key so tool routing only ever reads what the owner typed.
+        last: dict = {"role": "user", "content": text}
+        if file_text:
+            last["files_text"] = file_text
+        if images:
+            last["images"] = images
+        messages = [{"role": "system", "content": prompt}, *history, last]
         try:
             source = self._loop.run(messages) if self._loop is not None else self._tokens.stream(messages)
             yield from strip_dividers_stream(source)

@@ -3,9 +3,19 @@
 import { useEffect, useRef, useState } from "react";
 import { beginSpokenTurn, speakReply } from "../chat-voice";
 import type { ActivityStep } from "../chat/activity";
+import { type PendingFile, defaultText, kindOf, refusal } from "../chat/attachments";
 import { type QueuedMessage, dequeue, enqueue, takeNext } from "../chat/message-queue";
 import type { AssistantPort } from "../ports";
-import type { AssistantMessage, AssistantStatus, ProposedAction, Suggestion, ThreadDetail, ThreadSummary, TurnResult } from "../types";
+import type {
+  AssistantMessage,
+  AssistantStatus,
+  ChatFile,
+  ProposedAction,
+  Suggestion,
+  ThreadDetail,
+  ThreadSummary,
+  TurnResult,
+} from "../types";
 import { appendTurn, loadAssistant } from "../view-models";
 import type { ReplyPlayback } from "../voice/types";
 
@@ -31,7 +41,11 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
   const sendingRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
   const liveRef = useRef("");
-  const lastRef = useRef<{ text: string; modality: "text" | "voice" } | null>(null);
+  const lastRef = useRef<{ text: string; modality: "text" | "voice"; files: ChatFile[] } | null>(null);
+  const [files, setFiles] = useState<PendingFile[]>([]);
+  const filesRef = useRef<PendingFile[]>([]);
+  filesRef.current = files;
+  const fileSeq = useRef(0);
   const [queue, setQueue] = useState<QueuedMessage[]>([]);
   const [paused, setPaused] = useState(false);
   const queueSeq = useRef(0);
@@ -92,17 +106,66 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
     };
   }, [enabled, port]);
 
-  async function deliver(text: string, modality: "text" | "voice", reuseOwner = false, edit?: { id: string; original: ThreadDetail }) {
-    const cleaned = text.trim();
+  /** Picked files upload right away and wait beside the message box until it is sent. */
+  async function addFiles(picked: File[]) {
+    for (const file of picked) {
+      const reason = refusal(file, filesRef.current.length);
+      fileSeq.current += 1;
+      const key = `pick-${fileSeq.current}`;
+      const entry: PendingFile = {
+        key,
+        name: file.name,
+        size: file.size,
+        kind: kindOf(file),
+        status: reason ? "failed" : "uploading",
+        error: reason || undefined,
+      };
+      filesRef.current = [...filesRef.current, entry];
+      setFiles(filesRef.current);
+      if (reason) continue;
+      try {
+        const saved = await port.uploadAttachment(file);
+        patchFile(key, { status: "ready", file: saved, kind: saved.kind });
+      } catch (failure) {
+        patchFile(key, { status: "failed", error: uploadFailure(failure) });
+      }
+    }
+  }
+
+  function patchFile(key: string, change: Partial<PendingFile>) {
+    filesRef.current = filesRef.current.map((item) => (item.key === key ? { ...item, ...change } : item));
+    setFiles(filesRef.current);
+  }
+
+  function removeFile(key: string) {
+    filesRef.current = filesRef.current.filter((item) => item.key !== key);
+    setFiles(filesRef.current);
+  }
+
+  async function deliver(
+    text: string,
+    modality: "text" | "voice",
+    reuseOwner = false,
+    edit?: { id: string; original: ThreadDetail },
+    withFiles: boolean | ChatFile[] = false,
+  ) {
+    const pending = withFiles === true ? filesRef.current.filter((item) => item.status === "ready" && item.file) : [];
+    const attached = Array.isArray(withFiles) ? withFiles : pending.map((item) => item.file as ChatFile);
+    const cleaned = text.trim() || defaultText(attached.map((item) => item.name));
     const current = detailRef.current;
     if (!cleaned || !current || sendingRef.current) return;
+    if (withFiles === true && filesRef.current.some((item) => item.status === "uploading")) return;
+    if (withFiles === true) {
+      filesRef.current = filesRef.current.filter((item) => item.status === "failed");
+      setFiles(filesRef.current);
+    }
     sendingRef.current = true;
     setSending(true);
     setLive("");
     liveRef.current = "";
     toolsRef.current = [];
     setTools([]);
-    lastRef.current = { text: cleaned, modality };
+    lastRef.current = { text: cleaned, modality, files: attached };
     const controller = new AbortController();
     abortRef.current = controller;
     setError("");
@@ -115,6 +178,7 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
       modality,
       body: cleaned,
       model: null,
+      ...(attached.length > 0 ? { attachments: attached } : {}),
     };
     const lastLine = current.messages[current.messages.length - 1];
     const keepOwner = reuseOwner && lastLine?.role === "owner" && lastLine.body === cleaned;
@@ -132,6 +196,7 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
         controller.signal,
         {
           editMessageId: edit?.id,
+          attachmentIds: attached.map((item) => item.id),
           onActivity: (step) => {
             const known = toolsRef.current.some((item) => item.id === step.id);
             toolsRef.current = known
@@ -187,7 +252,11 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
         setMarks((current) => ({ ...current, [kept.id]: stopped ? "stopped" : "interrupted" }));
       } else if (!keepOwner) {
         setDetail(edit?.original ?? current);
-        if (modality === "text") setDraft(cleaned);
+        if (modality === "text") setDraft(attached.length > 0 && !text.trim() ? "" : cleaned);
+        if (pending.length > 0) {
+          filesRef.current = [...pending, ...filesRef.current];
+          setFiles(filesRef.current);
+        }
       }
       if (!stopped) setError(reason instanceof Error ? reason.message : "The message was not sent.");
       setLive("");
@@ -215,7 +284,7 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
     detailRef.current = trimmed;
     setDetail(trimmed);
     setError("");
-    await deliver(last.text, last.modality, true);
+    await deliver(last.text, last.modality, true, undefined, last.files);
   }
 
   /** Asks the same question again as a new turn. */
@@ -248,10 +317,11 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
 
   async function send() {
     if (sendingRef.current) {
-      hold(draft);
+      // Files cannot wait in line. They stay beside the box until the reply is done.
+      if (filesRef.current.length === 0) hold(draft);
       return;
     }
-    await deliver(draft, "text");
+    await deliver(draft, "text", false, undefined, true);
   }
 
   async function sendText(text: string) {
@@ -259,7 +329,7 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
       hold(text);
       return;
     }
-    await deliver(text, "text");
+    await deliver(text, "text", false, undefined, true);
   }
 
   const unqueue = (id: string) => setQueue((current) => dequeue(current, id));
@@ -388,6 +458,9 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
     live,
     draft,
     setDraft,
+    files,
+    addFiles,
+    removeFile,
     send,
     sendText,
     sendVoice,
@@ -409,4 +482,15 @@ export function useAssistantThread(port: AssistantPort, enabled: boolean, playba
     renameThread,
     deleteThread,
   };
+}
+
+function uploadFailure(reason: unknown): string {
+  const raw = reason instanceof Error ? reason.message : "";
+  try {
+    const detail = JSON.parse(raw)?.detail;
+    if (typeof detail === "string" && detail) return detail;
+  } catch {
+    // not JSON: fall through
+  }
+  return raw && raw.length < 140 ? raw : "That file could not be added. Try again.";
 }

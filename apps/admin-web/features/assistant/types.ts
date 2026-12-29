@@ -8,12 +8,23 @@ export type AssistantStatus = {
   assistantName: string;
 };
 
+/** A photo, video or document sent in a chat. `url` opens it. */
+export type ChatFile = {
+  id: string;
+  name: string;
+  kind: "image" | "video" | "document";
+  contentType: string;
+  size: number;
+  url: string;
+};
+
 export type AssistantMessage = {
   id: string;
   role: "owner" | "assistant" | "tool";
   modality: "text" | "voice";
   body: string;
   model: string | null;
+  attachments?: ChatFile[];
 };
 
 export type Suggestion = {
