@@ -5,7 +5,9 @@ from datetime import datetime, timezone
 
 from northcrest_core.pilot import PilotCapExceeded
 
+from northcrest_assistant import desk_intake
 from northcrest_assistant.actions import clean, details, meeting_end, payload_hash, summary
+from northcrest_assistant.approval_policy import can_approve
 from northcrest_assistant.errors import AssistantForbidden, AssistantNotFound, AssistantRejected
 from northcrest_assistant.permissions import CARD_POLICIES
 
@@ -30,7 +32,8 @@ def present_action(row: dict) -> dict:
 
 
 class ActionService:
-    def __init__(self, store, outbound, mailer=None, log=None) -> None:
+    def __init__(self, store, outbound, mailer=None, log=None, desk=None) -> None:
+        self._desk = desk
         self._log = log
         self._store = store
         self._outbound = outbound
@@ -121,11 +124,11 @@ class ActionService:
             logger.exception("action log write failed kind=%s", row["kind"])
 
     def _claim(self, role: str, action_id: str) -> dict:
-        if role != "owner":
-            raise AssistantForbidden("Only the owner can confirm an action")
         row = self._store.lock(action_id)
         if row is None:
             raise AssistantNotFound()
+        if not can_approve(role, str(row["kind"])):
+            raise AssistantForbidden("Your role cannot answer this one. Ask someone who can.")
         return row
 
     def _run(self, row: dict, user_id: str) -> str:
@@ -139,7 +142,16 @@ class ActionService:
         if kind == "create_task":
             self._store.add_task({"title": args["title"], "due_at": datetime.fromisoformat(args["due_at"]) if args["due_at"] else None}, user_id)
             return "Task created."
+        if kind == "create_quote":
+            return self._quote(args)
         return self._email(args, user_id)
+
+    def _quote(self, args: dict) -> str:
+        fields, reason = desk_intake.clean_quote(args)
+        if reason or self._desk is None:
+            raise AssistantRejected(reason or "Quotes cannot be saved from here right now.")
+        self._desk.create_quote(fields)
+        return "Draft quote saved. It was not sent to the customer."
 
     def _email(self, args: dict, user_id: str) -> str:
         if self._mailer is None:

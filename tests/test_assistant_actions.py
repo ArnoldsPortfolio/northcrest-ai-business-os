@@ -120,12 +120,17 @@ def test_meeting_task_and_cancel():
     assert store.writes[0][1]["ends_at"] - datetime.fromisoformat("2026-12-18T13:00:00+00:00") == actions.timedelta(minutes=30)
 
 
-def test_only_the_owner_can_confirm():
+def test_each_role_confirms_only_what_its_role_covers():
     store = Store()
-    action_id = propose(store, "create_task", {"title": "x"})
+    task = propose(store, "create_task", {"title": "x"})
+    mail = propose(store, "send_email", {"to": "", "subject": "s", "body": "b"})
+    service = ActionService(store, Outbound(), Mailer())
     with pytest.raises(AssistantForbidden):
-        ActionService(store, Outbound(), Mailer()).confirm("dispatcher", "u1", action_id)
+        service.confirm("technician", "u1", task)
+    with pytest.raises(AssistantForbidden):
+        service.confirm("dispatcher", "u1", mail)
     assert store.writes == []
+    assert service.confirm("dispatcher", "u1", task)["status"] == "done"
 
 
 def test_email_to_the_owner_needs_no_consent_and_others_do():
@@ -278,7 +283,8 @@ def test_only_invoices_and_payments_still_wait_for_a_second_tap():
     from northcrest_assistant.permissions import CARD_POLICIES, CONFIRM_FIRST
 
     assert CONFIRM_FIRST == {"send_invoice", "make_payment", "create_invoice"}
-    assert all(policy.approval == "owner_request" for policy in CARD_POLICIES.values())
+    # Quotes are the one card that waits for a person, and only from $500 up (see approval_policy).
+    assert {kind for kind, policy in CARD_POLICIES.items() if policy.approval == "card"} == {"create_quote"}
     assert not CONFIRM_FIRST & set(actions.KINDS)
 
 

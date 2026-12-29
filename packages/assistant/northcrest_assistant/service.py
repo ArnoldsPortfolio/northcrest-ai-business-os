@@ -14,6 +14,7 @@ from northcrest_assistant.access import AssistantAccess
 from northcrest_assistant.action_service import present_action
 from northcrest_assistant.agent_catalog import PERSONAL_KEY, AgentCatalog, AgentSpec
 from northcrest_assistant.agent_replies import merge_draft, offline_reply, outbound_draft, system_for
+from northcrest_assistant.approval_gate import hold_for_approval
 from northcrest_assistant.attachments import model_input
 from northcrest_assistant.clock import SystemClock
 from northcrest_assistant.context import ContextBuilder
@@ -73,7 +74,9 @@ class AssistantService:
         automation=None,
         pilot=None,
         attachments=None,
+        approval_rules=None,
     ) -> None:
+        self._approval_rules = approval_rules
         self._attachments = attachments
         self._graph = graph
         self._threads = threads
@@ -339,7 +342,14 @@ class AssistantService:
             role,
             earlier,
             self._invoice_confirmed,
+            self._approval_gate(user_id, thread_id),
         )  # type: ignore[arg-type]
+
+    def _approval_gate(self, user_id: str, thread_id: str):
+        """Parks a planned action that needs a person's yes. Returns None to let it run now."""
+        if self._action_store is None or self._approval_rules is None:
+            return None
+        return lambda name, arguments: hold_for_approval(self._action_store, self._approval_rules, name, arguments, user_id, thread_id)
 
     def _write_rules(self, role: str, user_id: str) -> str:
         """The chat rules for the save tools this role can use, plus the clock the calendar needs."""

@@ -245,17 +245,65 @@ def confirm_outbound(body: OutboundBody, request: Request) -> dict:
 
 @router.get("/approvals")
 def approvals(request: Request) -> dict:
-    """What waits on the owner, and what the agents did lately."""
+    """What waits on a person, what the agents did lately, and the standing "always allow" rules."""
     from northcrest_adapters.action_log import PostgresActionLog
     from northcrest_adapters.action_store import PostgresActionStore
+    from northcrest_adapters.approval_rules import PostgresApprovalRules
     from northcrest_assistant.action_service import present_action
+    from northcrest_assistant.approval_policy import can_approve
 
     user, database_url = _session(request)
     _guard(user.role)
     with tenant_connection(database_url, user.tenant_id) as conn:
-        pending = [{**present_action(row), "fields": row["args"], "expires_at": row["expires_at"]} for row in PostgresActionStore(conn).pending(50)]
+        rows = PostgresActionStore(conn).pending(50)
+        pending = [
+            {**present_action(row), "fields": row["args"], "expires_at": row["expires_at"], "can_answer": can_approve(user.role, str(row["kind"]))}
+            for row in rows
+        ]
         recent = PostgresActionLog(conn).recent(100)
-    return jsonable({"pending": pending, "recent": recent})
+        rules = PostgresApprovalRules(conn).listed()
+    return jsonable({"pending": pending, "recent": recent, "rules": rules})
+
+
+class RuleBody(BaseModel):
+    kind: str
+    action_id: str = ""
+
+
+@router.post("/approval-rules")
+def allow_always(request: Request, body: RuleBody) -> dict:
+    """ "Always allow" for one kind of planned action. Money kinds are capped at the amount of the one just approved, rounded up, and never past $5,000."""
+    from northcrest_adapters.action_store import PostgresActionStore
+    from northcrest_adapters.approval_rules import PostgresApprovalRules
+    from northcrest_assistant import desk_intake
+    from northcrest_assistant.approval_policy import can_approve, rule_amount
+
+    user, database_url = _session(request)
+    _guard(user.role)
+    if not can_approve(user.role, body.kind):
+        raise HTTPException(status_code=403, detail="Your role cannot set that rule.")
+    with tenant_connection(database_url, user.tenant_id) as conn:
+        total = None
+        if body.kind == "create_quote":
+            row = PostgresActionStore(conn).lock(_thread_id(body.action_id)) if body.action_id else None
+            fields, reason = desk_intake.clean_quote((row or {}).get("args") or {})
+            total = None if reason else fields["total"]
+        PostgresApprovalRules(conn).allow(body.kind, rule_amount(body.kind, total), user.user_id)
+        return jsonable({"rules": PostgresApprovalRules(conn).listed()})
+
+
+@router.delete("/approval-rules/{kind}")
+def stop_always(kind: str, request: Request) -> dict:
+    from northcrest_adapters.approval_rules import PostgresApprovalRules
+    from northcrest_assistant.approval_policy import can_approve
+
+    user, database_url = _session(request)
+    _guard(user.role)
+    if not can_approve(user.role, kind):
+        raise HTTPException(status_code=403, detail="Your role cannot change that rule.")
+    with tenant_connection(database_url, user.tenant_id) as conn:
+        PostgresApprovalRules(conn).remove(kind)
+        return jsonable({"rules": PostgresApprovalRules(conn).listed()})
 
 
 class ConfirmBody(BaseModel):
@@ -286,6 +334,7 @@ def cancel_action(action_id: str, request: Request) -> dict:
 def _act(request: Request, action_id: str, action) -> dict:
     from northcrest_adapters.action_log import PostgresActionLog
     from northcrest_adapters.action_store import PostgresActionStore
+    from northcrest_adapters.desk_writer import PostgresDeskWriter
     from northcrest_adapters.email_smtp import SmtpMailer
     from northcrest_assistant.action_service import ActionService
     from northcrest_assistant.outbound import OwnerSend
@@ -299,7 +348,7 @@ def _act(request: Request, action_id: str, action) -> dict:
         with tenant_connection(database_url, user.tenant_id) as conn:
             outbound = OwnerSend(ConsentRepository(conn), MessageRepository(conn))
             mailer = capped_mailer(SmtpMailer.from_env(), conn)
-            return jsonable(action(ActionService(PostgresActionStore(conn), outbound, mailer, PostgresActionLog(conn)), user))
+            return jsonable(action(ActionService(PostgresActionStore(conn), outbound, mailer, PostgresActionLog(conn), PostgresDeskWriter(conn)), user))
     except AssistantNotFound as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except AssistantForbidden as exc:
