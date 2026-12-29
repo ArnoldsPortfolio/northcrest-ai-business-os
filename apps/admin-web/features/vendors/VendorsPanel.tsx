@@ -44,9 +44,9 @@ export function VendorsPanel() {
   return (
     <div className="mx-auto grid max-w-4xl gap-6 md:grid-cols-[18rem_minmax(0,1fr)]">
       <form onSubmit={add} className="glass-tile space-y-3 rounded-2xl p-4">
-        <h2 className="display flex items-center gap-2 text-2xl">
+        <h1 className="display flex items-center gap-2 text-2xl">
           <Truck size={22} aria-hidden /> Vendors
-        </h2>
+        </h1>
         <label className="block text-sm">
           Name
           <input className={input} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />

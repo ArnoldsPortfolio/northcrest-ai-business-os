@@ -19,6 +19,7 @@ import {
 } from "./marketing";
 
 const BOX = "rounded-xl border border-ink/25 bg-transparent px-3 py-2 text-sm text-ink";
+const QUIET = "rounded-xl border border-ink/25 px-4 py-2 text-sm text-ink";
 const BUTTON = "rounded-xl bg-accent-strong px-4 py-2 text-sm font-bold text-white disabled:opacity-40";
 
 /** Lead forms that feed Sales, and simple email campaigns to people who agreed to hear from you. */
@@ -109,10 +110,10 @@ function FormsSection({ forms, call }: { forms: FormDto[]; call: Call }) {
               </span>
             </div>
             <div className="flex flex-wrap gap-2">
-              <button type="button" className={BUTTON} onClick={() => void copy(form.link, `${form.id}-link`)}>
+              <button type="button" className={QUIET} onClick={() => void copy(form.link, `${form.id}-link`)}>
                 {copied === `${form.id}-link` ? "Link copied" : "Copy link"}
               </button>
-              <button type="button" className={BUTTON} onClick={() => void copy(form.embed, `${form.id}-embed`)}>
+              <button type="button" className={QUIET} onClick={() => void copy(form.embed, `${form.id}-embed`)}>
                 {copied === `${form.id}-embed` ? "Embed copied" : "Copy embed code"}
               </button>
               <button

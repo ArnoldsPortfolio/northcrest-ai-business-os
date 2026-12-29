@@ -120,6 +120,7 @@ function PolicyForm(props: {
     >
       <h3 className="text-sm font-medium">Add an SOP or a policy</h3>
       <select
+        aria-label="Kind"
         className="w-full rounded-xl border border-line bg-transparent p-2 text-sm"
         value={props.kind}
         onChange={(event) => props.onKind(event.target.value)}
@@ -129,12 +130,14 @@ function PolicyForm(props: {
       </select>
       <input
         className="w-full rounded-xl border border-line bg-transparent p-2 text-sm"
+        aria-label="Title"
         placeholder="Title"
         value={props.title}
         onChange={(event) => props.onTitle(event.target.value)}
       />
       <textarea
         className="min-h-24 w-full rounded-xl border border-line bg-transparent p-2 text-sm"
+        aria-label="Rule text"
         placeholder="Rule text"
         value={props.body}
         onChange={(event) => props.onBody(event.target.value)}
@@ -184,6 +187,7 @@ function TermList(props: {
           className="flex-1 rounded-xl border border-line bg-transparent p-2 text-sm"
           value={props.draft}
           onChange={(event) => props.onDraft(event.target.value)}
+          aria-label="Term"
           placeholder="Term"
         />
         <Button type="submit" variant="outline">
@@ -344,6 +348,7 @@ function Controls(props: { desk: Desk | null; cap: string; onCap: (value: string
         }}
       >
         <input
+          aria-label="Monthly cap"
           className="w-32 rounded-xl border border-line bg-transparent p-2 text-sm"
           value={props.cap}
           onChange={(event) => props.onCap(event.target.value)}

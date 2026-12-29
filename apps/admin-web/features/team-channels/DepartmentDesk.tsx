@@ -103,7 +103,7 @@ export function DepartmentDesk() {
               className="ml-2 rounded-xl border border-line bg-transparent px-3 py-1"
             />
           </label>
-          <button type="submit" className="rounded-full bg-accent-strong px-3 py-1 text-sm text-white">
+          <button type="submit" className="rounded-full border border-ink/25 px-3 py-1 text-sm text-ink">
             Add channel
           </button>
         </form>

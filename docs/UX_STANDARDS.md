@@ -115,6 +115,7 @@ Tick every box that applies. Put the result in the PR body.
 
 - Biome accessibility rules run in `npm run lint` (warnings must not go up; the count is 42, with 0 errors; update this number when you lower it).
 - `scripts/demo_e2e.js` drives the demo-mode app on a desktop and a phone and checks the get-started card, the Finance tab count, the More menu, and no sideways scroll. Extend it when you add a screen. Start the demo with `cd apps/admin-web && NEXT_PUBLIC_DESK_ADAPTER=mock npx next dev --port 3100`, then `node scripts/demo_e2e.js`.
+- `scripts/ux_audit.js` visits 16 screens at desktop and phone width and fails on sideways scroll at 390 px, a page without exactly one `h1`, unlabeled form fields, and buttons or links with no name. Run it after the demo is up, the same way as `demo_e2e.js`.
 - `tests/test_voice_callers.py` runs five kinds of callers through the phone script and checks the lines are short and plain.
 
 ## Keeping this file alive

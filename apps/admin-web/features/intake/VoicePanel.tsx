@@ -37,7 +37,7 @@ export function VoicePanel() {
   return (
     <div className="max-w-3xl space-y-5">
       <div>
-        <h1 className="display text-4xl">Phone receptionist</h1>
+        <h2 className="display text-4xl">Phone receptionist</h2>
         <p className="mt-1 text-sm text-muted">
           Answers your SignalWire number, says it is automated, takes the caller's need and name, and saves them as a lead. It never records
           calls.

@@ -130,9 +130,21 @@ export function MailScreen() {
     }
   }
 
-  if (overview.status === "loading") return <p className="text-sm text-muted">Loading email…</p>;
+  if (overview.status === "loading") {
+    return (
+      <div className="space-y-4">
+        <PageHeader title="Email" />
+        <p className="text-sm text-muted">Loading email…</p>
+      </div>
+    );
+  }
   if (overview.status === "error") {
-    return overview.message ? <p className="text-sm text-muted">{overview.message}</p> : <ErrorState what="Email" onRetry={loadOverview} />;
+    return (
+      <div className="space-y-4">
+        <PageHeader title="Email" />
+        {overview.message ? <p className="text-sm text-muted">{overview.message}</p> : <ErrorState what="Email" onRetry={loadOverview} />}
+      </div>
+    );
   }
   const { counts, summary, accounts, members, categories, me } = overview.data;
   const empty = accounts.length === 0;
