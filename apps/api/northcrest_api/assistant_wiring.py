@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from northcrest_adapters.action_log import PostgresActionLog
 from northcrest_adapters.action_store import PostgresActionStore
+from northcrest_adapters.approval_rules import PostgresApprovalRules
 from northcrest_adapters.assistant_store import AssistantSuggestionRepository, AssistantThreadStore
 from northcrest_adapters.calendar_writer import PostgresCalendarWriter
 from northcrest_adapters.department_access import PostgresDepartmentAccess
@@ -214,6 +215,7 @@ def build_assistant(conn: Connection, binding: ModelBinding | None = None) -> As
         automation=PostgresAutomationWriter(conn),
         pilot=PilotUsage(conn),
         attachments=ChatAttachmentStore(conn),
+        approval_rules=PostgresApprovalRules(conn),
     )
 
 
@@ -243,4 +245,6 @@ def _action_runner(conn):
     from northcrest_db.repositories import MessageRepository
 
     mailer = capped_mailer(SmtpMailer.from_env(), conn)
-    return ActionService(PostgresActionStore(conn), OwnerSend(ConsentRepository(conn), MessageRepository(conn)), mailer, PostgresActionLog(conn))
+    return ActionService(
+        PostgresActionStore(conn), OwnerSend(ConsentRepository(conn), MessageRepository(conn)), mailer, PostgresActionLog(conn), PostgresDeskWriter(conn)
+    )

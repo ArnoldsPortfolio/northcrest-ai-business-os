@@ -81,6 +81,8 @@ def clean(kind: str, args: dict, now: datetime) -> dict | None:
         return _task(args, now)
     if kind == "send_email":
         return _mail(args)
+    if kind == "create_quote":
+        return _quote(args)
     return None
 
 
@@ -91,6 +93,8 @@ def summary(kind: str, args: dict) -> str:
         return f"Schedule {args['title']}"
     if kind == "create_task":
         return f"Create task: {args['title']}"
+    if kind == "create_quote":
+        return f"Draft quote: {args.get('title') or 'Quote'}"
     return f"Email: {args['subject']}"
 
 
@@ -102,7 +106,24 @@ def details(kind: str, args: dict) -> dict[str, str]:
         return _present({"When": args["starts_at"], "Minutes": str(args["duration_minutes"]), "Where": args["location"], "Notes": args["notes"]})
     if kind == "create_task":
         return _present({"Due": args["due_at"] or ""})
+    if kind == "create_quote":
+        return _present({"For": str(args.get("customer") or ""), "Total": quote_total(args)})
     return _present({"To": args["to"] or "You", "Subject": args["subject"], "Body": args["body"]})
+
+
+def _quote(args: dict) -> dict | None:
+    """A quote waiting for a yes keeps the model's own arguments. They are checked again when the quote is saved."""
+    from northcrest_assistant import desk_intake
+
+    _, reason = desk_intake.clean_quote(args)
+    return None if reason else dict(args)
+
+
+def quote_total(args: dict) -> str:
+    from northcrest_assistant import desk_intake
+
+    fields, reason = desk_intake.clean_quote(args)
+    return "" if reason else f"${fields['total']:,.2f}"
 
 
 def _present(rows: dict[str, str]) -> dict[str, str]:

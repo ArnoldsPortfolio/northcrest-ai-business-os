@@ -85,7 +85,9 @@ class ToolLoop:
         role: str = "owner",
         earlier: Callable[[str], dict | None] | None = None,
         invoice_confirmed: bool = False,
+        gate: Callable[[str, dict], dict | None] | None = None,
     ) -> None:
+        self._gate = gate
         self._earlier = earlier
         self._runner = runner
         self._tokens = tokens
@@ -181,8 +183,9 @@ class ToolLoop:
             reason = "The owner asked for a follow-up task, not a quote. Do not draft a quote."
             self._log(name, arguments, "rejected", {}, reason, blocked=True)
             return "failed", json.dumps({"error": reason, "explain": reason})
-        if name == "create_invoice" and not self._invoice_confirmed:
-            return self._hold_invoice(arguments)
+        held = self._hold(name, arguments)
+        if held is not None:
+            return held
         again = self._repeat(name, arguments)
         if again is not None:
             return "done", as_json(again)
@@ -197,6 +200,19 @@ class ToolLoop:
         self._made[name] = self._made.get(name, 0) + 1
         self._log(name, arguments, "completed", result, "")
         return "done", as_json(result)
+
+    def _hold(self, name: str, arguments: dict) -> tuple[str, str] | None:
+        if name == "create_invoice" and not self._invoice_confirmed:
+            return self._hold_invoice(arguments)
+        return self._held(name, arguments)
+
+    def _held(self, name: str, arguments: dict) -> tuple[str, str] | None:
+        """A planned action that needs a person's yes is parked in Approvals. Nothing is saved yet."""
+        pending = self._gate(name, arguments) if self._gate is not None else None
+        if pending is None:
+            return None
+        self._log(name, arguments, "awaiting_approval", pending, "")
+        return "done", as_json(pending)
 
     def _hold_invoice(self, arguments: dict) -> tuple[str, str]:
         """Validate the draft, then wait for Yes. Nothing is written yet."""

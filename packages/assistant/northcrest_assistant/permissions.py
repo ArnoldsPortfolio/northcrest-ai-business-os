@@ -47,6 +47,7 @@ CARD_POLICIES: dict[str, Policy] = {
     "create_task": Policy(2, "owner_request"),
     "create_meeting": Policy(3, "owner_request"),
     "send_email": Policy(3, "owner_request"),
+    "create_quote": Policy(2, "card"),
 }
 
 # The only things that still wait on a second tap: drafting or sending an invoice, and making a payment.

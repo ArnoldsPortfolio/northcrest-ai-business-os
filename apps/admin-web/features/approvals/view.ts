@@ -6,7 +6,34 @@ export type PendingAction = {
   status: string;
   fields?: Record<string, unknown>;
   expires_at?: string;
+  can_answer?: boolean;
 };
+
+export type ApprovalRule = { kind: string; max_amount: string | number | null };
+
+const KIND_NAMES: Record<string, string> = {
+  add_contact: "Adding contacts",
+  create_task: "Creating tasks",
+  create_meeting: "Scheduling meetings",
+  send_email: "Sending email",
+  create_quote: "Drafting quotes",
+};
+
+/** Plain name for a standing rule, with its dollar cap when it has one. */
+export function ruleLabel(rule: ApprovalRule): string {
+  const name = KIND_NAMES[rule.kind] ?? rule.kind.replace(/_/g, " ");
+  if (rule.max_amount === null || rule.max_amount === undefined) return name;
+  const cap = Number(rule.max_amount);
+  return Number.isFinite(cap) ? `${name} up to $${cap.toLocaleString("en-US", { maximumFractionDigits: 0 })}` : name;
+}
+
+/** Whole days left before a waiting item expires, never negative. */
+export function daysLeft(expiresAt: string | undefined, now: Date = new Date()): number | null {
+  if (!expiresAt) return null;
+  const end = new Date(expiresAt).getTime();
+  if (Number.isNaN(end)) return null;
+  return Math.max(Math.ceil((end - now.getTime()) / 86_400_000), 0);
+}
 
 /** The fields an owner can change before approving: text and numbers only, sent back as text. */
 export function editableFields(fields: Record<string, unknown> | undefined): Record<string, string> {
@@ -36,7 +63,7 @@ export type LedgerRow = {
   created_at: string;
 };
 
-export type ApprovalsPayload = { pending: PendingAction[]; recent: LedgerRow[] };
+export type ApprovalsPayload = { pending: PendingAction[]; recent: LedgerRow[]; rules?: ApprovalRule[] };
 
 /** Plain-words state names, so the timeline never shows a raw database value. */
 const STATES: Record<string, string> = {

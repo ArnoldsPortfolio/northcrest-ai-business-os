@@ -7,8 +7,10 @@ import {
   agentLabel,
   approvalLabel,
   changedFields,
+  daysLeft,
   editableFields,
   levelLabel,
+  ruleLabel,
   stateLabel,
   stateTone,
 } from "@/features/approvals/view";
@@ -30,8 +32,10 @@ function when(iso: string): string {
 }
 
 type Answer = (id: string, verb: "confirm" | "cancel" | "defer", edits?: Record<string, string>) => void;
+type Always = (item: PendingAction) => void;
 
-function PendingCard({ item, onAnswer }: { item: PendingAction; onAnswer: Answer }) {
+function PendingCard({ item, onAnswer, onAlways }: { item: PendingAction; onAnswer: Answer; onAlways: Always }) {
+  const left = daysLeft(item.expires_at);
   const original = editableFields(item.fields);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(original);
@@ -61,36 +65,52 @@ function PendingCard({ item, onAnswer }: { item: PendingAction; onAnswer: Answer
           ))}
         </dl>
       )}
-      <div className="mt-3 flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={() => onAnswer(item.id, "confirm", editing ? changedFields(original, draft) : undefined)}
-          className="inline-flex h-9 items-center gap-1.5 rounded-full bg-accent-strong px-4 text-xs text-white"
-        >
-          <Check size={14} aria-hidden /> {editing ? "Approve with changes" : "Approve"}
-        </button>
-        <button
-          type="button"
-          onClick={() => setEditing(!editing)}
-          className="inline-flex h-9 items-center gap-1.5 rounded-full border border-ink/20 px-4 text-xs text-ink hover:bg-ink/10"
-        >
-          <Pencil size={14} aria-hidden /> {editing ? "Stop editing" : "Edit"}
-        </button>
-        <button
-          type="button"
-          onClick={() => onAnswer(item.id, "defer")}
-          className="inline-flex h-9 items-center gap-1.5 rounded-full border border-ink/20 px-4 text-xs text-ink hover:bg-ink/10"
-        >
-          <Clock size={14} aria-hidden /> Later
-        </button>
-        <button
-          type="button"
-          onClick={() => onAnswer(item.id, "cancel")}
-          className="inline-flex h-9 items-center gap-1.5 rounded-full border border-ink/20 px-4 text-xs text-ink hover:bg-ink/10"
-        >
-          <X size={14} aria-hidden /> Reject
-        </button>
-      </div>
+      {left !== null ? (
+        <p className="mt-2 text-xs text-muted">
+          Waits {left} more {left === 1 ? "day" : "days"}, then expires.
+        </p>
+      ) : null}
+      {item.can_answer === false ? (
+        <p className="mt-3 text-xs text-muted">Someone with the right role needs to answer this one.</p>
+      ) : (
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => onAnswer(item.id, "confirm", editing ? changedFields(original, draft) : undefined)}
+            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-accent-strong px-4 text-xs text-white"
+          >
+            <Check size={14} aria-hidden /> {editing ? "Approve with changes" : "Approve"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setEditing(!editing)}
+            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-ink/20 px-4 text-xs text-ink hover:bg-ink/10"
+          >
+            <Pencil size={14} aria-hidden /> {editing ? "Stop editing" : "Edit"}
+          </button>
+          <button
+            type="button"
+            onClick={() => onAnswer(item.id, "defer")}
+            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-ink/20 px-4 text-xs text-ink hover:bg-ink/10"
+          >
+            <Clock size={14} aria-hidden /> Later
+          </button>
+          <button
+            type="button"
+            onClick={() => onAnswer(item.id, "cancel")}
+            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-ink/20 px-4 text-xs text-ink hover:bg-ink/10"
+          >
+            <X size={14} aria-hidden /> Reject
+          </button>
+          <button
+            type="button"
+            onClick={() => onAlways(item)}
+            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-ink/20 px-4 text-xs text-ink hover:bg-ink/10"
+          >
+            <ShieldCheck size={14} aria-hidden /> Always allow this
+          </button>
+        </div>
+      )}
     </li>
   );
 }
@@ -131,6 +151,18 @@ export default function ApprovalsPage() {
     load();
   }
 
+  async function always(item: PendingAction) {
+    await api("/v1/assistant/approval-rules", { method: "POST", body: JSON.stringify({ kind: item.kind, action_id: item.id }) }).catch(
+      () => undefined,
+    );
+    load();
+  }
+
+  async function stop(kind: string) {
+    await api(`/v1/assistant/approval-rules/${kind}`, { method: "DELETE" }).catch(() => undefined);
+    load();
+  }
+
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <header>
@@ -139,7 +171,7 @@ export default function ApprovalsPage() {
         </h1>
         <p className="mt-1 text-sm text-muted">What your agents want to do, and everything they have done. You stay in charge.</p>
       </header>
-      {failed ? <p className="text-sm text-red-700">Could not load this right now. Owners only.</p> : null}
+      {failed ? <p className="text-sm text-red-700">Could not load this right now.</p> : null}
       <section aria-label="Waiting for you" className="space-y-2">
         <h2 className="text-sm font-semibold">Waiting for you</h2>
         {data && data.pending.length === 0 ? (
@@ -149,11 +181,30 @@ export default function ApprovalsPage() {
         ) : (
           <ul className="space-y-2">
             {data?.pending.map((item) => (
-              <PendingCard key={item.id} item={item} onAnswer={answer} />
+              <PendingCard key={item.id} item={item} onAnswer={answer} onAlways={always} />
             ))}
           </ul>
         )}
       </section>
+      {data?.rules && data.rules.length > 0 ? (
+        <section aria-label="Always allowed" className="space-y-2">
+          <h2 className="text-sm font-semibold">Always allowed</h2>
+          <ul className="space-y-2">
+            {data.rules.map((rule) => (
+              <li key={rule.kind} className="glass-tile flex items-center justify-between gap-3 rounded-2xl px-4 py-2.5">
+                <span className="text-sm text-ink">{ruleLabel(rule)}</span>
+                <button
+                  type="button"
+                  onClick={() => stop(rule.kind)}
+                  className="inline-flex h-9 items-center rounded-full border border-ink/20 px-4 text-xs text-ink hover:bg-ink/10"
+                >
+                  Stop allowing
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       <section aria-label="Activity" className="space-y-2">
         <h2 className="text-sm font-semibold">Activity</h2>
         {data && data.recent.length === 0 ? (
