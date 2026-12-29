@@ -254,7 +254,7 @@ class AssistantService:
                 modality,
                 self._history_with_files(thread_id, history),
                 "",
-                self._live_system(spec) + self._write_rules(role, user_id) + self._invoice_note(cleaned),
+                self._live_system(spec) + self._write_rules(role, user_id, spec.key) + self._invoice_note(cleaned),
                 offline,
                 model_input(files or []),
             )
@@ -316,12 +316,20 @@ class AssistantService:
         self._action_log.close_awaiting(str(pending["id"]), "completed", saved if isinstance(saved, dict) else {"saved": True})
         _ = user_id
 
-    def _write_tools(self, role: str, user_id: str) -> list:
+    def _write_tools(self, role: str, user_id: str, agent_key: str = "") -> list:
         """Save tools this role may use from chat, matching the same StaffPolicy limits as the rest of the desk."""
         if self._fleet is None or not hasattr(self._tokens, "stream_with_tools"):
             return []
         tools = build_write_tools(self._lead_writer, self._calendar_writer, self._desk_writer, user_id, self._mail, self._home, self._automation)
-        return [tool for tool in tools if can_save(tool.spec.name, role)]
+        allowed = self._write_allowlist(agent_key)
+        return [tool for tool in tools if can_save(tool.spec.name, role) and (allowed is None or tool.spec.name in allowed)]
+
+    def _write_allowlist(self, agent_key: str) -> tuple[str, ...] | None:
+        """An agent built on the Personal Assistant may save only what its entry allows. The role limits still apply on top."""
+        try:
+            return self._catalog.get(agent_key or None).write_tools
+        except KeyError:
+            return None
 
     def _audit_sink(self, thread_id: str, agent_key: str, user_id: str):
         log = self._action_log
@@ -337,7 +345,7 @@ class AssistantService:
         return ToolLoop(
             ToolRunner(self._fleet, SystemClock()),
             self._tokens,
-            self._write_tools(role, user_id),
+            self._write_tools(role, user_id, agent_key),
             audit,
             role,
             earlier,
@@ -351,12 +359,12 @@ class AssistantService:
             return None
         return lambda name, arguments: hold_for_approval(self._action_store, self._approval_rules, name, arguments, user_id, thread_id)
 
-    def _write_rules(self, role: str, user_id: str) -> str:
+    def _write_rules(self, role: str, user_id: str, agent_key: str = "") -> str:
         """The chat rules for the save tools this role can use, plus the clock the calendar needs."""
-        tools = self._write_tools(role, user_id)
+        tools = self._write_tools(role, user_id, agent_key)
         writer = self._calendar_writer or self._desk_writer
         zone_line = calendar_intake.now_line(writer.zone()) if tools and writer is not None else ""
-        return rules_for(tools, zone_line) + role_note(role)
+        return rules_for(tools, zone_line) + role_note(role, self._write_allowlist(agent_key))
 
     def _invoice_note(self, text: str) -> str:
         if self._invoice_confirmed:
@@ -523,7 +531,8 @@ class AssistantService:
             personalities=self._personalities,
         )
         rows = loader.records_for(spec.key, spec.tool_names, spec.name)
-        return self._builder.for_agent(spec.persona, rows, spec.key == PERSONAL_KEY, personality=note)
+        inherits = spec.base == PERSONAL_KEY
+        return self._builder.for_agent(spec.persona, rows, spec.key == PERSONAL_KEY or inherits, personality=note, specialty=spec.persona if inherits else "")
 
     def _desk_rows(self) -> dict:
         if self._fleet is None:

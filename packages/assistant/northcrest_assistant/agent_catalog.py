@@ -22,6 +22,8 @@ class AgentSpec:
     persona: str
     tool_names: tuple[str, ...]
     voice: str = VOICE_NAME
+    base: str | None = None  # an agent whose full instructions this one builds on; persona is added on top
+    write_tools: tuple[str, ...] | None = None  # None keeps every save tool the role allows; a tuple narrows it
 
     def enabled_for(self, enabled: frozenset[str]) -> bool:
         if self.department is None:
@@ -40,6 +42,11 @@ def _persona(name: str, scope: str) -> str:
 
 # The Sales Agent on the desk is the Lead Follow-up sub-agent. It runs on the supplied sales intelligence prompt.
 _OPERATING_PERSONAS = {"sales-lead-follow-up": f"{SALES_AGENT_PROMPT}\n\n{SALES_AGENT_LIMITS}"}
+
+
+# The Sales Agent is the Personal Assistant plus a sales focus. It may save leads, contacts, companies, follow-up tasks and quotes. Nothing else.
+SALES_WRITES = ("create_lead", "add_contact", "add_company", "create_task", "create_quote")
+_INSTANCES = {"sales-lead-follow-up": (PERSONAL_KEY, SALES_WRITES)}
 
 
 def _specs() -> tuple[AgentSpec, ...]:
@@ -104,7 +111,8 @@ def _specs() -> tuple[AgentSpec, ...]:
         rows.append(AgentSpec(key, name, "department", key, None, _persona(name, scope), tools))
         for child_key, child_name, child_scope, child_tools in children[key]:
             persona = _OPERATING_PERSONAS.get(child_key) or _persona(child_name, child_scope)
-            rows.append(AgentSpec(child_key, child_name, "sub", key, key, persona, child_tools))
+            base, writes = _INSTANCES.get(child_key, (None, None))
+            rows.append(AgentSpec(child_key, child_name, "sub", key, key, persona, child_tools, base=base, write_tools=writes))
     return tuple(rows)
 
 

@@ -156,9 +156,9 @@ def permission_block(tool: str, role: str) -> str:
     return f"This role cannot {label} from chat."
 
 
-def role_note(role: str) -> str:
+def role_note(role: str, only: tuple[str, ...] | None = None) -> str:
     """Told to the model so a blocked save is explained instead of looping on lookups."""
-    allowed = [name for name in POLICIES if can_save(name, role)]
+    allowed = [name for name in POLICIES if can_save(name, role) and (only is None or name in only)]
     if allowed:
         blocked = [name.replace("_", " ") for name in POLICIES if name not in allowed]
         extra = f" You cannot {', '.join(blocked)} with this role." if blocked else ""
