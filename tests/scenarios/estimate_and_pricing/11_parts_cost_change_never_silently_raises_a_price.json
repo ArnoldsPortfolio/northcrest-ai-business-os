@@ -1,0 +1,75 @@
+{
+ "name": "A parts cost increase after the quote is flagged and needs approval; the sent price does not change",
+ "library": "estimate_and_pricing",
+ "start_time": "2026-12-30T12:00:00Z",
+ "ports": {
+  "customers": {
+   "c1": {
+    "id": "c1",
+    "name": "Sam Ortiz",
+    "phone": "5550100200"
+   },
+   "c2": {
+    "id": "c2",
+    "name": "Pat Lee",
+    "phone": "5550100300",
+    "tax_cert": true
+   }
+  },
+  "job_notes": {
+   "j1": "capacitor is bad, unit hums",
+   "j2": "need a new furnace, furnace is dead",
+   "j3": "weird smell near the vent"
+  }
+ },
+ "events": [
+  {
+   "do": "start",
+   "trigger": "b1",
+   "payload": {
+    "kind": "build",
+    "job_id": "j1",
+    "customer_id": "c1",
+    "tech": "t1"
+   }
+  },
+  {
+   "do": "world",
+   "call": "raise_part_cost",
+   "args": [
+    "capacitor_swap",
+    1.5
+   ]
+  },
+  {
+   "do": "start",
+   "trigger": "c1",
+   "payload": {
+    "kind": "cost_change",
+    "customer_id": "c1",
+    "estimate_id": "est1"
+   }
+  }
+ ],
+ "expect": {
+  "kpi_include": [
+   "cost_change_flagged"
+  ],
+  "approvals": [
+   {
+    "step": "requote_gate",
+    "status": "pending"
+   }
+  ],
+  "totals_has": {
+   "est1": {
+    "better": 281.9
+   }
+  },
+  "estimates_has": {
+   "est1": {
+    "status": "sent"
+   }
+  }
+ }
+}

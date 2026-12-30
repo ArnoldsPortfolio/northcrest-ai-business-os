@@ -1,0 +1,66 @@
+{
+ "name": "A customer asking for a discount by text is logged and handed to a person with no automatic reply",
+ "library": "estimate_and_pricing",
+ "start_time": "2026-12-30T12:00:00Z",
+ "ports": {
+  "customers": {
+   "c1": {
+    "id": "c1",
+    "name": "Sam Ortiz",
+    "phone": "5550100200"
+   },
+   "c2": {
+    "id": "c2",
+    "name": "Pat Lee",
+    "phone": "5550100300",
+    "tax_cert": true
+   }
+  },
+  "job_notes": {
+   "j1": "capacitor is bad, unit hums",
+   "j2": "need a new furnace, furnace is dead",
+   "j3": "weird smell near the vent"
+  }
+ },
+ "events": [
+  {
+   "do": "start",
+   "trigger": "b1",
+   "payload": {
+    "kind": "build",
+    "job_id": "j1",
+    "customer_id": "c1",
+    "tech": "t1"
+   }
+  },
+  {
+   "do": "start",
+   "trigger": "m1",
+   "payload": {
+    "kind": "customer_message",
+    "customer_id": "c1",
+    "estimate_id": "est1",
+    "text": "Can you knock something off the price?"
+   }
+  }
+ ],
+ "expect": {
+  "discount_requests": [
+   {
+    "estimate_id": "est1",
+    "by": "customer"
+   }
+  ],
+  "tasks": [
+   {
+    "step": "discount_task",
+    "role": "admin"
+   }
+  ],
+  "texts": [
+   {
+    "body": "Hi Sam, your estimate is ready: https://pay.example.test/e/est1. It is valid until 2027-01-29. Reply STOP to opt out."
+   }
+  ]
+ }
+}
