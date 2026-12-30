@@ -57,6 +57,12 @@ const GATES: Record<string, string> = {
   scope_gate: "Take a commercial booking",
   permit_gate: "Book a job that needs a permit",
   booking_gate: "Review this booking before it is final",
+  surge_gate: "Move low-priority visits because the day is full",
+  displace_gate: "Bump a lower-priority visit for an emergency",
+  overtime_gate: "Assign a job that runs into overtime",
+  callout_gate: "Move a technician's jobs to others",
+  overrun_gate: "Move later visits because a job ran long",
+  trip_fee_gate: "Charge a trip fee",
 };
 
 const RUN_STATES: Record<string, { label: string; tone: "good" | "bad" | "wait" | "quiet" }> = {
@@ -107,6 +113,8 @@ export function approvalDetails(payload: Record<string, unknown>): Array<[string
     ["phone", "Phone"],
     ["service", "Service"],
     ["address", "Address"],
+    ["day", "Day"],
+    ["job_id", "Job"],
     ["message", "Message"],
     ["draft_message", "Draft"],
   ];

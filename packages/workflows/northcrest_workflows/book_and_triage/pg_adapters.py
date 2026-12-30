@@ -1,9 +1,9 @@
 """Postgres adapters for book_and_triage, built on tables the repo already has: appointments (its exclusion constraint makes a hold all-or-nothing),
 technicians, service_areas, events, tenant settings, and the booking_reminders queue from migration 0079.
 
-Gaps, on purpose: slots are generated (four two-hour windows a day for the next week, read in UTC) because there is no availability table; technicians have
-no zone or license columns, so a license is a "license:<name>" entry in skills and every technician serves every service area; fees come from the tenant's
-`fees` setting or the defaults below; a fee or a payer record is saved as an event until invoices can take them.
+Gaps, on purpose: slots are generated (four two-hour windows a day for the next week, read in UTC) because there is no availability table; every
+technician serves every service area (zones matter to dispatch, not booking); a license is the `licenses` column or a legacy `license:<name>` skill;
+fees come from the `fees` setting or the defaults below; a fee or a payer record is saved as an event until invoices can take them.
 """
 
 from datetime import datetime, timedelta
@@ -117,12 +117,13 @@ class PgTechs:
     def qualified(self, skill: str, licence: str, zone: str | None, equipment: str) -> list[dict]:
         if zone is None:
             return []
-        rows = self._conn.execute("SELECT id, skills FROM technicians WHERE active AND deleted_at IS NULL ORDER BY full_name").fetchall()
+        rows = self._conn.execute("SELECT id, skills, licenses FROM technicians WHERE active AND deleted_at IS NULL ORDER BY full_name").fetchall()
         out = []
         for row in rows:
             skills = list(row["skills"] or [])
-            if (not skill or skill in skills) and (not licence or f"license:{licence}" in skills):
-                out.append({"id": str(row["id"]), "skills": skills, "licenses": [s[8:] for s in skills if s.startswith("license:")]})
+            licences = list(row["licenses"] or []) + [s[8:] for s in skills if s.startswith("license:")]
+            if (not skill or skill in skills) and (not licence or licence in licences):
+                out.append({"id": str(row["id"]), "skills": skills, "licenses": licences})
         return out
 
 
