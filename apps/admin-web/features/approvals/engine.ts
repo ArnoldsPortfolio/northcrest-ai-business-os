@@ -63,6 +63,13 @@ const GATES: Record<string, string> = {
   callout_gate: "Move a technician's jobs to others",
   overrun_gate: "Move later visits because a job ran long",
   trip_fee_gate: "Charge a trip fee",
+  decline_gate: "Send the customer a follow-up after a declined repair",
+  part_gate: "Tell the customer a part is unavailable",
+  callback_gate: "Bill a callback visit",
+  merge_gate: "Merge duplicate equipment records",
+  change_gate: "Approve a change order",
+  substitution_gate: "Use a substitute part",
+  warranty_gate: "Submit a warranty claim",
 };
 
 const RUN_STATES: Record<string, { label: string; tone: "good" | "bad" | "wait" | "quiet" }> = {

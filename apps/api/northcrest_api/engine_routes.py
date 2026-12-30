@@ -16,6 +16,7 @@ from northcrest_api.serialize import jsonable
 
 router = APIRouter(prefix="/v1/engine", tags=["engine"])
 OFFICE = ("owner", "admin", "dispatcher")
+FIELD = (*OFFICE, "technician")
 
 
 class DecideBody(BaseModel):
@@ -73,26 +74,34 @@ def decide(approval_id: str, body: DecideBody, request: Request) -> dict:
 
 @router.get("/tasks", summary="Open tasks the workflows handed to people")
 def tasks(request: Request) -> dict:
-    def read(conn, _user, _live):
+    def read(conn, user, _live):
         rows = conn.execute(
             """
             SELECT id, title, assigned_role, sla_due_at, escalation_level, run_id, step_key, context FROM tasks
-            WHERE run_id IS NOT NULL AND status = 'open' AND deleted_at IS NULL ORDER BY sla_due_at NULLS LAST LIMIT 100
-            """
+            WHERE run_id IS NOT NULL AND status = 'open' AND deleted_at IS NULL AND (%(role)s <> 'technician' OR assigned_role = 'technician')
+            ORDER BY sla_due_at NULLS LAST LIMIT 100
+            """,
+            {"role": user.role},
         ).fetchall()
         return {"items": [_ids(r) for r in rows]}
 
-    return _do(request, read)
+    return _do(request, read, roles=FIELD)
 
 
 @router.post("/runs/{run_id}/tasks/{step_key}/complete", summary="A person finished the work a workflow handed them")
 def complete(run_id: str, step_key: str, request: Request) -> dict:
     def act(conn, user, live):
+        if user.role == "technician":  # a technician finishes only the tasks handed to technicians
+            mine = conn.execute(
+                "SELECT 1 FROM tasks WHERE run_id = %(r)s AND step_key = %(s)s AND assigned_role = 'technician'", {"r": run_id, "s": step_key}
+            ).fetchone()
+            if mine is None:
+                raise WorkflowForbidden("That task is not assigned to technicians")
         run = live.engine.complete_task(run_id, step_key, user.user_id)
         conn.execute("UPDATE tasks SET status = 'done' WHERE run_id = %(r)s AND step_key = %(s)s", {"r": run_id, "s": step_key})
         return {"run_id": run["id"], "status": run["status"]}
 
-    return _do(request, act)
+    return _do(request, act, roles=FIELD)
 
 
 @router.post("/booking/runs", summary="Start book_and_triage for a request (the same key returns the same run)", status_code=201)
@@ -113,6 +122,26 @@ def start_dispatch(body: LeadBody, request: Request) -> dict:
     return _do(request, act, body.model_dump())
 
 
+@router.post("/jobs/runs", summary="Start job_execution (execute, hazard, declined, callback, and so on; one key, one run)", status_code=201)
+def start_job(body: LeadBody, request: Request) -> dict:
+    def act(conn, user, live):
+        run = live.engine.start("job_execution", body.idempotency_key, body.payload, body.dry_run)
+        return {"run_id": run["id"], "status": run["status"]}
+
+    return _do(request, act, body.model_dump(), roles=FIELD)
+
+
+@router.post("/jobs/actions/{kind}", summary="One technician app action (photo, checklist, note, part, signature, check in or out); a replayed id does nothing")
+def job_action(kind: str, request: Request, body: dict) -> dict:
+    def act(conn, user, live):
+        try:
+            return live.desk.apply_action(kind, body)
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    return _do(request, act, body, roles=FIELD)
+
+
 @router.post("/sweep", summary="Resume waiting runs and send the reminders that are due (the worker will do this on a timer)")
 def sweep(request: Request) -> dict:
     return _do(request, lambda conn, user, live: live.sweep())
@@ -128,13 +157,13 @@ def start_lead_response(body: LeadBody, request: Request) -> dict:
     return _do(request, act, body.model_dump())
 
 
-def _do(request: Request, action, body: dict | None = None) -> dict:
+def _do(request: Request, action, body: dict | None = None, roles: tuple[str, ...] = OFFICE) -> dict:
     from northcrest_api.intake_routes import sms_provider
     from northcrest_api.main import current_user, settings
 
     user = current_user(request)
-    if user.role not in OFFICE:
-        raise HTTPException(status_code=403, detail="Office roles only")
+    if user.role not in roles:
+        raise HTTPException(status_code=403, detail="Not allowed for your role")
     if body is not None:
         reject_body_tenant(body, user)
     try:
