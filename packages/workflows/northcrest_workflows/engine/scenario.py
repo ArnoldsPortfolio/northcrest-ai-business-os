@@ -225,6 +225,10 @@ def _library(name: str, ports: dict, clock):
         from northcrest_workflows.lead_response.fakes import build
 
         return build(ports, clock)
+    if name == "invoice_to_cash":
+        from northcrest_workflows.invoice_to_cash.fakes import build as build_invoice
+
+        return build_invoice(ports, clock)
     if name == "estimate_and_pricing":
         from northcrest_workflows.estimate_and_pricing.fakes import build as build_estimate
 
