@@ -69,6 +69,16 @@
   ],
   "kpi_include": [
    "deposit_refunded"
+  ],
+  "approvals": [
+   {
+    "step": "send_gate",
+    "status": "approved"
+   },
+   {
+    "step": "refund_gate",
+    "status": "approved"
+   }
   ]
  }
 }
