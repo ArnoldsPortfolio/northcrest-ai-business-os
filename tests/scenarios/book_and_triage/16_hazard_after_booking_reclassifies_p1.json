@@ -1,0 +1,100 @@
+{
+ "name": "A gas smell mentioned after booking is reclassified P1 and pages a person",
+ "library": "book_and_triage",
+ "start_time": "2026-12-30T12:00:00Z",
+ "ports": {
+  "zones": {
+   "97201": "central"
+  },
+  "techs": [
+   {
+    "id": "t1",
+    "skills": [
+     "hvac",
+     "plumbing"
+    ],
+    "licenses": [],
+    "zones": [
+     "central"
+    ]
+   },
+   {
+    "id": "t2",
+    "skills": [
+     "plumbing",
+     "hvac"
+    ],
+    "licenses": [
+     "gas",
+     "plumbing"
+    ],
+    "zones": [
+     "central"
+    ]
+   }
+  ],
+  "slots": [
+   {
+    "id": "s1",
+    "tech": "t1",
+    "start": "2027-01-05T15:00:00Z"
+   },
+   {
+    "id": "s2",
+    "tech": "t1",
+    "start": "2027-01-05T17:00:00Z"
+   },
+   {
+    "id": "s3",
+    "tech": "t2",
+    "start": "2027-01-05T16:00:00Z"
+   }
+  ]
+ },
+ "events": [
+  {
+   "do": "start",
+   "trigger": "b1",
+   "payload": {
+    "name": "Sam Ortiz",
+    "phone": "(555) 010-0200",
+    "address": "44 Pine Street",
+    "postal_code": "97201",
+    "service": "tune_up",
+    "message": "annual tune up please",
+    "requester_role": "owner",
+    "confirmed": true,
+    "lead_id": "L1"
+   }
+  },
+  {
+   "do": "edit_payload",
+   "payload": {
+    "update_message": "we smell gas now"
+   }
+  },
+  {
+   "do": "advance_time",
+   "seconds": 3601
+  }
+ ],
+ "expect": {
+  "booked": [
+   "s1"
+  ],
+  "pages": [
+   {
+    "reason": "safety hazard reported after booking"
+   }
+  ],
+  "tasks": [
+   {
+    "step": "post_task",
+    "role": "dispatcher"
+   }
+  ],
+  "kpi_include": [
+   "reclassified_p1"
+  ]
+ }
+}

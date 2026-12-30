@@ -127,7 +127,8 @@ class Scenario:
         self.engine.complete_task(self._run_id(), event["step"], event.get("user", "u1"))
 
     def _on_edit_payload(self, event: dict) -> None:
-        self.engine.edit_payload(self._run_id(), event["payload"])
+        run_id = self._run_id()
+        self.engine.edit_payload(run_id, {**self.store.get_run(run_id)["payload"], **event["payload"]})  # a person changes some fields, not all
 
     def _on_pause(self, event: dict) -> None:
         self.engine.pause(self.workflow.key)
@@ -203,6 +204,10 @@ def _library(name: str, ports: dict, clock):
         from northcrest_workflows.lead_response.fakes import build
 
         return build(ports, clock)
+    if name == "book_and_triage":
+        from northcrest_workflows.book_and_triage.fakes import build as build_booking
+
+        return build_booking(ports, clock)
     raise ValueError(f"Unknown workflow library: {name}")
 
 

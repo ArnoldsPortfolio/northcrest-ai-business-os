@@ -1,0 +1,92 @@
+{
+ "name": "A P4 whitelisted tune-up with no flags books, confirms by template with prep, and schedules 48h and 2h reminders",
+ "library": "book_and_triage",
+ "start_time": "2026-12-30T12:00:00Z",
+ "ports": {
+  "zones": {
+   "97201": "central"
+  },
+  "techs": [
+   {
+    "id": "t1",
+    "skills": [
+     "hvac",
+     "plumbing"
+    ],
+    "licenses": [],
+    "zones": [
+     "central"
+    ]
+   },
+   {
+    "id": "t2",
+    "skills": [
+     "plumbing",
+     "hvac"
+    ],
+    "licenses": [
+     "gas",
+     "plumbing"
+    ],
+    "zones": [
+     "central"
+    ]
+   }
+  ],
+  "slots": [
+   {
+    "id": "s1",
+    "tech": "t1",
+    "start": "2027-01-05T15:00:00Z"
+   },
+   {
+    "id": "s2",
+    "tech": "t1",
+    "start": "2027-01-05T17:00:00Z"
+   },
+   {
+    "id": "s3",
+    "tech": "t2",
+    "start": "2027-01-05T16:00:00Z"
+   }
+  ]
+ },
+ "events": [
+  {
+   "do": "start",
+   "trigger": "b1",
+   "payload": {
+    "name": "Sam Ortiz",
+    "phone": "(555) 010-0200",
+    "address": "44 Pine Street",
+    "postal_code": "97201",
+    "service": "tune_up",
+    "message": "annual tune up please",
+    "requester_role": "owner",
+    "confirmed": true,
+    "lead_id": "L1"
+   }
+  }
+ ],
+ "expect": {
+  "booked": [
+   "s1"
+  ],
+  "texts": [
+   {
+    "body": "Hi Sam, you're booked for Tue Jan 05 at 03:00 PM. Prep: Please clear 3 feet around the unit and secure pets. Reply STOP to opt out."
+   }
+  ],
+  "reminders": [
+   "48h",
+   "2h"
+  ],
+  "approvals": [],
+  "kpi_include": [
+   "lead_booked"
+  ],
+  "events_exclude": [
+   "awaiting_approval"
+  ]
+ }
+}

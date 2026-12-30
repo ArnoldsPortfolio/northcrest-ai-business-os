@@ -1,0 +1,90 @@
+{
+ "name": "Two requests for one slot: the second gets a conflict and a human offers new times",
+ "library": "book_and_triage",
+ "start_time": "2026-12-30T12:00:00Z",
+ "ports": {
+  "zones": {
+   "97201": "central"
+  },
+  "techs": [
+   {
+    "id": "t1",
+    "skills": [
+     "hvac",
+     "plumbing"
+    ],
+    "licenses": [],
+    "zones": [
+     "central"
+    ]
+   },
+   {
+    "id": "t2",
+    "skills": [
+     "plumbing",
+     "hvac"
+    ],
+    "licenses": [
+     "gas",
+     "plumbing"
+    ],
+    "zones": [
+     "central"
+    ]
+   }
+  ],
+  "slots": [
+   {
+    "id": "s1",
+    "tech": "t1",
+    "start": "2027-01-05T15:00:00Z"
+   }
+  ]
+ },
+ "events": [
+  {
+   "do": "start",
+   "trigger": "b1",
+   "payload": {
+    "name": "Sam Ortiz",
+    "phone": "(555) 010-0200",
+    "address": "44 Pine Street",
+    "postal_code": "97201",
+    "service": "tune_up",
+    "message": "annual tune up please",
+    "requester_role": "owner",
+    "confirmed": false,
+    "lead_id": "L1"
+   }
+  },
+  {
+   "do": "start",
+   "trigger": "b2",
+   "payload": {
+    "name": "Sam Ortiz",
+    "phone": "(555) 010-0300",
+    "address": "44 Pine Street",
+    "postal_code": "97201",
+    "service": "tune_up",
+    "message": "annual tune up please",
+    "requester_role": "owner",
+    "confirmed": false,
+    "lead_id": "L1"
+   }
+  }
+ ],
+ "expect": {
+  "holds": {
+   "s1": "run1"
+  },
+  "kpi_include": [
+   "slot_conflict"
+  ],
+  "tasks": [
+   {
+    "step": "no_slot_task",
+    "role": "dispatcher"
+   }
+  ]
+ }
+}

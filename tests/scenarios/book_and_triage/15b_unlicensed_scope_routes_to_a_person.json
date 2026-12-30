@@ -1,0 +1,64 @@
+{
+ "name": "A gas job with no licensed technician routes to a human",
+ "library": "book_and_triage",
+ "start_time": "2026-12-30T12:00:00Z",
+ "ports": {
+  "zones": {
+   "97201": "central"
+  },
+  "techs": [
+   {
+    "id": "t1",
+    "skills": [
+     "plumbing"
+    ],
+    "licenses": [],
+    "zones": [
+     "central"
+    ]
+   }
+  ],
+  "slots": [
+   {
+    "id": "s1",
+    "tech": "t1",
+    "start": "2027-01-05T15:00:00Z"
+   },
+   {
+    "id": "s2",
+    "tech": "t1",
+    "start": "2027-01-05T17:00:00Z"
+   },
+   {
+    "id": "s3",
+    "tech": "t2",
+    "start": "2027-01-05T16:00:00Z"
+   }
+  ]
+ },
+ "events": [
+  {
+   "do": "start",
+   "trigger": "b1",
+   "payload": {
+    "name": "Sam Ortiz",
+    "phone": "(555) 010-0200",
+    "address": "44 Pine Street",
+    "postal_code": "97201",
+    "service": "gas_line",
+    "message": "gas line work",
+    "requester_role": "owner",
+    "confirmed": true,
+    "lead_id": "L1"
+   }
+  }
+ ],
+ "expect": {
+  "tasks": [
+   {
+    "step": "routing_task"
+   }
+  ],
+  "holds": {}
+ }
+}
