@@ -1,0 +1,34 @@
+{
+ "name": "A caller who texted STOP gets no texts; the task says phone callback only",
+ "library": "lead_response",
+ "start_time": "2026-12-30T12:00:00Z",
+ "ports": {},
+ "events": [
+  {
+   "do": "start",
+   "trigger": "t1",
+   "payload": {
+    "channel": "call",
+    "call_status": "missed",
+    "name": "Pat Lee",
+    "phone": "(555) 010-0100",
+    "address": "12 Oak Street",
+    "postal_code": "97201",
+    "message": "STOP",
+    "received_at": "2026-12-30T12:00:00Z",
+    "source": "google_ads"
+   }
+  }
+ ],
+ "expect": {
+  "texts": [],
+  "tasks": [
+   {
+    "step": "callback_p3"
+   }
+  ],
+  "events_include": [
+   "task_created"
+  ]
+ }
+}

@@ -50,16 +50,23 @@ class Scenario:
         self.errors: list[str] = []
         self._fails = {name: int(opt.get("fails", 0)) for name, opt in spec.get("handlers", {}).items()}
         self._crash = {name for name, opt in spec.get("handlers", {}).items() if opt.get("crash_once")}
-        self.workflow = workflow_from(spec["workflow"])
+        self.world = None
+        if spec.get("library"):
+            self.workflow, self._library_handlers, self._context, self.world = _library(spec["library"], spec.get("ports", {}), self.clock)
+        else:
+            self.workflow, self._library_handlers, self._context = workflow_from(spec["workflow"]), {}, None
         self.engine = self._build()
 
     def _build(self) -> Engine:
         bundle = self.spec.get("context")
-        engine = Engine(self.store, self._handlers(), self.tasks, self.audit, None, self.clock, (lambda run: copy.deepcopy(bundle)) if bundle else None)
+        context = self._context or ((lambda run: copy.deepcopy(bundle)) if bundle else None)
+        engine = Engine(self.store, self._handlers(), self.tasks, self.audit, None, self.clock, context)
         engine.register(self.workflow)
         return engine
 
     def _handlers(self) -> dict:
+        if self._library_handlers:
+            return self._library_handlers
         names = set(self.spec.get("handlers", {})) | {s.action for s in self.workflow.steps} | {s.compensate for s in self.workflow.steps if s.compensate}
         return {name: self._handler(name, self.spec.get("handlers", {}).get(name, {})) for name in names if name}
 
@@ -148,6 +155,7 @@ class Scenario:
             "run_status": run.get("status", ""),
             "events": self.audit.events(),
             "errors": self.errors,
+            "world": self.world.observe() if self.world else {},
         }
 
 
@@ -164,7 +172,38 @@ def check(spec: dict) -> list[str]:
     bad += [
         f"no error containing {text!r}; saw {seen['errors']!r}" for text in want.get("errors_contain", []) if not any(text in err for err in seen["errors"])
     ]
+    bad += _world(want, seen["world"])
     return bad
+
+
+_CORE = {"steps", "approvals", "run_status", "messages", "tasks", "events_include", "events_exclude", "errors_contain"}
+
+
+def _world(want: dict, world: dict) -> list[str]:
+    """Anything else in `expect` is checked against what the workflow's fake outside world saw (texts, pages, flags, and so on)."""
+    bad = []
+    for key, value in want.items():
+        if key in _CORE:
+            continue
+        if key.endswith("_include"):
+            bad += [f"{key[:-8]}: {item!r} missing from {world.get(key[:-8])!r}" for item in value if item not in world.get(key[:-8], [])]
+        elif key.endswith("_exclude"):
+            bad += [f"{key[:-8]}: {item!r} should not be in {world.get(key[:-8])!r}" for item in value if item in world.get(key[:-8], [])]
+        elif isinstance(value, list) and value and isinstance(value[0], dict):
+            if not _subset(value, world.get(key, [])):
+                bad.append(f"{key}: expected {value!r}, saw {world.get(key)!r}")
+        elif world.get(key) != value:
+            bad.append(f"{key}: expected {value!r}, saw {world.get(key)!r}")
+    return bad
+
+
+def _library(name: str, ports: dict, clock):
+    """A domain workflow's real handlers wired to fake ports. Add new workflows here as they are built."""
+    if name == "lead_response":
+        from northcrest_workflows.lead_response.fakes import build
+
+        return build(ports, clock)
+    raise ValueError(f"Unknown workflow library: {name}")
 
 
 def _subset(expected: list[dict], seen: list[dict]) -> bool:

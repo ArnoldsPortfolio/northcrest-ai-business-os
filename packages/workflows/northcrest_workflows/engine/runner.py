@@ -41,6 +41,7 @@ _STATE = {
     "compensated": "completed",
     "compensation_failed": "failed",
     "escalated": "queued",
+    "skipped": "queued",
     "escalation_exhausted": "failed",
     "run_done": "completed",
     "run_failed": "failed",
@@ -58,6 +59,7 @@ class StepContext:
     payload: dict
     attempt: int
     undo: bool = False
+    outputs: dict | None = None  # what earlier steps returned, by step key
 
 
 Handler = Callable[[StepContext], dict | None]
@@ -197,10 +199,27 @@ class Engine:
         key = f"{run['id']}:{step.key}"
         self._event(run, step.key, "step_started", {"attempt": attempt, "idem_key": key})
         try:
-            out = self._handlers[step.action](StepContext(run["id"], step.key, key, run["payload"], attempt)) or {}
+            out = self._handlers[step.action](StepContext(run["id"], step.key, key, run["payload"], attempt, outputs=self._outputs(run))) or {}
         except Exception as exc:
             return self._failed_attempt(run, step, attempt, str(exc)[:300])
+        self._steer(run, out)
         return self._done(run, step.key, out, attempt)
+
+    def _steer(self, run: dict, out: dict) -> None:
+        """A handler may skip later steps that do not apply (`_skip`) or add facts a person should see at a gate (`_payload`)."""
+        wf = self._wf(run["workflow_key"])
+        for key in out.get("_skip") or []:
+            row = self._store.get_step(run["id"], key)
+            if key in {s.key for s in wf.steps} and (row is None or row["status"] != "succeeded"):
+                self._store.save_step(run["id"], key, status="succeeded", output={"skipped": True})
+                self._event(run, key, "skipped", {"by_step": "triage"})
+        if out.get("_payload"):
+            self._store.update_run(run["id"], payload={**self._store.get_run(run["id"])["payload"], **out["_payload"]})
+
+    def _outputs(self, run: dict) -> dict:
+        wf = self._wf(run["workflow_key"])
+        rows = {s.key: self._store.get_step(run["id"], s.key) for s in wf.steps}
+        return {key: row["output"] for key, row in rows.items() if row is not None and row["status"] == "succeeded"}
 
     def _failed_attempt(self, run: dict, step: Step, attempt: int, error: str) -> bool:
         if attempt >= step.retry.max_attempts:
@@ -269,7 +288,7 @@ class Engine:
         if self._context is None:
             return {}
         try:
-            return self._context(run)
+            return self._context({**run, "outputs": self._outputs(run)})
         except Exception:
             log.exception("escalation context failed run=%s", run["id"])
             return {"error": "The history could not be loaded. Open the customer record."}

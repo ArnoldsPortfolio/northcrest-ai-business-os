@@ -1,0 +1,33 @@
+{
+ "name": "A landlord calling is flagged for who-can-approve-spend",
+ "library": "lead_response",
+ "start_time": "2026-12-30T12:00:00Z",
+ "ports": {},
+ "events": [
+  {
+   "do": "start",
+   "trigger": "t1",
+   "payload": {
+    "channel": "call",
+    "call_status": "missed",
+    "name": "Pat Lee",
+    "phone": "(555) 010-0100",
+    "address": "12 Oak Street",
+    "postal_code": "97201",
+    "message": "I am a landlord, my tenant has no hot water",
+    "received_at": "2026-12-30T12:00:00Z",
+    "source": "google_ads"
+   }
+  }
+ ],
+ "expect": {
+  "flags": [
+   "authorization_needed"
+  ],
+  "tasks": [
+   {
+    "step": "callback_p3"
+   }
+  ]
+ }
+}

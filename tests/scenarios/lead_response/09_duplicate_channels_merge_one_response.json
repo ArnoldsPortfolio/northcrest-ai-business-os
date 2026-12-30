@@ -1,0 +1,51 @@
+{
+ "name": "A web form and a missed call from the same person within 10 minutes merge into one response",
+ "library": "lead_response",
+ "start_time": "2026-12-30T12:00:00Z",
+ "ports": {},
+ "events": [
+  {
+   "do": "start",
+   "trigger": "t1",
+   "payload": {
+    "channel": "form",
+    "call_status": "",
+    "name": "Pat Lee",
+    "phone": "(555) 010-0100",
+    "address": "12 Oak Street",
+    "postal_code": "97201",
+    "message": "furnace repair",
+    "received_at": "2026-12-30T12:00:00Z",
+    "source": "google_ads"
+   }
+  },
+  {
+   "do": "start",
+   "trigger": "t2",
+   "payload": {
+    "channel": "call",
+    "call_status": "missed",
+    "name": "Pat Lee",
+    "phone": "(555) 010-0100",
+    "address": "12 Oak Street",
+    "postal_code": "97201",
+    "message": "",
+    "received_at": "2026-12-30T12:00:00Z",
+    "source": "google_ads"
+   }
+  }
+ ],
+ "expect": {
+  "kpi_include": [
+   "lead_merged"
+  ],
+  "events_include": [
+   "step_done"
+  ],
+  "texts": [
+   {
+    "body": "Hi Pat, sorry we missed you. We got your request and a team member will call you back shortly. Reply STOP to opt out."
+   }
+  ]
+ }
+}

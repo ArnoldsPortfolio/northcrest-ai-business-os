@@ -1,0 +1,49 @@
+{
+ "name": "A referral that names a partner waits for an approval, then sends",
+ "library": "lead_response",
+ "start_time": "2026-12-30T12:00:00Z",
+ "ports": {
+  "service_zips": [
+   "97201"
+  ],
+  "partners": [
+   "Acme Cooling"
+  ]
+ },
+ "events": [
+  {
+   "do": "start",
+   "trigger": "t1",
+   "payload": {
+    "channel": "call",
+    "call_status": "missed",
+    "name": "Pat Lee",
+    "phone": "(555) 010-0100",
+    "address": "12 Oak Street",
+    "postal_code": "99999",
+    "message": "ac broken",
+    "received_at": "2026-12-30T12:00:00Z",
+    "source": "google_ads"
+   }
+  },
+  {
+   "do": "approve",
+   "step": "referral_gate",
+   "role": "owner"
+  }
+ ],
+ "expect": {
+  "texts": [
+   {
+    "body": "Thanks for reaching out. We are not able to help with this request. You could try Acme Cooling. Reply STOP to opt out."
+   }
+  ],
+  "approvals": [
+   {
+    "step": "referral_gate",
+    "status": "approved"
+   }
+  ],
+  "run_status": "succeeded"
+ }
+}
