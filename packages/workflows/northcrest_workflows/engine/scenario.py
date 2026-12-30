@@ -225,6 +225,10 @@ def _library(name: str, ports: dict, clock):
         from northcrest_workflows.lead_response.fakes import build
 
         return build(ports, clock)
+    if name == "recurring_revenue_and_reputation":
+        from northcrest_workflows.recurring_revenue_and_reputation.fakes import build as build_recurring
+
+        return build_recurring(ports, clock)
     if name == "invoice_to_cash":
         from northcrest_workflows.invoice_to_cash.fakes import build as build_invoice
 
