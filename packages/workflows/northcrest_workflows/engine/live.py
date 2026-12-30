@@ -4,6 +4,9 @@ from northcrest_adapters.action_log import PostgresActionLog
 from northcrest_db.consent_records import ConsentRepository
 from psycopg import Connection
 
+from northcrest_workflows.book_and_triage import pg_adapters as booking_pg
+from northcrest_workflows.book_and_triage.workflow import WORKFLOW as BOOKING
+from northcrest_workflows.book_and_triage.workflow import BookAndTriage
 from northcrest_workflows.engine.pg_store import PostgresEngineStore, PostgresEngineTasks
 from northcrest_workflows.engine.runner import Engine
 from northcrest_workflows.lead_response import pg_adapters as lead_pg
@@ -11,23 +14,55 @@ from northcrest_workflows.lead_response.adapters import ProviderTexts, RepoConse
 from northcrest_workflows.lead_response.workflow import WORKFLOW as LEAD_RESPONSE
 from northcrest_workflows.lead_response.workflow import LeadResponse
 
-LIVE = (LEAD_RESPONSE.key,)
+LIVE = (LEAD_RESPONSE.key, BOOKING.key)
+
+
+class Live:
+    """The engine plus the workflow objects a route may need (the reminder sweeper lives on booking)."""
+
+    def __init__(self, conn: Connection, provider, notify, from_number: str = "", now=None) -> None:
+        clock = lead_pg.PgClock(conn, now)
+        consent = RepoConsent(ConsentRepository(conn))
+        texts, pager, events = ProviderTexts(provider, from_number), lead_pg.PagerNotice(notify), lead_pg.PgEvents(conn)
+        self.lead = LeadResponse(
+            lead_pg.PgLeads(conn),
+            consent,
+            lead_pg.RecordingTexts(texts, conn),
+            pager,
+            lead_pg.PgService(conn),
+            clock,
+            lead_pg.NoTranscriber(),
+            events,
+        )
+        self.booking = BookAndTriage(
+            booking_pg.PgCalendar(conn, clock),
+            booking_pg.PgTechs(conn),
+            booking_pg.PgPrices(conn),
+            consent,
+            texts,
+            pager,
+            clock,
+            events,
+            booking_pg.PgPayers(conn),
+            booking_pg.PgReminders(conn),
+        )
+        flows = {LEAD_RESPONSE.key: self.lead, BOOKING.key: self.booking}
+        self.engine = Engine(
+            PostgresEngineStore(conn),
+            {**self.lead.handlers(), **self.booking.handlers()},
+            PostgresEngineTasks(conn),
+            PostgresActionLog(conn).record,
+            None,
+            now,
+            lambda run: flows[run["workflow_key"]].context(run),
+        )
+        self.engine.register(LEAD_RESPONSE)
+        self.engine.register(BOOKING)
+
+    def sweep(self) -> dict:
+        """What the worker will run on a timer: resume waiting runs, then send the reminders that are due."""
+        return {"resumed": self.engine.resume_all(), "reminders_sent": self.booking.send_due_reminders()}
 
 
 def build_engine(conn: Connection, provider, notify, from_number: str = "", now=None) -> Engine:
-    """`provider` sends SMS (SignalWire, or the mock), and `notify` pushes to office phones."""
-    clock = lead_pg.PgClock(conn, now)
-    texts = lead_pg.RecordingTexts(ProviderTexts(provider, from_number), conn)
-    flow = LeadResponse(
-        lead_pg.PgLeads(conn),
-        RepoConsent(ConsentRepository(conn)),
-        texts,
-        lead_pg.PagerNotice(notify),
-        lead_pg.PgService(conn),
-        clock,
-        lead_pg.NoTranscriber(),
-        lead_pg.PgEvents(conn),
-    )
-    engine = Engine(PostgresEngineStore(conn), flow.handlers(), PostgresEngineTasks(conn), PostgresActionLog(conn).record, None, now, flow.context)
-    engine.register(LEAD_RESPONSE)
-    return engine
+    return Live(conn, provider, notify, from_number, now).engine

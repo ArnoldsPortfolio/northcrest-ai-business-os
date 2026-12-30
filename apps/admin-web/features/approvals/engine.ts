@@ -49,6 +49,14 @@ const GATES: Record<string, string> = {
   referral_gate: "Send a referral to a named partner",
   draft_gate: "Send a reply that a person drafted",
   block_gate: "Block this number",
+  cancel_fee_gate: "Charge a late-cancel or no-show fee",
+  batch_gate: "Reschedule a batch of visits",
+  surcharge_gate: "Book an after-hours slot with a surcharge",
+  bump_gate: "Bump a booked visit for a same-day job",
+  fee_gate: "Change the trip or diagnostic fee",
+  scope_gate: "Take a commercial booking",
+  permit_gate: "Book a job that needs a permit",
+  booking_gate: "Review this booking before it is final",
 };
 
 const RUN_STATES: Record<string, { label: string; tone: "good" | "bad" | "wait" | "quiet" }> = {
@@ -97,6 +105,8 @@ export function approvalDetails(payload: Record<string, unknown>): Array<[string
   const pick: Array<[string, string]> = [
     ["name", "Customer"],
     ["phone", "Phone"],
+    ["service", "Service"],
+    ["address", "Address"],
     ["message", "Message"],
     ["draft_message", "Draft"],
   ];

@@ -10,6 +10,7 @@ describe("workflow approvals", () => {
 
   it("names gates in plain words", () => {
     expect(gateLabel("block_gate")).toBe("Block this number");
+    expect(gateLabel("surcharge_gate")).toBe("Book an after-hours slot with a surcharge");
     expect(gateLabel("po_gate")).toBe("Po");
   });
 
@@ -26,8 +27,9 @@ describe("workflow approvals", () => {
   });
 
   it("shows only text fields the run really has", () => {
-    expect(approvalDetails({ name: "Pat", phone: "", message: "Noise", n: 3 })).toEqual([
+    expect(approvalDetails({ name: "Pat", phone: "", service: "tune_up", message: "Noise", n: 3 })).toEqual([
       ["Customer", "Pat"],
+      ["Service", "tune_up"],
       ["Message", "Noise"],
     ]);
   });
