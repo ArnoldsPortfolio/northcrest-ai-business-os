@@ -7,6 +7,9 @@ from psycopg import Connection
 from northcrest_workflows.book_and_triage import pg_adapters as booking_pg
 from northcrest_workflows.book_and_triage.workflow import WORKFLOW as BOOKING
 from northcrest_workflows.book_and_triage.workflow import BookAndTriage
+from northcrest_workflows.dispatch_and_schedule import pg_adapters as dispatch_pg
+from northcrest_workflows.dispatch_and_schedule.workflow import WORKFLOW as DISPATCH
+from northcrest_workflows.dispatch_and_schedule.workflow import DispatchAndSchedule
 from northcrest_workflows.engine.pg_store import PostgresEngineStore, PostgresEngineTasks
 from northcrest_workflows.engine.runner import Engine
 from northcrest_workflows.lead_response import pg_adapters as lead_pg
@@ -14,7 +17,7 @@ from northcrest_workflows.lead_response.adapters import ProviderTexts, RepoConse
 from northcrest_workflows.lead_response.workflow import WORKFLOW as LEAD_RESPONSE
 from northcrest_workflows.lead_response.workflow import LeadResponse
 
-LIVE = (LEAD_RESPONSE.key, BOOKING.key)
+LIVE = (LEAD_RESPONSE.key, BOOKING.key, DISPATCH.key)
 
 
 class Live:
@@ -46,10 +49,12 @@ class Live:
             booking_pg.PgPayers(conn),
             booking_pg.PgReminders(conn),
         )
-        flows = {LEAD_RESPONSE.key: self.lead, BOOKING.key: self.booking}
+        board = dispatch_pg.PgBoard(conn)
+        self.dispatch = DispatchAndSchedule(board, dispatch_pg.PgRoster(conn, board, clock), booking_pg.PgPrices(conn), consent, texts, pager, clock, events)
+        flows = {LEAD_RESPONSE.key: self.lead, BOOKING.key: self.booking, DISPATCH.key: self.dispatch}
         self.engine = Engine(
             PostgresEngineStore(conn),
-            {**self.lead.handlers(), **self.booking.handlers()},
+            {**self.lead.handlers(), **self.booking.handlers(), **self.dispatch.handlers()},
             PostgresEngineTasks(conn),
             PostgresActionLog(conn).record,
             None,
@@ -58,10 +63,15 @@ class Live:
         )
         self.engine.register(LEAD_RESPONSE)
         self.engine.register(BOOKING)
+        self.engine.register(DISPATCH)
 
     def sweep(self) -> dict:
-        """What the worker will run on a timer: resume waiting runs, then send the reminders that are due."""
-        return {"resumed": self.engine.resume_all(), "reminders_sent": self.booking.send_due_reminders()}
+        """What the worker will run on a timer: resume waiting runs, send due reminders, and start a run for each late job with no check-in."""
+        return {
+            "resumed": self.engine.resume_all(),
+            "reminders_sent": self.booking.send_due_reminders(),
+            "late_runs_started": self.dispatch.detect_lateness(self.engine),
+        }
 
 
 def build_engine(conn: Connection, provider, notify, from_number: str = "", now=None) -> Engine:

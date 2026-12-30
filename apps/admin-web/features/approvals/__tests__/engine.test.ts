@@ -11,6 +11,7 @@ describe("workflow approvals", () => {
   it("names gates in plain words", () => {
     expect(gateLabel("block_gate")).toBe("Block this number");
     expect(gateLabel("surcharge_gate")).toBe("Book an after-hours slot with a surcharge");
+    expect(gateLabel("callout_gate")).toBe("Move a technician's jobs to others");
     expect(gateLabel("po_gate")).toBe("Po");
   });
 
