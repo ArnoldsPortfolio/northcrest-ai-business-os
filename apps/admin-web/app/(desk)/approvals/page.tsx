@@ -1,5 +1,6 @@
 "use client";
 
+import { EngineQueue } from "@/features/approvals/EngineQueue";
 import {
   type ApprovalsPayload,
   type LedgerRow,
@@ -172,6 +173,7 @@ export default function ApprovalsPage() {
         <p className="mt-1 text-sm text-muted">What your agents want to do, and everything they have done. You stay in charge.</p>
       </header>
       {failed ? <p className="text-sm text-red-700">Could not load this right now.</p> : null}
+      <EngineQueue />
       <section aria-label="Waiting for you" className="space-y-2">
         <h2 className="text-sm font-semibold">Waiting for you</h2>
         {data && data.pending.length === 0 ? (

@@ -46,6 +46,7 @@ from northcrest_api.core_transfer_routes import router as core_transfer_router
 from northcrest_api.device_routes import router as device_router
 from northcrest_api.dispatch_routes import router as dispatch_router
 from northcrest_api.docs_policy import ApiDocsPolicy
+from northcrest_api.engine_routes import router as engine_router
 from northcrest_api.feature_guard import FeatureGuard
 from northcrest_api.feedback_routes import router as feedback_router
 from northcrest_api.gmail_routes import router as gmail_router
@@ -111,6 +112,7 @@ app.include_router(mail_router)
 app.include_router(mail_webhook_router)
 app.include_router(governance_router)
 app.include_router(workflow_router)
+app.include_router(engine_router)
 app.include_router(harness_router)
 app.include_router(onboarding_router)
 app.include_router(platform_router)

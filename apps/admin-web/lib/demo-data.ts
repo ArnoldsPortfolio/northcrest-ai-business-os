@@ -306,6 +306,58 @@ const vendors = [
     notes: "",
   },
 ];
+const engineApprovals: Json[] = [
+  {
+    id: "eng-appr-1",
+    run_id: "eng-run-1",
+    step_key: "draft_gate",
+    workflow_key: "lead_response",
+    expires_at: "2027-01-02T12:00:00Z",
+    approvers: ["owner", "admin"],
+    can_answer: true,
+    payload_hash: "demo",
+    payload: {
+      name: "Pat Lee",
+      phone: "5550100300",
+      message: "Our furnace makes a loud noise.",
+      draft_message: "Hi Pat, we can look at that noise tomorrow morning.",
+    },
+  },
+];
+const engineTasks: Json[] = [
+  {
+    id: "eng-task-1",
+    title: "Call back a new lead",
+    assigned_role: "dispatcher",
+    sla_due_at: null,
+    escalation_level: 0,
+    run_id: "eng-run-2",
+    step_key: "callback_p3",
+    context: {},
+  },
+];
+const engineRuns: Json[] = [
+  {
+    id: "eng-run-1",
+    workflow_key: "lead_response",
+    status: "waiting",
+    customer: "Pat Lee",
+    channel: "text",
+    dry_run: false,
+    error: "",
+    created_at: "2026-12-30T12:00:00Z",
+  },
+  {
+    id: "eng-run-2",
+    workflow_key: "lead_response",
+    status: "waiting",
+    customer: "Sam Ortiz",
+    channel: "call",
+    dry_run: false,
+    error: "",
+    created_at: "2026-12-30T11:00:00Z",
+  },
+];
 const approvals = {
   pending: [
     {
@@ -587,6 +639,9 @@ function route(path: string): unknown | undefined {
   if (clean === "/v1/team/channels") return teamChannels;
   if (/^\/v1\/team\/threads\/(channel|customer|job)\/[^/]+\/messages$/.test(clean)) return { messages: teamMessages };
   if (clean === "/v1/assistant/approvals") return approvals;
+  if (clean === "/v1/engine/approvals") return { items: engineApprovals };
+  if (clean === "/v1/engine/tasks") return { items: engineTasks };
+  if (clean === "/v1/engine/runs") return { items: engineRuns };
   if (clean === "/v1/home/overview") return homeOverview();
   if (clean === "/v1/insights/overview") return insightsOverview;
   if (clean === "/v1/insights/details") return insightsDetails;
@@ -633,6 +688,16 @@ function mutate(path: string, init: RequestInit): unknown | undefined {
     const row = jobs.find((item) => item.id === status[1]);
     if (row) row.status = String(body.status);
     return {};
+  }
+  const decide = path.match(/^\/v1\/engine\/approvals\/([^/]+)\/decide$/);
+  if (decide) {
+    engineApprovals.splice(0, engineApprovals.length, ...engineApprovals.filter((item) => item.id !== decide[1]));
+    return { status: "waiting" };
+  }
+  const finished = path.match(/^\/v1\/engine\/runs\/([^/]+)\/tasks\/([^/]+)\/complete$/);
+  if (finished) {
+    engineTasks.splice(0, engineTasks.length, ...engineTasks.filter((item) => item.run_id !== finished[1]));
+    return { status: "succeeded" };
   }
   if (path === "/v1/leads") {
     leads.unshift({ ...leads[0], id: `lead-new-${leads.length}`, name: String(body.name ?? "New lead"), stage: "new", lost_reason: "" });

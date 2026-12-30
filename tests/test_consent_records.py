@@ -47,3 +47,33 @@ def test_email_grant_is_the_address_on_that_channel_only() -> None:
             assert records.granted("voice", "casey@example.com") is False
         finally:
             conn.execute("DELETE FROM consent_records WHERE phone = 'casey@example.com' AND channel = 'email'")
+
+
+def test_a_stop_after_a_grant_ends_consent_and_a_later_grant_restores_it() -> None:
+    tenant_id = _tenant_id()
+    with tenant_connection(os.environ["DATABASE_URL"], tenant_id) as conn:
+        for granted, when in ((True, "2026-01-01"), (False, "2026-02-01")):
+            conn.execute(
+                "INSERT INTO consent_records (tenant_id, phone, channel, granted, created_at) VALUES (app_tenant(), '7025550166', 'sms', %s, %s)",
+                (granted, when),
+            )
+        records = ConsentRepository(conn)
+        try:
+            assert records.granted("sms", "7025550166") is False and records.latest("sms", "7025550166") is False
+            conn.execute(
+                "INSERT INTO consent_records (tenant_id, phone, channel, granted, created_at) VALUES (app_tenant(), '7025550166', 'sms', true, '2026-03-01')"
+            )
+            assert records.granted("sms", "7025550166") is True
+        finally:
+            conn.execute("DELETE FROM consent_records WHERE phone = '7025550166'")
+
+
+def test_a_number_saved_with_the_country_code_matches_the_same_number_without_it() -> None:
+    """The intake flow stores +1 and ten digits; the seed and callers use ten digits. Both are one number."""
+    with tenant_connection(os.environ["DATABASE_URL"], _tenant_id()) as conn:
+        conn.execute("INSERT INTO consent_records (tenant_id, phone, channel, granted) VALUES (app_tenant(), '+17025550155', 'sms', true)")
+        try:
+            assert ConsentRepository(conn).granted("sms", "(702) 555-0155") is True
+            assert ConsentRepository(conn).granted("sms", "7025550156") is False
+        finally:
+            conn.execute("DELETE FROM consent_records WHERE phone = '+17025550155'")
