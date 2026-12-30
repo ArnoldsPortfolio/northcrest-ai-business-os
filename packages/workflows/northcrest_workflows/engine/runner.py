@@ -202,17 +202,17 @@ class Engine:
             out = self._handlers[step.action](StepContext(run["id"], step.key, key, run["payload"], attempt, outputs=self._outputs(run))) or {}
         except Exception as exc:
             return self._failed_attempt(run, step, attempt, str(exc)[:300])
-        self._steer(run, out)
+        self._steer(run, out, step.key)
         return self._done(run, step.key, out, attempt)
 
-    def _steer(self, run: dict, out: dict) -> None:
+    def _steer(self, run: dict, out: dict, by: str) -> None:
         """A handler may skip later steps that do not apply (`_skip`) or add facts a person should see at a gate (`_payload`)."""
         wf = self._wf(run["workflow_key"])
         for key in out.get("_skip") or []:
             row = self._store.get_step(run["id"], key)
             if key in {s.key for s in wf.steps} and (row is None or row["status"] != "succeeded"):
                 self._store.save_step(run["id"], key, status="succeeded", output={"skipped": True})
-                self._event(run, key, "skipped", {"by_step": "triage"})
+                self._event(run, key, "skipped", {"by_step": by})
         if out.get("_payload"):
             self._store.update_run(run["id"], payload={**self._store.get_run(run["id"])["payload"], **out["_payload"]})
 
@@ -236,6 +236,8 @@ class Engine:
 
     def _wait(self, run: dict, step: Step) -> bool:
         row = self._store.get_step(run["id"], step.key)
+        if row is not None and row["status"] == "succeeded":
+            return self._bump(run)
         if run["dry_run"]:
             self._event(run, step.key, "would_run", {"type": "wait", "seconds": step.timeout_seconds})
             return self._done(run, step.key, {"dry_run": True})

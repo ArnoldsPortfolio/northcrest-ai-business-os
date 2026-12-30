@@ -1,0 +1,86 @@
+{
+ "name": "Fewer than 3 attempts and no answer by expiry: still released, different reason",
+ "library": "book_and_triage",
+ "start_time": "2026-12-30T12:00:00Z",
+ "ports": {
+  "zones": {
+   "97201": "central"
+  },
+  "techs": [
+   {
+    "id": "t1",
+    "skills": [
+     "hvac",
+     "plumbing"
+    ],
+    "licenses": [],
+    "zones": [
+     "central"
+    ]
+   },
+   {
+    "id": "t2",
+    "skills": [
+     "plumbing",
+     "hvac"
+    ],
+    "licenses": [
+     "gas",
+     "plumbing"
+    ],
+    "zones": [
+     "central"
+    ]
+   }
+  ],
+  "slots": [
+   {
+    "id": "s1",
+    "tech": "t1",
+    "start": "2027-01-05T15:00:00Z"
+   },
+   {
+    "id": "s2",
+    "tech": "t1",
+    "start": "2027-01-05T17:00:00Z"
+   },
+   {
+    "id": "s3",
+    "tech": "t2",
+    "start": "2027-01-05T16:00:00Z"
+   }
+  ]
+ },
+ "events": [
+  {
+   "do": "start",
+   "trigger": "b1",
+   "payload": {
+    "name": "Sam Ortiz",
+    "phone": "(555) 010-0200",
+    "address": "44 Pine Street",
+    "postal_code": "97201",
+    "service": "tune_up",
+    "message": "annual tune up please",
+    "requester_role": "owner",
+    "confirmed": false,
+    "lead_id": "L1",
+    "attempts_made": 1
+   }
+  },
+  {
+   "do": "advance_time",
+   "seconds": 86401
+  }
+ ],
+ "expect": {
+  "holds": {},
+  "booked": [],
+  "kpi_events": [
+   {
+    "name": "slot_released",
+    "reason": "no_answer"
+   }
+  ]
+ }
+}
