@@ -5,6 +5,7 @@ Short how-to cards for work we repeat in this repository. Each one exists becaus
 | Card | Use it when |
 |------|-------------|
 | [ship-a-feature.md](ship-a-feature.md) | Every change, start to merge |
+| [pr-size.md](pr-size.md) | Before opening any PR: is it one or two features? |
 | [database-migration.md](database-migration.md) | Any schema change |
 | [public-webhook.md](public-webhook.md) | A route that outsiders call |
 | [outbound-messages.md](outbound-messages.md) | Anything that texts or emails a person |

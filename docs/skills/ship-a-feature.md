@@ -3,7 +3,7 @@
 Analogy: building one room at a time, with the lights wired before the walls go up. One room, finished, inspected, then the next.
 
 ## Steps
-1. **One feature per request.** If the request holds two, do one and say so.
+1. **One feature per request** (a PR holds one or two; see pr-size.md). If the request holds more, do one and say so.
 2. **Write the acceptance criteria first**, in plain words, and show them. "A lead typed in by staff, with the text box ticked, gets one text that states the visit."
 3. **Find what already exists.** Search before you build. Several "missing" features were half there (for example a calendar that already had drag and drop).
 4. **Build the smallest vertical slice**: database, service, route, screen, test. Not all the database first.
