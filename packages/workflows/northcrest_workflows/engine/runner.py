@@ -40,6 +40,8 @@ _STATE = {
     "approval_superseded": "canceled",
     "compensated": "completed",
     "compensation_failed": "failed",
+    "escalated": "queued",
+    "escalation_exhausted": "failed",
     "run_done": "completed",
     "run_failed": "failed",
     "run_rejected": "rejected",
@@ -67,8 +69,16 @@ def payload_hash(step_key: str, payload: dict) -> str:
 
 class Engine:
     def __init__(
-        self, store, handlers: dict[str, Handler], tasks, audit: Callable[[dict], None], policy=None, now: Callable[[], datetime] | None = None
+        self,
+        store,
+        handlers: dict[str, Handler],
+        tasks,
+        audit: Callable[[dict], None],
+        policy=None,
+        now: Callable[[], datetime] | None = None,
+        context: Callable[[dict], dict] | None = None,
     ) -> None:
+        self._context = context
         self._store = store
         self._handlers = handlers
         self._tasks = tasks
@@ -229,11 +239,40 @@ class Engine:
             return self._done(run, step.key, {"dry_run": True})
         if row is None or not row.get("task_id"):
             due = self._now() + timedelta(seconds=step.timeout_seconds) if step.timeout_seconds else None
-            task_id = self._tasks.create(run, step, due, f"{run['id']}:{step.key}")
-            self._store.save_step(run["id"], step.key, status="waiting", task_id=task_id, due_at=due)
+            task_id = self._tasks.create(run, step, due, f"{run['id']}:{step.key}", self._bundle(run))
+            self._store.save_step(run["id"], step.key, status="waiting", task_id=task_id, due_at=due, output={"level": 0, "role": step.role})
             self._event(run, step.key, "task_created", {"role": step.role, "task_id": task_id})
+        else:
+            self._escalate(run, step, row)
         self._store.update_run(run["id"], status="waiting")
         return False
+
+    def _escalate(self, run: dict, step: Step, row: dict) -> None:
+        """The SLA ran out. Hand the task to the next role up, with a fresh bundle and a fresh clock. After the last role, say so once."""
+        if not row["due_at"] or self._now() < row["due_at"] or row["output"].get("exhausted"):
+            return
+        ladder = (step.role, *step.escalate_to)
+        level = int(row["output"].get("level", 0))
+        if level + 1 >= len(ladder):
+            self._store.save_step(run["id"], step.key, output={**row["output"], "exhausted": True})
+            self._event(
+                run, step.key, "escalation_exhausted", {"role": ladder[level], "task_id": row["task_id"]}, "Nobody answered by the last role's deadline"
+            )
+            return
+        due = self._now() + timedelta(seconds=step.timeout_seconds or 0)
+        self._tasks.reassign(row["task_id"], ladder[level + 1], due, level + 1, self._bundle(run))
+        self._store.save_step(run["id"], step.key, due_at=due, output={"level": level + 1, "role": ladder[level + 1]})
+        self._event(run, step.key, "escalated", {"from": ladder[level], "to": ladder[level + 1], "level": level + 1, "task_id": row["task_id"]})
+
+    def _bundle(self, run: dict) -> dict:
+        """Everything the next person needs so they do not have to ask: the customer, what was said, and what agents already did."""
+        if self._context is None:
+            return {}
+        try:
+            return self._context(run)
+        except Exception:
+            log.exception("escalation context failed run=%s", run["id"])
+            return {"error": "The history could not be loaded. Open the customer record."}
 
     def _gate(self, run: dict, step: Step) -> bool:
         row = self._store.get_step(run["id"], step.key)

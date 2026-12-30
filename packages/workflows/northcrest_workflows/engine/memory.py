@@ -83,7 +83,7 @@ class MemoryTasks:
     def __init__(self) -> None:
         self.created: list[dict] = []
 
-    def create(self, run: dict, step, due_at: datetime | None, idem_key: str) -> str:
+    def create(self, run: dict, step, due_at: datetime | None, idem_key: str, context: dict | None = None) -> str:
         for task in self.created:
             if task["idem_key"] == idem_key:
                 return task["id"]
@@ -95,9 +95,17 @@ class MemoryTasks:
             "idem_key": idem_key,
             "run_id": run["id"],
             "step_key": step.key,
+            "level": 0,
+            "context": context or {},
+            "history": [step.role],
         }
         self.created.append(task)
         return task["id"]
+
+    def reassign(self, task_id: str, role: str, due_at: datetime | None, level: int, context: dict | None = None) -> None:
+        task = next(item for item in self.created if item["id"] == task_id)
+        task.update(role=role, due_at=due_at, level=level, context=context or {})
+        task["history"].append(role)
 
 
 class MemoryAudit:

@@ -1,0 +1,81 @@
+{
+  "name": "A task answered inside the SLA never escalates",
+  "workflow": {
+    "key": "emergency",
+    "trigger": "call.emergency",
+    "steps": [
+      {
+        "key": "call_back",
+        "type": "human_only",
+        "role": "dispatcher",
+        "escalate_to": [
+          "admin",
+          "owner"
+        ],
+        "timeout_seconds": 900,
+        "title": "Call the customer back"
+      },
+      {
+        "key": "close",
+        "type": "auto",
+        "action": "close"
+      }
+    ]
+  },
+  "context": {
+    "customer": {
+      "name": "Pat Lee",
+      "phone": "555-0100"
+    },
+    "history": [
+      {
+        "direction": "in",
+        "body": "Is the AC fixed?"
+      }
+    ],
+    "transcript": [
+      {
+        "outcome": "emergency"
+      }
+    ],
+    "agent_activity": [
+      {
+        "agent": "receptionist",
+        "summary": "Took the call"
+      }
+    ]
+  },
+  "handlers": {
+    "close": {}
+  },
+  "events": [
+    {
+      "do": "start",
+      "trigger": "c1",
+      "payload": {}
+    },
+    {
+      "do": "advance_time",
+      "seconds": 300
+    },
+    {
+      "do": "complete_task",
+      "step": "call_back"
+    }
+  ],
+  "expect": {
+    "tasks": [
+      {
+        "role": "dispatcher",
+        "level": 0,
+        "history": [
+          "dispatcher"
+        ]
+      }
+    ],
+    "events_exclude": [
+      "escalated"
+    ],
+    "run_status": "succeeded"
+  }
+}

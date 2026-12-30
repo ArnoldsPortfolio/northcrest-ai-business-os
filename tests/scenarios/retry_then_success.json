@@ -1,0 +1,47 @@
+{
+  "name": "A flaky send retries and then succeeds once",
+  "workflow": {
+    "key": "retry",
+    "trigger": "t",
+    "steps": [
+      {
+        "key": "send",
+        "type": "auto",
+        "action": "flaky_send",
+        "retry": {
+          "max_attempts": 3
+        }
+      }
+    ]
+  },
+  "handlers": {
+    "flaky_send": {
+      "fails": 2,
+      "sends": {
+        "channel": "text",
+        "body": "hello"
+      }
+    }
+  },
+  "events": [
+    {
+      "do": "start",
+      "trigger": "t1",
+      "payload": {}
+    }
+  ],
+  "expect": {
+    "steps": [
+      "send"
+    ],
+    "messages": [
+      {
+        "channel": "text"
+      }
+    ],
+    "run_status": "succeeded",
+    "events_include": [
+      "retry_scheduled"
+    ]
+  }
+}

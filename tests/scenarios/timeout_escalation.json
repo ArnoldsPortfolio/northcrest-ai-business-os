@@ -1,0 +1,128 @@
+{
+  "name": "A missed SLA climbs dispatcher to office manager to owner, each with the full context",
+  "workflow": {
+    "key": "emergency",
+    "trigger": "call.emergency",
+    "steps": [
+      {
+        "key": "call_back",
+        "type": "human_only",
+        "role": "dispatcher",
+        "escalate_to": [
+          "admin",
+          "owner"
+        ],
+        "timeout_seconds": 900,
+        "title": "Call the customer back"
+      },
+      {
+        "key": "close",
+        "type": "auto",
+        "action": "close"
+      }
+    ]
+  },
+  "context": {
+    "customer": {
+      "name": "Pat Lee",
+      "phone": "555-0100"
+    },
+    "history": [
+      {
+        "direction": "in",
+        "body": "Is the AC fixed?"
+      }
+    ],
+    "transcript": [
+      {
+        "outcome": "emergency"
+      }
+    ],
+    "agent_activity": [
+      {
+        "agent": "receptionist",
+        "summary": "Took the call"
+      }
+    ]
+  },
+  "handlers": {
+    "close": {
+      "sends": {
+        "channel": "text",
+        "body": "Closed"
+      }
+    }
+  },
+  "events": [
+    {
+      "do": "start",
+      "trigger": "c1",
+      "payload": {
+        "contact_id": "c-1"
+      }
+    },
+    {
+      "do": "advance_time",
+      "seconds": 901
+    },
+    {
+      "do": "advance_time",
+      "seconds": 901
+    },
+    {
+      "do": "advance_time",
+      "seconds": 901
+    },
+    {
+      "do": "complete_task",
+      "step": "call_back"
+    }
+  ],
+  "expect": {
+    "tasks": [
+      {
+        "step": "call_back",
+        "role": "owner",
+        "level": 2,
+        "history": [
+          "dispatcher",
+          "admin",
+          "owner"
+        ],
+        "context": {
+          "customer": {
+            "name": "Pat Lee",
+            "phone": "555-0100"
+          },
+          "history": [
+            {
+              "direction": "in",
+              "body": "Is the AC fixed?"
+            }
+          ],
+          "transcript": [
+            {
+              "outcome": "emergency"
+            }
+          ],
+          "agent_activity": [
+            {
+              "agent": "receptionist",
+              "summary": "Took the call"
+            }
+          ]
+        }
+      }
+    ],
+    "events_include": [
+      "task_created",
+      "escalated",
+      "escalation_exhausted"
+    ],
+    "run_status": "succeeded",
+    "steps": [
+      "call_back",
+      "close"
+    ]
+  }
+}

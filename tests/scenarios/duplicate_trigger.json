@@ -1,0 +1,69 @@
+{
+  "name": "The same trigger twice is one run and one text",
+  "workflow": {
+    "key": "quote_followup",
+    "trigger": "quote.sent",
+    "steps": [
+      {
+        "key": "text_customer",
+        "type": "auto",
+        "action": "text_customer",
+        "compensate": "retract_text"
+      },
+      {
+        "key": "owner_ok",
+        "type": "approval_gate",
+        "action": "send_quote",
+        "timeout_seconds": 3600
+      },
+      {
+        "key": "send_quote",
+        "type": "auto",
+        "action": "send_quote_mail"
+      }
+    ]
+  },
+  "handlers": {
+    "text_customer": {
+      "sends": {
+        "channel": "text",
+        "body": "We are on it"
+      }
+    },
+    "retract_text": {
+      "sends": {
+        "channel": "text",
+        "body": "Ignore our last text"
+      }
+    },
+    "send_quote_mail": {
+      "sends": {
+        "channel": "email",
+        "body": "Your quote"
+      }
+    }
+  },
+  "events": [
+    {
+      "do": "start",
+      "trigger": "q1",
+      "payload": {}
+    },
+    {
+      "do": "start",
+      "trigger": "q1",
+      "payload": {}
+    }
+  ],
+  "expect": {
+    "messages": [
+      {
+        "channel": "text"
+      }
+    ],
+    "events_include": [
+      "duplicate_trigger"
+    ],
+    "run_status": "waiting"
+  }
+}
