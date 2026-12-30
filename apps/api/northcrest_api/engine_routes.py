@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from fastapi import APIRouter, HTTPException, Request
 from northcrest_db.session import tenant_connection
 from northcrest_tenancy.binding import reject_body_tenant
-from northcrest_workflows.engine.live import LIVE, build_engine
+from northcrest_workflows.engine.live import LIVE, Live
 from northcrest_workflows.errors import WorkflowConflict, WorkflowForbidden, WorkflowNotFound, WorkflowRejected
 from pydantic import BaseModel, Field
 
@@ -33,7 +33,7 @@ class LeadBody(BaseModel):
 
 @router.get("/runs", summary="Recent runs of the live workflows")
 def runs(request: Request, workflow: str | None = None, status: str | None = None, limit: int = 30) -> dict:
-    def read(conn, _user, _engine):
+    def read(conn, _user, _live):
         rows = conn.execute(
             """
             SELECT id, workflow_key, status, payload, dry_run, error, created_at, updated_at FROM engine_runs
@@ -49,7 +49,7 @@ def runs(request: Request, workflow: str | None = None, status: str | None = Non
 
 @router.get("/approvals", summary="Approvals waiting on a person, with whether the signed-in role may answer")
 def approvals(request: Request) -> dict:
-    def read(conn, user, _engine):
+    def read(conn, user, _live):
         rows = conn.execute(
             """
             SELECT a.id, a.run_id, a.step_key, a.payload_hash, a.expires_at, a.approvers, r.workflow_key, r.payload
@@ -64,8 +64,8 @@ def approvals(request: Request) -> dict:
 
 @router.post("/approvals/{approval_id}/decide", summary="Approve or reject; the engine checks the role")
 def decide(approval_id: str, body: DecideBody, request: Request) -> dict:
-    def act(conn, user, engine):
-        run = engine.decide(approval_id, body.approved, user.user_id, user.role, body.seen_hash)
+    def act(conn, user, live):
+        run = live.engine.decide(approval_id, body.approved, user.user_id, user.role, body.seen_hash)
         return {"run_id": run["id"], "status": run["status"]}
 
     return _do(request, act, body.model_dump())
@@ -73,7 +73,7 @@ def decide(approval_id: str, body: DecideBody, request: Request) -> dict:
 
 @router.get("/tasks", summary="Open tasks the workflows handed to people")
 def tasks(request: Request) -> dict:
-    def read(conn, _user, _engine):
+    def read(conn, _user, _live):
         rows = conn.execute(
             """
             SELECT id, title, assigned_role, sla_due_at, escalation_level, run_id, step_key, context FROM tasks
@@ -87,19 +87,33 @@ def tasks(request: Request) -> dict:
 
 @router.post("/runs/{run_id}/tasks/{step_key}/complete", summary="A person finished the work a workflow handed them")
 def complete(run_id: str, step_key: str, request: Request) -> dict:
-    def act(conn, user, engine):
-        run = engine.complete_task(run_id, step_key, user.user_id)
+    def act(conn, user, live):
+        run = live.engine.complete_task(run_id, step_key, user.user_id)
         conn.execute("UPDATE tasks SET status = 'done' WHERE run_id = %(r)s AND step_key = %(s)s", {"r": run_id, "s": step_key})
         return {"run_id": run["id"], "status": run["status"]}
 
     return _do(request, act)
 
 
+@router.post("/booking/runs", summary="Start book_and_triage for a request (the same key returns the same run)", status_code=201)
+def start_booking(body: LeadBody, request: Request) -> dict:
+    def act(conn, user, live):
+        run = live.engine.start("book_and_triage", body.idempotency_key, body.payload, body.dry_run)
+        return {"run_id": run["id"], "status": run["status"]}
+
+    return _do(request, act, body.model_dump())
+
+
+@router.post("/sweep", summary="Resume waiting runs and send the reminders that are due (the worker will do this on a timer)")
+def sweep(request: Request) -> dict:
+    return _do(request, lambda conn, user, live: live.sweep())
+
+
 @router.post("/lead-response/runs", summary="Start lead_response for a lead (the same key returns the same run)", status_code=201)
 def start_lead_response(body: LeadBody, request: Request) -> dict:
-    def act(conn, user, engine):
+    def act(conn, user, live):
         payload = {"received_at": datetime.now(UTC).isoformat(), **body.payload}  # when it reached us, unless the sender says otherwise
-        run = engine.start("lead_response", body.idempotency_key, payload, body.dry_run)
+        run = live.engine.start("lead_response", body.idempotency_key, payload, body.dry_run)
         return {"run_id": run["id"], "status": run["status"]}
 
     return _do(request, act, body.model_dump())
@@ -121,8 +135,8 @@ def _do(request: Request, action, body: dict | None = None) -> dict:
             from northcrest_api.intake_routes import _notifier
 
             number = str((IntakeStore(conn).texting_settings() or {}).get("from_number") or "")
-            engine = build_engine(conn, sms_provider(), _notifier(conn), number)
-            return jsonable(action(conn, user, engine))
+            live = Live(conn, sms_provider(), _notifier(conn), number)
+            return jsonable(action(conn, user, live))
     except WorkflowConflict as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except WorkflowForbidden as exc:
