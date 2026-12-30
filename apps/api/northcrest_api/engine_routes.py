@@ -142,6 +142,15 @@ def job_action(kind: str, request: Request, body: dict) -> dict:
     return _do(request, act, body, roles=FIELD)
 
 
+@router.post("/estimates/runs", summary="Start estimate_and_pricing (build, reply, discount, revise, cancel, and so on; one key, one run)", status_code=201)
+def start_estimate(body: LeadBody, request: Request) -> dict:
+    def act(conn, user, live):
+        run = live.engine.start("estimate_and_pricing", body.idempotency_key, body.payload, body.dry_run)
+        return {"run_id": run["id"], "status": run["status"]}
+
+    return _do(request, act, body.model_dump())
+
+
 @router.post("/sweep", summary="Resume waiting runs and send the reminders that are due (the worker will do this on a timer)")
 def sweep(request: Request) -> dict:
     return _do(request, lambda conn, user, live: live.sweep())

@@ -12,6 +12,9 @@ from northcrest_workflows.dispatch_and_schedule.workflow import WORKFLOW as DISP
 from northcrest_workflows.dispatch_and_schedule.workflow import DispatchAndSchedule
 from northcrest_workflows.engine.pg_store import PostgresEngineStore, PostgresEngineTasks
 from northcrest_workflows.engine.runner import Engine
+from northcrest_workflows.estimate_and_pricing import pg_adapters as estimate_pg
+from northcrest_workflows.estimate_and_pricing.workflow import WORKFLOW as ESTIMATES
+from northcrest_workflows.estimate_and_pricing.workflow import EstimateAndPricing
 from northcrest_workflows.job_execution import pg_adapters as job_pg
 from northcrest_workflows.job_execution.workflow import WORKFLOW as JOBS
 from northcrest_workflows.job_execution.workflow import JobExecution
@@ -20,7 +23,7 @@ from northcrest_workflows.lead_response.adapters import ProviderTexts, RepoConse
 from northcrest_workflows.lead_response.workflow import WORKFLOW as LEAD_RESPONSE
 from northcrest_workflows.lead_response.workflow import LeadResponse
 
-LIVE = (LEAD_RESPONSE.key, BOOKING.key, DISPATCH.key, JOBS.key)
+LIVE = (LEAD_RESPONSE.key, BOOKING.key, DISPATCH.key, JOBS.key, ESTIMATES.key)
 
 
 class Live:
@@ -56,10 +59,11 @@ class Live:
         self.dispatch = DispatchAndSchedule(board, dispatch_pg.PgRoster(conn, board, clock), booking_pg.PgPrices(conn), consent, texts, pager, clock, events)
         self.desk = job_pg.PgDesk(conn, clock)
         self.jobs = JobExecution(self.desk, consent, texts, pager, clock, events)
-        flows = {JOBS.key: self.jobs, LEAD_RESPONSE.key: self.lead, BOOKING.key: self.booking, DISPATCH.key: self.dispatch}
+        self.estimates = EstimateAndPricing(estimate_pg.PgEstimates(conn), consent, texts, clock, events)
+        flows = {ESTIMATES.key: self.estimates, JOBS.key: self.jobs, LEAD_RESPONSE.key: self.lead, BOOKING.key: self.booking, DISPATCH.key: self.dispatch}
         self.engine = Engine(
             PostgresEngineStore(conn),
-            {**self.lead.handlers(), **self.booking.handlers(), **self.dispatch.handlers(), **self.jobs.handlers()},
+            {**self.lead.handlers(), **self.booking.handlers(), **self.dispatch.handlers(), **self.jobs.handlers(), **self.estimates.handlers()},
             PostgresEngineTasks(conn),
             PostgresActionLog(conn).record,
             None,
@@ -70,13 +74,15 @@ class Live:
         self.engine.register(BOOKING)
         self.engine.register(DISPATCH)
         self.engine.register(JOBS)
+        self.engine.register(ESTIMATES)
 
     def sweep(self) -> dict:
-        """What the worker will run on a timer: resume waiting runs, send due reminders, and start a run for each late job with no check-in."""
+        """What the worker will run on a timer: resume waiting runs, send due reminders, start late-job runs, and expire estimates past their date."""
         return {
             "resumed": self.engine.resume_all(),
             "reminders_sent": self.booking.send_due_reminders(),
             "late_runs_started": self.dispatch.detect_lateness(self.engine),
+            "estimates_expired": self.estimates.expire_due(),
         }
 
 
