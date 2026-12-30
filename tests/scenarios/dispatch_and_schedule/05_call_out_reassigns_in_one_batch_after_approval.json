@@ -1,0 +1,130 @@
+{
+ "name": "A tech calls out sick: one batch proposal, nothing moves until approved, then both jobs are placed",
+ "library": "dispatch_and_schedule",
+ "start_time": "2026-12-30T12:00:00Z",
+ "ports": {
+  "techs": [
+   {
+    "id": "t1",
+    "name": "Ann",
+    "skills": [
+     "hvac",
+     "plumbing"
+    ],
+    "licenses": [],
+    "zones": [
+     "central"
+    ],
+    "zone": "central",
+    "level": "lead",
+    "on_shift": true,
+    "shift_end": "2027-01-05T18:00:00Z",
+    "gps": {
+     "zone": "central",
+     "confidence": 0.9,
+     "age_seconds": 30
+    },
+    "equipment": []
+   },
+   {
+    "id": "t2",
+    "name": "Bob",
+    "skills": [
+     "hvac",
+     "plumbing"
+    ],
+    "licenses": [],
+    "zones": [
+     "central"
+    ],
+    "zone": "central",
+    "level": "tech",
+    "on_shift": true,
+    "shift_end": "2027-01-05T18:00:00Z",
+    "gps": {
+     "zone": "central",
+     "confidence": 0.9,
+     "age_seconds": 30
+    },
+    "equipment": [],
+    "off": true
+   }
+  ],
+  "jobs": [
+   {
+    "id": "a1",
+    "service": "tune_up",
+    "skill": "hvac",
+    "license": "",
+    "zone": "central",
+    "start": "2027-01-05T09:00:00Z",
+    "end": "2027-01-05T10:00:00Z",
+    "priority": "P3",
+    "customer": {
+     "name": "Cust a1",
+     "phone": "5550100301"
+    },
+    "status": "scheduled",
+    "tech": "t2",
+    "techs": [
+     "t2"
+    ]
+   },
+   {
+    "id": "a2",
+    "service": "tune_up",
+    "skill": "hvac",
+    "license": "",
+    "zone": "central",
+    "start": "2027-01-05T11:00:00Z",
+    "end": "2027-01-05T12:00:00Z",
+    "priority": "P3",
+    "customer": {
+     "name": "Cust a2",
+     "phone": "5550100302"
+    },
+    "status": "scheduled",
+    "tech": "t2",
+    "techs": [
+     "t2"
+    ]
+   }
+  ]
+ },
+ "events": [
+  {
+   "do": "start",
+   "trigger": "d1",
+   "payload": {
+    "kind": "call_out",
+    "job_id": "",
+    "day": "2027-01-05",
+    "tech_id": "t2"
+   }
+  },
+  {
+   "do": "approve",
+   "step": "callout_gate",
+   "role": "admin"
+  }
+ ],
+ "expect": {
+  "approvals": [
+   {
+    "step": "callout_gate",
+    "status": "approved"
+   }
+  ],
+  "kpi_include": [
+   "bulk_reassigned"
+  ],
+  "assignments_has": {
+   "a1": [
+    "t1"
+   ],
+   "a2": [
+    "t1"
+   ]
+  }
+ }
+}

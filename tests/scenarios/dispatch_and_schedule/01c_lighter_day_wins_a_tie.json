@@ -1,0 +1,108 @@
+{
+ "name": "With equal distance and level, the technician with fewer jobs gets it",
+ "library": "dispatch_and_schedule",
+ "start_time": "2026-12-30T12:00:00Z",
+ "ports": {
+  "techs": [
+   {
+    "id": "t1",
+    "name": "Ann",
+    "skills": [
+     "hvac",
+     "plumbing"
+    ],
+    "licenses": [],
+    "zones": [
+     "central"
+    ],
+    "zone": "central",
+    "level": "tech",
+    "on_shift": true,
+    "shift_end": "2027-01-05T18:00:00Z",
+    "gps": {
+     "zone": "central",
+     "confidence": 0.9,
+     "age_seconds": 30
+    },
+    "equipment": []
+   },
+   {
+    "id": "t2",
+    "name": "Bob",
+    "skills": [
+     "hvac",
+     "plumbing"
+    ],
+    "licenses": [],
+    "zones": [
+     "central"
+    ],
+    "zone": "central",
+    "level": "tech",
+    "on_shift": true,
+    "shift_end": "2027-01-05T18:00:00Z",
+    "gps": {
+     "zone": "central",
+     "confidence": 0.9,
+     "age_seconds": 30
+    },
+    "equipment": []
+   }
+  ],
+  "jobs": [
+   {
+    "id": "j1",
+    "service": "tune_up",
+    "skill": "hvac",
+    "license": "",
+    "zone": "central",
+    "start": "2027-01-05T15:00:00Z",
+    "end": "2027-01-05T16:00:00Z",
+    "priority": "P4",
+    "customer": {
+     "name": "Sam Ortiz",
+     "phone": "5550100200"
+    },
+    "status": "scheduled"
+   },
+   {
+    "id": "j8",
+    "service": "tune_up",
+    "skill": "hvac",
+    "license": "",
+    "zone": "central",
+    "start": "2027-01-05T09:00:00Z",
+    "end": "2027-01-05T10:00:00Z",
+    "priority": "P4",
+    "customer": {
+     "name": "Cust j8",
+     "phone": "5550100218"
+    },
+    "status": "scheduled",
+    "assign": null,
+    "tech": "t1",
+    "techs": [
+     "t1"
+    ]
+   }
+  ]
+ },
+ "events": [
+  {
+   "do": "start",
+   "trigger": "d1",
+   "payload": {
+    "kind": "dispatch",
+    "job_id": "j1",
+    "day": "2027-01-05"
+   }
+  }
+ ],
+ "expect": {
+  "assignments_has": {
+   "j1": [
+    "t2"
+   ]
+  }
+ }
+}

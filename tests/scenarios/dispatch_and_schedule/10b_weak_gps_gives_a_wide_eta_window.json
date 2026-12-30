@@ -1,0 +1,84 @@
+{
+ "name": "When a person assigns a weak-GPS tech, the ETA is a wide, low-confidence window",
+ "library": "dispatch_and_schedule",
+ "start_time": "2026-12-30T12:00:00Z",
+ "ports": {
+  "techs": [
+   {
+    "id": "t1",
+    "name": "Ann",
+    "skills": [
+     "hvac",
+     "plumbing"
+    ],
+    "licenses": [],
+    "zones": [
+     "central"
+    ],
+    "zone": "central",
+    "level": "lead",
+    "on_shift": true,
+    "shift_end": "2027-01-05T18:00:00Z",
+    "gps": {
+     "zone": "central",
+     "confidence": 0.2,
+     "age_seconds": 30
+    },
+    "equipment": []
+   }
+  ],
+  "jobs": [
+   {
+    "id": "j1",
+    "service": "tune_up",
+    "skill": "hvac",
+    "license": "",
+    "zone": "central",
+    "start": "2027-01-05T15:00:00Z",
+    "end": "2027-01-05T16:00:00Z",
+    "priority": "P4",
+    "customer": {
+     "name": "Sam Ortiz",
+     "phone": "5550100200"
+    },
+    "status": "scheduled"
+   }
+  ]
+ },
+ "events": [
+  {
+   "do": "start",
+   "trigger": "d1",
+   "payload": {
+    "kind": "dispatch",
+    "job_id": "j1",
+    "day": "2027-01-05"
+   }
+  },
+  {
+   "do": "world",
+   "call": "human_assign",
+   "args": [
+    "j1",
+    "t1"
+   ]
+  },
+  {
+   "do": "complete_task",
+   "step": "assign_task"
+  }
+ ],
+ "expect": {
+  "texts": [
+   {
+    "body": "Hi Sam, Ann is on the way. Expected arrival window: 02:00 PM to 04:00 PM. Reply STOP to opt out."
+   }
+  ],
+  "kpi_events_has": [
+   {
+    "name": "eta_sent",
+    "low_confidence": true
+   }
+  ]
+ }
+}

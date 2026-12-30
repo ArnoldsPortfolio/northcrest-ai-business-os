@@ -1,0 +1,154 @@
+{
+ "name": "A P1 with every tech busy displaces the least important job after approval; the displaced customer gets the move notice and the P1 gets an ETA",
+ "library": "dispatch_and_schedule",
+ "start_time": "2026-12-30T12:00:00Z",
+ "ports": {
+  "techs": [
+   {
+    "id": "t1",
+    "name": "Ann",
+    "skills": [
+     "hvac",
+     "plumbing"
+    ],
+    "licenses": [],
+    "zones": [
+     "central"
+    ],
+    "zone": "central",
+    "level": "lead",
+    "on_shift": true,
+    "shift_end": "2027-01-05T18:00:00Z",
+    "gps": {
+     "zone": "central",
+     "confidence": 0.9,
+     "age_seconds": 30
+    },
+    "equipment": []
+   },
+   {
+    "id": "t2",
+    "name": "Bob",
+    "skills": [
+     "hvac",
+     "plumbing"
+    ],
+    "licenses": [],
+    "zones": [
+     "central"
+    ],
+    "zone": "south",
+    "level": "tech",
+    "on_shift": true,
+    "shift_end": "2027-01-05T18:00:00Z",
+    "gps": {
+     "zone": "south",
+     "confidence": 0.9,
+     "age_seconds": 30
+    },
+    "equipment": []
+   }
+  ],
+  "jobs": [
+   {
+    "id": "j1",
+    "service": "furnace_repair",
+    "skill": "hvac",
+    "license": "",
+    "zone": "central",
+    "start": "2027-01-05T15:00:00Z",
+    "end": "2027-01-05T16:00:00Z",
+    "priority": "P1",
+    "customer": {
+     "name": "Sam Ortiz",
+     "phone": "5550100200"
+    },
+    "status": "scheduled"
+   },
+   {
+    "id": "x1",
+    "service": "tune_up",
+    "skill": "hvac",
+    "license": "",
+    "zone": "central",
+    "start": "2027-01-05T15:00:00Z",
+    "end": "2027-01-05T16:00:00Z",
+    "priority": "P3",
+    "customer": {
+     "name": "Cust x1",
+     "phone": "5550100501"
+    },
+    "status": "scheduled",
+    "tech": "t1",
+    "techs": [
+     "t1"
+    ]
+   },
+   {
+    "id": "x2",
+    "service": "tune_up",
+    "skill": "hvac",
+    "license": "",
+    "zone": "central",
+    "start": "2027-01-05T15:00:00Z",
+    "end": "2027-01-05T16:00:00Z",
+    "priority": "P4",
+    "customer": {
+     "name": "Cust x2",
+     "phone": "5550100502"
+    },
+    "status": "scheduled",
+    "tech": "t2",
+    "techs": [
+     "t2"
+    ]
+   }
+  ],
+  "matrix": {
+   "south>central": 40
+  }
+ },
+ "events": [
+  {
+   "do": "start",
+   "trigger": "d1",
+   "payload": {
+    "kind": "dispatch",
+    "job_id": "j1",
+    "day": "2027-01-05"
+   }
+  },
+  {
+   "do": "approve",
+   "step": "displace_gate",
+   "role": "owner"
+  }
+ ],
+ "expect": {
+  "approvals": [
+   {
+    "step": "displace_gate",
+    "status": "approved"
+   }
+  ],
+  "unassigned": [
+   "x2"
+  ],
+  "texts": [
+   {
+    "body": "Hi Cust, we are very busy and need to move your visit. We will call you to pick a new time. Reply STOP to opt out."
+   },
+   {
+    "body": "Hi Sam, Bob is on the way. Expected arrival window: 02:45 PM to 03:15 PM. Reply STOP to opt out."
+   }
+  ],
+  "kpi_include": [
+   "job_displaced"
+  ],
+  "assignments_has": {
+   "j1": [
+    "t2"
+   ]
+  }
+ }
+}

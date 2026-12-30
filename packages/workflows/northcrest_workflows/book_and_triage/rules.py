@@ -24,7 +24,7 @@ SKILLS = {
 LICENSES = {"gas_line": "gas", "panel_upgrade": "electrical", "water_heater_install": "plumbing"}
 PERMIT_JOBS = ("gas_line", "panel_upgrade", "water_heater_install", "furnace_install")
 PREP = {
-    "tune_up": "Please clear 3 feet around the unit and secure pets.",
+    "tune_up": "Clear 3 feet around the unit and secure pets.",
     "filter_change": "Have the old filter size handy if you know it.",
     "drain_cleaning": "Clear the area under the sink or around the drain.",
     "default": "Make sure an adult 18 or older can let us in.",

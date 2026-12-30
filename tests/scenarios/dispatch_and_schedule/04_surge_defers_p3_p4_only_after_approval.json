@@ -1,0 +1,307 @@
+{
+ "name": "Surge mode: a P3 job is deferred only after approval, and the customer gets the move notice",
+ "library": "dispatch_and_schedule",
+ "start_time": "2026-12-30T12:00:00Z",
+ "ports": {
+  "techs": [
+   {
+    "id": "t1",
+    "name": "Ann",
+    "skills": [
+     "hvac",
+     "plumbing"
+    ],
+    "licenses": [],
+    "zones": [
+     "central"
+    ],
+    "zone": "central",
+    "level": "lead",
+    "on_shift": true,
+    "shift_end": "2027-01-05T18:00:00Z",
+    "gps": {
+     "zone": "central",
+     "confidence": 0.9,
+     "age_seconds": 30
+    },
+    "equipment": []
+   },
+   {
+    "id": "t2",
+    "name": "Bob",
+    "skills": [
+     "hvac",
+     "plumbing"
+    ],
+    "licenses": [],
+    "zones": [
+     "central"
+    ],
+    "zone": "central",
+    "level": "tech",
+    "on_shift": true,
+    "shift_end": "2027-01-05T18:00:00Z",
+    "gps": {
+     "zone": "central",
+     "confidence": 0.9,
+     "age_seconds": 30
+    },
+    "equipment": []
+   },
+   {
+    "id": "t3",
+    "name": "Cy",
+    "skills": [
+     "hvac"
+    ],
+    "licenses": [],
+    "zones": [
+     "central"
+    ],
+    "zone": "central",
+    "level": "trainee",
+    "on_shift": true,
+    "shift_end": "2027-01-05T18:00:00Z",
+    "gps": {
+     "zone": "central",
+     "confidence": 0.9,
+     "age_seconds": 30
+    },
+    "equipment": [],
+    "supervisor": "t1"
+   }
+  ],
+  "jobs": [
+   {
+    "id": "j1",
+    "service": "leak_repair",
+    "skill": "hvac",
+    "license": "",
+    "zone": "central",
+    "start": "2027-01-05T15:00:00Z",
+    "end": "2027-01-05T16:00:00Z",
+    "priority": "P3",
+    "customer": {
+     "name": "Sam Ortiz",
+     "phone": "5550100200"
+    },
+    "status": "scheduled"
+   },
+   {
+    "id": "q0",
+    "service": "tune_up",
+    "skill": "hvac",
+    "license": "",
+    "zone": "central",
+    "start": "2027-01-05T09:00:00Z",
+    "end": "2027-01-05T10:00:00Z",
+    "priority": "P3",
+    "customer": {
+     "name": "Cust q0",
+     "phone": "5550100900"
+    },
+    "status": "scheduled"
+   },
+   {
+    "id": "q1",
+    "service": "tune_up",
+    "skill": "hvac",
+    "license": "",
+    "zone": "central",
+    "start": "2027-01-05T09:00:00Z",
+    "end": "2027-01-05T10:00:00Z",
+    "priority": "P3",
+    "customer": {
+     "name": "Cust q1",
+     "phone": "5550100901"
+    },
+    "status": "scheduled"
+   },
+   {
+    "id": "q2",
+    "service": "tune_up",
+    "skill": "hvac",
+    "license": "",
+    "zone": "central",
+    "start": "2027-01-05T09:00:00Z",
+    "end": "2027-01-05T10:00:00Z",
+    "priority": "P3",
+    "customer": {
+     "name": "Cust q2",
+     "phone": "5550100902"
+    },
+    "status": "scheduled"
+   },
+   {
+    "id": "q3",
+    "service": "tune_up",
+    "skill": "hvac",
+    "license": "",
+    "zone": "central",
+    "start": "2027-01-05T09:00:00Z",
+    "end": "2027-01-05T10:00:00Z",
+    "priority": "P3",
+    "customer": {
+     "name": "Cust q3",
+     "phone": "5550100903"
+    },
+    "status": "scheduled"
+   },
+   {
+    "id": "q4",
+    "service": "tune_up",
+    "skill": "hvac",
+    "license": "",
+    "zone": "central",
+    "start": "2027-01-05T09:00:00Z",
+    "end": "2027-01-05T10:00:00Z",
+    "priority": "P3",
+    "customer": {
+     "name": "Cust q4",
+     "phone": "5550100904"
+    },
+    "status": "scheduled"
+   },
+   {
+    "id": "q5",
+    "service": "tune_up",
+    "skill": "hvac",
+    "license": "",
+    "zone": "central",
+    "start": "2027-01-05T09:00:00Z",
+    "end": "2027-01-05T10:00:00Z",
+    "priority": "P3",
+    "customer": {
+     "name": "Cust q5",
+     "phone": "5550100905"
+    },
+    "status": "scheduled"
+   },
+   {
+    "id": "q6",
+    "service": "tune_up",
+    "skill": "hvac",
+    "license": "",
+    "zone": "central",
+    "start": "2027-01-05T09:00:00Z",
+    "end": "2027-01-05T10:00:00Z",
+    "priority": "P3",
+    "customer": {
+     "name": "Cust q6",
+     "phone": "5550100906"
+    },
+    "status": "scheduled"
+   },
+   {
+    "id": "q7",
+    "service": "tune_up",
+    "skill": "hvac",
+    "license": "",
+    "zone": "central",
+    "start": "2027-01-05T09:00:00Z",
+    "end": "2027-01-05T10:00:00Z",
+    "priority": "P3",
+    "customer": {
+     "name": "Cust q7",
+     "phone": "5550100907"
+    },
+    "status": "scheduled"
+   },
+   {
+    "id": "q8",
+    "service": "tune_up",
+    "skill": "hvac",
+    "license": "",
+    "zone": "central",
+    "start": "2027-01-05T09:00:00Z",
+    "end": "2027-01-05T10:00:00Z",
+    "priority": "P3",
+    "customer": {
+     "name": "Cust q8",
+     "phone": "5550100908"
+    },
+    "status": "scheduled"
+   },
+   {
+    "id": "q9",
+    "service": "tune_up",
+    "skill": "hvac",
+    "license": "",
+    "zone": "central",
+    "start": "2027-01-05T09:00:00Z",
+    "end": "2027-01-05T10:00:00Z",
+    "priority": "P3",
+    "customer": {
+     "name": "Cust q9",
+     "phone": "5550100909"
+    },
+    "status": "scheduled"
+   },
+   {
+    "id": "q10",
+    "service": "tune_up",
+    "skill": "hvac",
+    "license": "",
+    "zone": "central",
+    "start": "2027-01-05T09:00:00Z",
+    "end": "2027-01-05T10:00:00Z",
+    "priority": "P3",
+    "customer": {
+     "name": "Cust q10",
+     "phone": "5550100910"
+    },
+    "status": "scheduled"
+   },
+   {
+    "id": "q11",
+    "service": "tune_up",
+    "skill": "hvac",
+    "license": "",
+    "zone": "central",
+    "start": "2027-01-05T09:00:00Z",
+    "end": "2027-01-05T10:00:00Z",
+    "priority": "P3",
+    "customer": {
+     "name": "Cust q11",
+     "phone": "5550100911"
+    },
+    "status": "scheduled"
+   }
+  ]
+ },
+ "events": [
+  {
+   "do": "start",
+   "trigger": "d1",
+   "payload": {
+    "kind": "dispatch",
+    "job_id": "j1",
+    "day": "2027-01-05"
+   }
+  },
+  {
+   "do": "approve",
+   "step": "surge_gate",
+   "role": "owner"
+  }
+ ],
+ "expect": {
+  "approvals": [
+   {
+    "step": "surge_gate",
+    "status": "approved"
+   }
+  ],
+  "texts": [
+   {
+    "body": "Hi Sam, we are very busy and need to move your visit. We will call you to pick a new time. Reply STOP to opt out."
+   }
+  ],
+  "kpi_include": [
+   "job_deferred"
+  ],
+  "statuses_has": {
+   "j1": "deferred"
+  }
+ }
+}
