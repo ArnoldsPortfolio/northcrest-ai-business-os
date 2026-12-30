@@ -130,6 +130,10 @@ class Scenario:
         run_id = self._run_id()
         self.engine.edit_payload(run_id, {**self.store.get_run(run_id)["payload"], **event["payload"]})  # a person changes some fields, not all
 
+    def _on_world(self, event: dict) -> None:
+        """A person acts on the fake world outside the engine (assigns a job on the board, checks in)."""
+        getattr(self.world, event["call"])(*event.get("args", []))
+
     def _on_pause(self, event: dict) -> None:
         self.engine.pause(self.workflow.key)
 
@@ -184,18 +188,28 @@ def _world(want: dict, world: dict) -> list[str]:
     """Anything else in `expect` is checked against what the workflow's fake outside world saw (texts, pages, flags, and so on)."""
     bad = []
     for key, value in want.items():
-        if key in _CORE:
-            continue
-        if key.endswith("_include"):
-            bad += [f"{key[:-8]}: {item!r} missing from {world.get(key[:-8])!r}" for item in value if item not in world.get(key[:-8], [])]
-        elif key.endswith("_exclude"):
-            bad += [f"{key[:-8]}: {item!r} should not be in {world.get(key[:-8])!r}" for item in value if item in world.get(key[:-8], [])]
-        elif isinstance(value, list) and value and isinstance(value[0], dict):
-            if not _subset(value, world.get(key, [])):
-                bad.append(f"{key}: expected {value!r}, saw {world.get(key)!r}")
-        elif world.get(key) != value:
-            bad.append(f"{key}: expected {value!r}, saw {world.get(key)!r}")
+        if key not in _CORE:
+            bad += _one(key, value, world)
     return bad
+
+
+def _one(key: str, value, world: dict) -> list[str]:
+    if key.endswith("_has"):
+        return _has(key[:-4], value, world.get(key[:-4]))
+    if key.endswith("_include"):
+        return [f"{key[:-8]}: {item!r} missing from {world.get(key[:-8])!r}" for item in value if item not in world.get(key[:-8], [])]
+    if key.endswith("_exclude"):
+        return [f"{key[:-8]}: {item!r} should not be in {world.get(key[:-8])!r}" for item in value if item in world.get(key[:-8], [])]
+    if isinstance(value, list) and value and isinstance(value[0], dict):
+        return [] if _subset(value, world.get(key, [])) else [f"{key}: expected {value!r}, saw {world.get(key)!r}"]
+    return [] if world.get(key) == value else [f"{key}: expected {value!r}, saw {world.get(key)!r}"]
+
+
+def _has(name: str, want, seen) -> list[str]:
+    """`<name>_has`: a dict whose listed entries must match, or a list whose every listed item must match some seen item. Extra things seen are fine."""
+    if isinstance(want, dict):
+        return [f"{name}: expected {k}={v!r}, saw {(seen or {}).get(k)!r}" for k, v in want.items() if (seen or {}).get(k) != v]
+    return [f"{name}: nothing matches {item!r}" for item in want if not any(all(row.get(k) == v for k, v in item.items()) for row in seen or [])]
 
 
 def _library(name: str, ports: dict, clock):
@@ -204,6 +218,10 @@ def _library(name: str, ports: dict, clock):
         from northcrest_workflows.lead_response.fakes import build
 
         return build(ports, clock)
+    if name == "dispatch_and_schedule":
+        from northcrest_workflows.dispatch_and_schedule.fakes import build as build_dispatch
+
+        return build_dispatch(ports, clock)
     if name == "book_and_triage":
         from northcrest_workflows.book_and_triage.fakes import build as build_booking
 

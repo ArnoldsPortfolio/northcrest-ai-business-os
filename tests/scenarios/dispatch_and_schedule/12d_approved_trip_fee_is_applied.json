@@ -1,0 +1,125 @@
+{
+ "name": "Once approved, the price-book trip fee is applied",
+ "library": "dispatch_and_schedule",
+ "start_time": "2026-12-30T12:00:00Z",
+ "ports": {
+  "techs": [
+   {
+    "id": "t1",
+    "name": "Ann",
+    "skills": [
+     "hvac",
+     "plumbing"
+    ],
+    "licenses": [],
+    "zones": [
+     "central"
+    ],
+    "zone": "central",
+    "level": "lead",
+    "on_shift": true,
+    "shift_end": "2027-01-05T18:00:00Z",
+    "gps": {
+     "zone": "central",
+     "confidence": 0.9,
+     "age_seconds": 30
+    },
+    "equipment": []
+   },
+   {
+    "id": "t2",
+    "name": "Bob",
+    "skills": [
+     "hvac",
+     "plumbing"
+    ],
+    "licenses": [],
+    "zones": [
+     "central"
+    ],
+    "zone": "central",
+    "level": "tech",
+    "on_shift": true,
+    "shift_end": "2027-01-05T18:00:00Z",
+    "gps": {
+     "zone": "central",
+     "confidence": 0.9,
+     "age_seconds": 30
+    },
+    "equipment": []
+   },
+   {
+    "id": "t3",
+    "name": "Cy",
+    "skills": [
+     "hvac"
+    ],
+    "licenses": [],
+    "zones": [
+     "central"
+    ],
+    "zone": "central",
+    "level": "trainee",
+    "on_shift": true,
+    "shift_end": "2027-01-05T18:00:00Z",
+    "gps": {
+     "zone": "central",
+     "confidence": 0.9,
+     "age_seconds": 30
+    },
+    "equipment": [],
+    "supervisor": "t1"
+   }
+  ],
+  "jobs": [
+   {
+    "id": "j1",
+    "service": "tune_up",
+    "skill": "hvac",
+    "license": "",
+    "zone": "central",
+    "start": "2027-01-05T15:00:00Z",
+    "end": "2027-01-05T16:00:00Z",
+    "priority": "P4",
+    "customer": {
+     "name": "Sam Ortiz",
+     "phone": "5550100200"
+    },
+    "status": "scheduled",
+    "tech": "t1",
+    "techs": [
+     "t1"
+    ]
+   }
+  ]
+ },
+ "events": [
+  {
+   "do": "start",
+   "trigger": "d1",
+   "payload": {
+    "kind": "customer_not_home",
+    "job_id": "j1",
+    "day": "2027-01-05",
+    "fee_requested": true
+   }
+  },
+  {
+   "do": "advance_time",
+   "seconds": 901
+  },
+  {
+   "do": "approve",
+   "step": "trip_fee_gate",
+   "role": "owner"
+  }
+ ],
+ "expect": {
+  "fees": [
+   {
+    "job_id": "j1",
+    "amount": 89
+   }
+  ]
+ }
+}
