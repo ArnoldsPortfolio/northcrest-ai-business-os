@@ -1,0 +1,65 @@
+{
+  "name": "A crash after the first step resumes and does not repeat it",
+  "workflow": {
+    "key": "crash",
+    "trigger": "t",
+    "steps": [
+      {
+        "key": "one",
+        "type": "auto",
+        "action": "one"
+      },
+      {
+        "key": "two",
+        "type": "auto",
+        "action": "two"
+      }
+    ]
+  },
+  "handlers": {
+    "one": {
+      "sends": {
+        "channel": "text",
+        "body": "one"
+      }
+    },
+    "two": {
+      "sends": {
+        "channel": "text",
+        "body": "two"
+      },
+      "crash_once": true
+    }
+  },
+  "events": [
+    {
+      "do": "start",
+      "trigger": "t1",
+      "payload": {}
+    },
+    {
+      "do": "restart"
+    }
+  ],
+  "expect": {
+    "run_status": "succeeded",
+    "steps": [
+      "one",
+      "two"
+    ],
+    "messages": [
+      {
+        "body": "one"
+      },
+      {
+        "body": "two"
+      },
+      {
+        "body": "two"
+      }
+    ],
+    "errors_contain": [
+      "crashed"
+    ]
+  }
+}

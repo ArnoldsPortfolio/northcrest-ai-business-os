@@ -1,0 +1,86 @@
+{
+  "name": "Editing the quote voids the first approval and asks again",
+  "workflow": {
+    "key": "quote_followup",
+    "trigger": "quote.sent",
+    "steps": [
+      {
+        "key": "text_customer",
+        "type": "auto",
+        "action": "text_customer",
+        "compensate": "retract_text"
+      },
+      {
+        "key": "owner_ok",
+        "type": "approval_gate",
+        "action": "send_quote",
+        "timeout_seconds": 3600
+      },
+      {
+        "key": "send_quote",
+        "type": "auto",
+        "action": "send_quote_mail"
+      }
+    ]
+  },
+  "handlers": {
+    "text_customer": {
+      "sends": {
+        "channel": "text",
+        "body": "We are on it"
+      }
+    },
+    "retract_text": {
+      "sends": {
+        "channel": "text",
+        "body": "Ignore our last text"
+      }
+    },
+    "send_quote_mail": {
+      "sends": {
+        "channel": "email",
+        "body": "Your quote"
+      }
+    }
+  },
+  "events": [
+    {
+      "do": "start",
+      "trigger": "q1",
+      "payload": {
+        "total": 900
+      }
+    },
+    {
+      "do": "edit_payload",
+      "payload": {
+        "total": 9000
+      }
+    },
+    {
+      "do": "approve",
+      "step": "owner_ok"
+    }
+  ],
+  "expect": {
+    "steps": [
+      "text_customer",
+      "owner_ok",
+      "send_quote"
+    ],
+    "approvals": [
+      {
+        "step": "owner_ok",
+        "status": "superseded"
+      },
+      {
+        "step": "owner_ok",
+        "status": "approved"
+      }
+    ],
+    "run_status": "succeeded",
+    "events_include": [
+      "approval_superseded"
+    ]
+  }
+}

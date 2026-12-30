@@ -237,7 +237,10 @@ def test_postgres_runs_survive_a_restart_and_write_the_ledger():
     migrate, app = os.environ["DATABASE_URL_MIGRATE"], os.environ["DATABASE_URL"]
     with psycopg.connect(migrate) as admin:
         tenant = str(admin.execute("SELECT id FROM tenants ORDER BY created_at LIMIT 1").fetchone()[0])
-        admin.execute("DELETE FROM engine_runs WHERE workflow_key = 'pg_demo'")
+        for table in ("engine_approvals", "engine_steps"):
+            admin.execute(f"DELETE FROM {table} WHERE run_id IN (SELECT id FROM engine_runs WHERE workflow_key LIKE 'pg_%')")
+        admin.execute("DELETE FROM tasks WHERE run_id IN (SELECT id FROM engine_runs WHERE workflow_key LIKE 'pg_%')")
+        admin.execute("DELETE FROM engine_runs WHERE workflow_key LIKE 'pg_%'")
         admin.commit()
     workflow = Workflow(
         "pg_demo", "t", (Step("ok", "approval_gate", "send_quote"), Step("call", "human_only", "", role="dispatcher", timeout_seconds=900), auto("last"))
@@ -272,4 +275,45 @@ def test_postgres_runs_survive_a_restart_and_write_the_ledger():
         admin.execute("DELETE FROM engine_approvals WHERE run_id = %(r)s", {"r": run["id"]})
         admin.execute("DELETE FROM engine_steps WHERE run_id = %(r)s", {"r": run["id"]})
         admin.execute("DELETE FROM engine_runs WHERE id = %(r)s", {"r": run["id"]})
+        admin.execute("DELETE FROM action_log WHERE tool LIKE 'workflow:pg_%'")  # other tests count ledger rows
+        admin.commit()
+
+
+def test_postgres_escalation_moves_the_task_up_a_role_with_the_customer_bundle():
+    import os
+
+    import psycopg
+    from northcrest_adapters.action_log import PostgresActionLog
+    from northcrest_db.session import tenant_connection
+    from northcrest_workflows.engine.context import PostgresContextSource
+    from northcrest_workflows.engine.pg_store import PostgresEngineStore, PostgresEngineTasks
+
+    migrate, app = os.environ["DATABASE_URL_MIGRATE"], os.environ["DATABASE_URL"]
+    with psycopg.connect(migrate) as admin:
+        tenant, contact, name = (str(v) for v in admin.execute("SELECT tenant_id, id, full_name FROM contacts WHERE deleted_at IS NULL LIMIT 1").fetchone())
+    workflow = Workflow("pg_ladder", "t", (Step("call", "human_only", "", role="dispatcher", escalate_to=("admin", "owner"), timeout_seconds=600),))
+    clock = Clock()
+
+    def build(conn):
+        engine = Engine(PostgresEngineStore(conn), {}, PostgresEngineTasks(conn), PostgresActionLog(conn).record, None, clock, PostgresContextSource(conn))
+        engine.register(workflow)
+        return engine
+
+    with tenant_connection(app, tenant) as conn:
+        run = build(conn).start("pg_ladder", "esc-1", {"contact_id": contact})
+    for _ in range(3):
+        clock.move(seconds=601)
+        with tenant_connection(app, tenant) as conn:
+            build(conn).resume_all()
+    with tenant_connection(app, tenant) as conn:
+        task = conn.execute("SELECT assigned_role, escalation_level, context FROM tasks WHERE run_id = %(r)s", {"r": run["id"]}).fetchone()
+        events = [r["result"]["event"] for r in conn.execute("SELECT result FROM action_log WHERE tool LIKE 'workflow:pg_ladder%'").fetchall()]
+    assert task["assigned_role"] == "owner" and task["escalation_level"] == 2
+    assert task["context"]["customer"]["name"] == name and {"history", "transcript", "agent_activity"} <= set(task["context"])
+    assert events.count("escalated") == 2 and "escalation_exhausted" in events
+    with psycopg.connect(migrate) as admin:
+        admin.execute("DELETE FROM tasks WHERE run_id = %(r)s", {"r": run["id"]})
+        admin.execute("DELETE FROM engine_steps WHERE run_id = %(r)s", {"r": run["id"]})
+        admin.execute("DELETE FROM engine_runs WHERE id = %(r)s", {"r": run["id"]})
+        admin.execute("DELETE FROM action_log WHERE tool LIKE 'workflow:pg_%'")  # other tests count ledger rows
         admin.commit()

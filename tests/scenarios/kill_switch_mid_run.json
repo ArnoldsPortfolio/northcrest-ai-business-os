@@ -1,0 +1,66 @@
+{
+  "name": "Pausing mid-run stops the next step; unpausing finishes it",
+  "workflow": {
+    "key": "kill",
+    "trigger": "t",
+    "steps": [
+      {
+        "key": "one",
+        "type": "auto",
+        "action": "one"
+      },
+      {
+        "key": "nap",
+        "type": "wait",
+        "timeout_seconds": 60
+      },
+      {
+        "key": "two",
+        "type": "auto",
+        "action": "two"
+      }
+    ]
+  },
+  "handlers": {
+    "one": {
+      "sends": {
+        "channel": "text",
+        "body": "one"
+      }
+    },
+    "two": {
+      "sends": {
+        "channel": "text",
+        "body": "two"
+      }
+    }
+  },
+  "events": [
+    {
+      "do": "start",
+      "trigger": "t1",
+      "payload": {}
+    },
+    {
+      "do": "pause"
+    },
+    {
+      "do": "advance_time",
+      "seconds": 120
+    }
+  ],
+  "expect": {
+    "run_status": "paused",
+    "steps": [
+      "one"
+    ],
+    "messages": [
+      {
+        "body": "one"
+      }
+    ],
+    "events_include": [
+      "paused"
+    ]
+  }
+}

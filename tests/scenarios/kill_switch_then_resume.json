@@ -1,0 +1,75 @@
+{
+  "name": "After unpause the run finishes where it stopped",
+  "workflow": {
+    "key": "kill",
+    "trigger": "t",
+    "steps": [
+      {
+        "key": "one",
+        "type": "auto",
+        "action": "one"
+      },
+      {
+        "key": "nap",
+        "type": "wait",
+        "timeout_seconds": 60
+      },
+      {
+        "key": "two",
+        "type": "auto",
+        "action": "two"
+      }
+    ]
+  },
+  "handlers": {
+    "one": {
+      "sends": {
+        "channel": "text",
+        "body": "one"
+      }
+    },
+    "two": {
+      "sends": {
+        "channel": "text",
+        "body": "two"
+      }
+    }
+  },
+  "events": [
+    {
+      "do": "start",
+      "trigger": "t1",
+      "payload": {}
+    },
+    {
+      "do": "pause"
+    },
+    {
+      "do": "advance_time",
+      "seconds": 120
+    },
+    {
+      "do": "unpause"
+    }
+  ],
+  "expect": {
+    "run_status": "succeeded",
+    "steps": [
+      "one",
+      "nap",
+      "two"
+    ],
+    "messages": [
+      {
+        "body": "one"
+      },
+      {
+        "body": "two"
+      }
+    ],
+    "events_include": [
+      "paused",
+      "resumed"
+    ]
+  }
+}

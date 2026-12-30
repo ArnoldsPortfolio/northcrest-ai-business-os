@@ -1,0 +1,172 @@
+"""Scenario tests for workflows. A scenario is a JSON file: a workflow, fake handlers, a list of events, and what must be true at the end.
+
+Every later workflow is tested by writing one of these files. Nothing outside the engine's own ports is touched, so a scenario runs in
+milliseconds and sends nothing real. See tests/scenarios/ for examples.
+
+    {"name": "...", "workflow": {...}, "handlers": {"text": {"sends": {"channel": "text", "body": "Hi"}}},
+     "events": [{"do": "start", "trigger": "t1", "payload": {}}, {"do": "advance_time", "seconds": 3600}, {"do": "approve", "step": "ok", "role": "owner"}],
+     "expect": {"steps": ["a", "b"], "approvals": [{"step": "ok", "status": "approved"}], "messages": [{"channel": "text"}], "run_status": "succeeded"}}
+
+Events: start, advance_time, approve, reject, complete_task, edit_payload, pause, unpause, restart (a new Engine over the same store), tick.
+Handler options: sends (a message recorded on success), fails (raise this many times first), crash_once (the process "dies" once, after the work).
+Expect keys (all optional): steps (finished steps, in order), approvals, messages, tasks, run_status, events_include, events_exclude, last_error_contains.
+"""
+
+import copy
+from datetime import datetime, timedelta
+
+from northcrest_workflows.engine.definition import Retry, Step, Workflow
+from northcrest_workflows.engine.memory import MemoryAudit, MemoryStore, MemoryTasks
+from northcrest_workflows.engine.runner import Engine
+from northcrest_workflows.errors import WorkflowError
+
+
+class _Clock:
+    def __init__(self, start: str) -> None:
+        self.at = datetime.fromisoformat(start.replace("Z", "+00:00"))
+
+    def __call__(self) -> datetime:
+        return self.at
+
+
+def workflow_from(doc: dict) -> Workflow:
+    steps = []
+    for item in doc["steps"]:
+        item = dict(item)
+        item["retry"] = Retry(**item.pop("retry", {}))
+        item["escalate_to"] = tuple(item.pop("escalate_to", ()))
+        if "approvers" in item:
+            item["approvers"] = tuple(item["approvers"])
+        steps.append(Step(**item))
+    return Workflow(doc["key"], doc.get("trigger", ""), tuple(steps))
+
+
+class Scenario:
+    def __init__(self, spec: dict) -> None:
+        self.spec = spec
+        self.store, self.tasks, self.audit = MemoryStore(), MemoryTasks(), MemoryAudit()
+        self.clock = _Clock(spec.get("start_time", "2026-12-30T12:00:00Z"))
+        self.messages: list[dict] = []
+        self.errors: list[str] = []
+        self._fails = {name: int(opt.get("fails", 0)) for name, opt in spec.get("handlers", {}).items()}
+        self._crash = {name for name, opt in spec.get("handlers", {}).items() if opt.get("crash_once")}
+        self.workflow = workflow_from(spec["workflow"])
+        self.engine = self._build()
+
+    def _build(self) -> Engine:
+        bundle = self.spec.get("context")
+        engine = Engine(self.store, self._handlers(), self.tasks, self.audit, None, self.clock, (lambda run: copy.deepcopy(bundle)) if bundle else None)
+        engine.register(self.workflow)
+        return engine
+
+    def _handlers(self) -> dict:
+        names = set(self.spec.get("handlers", {})) | {s.action for s in self.workflow.steps} | {s.compensate for s in self.workflow.steps if s.compensate}
+        return {name: self._handler(name, self.spec.get("handlers", {}).get(name, {})) for name in names if name}
+
+    def _handler(self, name: str, option: dict):
+        def run(ctx):
+            if self._fails.get(name, 0) > 0:
+                self._fails[name] -= 1
+                raise RuntimeError(f"{name} failed on purpose")
+            if option.get("sends"):
+                self.messages.append({**option["sends"], "step": ctx.step_key, "undo": ctx.undo})
+            if name in self._crash:
+                self._crash.discard(name)
+                raise SystemExit("process died")
+            return {}
+
+        return run
+
+    def play(self) -> "Scenario":
+        for event in self.spec["events"]:
+            try:
+                self._do(event)
+            except SystemExit:
+                self.errors.append("crashed")
+            except WorkflowError as exc:
+                self.errors.append(str(exc))
+        return self
+
+    def _run_id(self) -> str:
+        return next(iter(self.store.runs))
+
+    def _approval(self, step: str) -> dict:
+        return next(a for a in reversed(list(self.store.approvals.values())) if a["step_key"] == step and a["status"] == "pending")
+
+    def _do(self, event: dict) -> None:
+        action = getattr(self, f"_on_{event['do']}", None)
+        if action is None:
+            raise ValueError(f"Unknown scenario event: {event['do']}")
+        action(event)
+
+    def _on_start(self, event: dict) -> None:
+        self.engine.start(self.workflow.key, event["trigger"], event.get("payload", {}), bool(event.get("dry_run")))
+
+    def _on_advance_time(self, event: dict) -> None:
+        self.clock.at += timedelta(seconds=float(event["seconds"]))
+        self.engine.resume_all()
+
+    def _answer(self, event: dict, approved: bool) -> None:
+        appr = self._approval(event["step"])
+        self.engine.decide(appr["id"], approved, event.get("user", "u1"), event.get("role", "owner"), event.get("seen_hash", ""))
+
+    def _on_approve(self, event: dict) -> None:
+        self._answer(event, True)
+
+    def _on_reject(self, event: dict) -> None:
+        self._answer(event, False)
+
+    def _on_complete_task(self, event: dict) -> None:
+        self.engine.complete_task(self._run_id(), event["step"], event.get("user", "u1"))
+
+    def _on_edit_payload(self, event: dict) -> None:
+        self.engine.edit_payload(self._run_id(), event["payload"])
+
+    def _on_pause(self, event: dict) -> None:
+        self.engine.pause(self.workflow.key)
+
+    def _on_unpause(self, event: dict) -> None:
+        self.engine.unpause(self.workflow.key)
+
+    def _on_restart(self, event: dict) -> None:
+        self.engine = self._build()
+        self.engine.resume_all()
+
+    def _on_tick(self, event: dict) -> None:
+        self.engine.resume_all()
+
+    def observed(self) -> dict:
+        rows = self.audit.rows
+        run = self.store.runs[self._run_id()] if self.store.runs else {}
+        return {
+            "steps": [r["args"]["step"] for r in rows if r["result"]["event"] == "step_done" and not r["args"]["dry_run"]],
+            "approvals": [{"step": a["step_key"], "status": a["status"]} for a in self.store.approvals.values()],
+            "messages": self.messages,
+            "tasks": [
+                {"step": t["step_key"], "role": t["role"], "history": t["history"], "level": t["level"], "context": t["context"]} for t in self.tasks.created
+            ],
+            "run_status": run.get("status", ""),
+            "events": self.audit.events(),
+            "errors": self.errors,
+        }
+
+
+def check(spec: dict) -> list[str]:
+    """Play a scenario and return what did not match. An empty list means it passed."""
+    seen = Scenario(spec).play().observed()
+    want = spec.get("expect", {})
+    bad = [f"{key}: expected {want[key]!r}, saw {seen[key]!r}" for key in ("steps", "approvals", "run_status") if key in want and seen[key] != want[key]]
+    for key in ("messages", "tasks"):
+        if key in want and not _subset(want[key], seen[key]):
+            bad.append(f"{key}: expected {want[key]!r}, saw {[{k: v for k, v in item.items() if k != 'context'} for item in seen[key]]!r}")
+    bad += [f"event {name!r} never happened; saw {seen['events']!r}" for name in want.get("events_include", []) if name not in seen["events"]]
+    bad += [f"event {name!r} happened but should not have" for name in want.get("events_exclude", []) if name in seen["events"]]
+    bad += [
+        f"no error containing {text!r}; saw {seen['errors']!r}" for text in want.get("errors_contain", []) if not any(text in err for err in seen["errors"])
+    ]
+    return bad
+
+
+def _subset(expected: list[dict], seen: list[dict]) -> bool:
+    """Same length, and each expected item's fields match the item seen in the same position."""
+    return len(expected) == len(seen) and all(all(item.get(k) == v for k, v in want.items()) for want, item in zip(expected, seen, strict=True))

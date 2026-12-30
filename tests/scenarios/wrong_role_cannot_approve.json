@@ -1,0 +1,73 @@
+{
+  "name": "A technician cannot answer a gate; the run keeps waiting",
+  "workflow": {
+    "key": "quote_followup",
+    "trigger": "quote.sent",
+    "steps": [
+      {
+        "key": "text_customer",
+        "type": "auto",
+        "action": "text_customer",
+        "compensate": "retract_text"
+      },
+      {
+        "key": "owner_ok",
+        "type": "approval_gate",
+        "action": "send_quote",
+        "timeout_seconds": 3600
+      },
+      {
+        "key": "send_quote",
+        "type": "auto",
+        "action": "send_quote_mail"
+      }
+    ]
+  },
+  "handlers": {
+    "text_customer": {
+      "sends": {
+        "channel": "text",
+        "body": "We are on it"
+      }
+    },
+    "retract_text": {
+      "sends": {
+        "channel": "text",
+        "body": "Ignore our last text"
+      }
+    },
+    "send_quote_mail": {
+      "sends": {
+        "channel": "email",
+        "body": "Your quote"
+      }
+    }
+  },
+  "events": [
+    {
+      "do": "start",
+      "trigger": "q1",
+      "payload": {}
+    },
+    {
+      "do": "approve",
+      "step": "owner_ok",
+      "role": "technician"
+    }
+  ],
+  "expect": {
+    "steps": [
+      "text_customer"
+    ],
+    "run_status": "waiting",
+    "approvals": [
+      {
+        "step": "owner_ok",
+        "status": "pending"
+      }
+    ],
+    "errors_contain": [
+      "role cannot"
+    ]
+  }
+}

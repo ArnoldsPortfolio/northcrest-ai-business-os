@@ -105,7 +105,7 @@ class PostgresEngineTasks:
     def __init__(self, conn: Connection) -> None:
         self._conn = conn
 
-    def create(self, run: dict, step, due_at: datetime | None, idem_key: str) -> str:
+    def create(self, run: dict, step, due_at: datetime | None, idem_key: str, context: dict | None = None) -> str:
         row = self._conn.execute(
             """
             INSERT INTO tasks (tenant_id, title, due_at, assigned_role, sla_due_at, run_id, step_key, idem_key, context)
@@ -119,7 +119,14 @@ class PostgresEngineTasks:
                 "run": run["id"],
                 "step": step.key,
                 "idem": idem_key,
-                "ctx": json.dumps({"workflow": run["workflow_key"]}),
+                "ctx": json.dumps({"workflow": run["workflow_key"], **(context or {})}, default=str),
             },
         ).fetchone()
         return str(row["id"])
+
+    def reassign(self, task_id: str, role: str, due_at: datetime | None, level: int, context: dict | None = None) -> None:
+        self._conn.execute(
+            "UPDATE tasks SET assigned_role = %(role)s, sla_due_at = %(due)s, due_at = %(due)s, escalation_level = %(level)s, "
+            "context = context || %(ctx)s WHERE id = %(id)s",
+            {"role": role, "due": due_at, "level": level, "ctx": json.dumps(context or {}, default=str), "id": task_id},
+        )
