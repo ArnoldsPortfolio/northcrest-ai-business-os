@@ -159,11 +159,11 @@ def test_kpis_from_events():
 
 
 class _Repo:
-    def __init__(self, ok: bool) -> None:
+    def __init__(self, ok: bool | None) -> None:
         self.ok = ok
 
-    def granted(self, channel: str, address: str) -> bool:
-        return self.ok and channel == "sms"
+    def latest(self, channel: str, address: str) -> bool | None:
+        return self.ok if channel == "sms" else None
 
 
 class _Provider:
@@ -178,6 +178,8 @@ class _Provider:
 def test_the_consent_adapter_and_provider_adapter_work_together_and_block_without_a_grant():
     provider = _Provider()
     allowed = ConsentedTexts(RepoConsent(_Repo(True)), ProviderTexts(provider, "5559990000"))
-    blocked = ConsentedTexts(RepoConsent(_Repo(False)), ProviderTexts(provider, "5559990000"))
+    blocked = ConsentedTexts(RepoConsent(_Repo(None)), ProviderTexts(provider, "5559990000"))
+    stopped = ConsentedTexts(RepoConsent(_Repo(False)), ProviderTexts(provider, "5559990000"))
     assert allowed.send("5550100100", "hi", "k")["sent"] is True and provider.sent == [("5550100100", "hi", "5559990000")]
     assert blocked.send("5550100100", "hi", "k") == {"sent": False, "reason": "no_consent"} and len(provider.sent) == 1
+    assert stopped.send("5550100100", "hi", "k") == {"sent": False, "reason": "opted_out"} and len(provider.sent) == 1

@@ -1,0 +1,141 @@
+"""Runs, approvals and tasks of the domain workflows (W1 to W8) that are live on Postgres. The tenant and the role come from the session cookie.
+
+The engine itself decides who may answer an approval; these routes only pass the signed-in person's role through. Nothing here lets a body choose a tenant.
+"""
+
+from datetime import UTC, datetime
+
+from fastapi import APIRouter, HTTPException, Request
+from northcrest_db.session import tenant_connection
+from northcrest_tenancy.binding import reject_body_tenant
+from northcrest_workflows.engine.live import LIVE, build_engine
+from northcrest_workflows.errors import WorkflowConflict, WorkflowForbidden, WorkflowNotFound, WorkflowRejected
+from pydantic import BaseModel, Field
+
+from northcrest_api.serialize import jsonable
+
+router = APIRouter(prefix="/v1/engine", tags=["engine"])
+OFFICE = ("owner", "admin", "dispatcher")
+
+
+class DecideBody(BaseModel):
+    approved: bool
+    seen_hash: str = ""
+    tenant_id: str | None = None
+
+
+class LeadBody(BaseModel):
+    idempotency_key: str = Field(min_length=1, max_length=120)
+    payload: dict = Field(default_factory=dict)
+    dry_run: bool = False
+    tenant_id: str | None = None
+
+
+@router.get("/runs", summary="Recent runs of the live workflows")
+def runs(request: Request, workflow: str | None = None, status: str | None = None, limit: int = 30) -> dict:
+    def read(conn, _user, _engine):
+        rows = conn.execute(
+            """
+            SELECT id, workflow_key, status, payload, dry_run, error, created_at, updated_at FROM engine_runs
+            WHERE workflow_key = ANY(%(live)s) AND (%(wf)s::text IS NULL OR workflow_key = %(wf)s) AND (%(st)s::text IS NULL OR status = %(st)s)
+            ORDER BY created_at DESC LIMIT %(n)s
+            """,
+            {"live": list(LIVE), "wf": workflow, "st": status, "n": min(max(limit, 1), 100)},
+        ).fetchall()
+        return {"items": [_run(r) for r in rows]}
+
+    return _do(request, read)
+
+
+@router.get("/approvals", summary="Approvals waiting on a person, with whether the signed-in role may answer")
+def approvals(request: Request) -> dict:
+    def read(conn, user, _engine):
+        rows = conn.execute(
+            """
+            SELECT a.id, a.run_id, a.step_key, a.payload_hash, a.expires_at, a.approvers, r.workflow_key, r.payload
+            FROM engine_approvals a JOIN engine_runs r ON r.id = a.run_id
+            WHERE a.status = 'pending' ORDER BY a.expires_at LIMIT 100
+            """
+        ).fetchall()
+        return {"items": [{**_ids(r), "can_answer": user.role in r["approvers"], "approvers": list(r["approvers"])} for r in rows]}
+
+    return _do(request, read)
+
+
+@router.post("/approvals/{approval_id}/decide", summary="Approve or reject; the engine checks the role")
+def decide(approval_id: str, body: DecideBody, request: Request) -> dict:
+    def act(conn, user, engine):
+        run = engine.decide(approval_id, body.approved, user.user_id, user.role, body.seen_hash)
+        return {"run_id": run["id"], "status": run["status"]}
+
+    return _do(request, act, body.model_dump())
+
+
+@router.get("/tasks", summary="Open tasks the workflows handed to people")
+def tasks(request: Request) -> dict:
+    def read(conn, _user, _engine):
+        rows = conn.execute(
+            """
+            SELECT id, title, assigned_role, sla_due_at, escalation_level, run_id, step_key, context FROM tasks
+            WHERE run_id IS NOT NULL AND status = 'open' AND deleted_at IS NULL ORDER BY sla_due_at NULLS LAST LIMIT 100
+            """
+        ).fetchall()
+        return {"items": [_ids(r) for r in rows]}
+
+    return _do(request, read)
+
+
+@router.post("/runs/{run_id}/tasks/{step_key}/complete", summary="A person finished the work a workflow handed them")
+def complete(run_id: str, step_key: str, request: Request) -> dict:
+    def act(conn, user, engine):
+        run = engine.complete_task(run_id, step_key, user.user_id)
+        conn.execute("UPDATE tasks SET status = 'done' WHERE run_id = %(r)s AND step_key = %(s)s", {"r": run_id, "s": step_key})
+        return {"run_id": run["id"], "status": run["status"]}
+
+    return _do(request, act)
+
+
+@router.post("/lead-response/runs", summary="Start lead_response for a lead (the same key returns the same run)", status_code=201)
+def start_lead_response(body: LeadBody, request: Request) -> dict:
+    def act(conn, user, engine):
+        payload = {"received_at": datetime.now(UTC).isoformat(), **body.payload}  # when it reached us, unless the sender says otherwise
+        run = engine.start("lead_response", body.idempotency_key, payload, body.dry_run)
+        return {"run_id": run["id"], "status": run["status"]}
+
+    return _do(request, act, body.model_dump())
+
+
+def _do(request: Request, action, body: dict | None = None) -> dict:
+    from northcrest_api.intake_routes import sms_provider
+    from northcrest_api.main import current_user, settings
+
+    user = current_user(request)
+    if user.role not in OFFICE:
+        raise HTTPException(status_code=403, detail="Office roles only")
+    if body is not None:
+        reject_body_tenant(body, user)
+    try:
+        with tenant_connection(settings().database_url, user.tenant_id) as conn:
+            from northcrest_db.intake_store import IntakeStore
+
+            from northcrest_api.intake_routes import _notifier
+
+            number = str((IntakeStore(conn).texting_settings() or {}).get("from_number") or "")
+            engine = build_engine(conn, sms_provider(), _notifier(conn), number)
+            return jsonable(action(conn, user, engine))
+    except WorkflowConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except WorkflowForbidden as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except WorkflowNotFound as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except WorkflowRejected as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+def _ids(row: dict) -> dict:
+    return {k: (str(v) if k.endswith("id") or k == "id" else v) for k, v in dict(row).items()}
+
+
+def _run(row: dict) -> dict:
+    return {**_ids(row), "customer": (row["payload"] or {}).get("name", ""), "channel": (row["payload"] or {}).get("channel", "")}

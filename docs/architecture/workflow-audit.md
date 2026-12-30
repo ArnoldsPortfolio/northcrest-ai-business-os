@@ -30,6 +30,6 @@ Each workflow keeps its own engine and fake world; a chain shares one clock and 
 - Chains run on fake worlds. The handoffs between workflows (a dispute on an invoice becoming a customer-level suppression, an open emergency task becoming an open callback) are done by the test passing the right port data. Nothing yet reads the real tables, so in production this depends on the Postgres adapters.
 - An open emergency or hazard task suppresses marketing only because it is passed to the marketing workflow as an open callback. Without that input the plan offer for a tune-up would still go out (the chain test found this).
 - Public review replies (W7) are public posts, not messages, and have no consent check. They are drafted by template and gated for 3 stars and under.
-- The engine checks the approver role, but no route calls `decide` for these workflows yet and engine approvals are not on the Approvals page, so the session-to-role mapping is untested.
+- The engine checks the approver role. `lead_response` now has routes that pass the session role to `decide`, and its approvals show on the Approvals page. W2 to W8 still have no routes.
 - W8 purchase orders, vendor payments and payroll submission are not messages. They are gated (PO over $1,000, every vendor payment, payroll) and no step moves money without an approved gate.
 - Postgres adapters, route mounting, worker timers (`resume_all` and sweepers) and dashboards are still not built.

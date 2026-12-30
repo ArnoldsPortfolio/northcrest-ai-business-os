@@ -15,7 +15,8 @@ class RepoConsent:
         self._repo = repo
 
     def status(self, phone: str) -> str:
-        return "ok" if self._repo.granted("sms", phone) else "none"
+        state = self._repo.latest("sms", phone)
+        return "none" if state is None else "ok" if state else "stop"
 
 
 class ProviderTexts:
