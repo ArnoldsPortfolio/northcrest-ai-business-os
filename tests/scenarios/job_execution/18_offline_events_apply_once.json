@@ -1,0 +1,121 @@
+{
+ "name": "Offline events apply once and a replay is ignored",
+ "library": "job_execution",
+ "start_time": "2026-12-30T12:00:00Z",
+ "ports": {
+  "jobs": [
+   {
+    "id": "j1",
+    "customer": {
+     "id": "c1",
+     "name": "Sam Ortiz",
+     "phone": "5550100200"
+    },
+    "tech": "t1",
+    "trade": "hvac",
+    "job_type": "tune_up",
+    "symptom": "",
+    "status": "open",
+    "equipment": [
+     {
+      "id": "e1",
+      "serial": "S1",
+      "age_years": 12,
+      "photos": 1
+     }
+    ],
+    "notes": [
+     {
+      "text": "Cleaned coils"
+     },
+     {
+      "text": "[internal] customer is chatty"
+     }
+    ],
+    "parts_used": [
+     {
+      "sku": "filter",
+      "qty": 1
+     }
+    ],
+    "signatures": {},
+    "photos": {},
+    "checklist": {}
+   }
+  ],
+  "certs": {
+   "t1": [
+    "epa608"
+   ]
+  },
+  "stock": {
+   "t1": {
+    "igniter": 1,
+    "flame sensor": 1,
+    "control board": 1
+   }
+  },
+  "eta": {
+   "igniter": 3
+  },
+  "temp_fix": {
+   "igniter": "We can keep the system running with a temporary fix."
+  }
+ },
+ "events": [
+  {
+   "do": "start",
+   "trigger": "k1",
+   "payload": {
+    "kind": "sync",
+    "job_id": "j1",
+    "events": [
+     {
+      "id": "a1",
+      "field": "note",
+      "value": "filter replaced",
+      "base_version": 0,
+      "client_ts": "2026-12-30T11:00:00Z"
+     }
+    ]
+   }
+  },
+  {
+   "do": "start",
+   "trigger": "k2",
+   "payload": {
+    "kind": "sync",
+    "job_id": "j1",
+    "events": [
+     {
+      "id": "a1",
+      "field": "note",
+      "value": "filter replaced",
+      "base_version": 0,
+      "client_ts": "2026-12-30T11:00:00Z"
+     }
+    ]
+   }
+  }
+ ],
+ "expect": {
+  "fields_has": {
+   "j1": {
+    "note": "filter replaced"
+   }
+  },
+  "kpi_events_has": [
+   {
+    "name": "offline_synced",
+    "applied": 1,
+    "duplicates": 0
+   },
+   {
+    "name": "offline_synced",
+    "applied": 0,
+    "duplicates": 1
+   }
+  ],
+  "tasks": []
+ }
+}

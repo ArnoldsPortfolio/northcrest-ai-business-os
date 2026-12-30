@@ -1,0 +1,97 @@
+{
+ "name": "A refrigerant job cannot close until the log entry exists",
+ "library": "job_execution",
+ "start_time": "2026-12-30T12:00:00Z",
+ "ports": {
+  "jobs": [
+   {
+    "id": "j1",
+    "customer": {
+     "id": "c1",
+     "name": "Sam Ortiz",
+     "phone": "5550100200"
+    },
+    "tech": "t1",
+    "trade": "hvac",
+    "job_type": "tune_up",
+    "symptom": "",
+    "status": "open",
+    "equipment": [
+     {
+      "id": "e1",
+      "serial": "S1",
+      "age_years": 12,
+      "photos": 1
+     }
+    ],
+    "notes": [
+     {
+      "text": "Cleaned coils"
+     },
+     {
+      "text": "[internal] customer is chatty"
+     }
+    ],
+    "parts_used": [
+     {
+      "sku": "filter",
+      "qty": 1
+     }
+    ],
+    "signatures": {},
+    "photos": {},
+    "checklist": {},
+    "refrigerant_work": true
+   }
+  ],
+  "certs": {
+   "t1": [
+    "epa608"
+   ]
+  },
+  "stock": {
+   "t1": {
+    "igniter": 1,
+    "flame sensor": 1,
+    "control board": 1
+   }
+  },
+  "eta": {
+   "igniter": 3
+  },
+  "temp_fix": {
+   "igniter": "We can keep the system running with a temporary fix."
+  }
+ },
+ "events": [
+  {
+   "do": "start",
+   "trigger": "k1",
+   "payload": {
+    "kind": "execute",
+    "job_id": "j1"
+   }
+  },
+  {
+   "do": "world",
+   "call": "fill",
+   "args": [
+    "j1"
+   ]
+  },
+  {
+   "do": "complete_task",
+   "step": "on_site"
+  },
+  {
+   "do": "complete_task",
+   "step": "closeout_task"
+  }
+ ],
+ "expect": {
+  "run_status": "failed",
+  "statuses_has": {
+   "j1": "open"
+  }
+ }
+}
