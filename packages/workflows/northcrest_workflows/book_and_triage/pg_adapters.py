@@ -1,9 +1,9 @@
 """Postgres adapters for book_and_triage, built on tables the repo already has: appointments (its exclusion constraint makes a hold all-or-nothing),
 technicians, service_areas, events, tenant settings, and the booking_reminders queue from migration 0079.
 
-Gaps, on purpose: slots are generated (four two-hour windows a day for the next week, read in UTC) because there is no availability table;
-every technician serves every service area (zones matter to dispatch, not booking); a license is the `licenses` column or a legacy `license:<name>` skill; fees come from the
-`fees` setting or the defaults below; a fee or a payer record is saved as an event until invoices can take them.
+Gaps, on purpose: slots are generated (four two-hour windows a day for the next week, read in UTC) because there is no availability table; every
+technician serves every service area (zones matter to dispatch, not booking); a license is the `licenses` column or a legacy `license:<name>` skill;
+fees come from the `fees` setting or the defaults below; a fee or a payer record is saved as an event until invoices can take them.
 """
 
 from datetime import datetime, timedelta
