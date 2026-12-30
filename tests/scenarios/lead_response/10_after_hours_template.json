@@ -1,0 +1,30 @@
+{
+ "name": "After hours (7pm) uses the after-hours template",
+ "library": "lead_response",
+ "start_time": "2026-12-30T19:00:00Z",
+ "ports": {},
+ "events": [
+  {
+   "do": "start",
+   "trigger": "t1",
+   "payload": {
+    "channel": "call",
+    "call_status": "missed",
+    "name": "Pat Lee",
+    "phone": "(555) 010-0100",
+    "address": "12 Oak Street",
+    "postal_code": "97201",
+    "message": "",
+    "received_at": "2026-12-30T19:00:00Z",
+    "source": "google_ads"
+   }
+  }
+ ],
+ "expect": {
+  "texts": [
+   {
+    "body": "Hi Pat, thanks for reaching out after hours. We got your request and will call you when we open. Reply STOP to opt out."
+   }
+  ]
+ }
+}

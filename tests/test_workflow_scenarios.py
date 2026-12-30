@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from northcrest_workflows.engine.scenario import check
 
-FILES = sorted((Path(__file__).parent / "scenarios").glob("*.json"))
+FILES = sorted((Path(__file__).parent / "scenarios").glob("**/*.json"))
 
 
 @pytest.mark.parametrize("path", FILES, ids=lambda p: p.stem)

@@ -1,0 +1,45 @@
+{
+ "name": "An unpaid balance flags the office and no auto text mentions money",
+ "library": "lead_response",
+ "start_time": "2026-12-30T12:00:00Z",
+ "ports": {
+  "existing_leads": [
+   {
+    "lead_id": "L9",
+    "contact_id": "c9",
+    "phone": "5550100100",
+    "minutes_ago": 9000
+   }
+  ],
+  "unpaid": [
+   "c9"
+  ]
+ },
+ "events": [
+  {
+   "do": "start",
+   "trigger": "t1",
+   "payload": {
+    "channel": "call",
+    "call_status": "missed",
+    "name": "Pat Lee",
+    "phone": "(555) 010-0100",
+    "address": "12 Oak Street",
+    "postal_code": "97201",
+    "message": "my sink is leaking",
+    "received_at": "2026-12-30T12:00:00Z",
+    "source": "google_ads"
+   }
+  }
+ ],
+ "expect": {
+  "flags": [
+   "unpaid_balance"
+  ],
+  "tasks": [
+   {
+    "step": "callback_p3"
+   }
+  ]
+ }
+}

@@ -1,0 +1,60 @@
+{
+ "name": "A gas smell pages on-call at once; the only text is the fixed template; a person owns it from there",
+ "library": "lead_response",
+ "start_time": "2026-12-30T12:00:00Z",
+ "ports": {
+  "transcripts": {
+   "rec2": "there is a gas smell in the basement help"
+  }
+ },
+ "events": [
+  {
+   "do": "start",
+   "trigger": "t1",
+   "payload": {
+    "channel": "call",
+    "call_status": "voicemail",
+    "name": "Pat Lee",
+    "phone": "(555) 010-0100",
+    "address": "12 Oak Street",
+    "postal_code": "97201",
+    "message": "",
+    "received_at": "2026-12-30T12:00:00Z",
+    "source": "google_ads",
+    "recording": "rec2"
+   }
+  }
+ ],
+ "expect": {
+  "texts": [
+   {
+    "body": "We're alerting our on-call team now. If you smell gas or feel unsafe, leave the home and call 911/your gas utility."
+   }
+  ],
+  "pages": [
+   {
+    "customer": "Pat Lee"
+   }
+  ],
+  "tasks": [
+   {
+    "step": "emergency_task",
+    "role": "dispatcher"
+   }
+  ],
+  "steps": [
+   "intake",
+   "transcribe",
+   "triage",
+   "page_oncall",
+   "emergency_text"
+  ],
+  "events_exclude": [
+   "step_failed"
+  ],
+  "run_status": "waiting",
+  "kpi_include": [
+   "emergency_paged"
+  ]
+ }
+}

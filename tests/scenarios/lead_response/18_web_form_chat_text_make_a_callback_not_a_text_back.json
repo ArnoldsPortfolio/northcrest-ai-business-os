@@ -1,0 +1,31 @@
+{
+ "name": "A web form lead gets a callback task and, since it was not a missed call, no text-back",
+ "library": "lead_response",
+ "start_time": "2026-12-30T12:00:00Z",
+ "ports": {},
+ "events": [
+  {
+   "do": "start",
+   "trigger": "t1",
+   "payload": {
+    "channel": "form",
+    "call_status": "",
+    "name": "Pat Lee",
+    "phone": "(555) 010-0100",
+    "address": "12 Oak Street",
+    "postal_code": "97201",
+    "message": "need a quote for a new water heater",
+    "received_at": "2026-12-30T12:00:00Z",
+    "source": "google_ads"
+   }
+  }
+ ],
+ "expect": {
+  "texts": [],
+  "tasks": [
+   {
+    "step": "callback_p3"
+   }
+  ]
+ }
+}

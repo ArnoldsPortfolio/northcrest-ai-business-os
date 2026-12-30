@@ -37,7 +37,7 @@ _ABUSE = re.compile(
     r"(\bi\s+will\s+kill\b|\bi'll\s+kill\b|\bbomb\s+threat\b|\bshoot\s+you\b|\bdeath\s+threat\b)",
     re.IGNORECASE,
 )
-_EMERGENCY = ("gas leak", "gas smell", "sparking", "fire", "sewage", "flooding", "carbon monoxide", "smoke")
+_EMERGENCY = ("gas leak", "gas smell", "sparking", "sparks", "burst pipe", "fire", "sewage", "flooding", "carbon monoxide", "smoke")
 _RANK = {"allow": 0, "sanitize": 1, "quarantine": 2, "block": 3}
 
 

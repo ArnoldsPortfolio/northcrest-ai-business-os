@@ -1,0 +1,33 @@
+{
+ "name": "No heat with an infant in the house is an emergency",
+ "library": "lead_response",
+ "start_time": "2026-12-30T12:00:00Z",
+ "ports": {},
+ "events": [
+  {
+   "do": "start",
+   "trigger": "t1",
+   "payload": {
+    "channel": "call",
+    "call_status": "missed",
+    "name": "Pat Lee",
+    "phone": "(555) 010-0100",
+    "address": "12 Oak Street",
+    "postal_code": "97201",
+    "message": "our furnace is out and we have an infant at home",
+    "received_at": "2026-12-30T12:00:00Z",
+    "source": "google_ads"
+   }
+  }
+ ],
+ "expect": {
+  "texts": [
+   {
+    "body": "We're alerting our on-call team now. If you smell gas or feel unsafe, leave the home and call 911/your gas utility."
+   }
+  ],
+  "pages": [
+   {}
+  ]
+ }
+}
