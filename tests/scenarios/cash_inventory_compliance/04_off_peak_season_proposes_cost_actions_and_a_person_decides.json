@@ -1,0 +1,84 @@
+{
+ "name": "In a slow month cost actions are proposed and nothing is applied",
+ "library": "cash_inventory_compliance",
+ "start_time": "2026-12-30T12:00:00Z",
+ "ports": {
+  "vendors": {
+   "v1": {},
+   "v9": {
+    "approved": false
+   }
+  },
+  "credentials": [
+   {
+    "id": "c1",
+    "holder": "t1",
+    "kind": "epa_608",
+    "expires": "2027-03-20"
+   },
+   {
+    "id": "c2",
+    "holder": "t1",
+    "kind": "gas_license",
+    "expires": "2027-01-20"
+   },
+   {
+    "id": "c3",
+    "holder": "t2",
+    "kind": "backflow_cert",
+    "expires": "2026-12-01"
+   },
+   {
+    "id": "c4",
+    "holder": "t2",
+    "kind": "epa_608",
+    "expires": "2027-10-01"
+   },
+   {
+    "id": "c5",
+    "holder": "t3",
+    "kind": "backflow_cert",
+    "expires": "2027-12-01"
+   }
+  ],
+  "cash": {
+   "seasonality": {
+    "Jan": 0.5,
+    "Feb": 0.6,
+    "Mar": 1.0,
+    "Apr": 1.0,
+    "May": 1.0,
+    "Jun": 1.0,
+    "Jul": 1.0,
+    "Aug": 1.0,
+    "Sep": 1.0,
+    "Oct": 1.0,
+    "Nov": 0.7,
+    "Dec": 0.4
+   }
+  }
+ },
+ "events": [
+  {
+   "do": "start",
+   "trigger": "o1",
+   "payload": {
+    "kind": "offpeak"
+   }
+  }
+ ],
+ "expect": {
+  "kpi_events_has": [
+   {
+    "name": "offpeak_actions_proposed",
+    "month": "Dec"
+   }
+  ],
+  "tasks": [
+   {
+    "step": "offpeak_task"
+   }
+  ],
+  "money_calls": []
+ }
+}

@@ -1,0 +1,80 @@
+{
+ "name": "A shortage proposes alternates and waits for approval before substituting",
+ "library": "cash_inventory_compliance",
+ "start_time": "2026-12-30T12:00:00Z",
+ "ports": {
+  "vendors": {
+   "v1": {},
+   "v9": {
+    "approved": false
+   }
+  },
+  "credentials": [
+   {
+    "id": "c1",
+    "holder": "t1",
+    "kind": "epa_608",
+    "expires": "2027-03-20"
+   },
+   {
+    "id": "c2",
+    "holder": "t1",
+    "kind": "gas_license",
+    "expires": "2027-01-20"
+   },
+   {
+    "id": "c3",
+    "holder": "t2",
+    "kind": "backflow_cert",
+    "expires": "2026-12-01"
+   },
+   {
+    "id": "c4",
+    "holder": "t2",
+    "kind": "epa_608",
+    "expires": "2027-10-01"
+   },
+   {
+    "id": "c5",
+    "holder": "t3",
+    "kind": "backflow_cert",
+    "expires": "2027-12-01"
+   }
+  ],
+  "alternates": {
+   "furnace-80": [
+    "furnace-80b",
+    "furnace-80c"
+   ]
+  }
+ },
+ "events": [
+  {
+   "do": "start",
+   "trigger": "s1",
+   "payload": {
+    "kind": "shortage",
+    "sku": "furnace-80",
+    "job_id": "j1"
+   }
+  }
+ ],
+ "expect": {
+  "approvals": [
+   {
+    "step": "substitution_gate",
+    "status": "pending"
+   }
+  ],
+  "substitutions": [],
+  "kpi_events_has": [
+   {
+    "name": "shortage_alternates_proposed",
+    "alternates": [
+     "furnace-80b",
+     "furnace-80c"
+    ]
+   }
+  ]
+ }
+}

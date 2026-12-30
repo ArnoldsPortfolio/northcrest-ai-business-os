@@ -1,0 +1,78 @@
+{
+ "name": "Payroll that the forecast cannot cover is an alert and a task, and no money moves",
+ "library": "cash_inventory_compliance",
+ "start_time": "2026-12-30T12:00:00Z",
+ "ports": {
+  "vendors": {
+   "v1": {},
+   "v9": {
+    "approved": false
+   }
+  },
+  "credentials": [
+   {
+    "id": "c1",
+    "holder": "t1",
+    "kind": "epa_608",
+    "expires": "2027-03-20"
+   },
+   {
+    "id": "c2",
+    "holder": "t1",
+    "kind": "gas_license",
+    "expires": "2027-01-20"
+   },
+   {
+    "id": "c3",
+    "holder": "t2",
+    "kind": "backflow_cert",
+    "expires": "2026-12-01"
+   },
+   {
+    "id": "c4",
+    "holder": "t2",
+    "kind": "epa_608",
+    "expires": "2027-10-01"
+   },
+   {
+    "id": "c5",
+    "holder": "t3",
+    "kind": "backflow_cert",
+    "expires": "2027-12-01"
+   }
+  ],
+  "cash": {
+   "cash": 3000.0,
+   "overhead_weekly": 9000.0,
+   "weekly_new_collections": 9000.0,
+   "payroll": [
+    {
+     "date": "2027-01-08",
+     "amount": 12000.0
+    }
+   ]
+  }
+ },
+ "events": [
+  {
+   "do": "start",
+   "trigger": "f1",
+   "payload": {
+    "kind": "forecast"
+   }
+  }
+ ],
+ "expect": {
+  "kpi_include": [
+   "payroll_shortfall_alert"
+  ],
+  "tasks": [
+   {
+    "step": "shortfall_task"
+   }
+  ],
+  "money_calls": [],
+  "payroll_runs": [],
+  "vendor_payments": []
+ }
+}

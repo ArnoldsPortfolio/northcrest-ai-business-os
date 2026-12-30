@@ -1,0 +1,82 @@
+{
+ "name": "With a recorded verification the change waits for approval and the old bank stays until then",
+ "library": "cash_inventory_compliance",
+ "start_time": "2026-12-30T12:00:00Z",
+ "ports": {
+  "vendors": {
+   "v1": {},
+   "v9": {
+    "approved": false
+   }
+  },
+  "credentials": [
+   {
+    "id": "c1",
+    "holder": "t1",
+    "kind": "epa_608",
+    "expires": "2027-03-20"
+   },
+   {
+    "id": "c2",
+    "holder": "t1",
+    "kind": "gas_license",
+    "expires": "2027-01-20"
+   },
+   {
+    "id": "c3",
+    "holder": "t2",
+    "kind": "backflow_cert",
+    "expires": "2026-12-01"
+   },
+   {
+    "id": "c4",
+    "holder": "t2",
+    "kind": "epa_608",
+    "expires": "2027-10-01"
+   },
+   {
+    "id": "c5",
+    "holder": "t3",
+    "kind": "backflow_cert",
+    "expires": "2027-12-01"
+   }
+  ]
+ },
+ "events": [
+  {
+   "do": "start",
+   "trigger": "v1x",
+   "payload": {
+    "kind": "vendor_change",
+    "vendor_id": "v1",
+    "bank_account": "acct-new"
+   }
+  },
+  {
+   "do": "world",
+   "call": "record_verification",
+   "args": [
+    "v1",
+    "Dana by phone"
+   ]
+  },
+  {
+   "do": "complete_task",
+   "step": "verify_task"
+  }
+ ],
+ "expect": {
+  "approvals": [
+   {
+    "step": "vendor_change_gate",
+    "status": "pending"
+   }
+  ],
+  "vendor_banks_has": {
+   "v1": "acct-on-file"
+  },
+  "vendor_blocked": [
+   "v1"
+  ]
+ }
+}

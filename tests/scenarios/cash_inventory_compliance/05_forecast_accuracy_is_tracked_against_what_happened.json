@@ -1,0 +1,79 @@
+{
+ "name": "Past projections are compared with actual results and labeled",
+ "library": "cash_inventory_compliance",
+ "start_time": "2026-12-30T12:00:00Z",
+ "ports": {
+  "vendors": {
+   "v1": {},
+   "v9": {
+    "approved": false
+   }
+  },
+  "credentials": [
+   {
+    "id": "c1",
+    "holder": "t1",
+    "kind": "epa_608",
+    "expires": "2027-03-20"
+   },
+   {
+    "id": "c2",
+    "holder": "t1",
+    "kind": "gas_license",
+    "expires": "2027-01-20"
+   },
+   {
+    "id": "c3",
+    "holder": "t2",
+    "kind": "backflow_cert",
+    "expires": "2026-12-01"
+   },
+   {
+    "id": "c4",
+    "holder": "t2",
+    "kind": "epa_608",
+    "expires": "2027-10-01"
+   },
+   {
+    "id": "c5",
+    "holder": "t3",
+    "kind": "backflow_cert",
+    "expires": "2027-12-01"
+   }
+  ],
+  "actual_net": {
+   "2026-12-30": 7600.0,
+   "2027-01-06": 8400.0
+  }
+ },
+ "events": [
+  {
+   "do": "start",
+   "trigger": "f1",
+   "payload": {
+    "kind": "forecast"
+   }
+  },
+  {
+   "do": "advance_time",
+   "seconds": 1296001
+  },
+  {
+   "do": "start",
+   "trigger": "a1",
+   "payload": {
+    "kind": "accuracy"
+   }
+  }
+ ],
+ "expect": {
+  "kpi_events_has": [
+   {
+    "name": "forecast_accuracy",
+    "weeks": 2,
+    "mape": 0.0501,
+    "label": "reliable"
+   }
+  ]
+ }
+}
