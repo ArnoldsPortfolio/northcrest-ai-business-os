@@ -1,0 +1,71 @@
+{
+ "name": "Parts from an unapproved vendor are not ordered",
+ "library": "cash_inventory_compliance",
+ "start_time": "2026-12-30T12:00:00Z",
+ "ports": {
+  "vendors": {
+   "v1": {},
+   "v9": {
+    "approved": false
+   }
+  },
+  "credentials": [
+   {
+    "id": "c1",
+    "holder": "t1",
+    "kind": "epa_608",
+    "expires": "2027-03-20"
+   },
+   {
+    "id": "c2",
+    "holder": "t1",
+    "kind": "gas_license",
+    "expires": "2027-01-20"
+   },
+   {
+    "id": "c3",
+    "holder": "t2",
+    "kind": "backflow_cert",
+    "expires": "2026-12-01"
+   },
+   {
+    "id": "c4",
+    "holder": "t2",
+    "kind": "epa_608",
+    "expires": "2027-10-01"
+   },
+   {
+    "id": "c5",
+    "holder": "t3",
+    "kind": "backflow_cert",
+    "expires": "2027-12-01"
+   }
+  ],
+  "stock": [
+   {
+    "sku": "cap-45",
+    "vendor_id": "v9",
+    "on_hand": 2,
+    "on_order": 0,
+    "daily_usage": 1,
+    "lead_days": 5,
+    "unit_cost": 12.0
+   }
+  ]
+ },
+ "events": [
+  {
+   "do": "start",
+   "trigger": "r1",
+   "payload": {
+    "kind": "reorder"
+   }
+  }
+ ],
+ "expect": {
+  "pos": {},
+  "kpi_include": [
+   "po_blocked_unapproved_vendor"
+  ]
+ }
+}

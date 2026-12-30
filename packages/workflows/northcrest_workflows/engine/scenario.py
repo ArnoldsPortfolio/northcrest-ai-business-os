@@ -13,6 +13,7 @@ Expect keys (all optional): steps (finished steps, in order), approvals, message
 """
 
 import copy
+import importlib
 from datetime import datetime, timedelta
 
 from northcrest_workflows.engine.definition import Retry, Step, Workflow
@@ -219,37 +220,24 @@ def _has(name: str, want, seen) -> list[str]:
     return [f"{name}: nothing matches {item!r}" for item in want if not any(all(row.get(k) == v for k, v in item.items()) for row in seen or [])]
 
 
+LIBRARY = (
+    "lead_response",
+    "book_and_triage",
+    "dispatch_and_schedule",
+    "job_execution",
+    "estimate_and_pricing",
+    "invoice_to_cash",
+    "recurring_revenue_and_reputation",
+    "cash_inventory_compliance",
+)
+
+
 def _library(name: str, ports: dict, clock):
-    """A domain workflow's real handlers wired to fake ports. Add new workflows here as they are built."""
-    if name == "lead_response":
-        from northcrest_workflows.lead_response.fakes import build
-
-        return build(ports, clock)
-    if name == "recurring_revenue_and_reputation":
-        from northcrest_workflows.recurring_revenue_and_reputation.fakes import build as build_recurring
-
-        return build_recurring(ports, clock)
-    if name == "invoice_to_cash":
-        from northcrest_workflows.invoice_to_cash.fakes import build as build_invoice
-
-        return build_invoice(ports, clock)
-    if name == "estimate_and_pricing":
-        from northcrest_workflows.estimate_and_pricing.fakes import build as build_estimate
-
-        return build_estimate(ports, clock)
-    if name == "job_execution":
-        from northcrest_workflows.job_execution.fakes import build as build_job
-
-        return build_job(ports, clock)
-    if name == "dispatch_and_schedule":
-        from northcrest_workflows.dispatch_and_schedule.fakes import build as build_dispatch
-
-        return build_dispatch(ports, clock)
-    if name == "book_and_triage":
-        from northcrest_workflows.book_and_triage.fakes import build as build_booking
-
-        return build_booking(ports, clock)
-    raise ValueError(f"Unknown workflow library: {name}")
+    """A domain workflow's real handlers wired to fake ports. Add new workflows to LIBRARY as they are built."""
+    if name not in LIBRARY:
+        raise ValueError(f"Unknown workflow library: {name}")
+    module = importlib.import_module(f"northcrest_workflows.{name}.fakes")
+    return module.build(ports, clock)
 
 
 def _subset(expected: list[dict], seen: list[dict]) -> bool:

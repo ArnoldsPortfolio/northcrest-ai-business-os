@@ -1,0 +1,88 @@
+{
+ "name": "The same bill sent again is held as a duplicate and only the first is paid",
+ "library": "cash_inventory_compliance",
+ "start_time": "2026-12-30T12:00:00Z",
+ "ports": {
+  "vendors": {
+   "v1": {},
+   "v9": {
+    "approved": false
+   }
+  },
+  "credentials": [
+   {
+    "id": "c1",
+    "holder": "t1",
+    "kind": "epa_608",
+    "expires": "2027-03-20"
+   },
+   {
+    "id": "c2",
+    "holder": "t1",
+    "kind": "gas_license",
+    "expires": "2027-01-20"
+   },
+   {
+    "id": "c3",
+    "holder": "t2",
+    "kind": "backflow_cert",
+    "expires": "2026-12-01"
+   },
+   {
+    "id": "c4",
+    "holder": "t2",
+    "kind": "epa_608",
+    "expires": "2027-10-01"
+   },
+   {
+    "id": "c5",
+    "holder": "t3",
+    "kind": "backflow_cert",
+    "expires": "2027-12-01"
+   }
+  ]
+ },
+ "events": [
+  {
+   "do": "start",
+   "trigger": "b1",
+   "payload": {
+    "kind": "bill",
+    "vendor_id": "v1",
+    "number": "INV-100",
+    "amount": 450.0
+   }
+  },
+  {
+   "do": "approve",
+   "step": "vendor_pay_gate",
+   "role": "owner"
+  },
+  {
+   "do": "start",
+   "trigger": "b2",
+   "payload": {
+    "kind": "bill",
+    "vendor_id": "v1",
+    "number": " inv-100 ",
+    "amount": 450.0
+   }
+  }
+ ],
+ "expect": {
+  "vendor_payments": [
+   {
+    "vendor_id": "v1",
+    "amount": 450.0
+   }
+  ],
+  "kpi_include": [
+   "duplicate_vendor_bill"
+  ],
+  "tasks": [
+   {
+    "step": "bill_task"
+   }
+  ]
+ }
+}

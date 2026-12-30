@@ -1,0 +1,74 @@
+{
+ "name": "A failed inspection is linked to the job, the invoice is held, and a person decides",
+ "library": "cash_inventory_compliance",
+ "start_time": "2026-12-30T12:00:00Z",
+ "ports": {
+  "vendors": {
+   "v1": {},
+   "v9": {
+    "approved": false
+   }
+  },
+  "credentials": [
+   {
+    "id": "c1",
+    "holder": "t1",
+    "kind": "epa_608",
+    "expires": "2027-03-20"
+   },
+   {
+    "id": "c2",
+    "holder": "t1",
+    "kind": "gas_license",
+    "expires": "2027-01-20"
+   },
+   {
+    "id": "c3",
+    "holder": "t2",
+    "kind": "backflow_cert",
+    "expires": "2026-12-01"
+   },
+   {
+    "id": "c4",
+    "holder": "t2",
+    "kind": "epa_608",
+    "expires": "2027-10-01"
+   },
+   {
+    "id": "c5",
+    "holder": "t3",
+    "kind": "backflow_cert",
+    "expires": "2027-12-01"
+   }
+  ]
+ },
+ "events": [
+  {
+   "do": "start",
+   "trigger": "pr1",
+   "payload": {
+    "kind": "permit_result",
+    "job_id": "j1",
+    "result": "inspection_failed"
+   }
+  }
+ ],
+ "expect": {
+  "job_links": [
+   {
+    "job_id": "j1",
+    "result": "inspection_failed"
+   }
+  ],
+  "invoice_holds": [
+   {
+    "job_id": "j1"
+   }
+  ],
+  "tasks": [
+   {
+    "step": "result_task"
+   }
+  ]
+ }
+}

@@ -1,0 +1,117 @@
+{
+ "name": "Job costing shows margin per tech and job type and flags the busy but unprofitable ones",
+ "library": "cash_inventory_compliance",
+ "start_time": "2026-12-30T12:00:00Z",
+ "ports": {
+  "vendors": {
+   "v1": {},
+   "v9": {
+    "approved": false
+   }
+  },
+  "credentials": [
+   {
+    "id": "c1",
+    "holder": "t1",
+    "kind": "epa_608",
+    "expires": "2027-03-20"
+   },
+   {
+    "id": "c2",
+    "holder": "t1",
+    "kind": "gas_license",
+    "expires": "2027-01-20"
+   },
+   {
+    "id": "c3",
+    "holder": "t2",
+    "kind": "backflow_cert",
+    "expires": "2026-12-01"
+   },
+   {
+    "id": "c4",
+    "holder": "t2",
+    "kind": "epa_608",
+    "expires": "2027-10-01"
+   },
+   {
+    "id": "c5",
+    "holder": "t3",
+    "kind": "backflow_cert",
+    "expires": "2027-12-01"
+   }
+  ],
+  "jobs": [
+   {
+    "id": "a",
+    "tech": "t1",
+    "job_type": "repair",
+    "hours": 2,
+    "revenue": 300,
+    "parts_cost": 50,
+    "drive_hours": 0.5
+   },
+   {
+    "id": "b0",
+    "tech": "t2",
+    "job_type": "install",
+    "hours": 3,
+    "revenue": 200,
+    "parts_cost": 60,
+    "drive_hours": 0
+   },
+   {
+    "id": "b1",
+    "tech": "t2",
+    "job_type": "install",
+    "hours": 3,
+    "revenue": 200,
+    "parts_cost": 60,
+    "drive_hours": 0
+   },
+   {
+    "id": "b2",
+    "tech": "t2",
+    "job_type": "install",
+    "hours": 3,
+    "revenue": 200,
+    "parts_cost": 60,
+    "drive_hours": 0
+   }
+  ]
+ },
+ "events": [
+  {
+   "do": "start",
+   "trigger": "j1",
+   "payload": {
+    "kind": "costing"
+   }
+  }
+ ],
+ "expect": {
+  "kpi_events_has": [
+   {
+    "name": "job_costing",
+    "busy_not_profitable": {
+     "techs": [
+      {
+       "tech": "t2",
+       "jobs": 3,
+       "revenue": 600.0,
+       "margin": -0.125
+      }
+     ],
+     "job_types": [
+      {
+       "job_type": "install",
+       "jobs": 3,
+       "revenue": 600.0,
+       "margin": -0.125
+      }
+     ]
+    }
+   }
+  ]
+ }
+}
