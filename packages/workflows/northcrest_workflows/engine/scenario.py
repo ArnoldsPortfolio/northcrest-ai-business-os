@@ -205,10 +205,17 @@ def _one(key: str, value, world: dict) -> list[str]:
     return [] if world.get(key) == value else [f"{key}: expected {value!r}, saw {world.get(key)!r}"]
 
 
+def _within(want, seen) -> bool:
+    """True when `want` is contained in `seen`: dicts match key by key (extra keys are fine), anything else must be equal."""
+    if isinstance(want, dict) and isinstance(seen, dict):
+        return all(k in seen and _within(v, seen[k]) or (v is None and k not in seen) for k, v in want.items())
+    return want == seen
+
+
 def _has(name: str, want, seen) -> list[str]:
     """`<name>_has`: a dict whose listed entries must match, or a list whose every listed item must match some seen item. Extra things seen are fine."""
     if isinstance(want, dict):
-        return [f"{name}: expected {k}={v!r}, saw {(seen or {}).get(k)!r}" for k, v in want.items() if (seen or {}).get(k) != v]
+        return [f"{name}: expected {k}={v!r}, saw {(seen or {}).get(k)!r}" for k, v in want.items() if not _within(v, (seen or {}).get(k))]
     return [f"{name}: nothing matches {item!r}" for item in want if not any(all(row.get(k) == v for k, v in item.items()) for row in seen or [])]
 
 
@@ -218,6 +225,10 @@ def _library(name: str, ports: dict, clock):
         from northcrest_workflows.lead_response.fakes import build
 
         return build(ports, clock)
+    if name == "job_execution":
+        from northcrest_workflows.job_execution.fakes import build as build_job
+
+        return build_job(ports, clock)
     if name == "dispatch_and_schedule":
         from northcrest_workflows.dispatch_and_schedule.fakes import build as build_dispatch
 

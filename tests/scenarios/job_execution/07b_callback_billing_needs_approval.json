@@ -1,0 +1,132 @@
+{
+ "name": "Billing a callback needs approval; before it, billing stays on hold",
+ "library": "job_execution",
+ "start_time": "2026-12-30T12:00:00Z",
+ "ports": {
+  "jobs": [
+   {
+    "id": "j1",
+    "customer": {
+     "id": "c1",
+     "name": "Sam Ortiz",
+     "phone": "5550100200"
+    },
+    "tech": "t1",
+    "trade": "hvac",
+    "job_type": "tune_up",
+    "symptom": "",
+    "status": "open",
+    "equipment": [
+     {
+      "id": "e1",
+      "serial": "S1",
+      "age_years": 12,
+      "photos": 1
+     }
+    ],
+    "notes": [
+     {
+      "text": "Cleaned coils"
+     },
+     {
+      "text": "[internal] customer is chatty"
+     }
+    ],
+    "parts_used": [
+     {
+      "sku": "filter",
+      "qty": 1
+     }
+    ],
+    "signatures": {},
+    "photos": {},
+    "checklist": {}
+   },
+   {
+    "id": "j2",
+    "customer": {
+     "id": "c1",
+     "name": "Sam Ortiz",
+     "phone": "5550100200"
+    },
+    "tech": "t1",
+    "trade": "hvac",
+    "job_type": "tune_up",
+    "symptom": "",
+    "status": "open",
+    "equipment": [
+     {
+      "id": "e1",
+      "serial": "S1",
+      "age_years": 12,
+      "photos": 1
+     }
+    ],
+    "notes": [
+     {
+      "text": "Cleaned coils"
+     },
+     {
+      "text": "[internal] customer is chatty"
+     }
+    ],
+    "parts_used": [
+     {
+      "sku": "filter",
+      "qty": 1
+     }
+    ],
+    "signatures": {},
+    "photos": {},
+    "checklist": {}
+   }
+  ],
+  "certs": {
+   "t1": [
+    "epa608"
+   ]
+  },
+  "stock": {
+   "t1": {
+    "igniter": 1,
+    "flame sensor": 1,
+    "control board": 1
+   }
+  },
+  "eta": {
+   "igniter": 3
+  },
+  "temp_fix": {
+   "igniter": "We can keep the system running with a temporary fix."
+  },
+  "originals": {
+   "j2": "j1"
+  }
+ },
+ "events": [
+  {
+   "do": "start",
+   "trigger": "k1",
+   "payload": {
+    "kind": "callback",
+    "job_id": "j2",
+    "bill_requested": true
+   }
+  },
+  {
+   "do": "complete_task",
+   "step": "callback_task"
+  }
+ ],
+ "expect": {
+  "approvals": [
+   {
+    "step": "callback_gate",
+    "status": "pending"
+   }
+  ],
+  "billing_has": {
+   "j2": "hold"
+  }
+ }
+}
