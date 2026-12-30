@@ -1,0 +1,74 @@
+{
+ "name": "After approval the deposit is refunded once",
+ "library": "estimate_and_pricing",
+ "start_time": "2026-12-30T12:00:00Z",
+ "ports": {
+  "customers": {
+   "c1": {
+    "id": "c1",
+    "name": "Sam Ortiz",
+    "phone": "5550100200"
+   },
+   "c2": {
+    "id": "c2",
+    "name": "Pat Lee",
+    "phone": "5550100300",
+    "tax_cert": true
+   }
+  },
+  "job_notes": {
+   "j1": "capacitor is bad, unit hums",
+   "j2": "need a new furnace, furnace is dead",
+   "j3": "weird smell near the vent"
+  }
+ },
+ "events": [
+  {
+   "do": "start",
+   "trigger": "b1",
+   "payload": {
+    "kind": "build",
+    "job_id": "j2",
+    "customer_id": "c1",
+    "tech": "t1"
+   }
+  },
+  {
+   "do": "approve",
+   "step": "send_gate",
+   "role": "owner"
+  },
+  {
+   "do": "world",
+   "call": "pay_deposit",
+   "args": [
+    "est1"
+   ]
+  },
+  {
+   "do": "start",
+   "trigger": "x1",
+   "payload": {
+    "kind": "cancel",
+    "customer_id": "c1",
+    "estimate_id": "est1"
+   }
+  },
+  {
+   "do": "approve",
+   "step": "refund_gate",
+   "role": "owner"
+  }
+ ],
+ "expect": {
+  "refunds": [
+   {
+    "estimate_id": "est1",
+    "amount": 1285.25
+   }
+  ],
+  "kpi_include": [
+   "deposit_refunded"
+  ]
+ }
+}

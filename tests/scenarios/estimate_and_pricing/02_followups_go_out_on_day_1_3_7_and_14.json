@@ -1,0 +1,72 @@
+{
+ "name": "Follow-ups go out on day 1, 3, 7 and 14 by template",
+ "library": "estimate_and_pricing",
+ "start_time": "2026-12-30T12:00:00Z",
+ "ports": {
+  "customers": {
+   "c1": {
+    "id": "c1",
+    "name": "Sam Ortiz",
+    "phone": "5550100200"
+   },
+   "c2": {
+    "id": "c2",
+    "name": "Pat Lee",
+    "phone": "5550100300",
+    "tax_cert": true
+   }
+  },
+  "job_notes": {
+   "j1": "capacitor is bad, unit hums",
+   "j2": "need a new furnace, furnace is dead",
+   "j3": "weird smell near the vent"
+  }
+ },
+ "events": [
+  {
+   "do": "start",
+   "trigger": "b1",
+   "payload": {
+    "kind": "build",
+    "job_id": "j1",
+    "customer_id": "c1",
+    "tech": "t1"
+   }
+  },
+  {
+   "do": "advance_time",
+   "seconds": 86401
+  },
+  {
+   "do": "advance_time",
+   "seconds": 172801
+  },
+  {
+   "do": "advance_time",
+   "seconds": 345601
+  },
+  {
+   "do": "advance_time",
+   "seconds": 604801
+  }
+ ],
+ "expect": {
+  "texts": [
+   {
+    "body": "Hi Sam, your estimate is ready: https://pay.example.test/e/est1. It is valid until 2027-01-29. Reply STOP to opt out."
+   },
+   {
+    "body": "Hi Sam, did you get a chance to look at your estimate? https://pay.example.test/e/est1 Reply STOP to opt out."
+   },
+   {
+    "body": "Hi Sam, your estimate is still open and we are happy to answer questions. https://pay.example.test/e/est1 Reply STOP to opt out."
+   },
+   {
+    "body": "Hi Sam, your estimate expires on 2027-01-29. https://pay.example.test/e/est1 Reply STOP to opt out."
+   },
+   {
+    "body": "Hi Sam, this is our last note about your estimate, which expires on 2027-01-29. https://pay.example.test/e/est1 Reply STOP to opt out."
+   }
+  ]
+ }
+}
