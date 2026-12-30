@@ -1,0 +1,113 @@
+{
+ "name": "A job missing its signature cannot be invoiced: a task opens and no invoice exists",
+ "library": "invoice_to_cash",
+ "start_time": "2026-12-30T12:00:00Z",
+ "ports": {
+  "jobs": {
+   "j1": {
+    "labor": 120,
+    "parts": 67.5,
+    "fees": 89,
+    "completed_at": "2026-12-30T10:00:00Z"
+   },
+   "j2": {
+    "labor": 120,
+    "parts": 67.5,
+    "fees": 89,
+    "blocked_by": [
+     "completion_signature"
+    ]
+   },
+   "j3": {
+    "labor": 120,
+    "parts": 90,
+    "fees": 89,
+    "completed_at": "2026-12-30T10:00:00Z"
+   },
+   "j4": {
+    "labor": 220,
+    "parts": 67.5,
+    "fees": 89,
+    "completed_at": "2026-12-30T10:00:00Z"
+   },
+   "j5": {
+    "labor": 120,
+    "parts": 67.5,
+    "fees": 89,
+    "completed_at": "2026-12-30T10:00:00Z"
+   }
+  },
+  "estimates": {
+   "j1": {
+    "total": 281.9
+   },
+   "j3": {
+    "total": 281.9
+   },
+   "j4": {
+    "total": 281.9,
+    "change_orders": [
+     {
+      "total": 100.0
+     }
+    ]
+   },
+   "j5": {
+    "total": 276.5
+   },
+   "j2": {
+    "total": 281.9
+   }
+  },
+  "customers": {
+   "c2": {
+    "id": "c2",
+    "name": "Pat Lee",
+    "phone": "5550100300",
+    "jurisdiction": "other"
+   },
+   "c3": {
+    "id": "c3",
+    "name": "Kim Hall",
+    "phone": "5550100400",
+    "tax_exempt_claimed": true
+   },
+   "c4": {
+    "id": "c4",
+    "name": "Ray Cole",
+    "phone": "5550100500",
+    "tax_exempt_claimed": true,
+    "tax_cert": true
+   }
+  },
+  "plans": {
+   "plan1": {
+    "customer_id": "c1"
+   }
+  }
+ },
+ "events": [
+  {
+   "do": "start",
+   "trigger": "d1",
+   "payload": {
+    "kind": "draft",
+    "job_id": "j2",
+    "customer_id": "c1"
+   }
+  }
+ ],
+ "expect": {
+  "tasks": [
+   {
+    "step": "blocked_task",
+    "role": "admin"
+   }
+  ],
+  "invoices": {},
+  "texts": [],
+  "kpi_include": [
+   "invoice_blocked"
+  ]
+ }
+}

@@ -8,6 +8,7 @@ from northcrest_workflows.book_and_triage import templates as booking
 from northcrest_workflows.dispatch_and_schedule import templates as dispatch
 from northcrest_workflows.engine.scenario import Scenario
 from northcrest_workflows.estimate_and_pricing import templates as estimate
+from northcrest_workflows.invoice_to_cash import templates as invoice
 from northcrest_workflows.lead_response import templates as lead
 
 
@@ -16,7 +17,7 @@ def _strings(module) -> list[str]:
 
 
 def test_no_template_says_please() -> None:
-    texts = [*_strings(lead), *_strings(booking), *_strings(dispatch), *_strings(estimate), *booking_rules.PREP.values()]
+    texts = [*_strings(lead), *_strings(booking), *_strings(dispatch), *_strings(estimate), *_strings(invoice), *booking_rules.PREP.values()]
     assert texts and not [t for t in texts if "please" in t.lower()]
 
 
