@@ -12,12 +12,15 @@ from northcrest_workflows.dispatch_and_schedule.workflow import WORKFLOW as DISP
 from northcrest_workflows.dispatch_and_schedule.workflow import DispatchAndSchedule
 from northcrest_workflows.engine.pg_store import PostgresEngineStore, PostgresEngineTasks
 from northcrest_workflows.engine.runner import Engine
+from northcrest_workflows.job_execution import pg_adapters as job_pg
+from northcrest_workflows.job_execution.workflow import WORKFLOW as JOBS
+from northcrest_workflows.job_execution.workflow import JobExecution
 from northcrest_workflows.lead_response import pg_adapters as lead_pg
 from northcrest_workflows.lead_response.adapters import ProviderTexts, RepoConsent
 from northcrest_workflows.lead_response.workflow import WORKFLOW as LEAD_RESPONSE
 from northcrest_workflows.lead_response.workflow import LeadResponse
 
-LIVE = (LEAD_RESPONSE.key, BOOKING.key, DISPATCH.key)
+LIVE = (LEAD_RESPONSE.key, BOOKING.key, DISPATCH.key, JOBS.key)
 
 
 class Live:
@@ -51,10 +54,12 @@ class Live:
         )
         board = dispatch_pg.PgBoard(conn)
         self.dispatch = DispatchAndSchedule(board, dispatch_pg.PgRoster(conn, board, clock), booking_pg.PgPrices(conn), consent, texts, pager, clock, events)
-        flows = {LEAD_RESPONSE.key: self.lead, BOOKING.key: self.booking, DISPATCH.key: self.dispatch}
+        self.desk = job_pg.PgDesk(conn, clock)
+        self.jobs = JobExecution(self.desk, consent, texts, pager, clock, events)
+        flows = {JOBS.key: self.jobs, LEAD_RESPONSE.key: self.lead, BOOKING.key: self.booking, DISPATCH.key: self.dispatch}
         self.engine = Engine(
             PostgresEngineStore(conn),
-            {**self.lead.handlers(), **self.booking.handlers(), **self.dispatch.handlers()},
+            {**self.lead.handlers(), **self.booking.handlers(), **self.dispatch.handlers(), **self.jobs.handlers()},
             PostgresEngineTasks(conn),
             PostgresActionLog(conn).record,
             None,
@@ -64,6 +69,7 @@ class Live:
         self.engine.register(LEAD_RESPONSE)
         self.engine.register(BOOKING)
         self.engine.register(DISPATCH)
+        self.engine.register(JOBS)
 
     def sweep(self) -> dict:
         """What the worker will run on a timer: resume waiting runs, send due reminders, and start a run for each late job with no check-in."""
