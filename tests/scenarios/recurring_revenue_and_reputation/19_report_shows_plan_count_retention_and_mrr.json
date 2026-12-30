@@ -1,0 +1,177 @@
+{
+ "name": "The report emits plan count, retention and monthly recurring revenue",
+ "library": "recurring_revenue_and_reputation",
+ "start_time": "2026-12-30T12:00:00Z",
+ "ports": {
+  "customers": [
+   {
+    "id": "c1",
+    "name": "Sam Ortiz",
+    "phone": "5550100200",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2012,
+      "last_service": "2025-04-01"
+     }
+    ],
+    "last_job": "2026-06-01"
+   },
+   {
+    "id": "c2",
+    "name": "Pat Lee",
+    "phone": "5550100300",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2020,
+      "last_service": "2025-05-01"
+     }
+    ],
+    "last_job": "2026-07-01"
+   },
+   {
+    "id": "c3",
+    "name": "Kim Hall",
+    "phone": "5550100400",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2023,
+      "last_service": "2026-10-01"
+     }
+    ],
+    "last_job": "2026-10-01",
+    "enrolled": true
+   },
+   {
+    "id": "c4",
+    "name": "Ray Cole",
+    "phone": "5550100500",
+    "equipment": [
+     {
+      "type": "furnace",
+      "installed_year": 2010,
+      "last_service": "2025-01-01"
+     }
+    ],
+    "last_job": "2026-09-01"
+   },
+   {
+    "id": "c5",
+    "name": "Lee Moon",
+    "phone": "5550100600",
+    "equipment": [],
+    "last_job": "2024-06-01"
+   }
+  ],
+  "plans": [
+   {
+    "id": "plan1",
+    "customer": {
+     "id": "c1"
+    },
+    "status": "active",
+    "monthly": 29.0,
+    "renews_on": "2027-02-28",
+    "visits_required": 2,
+    "visits_done": 0,
+    "visit_due_by": "2026-12-01"
+   },
+   {
+    "id": "plan2",
+    "customer": {
+     "id": "c2"
+    },
+    "status": "active",
+    "monthly": 29.0,
+    "renews_on": "2027-03-15",
+    "visits_required": 2,
+    "visits_done": 2,
+    "visit_due_by": "2026-12-01",
+    "outcome": "renewed"
+   },
+   {
+    "id": "plan3",
+    "customer": {
+     "id": "c3"
+    },
+    "status": "cancelled",
+    "monthly": 29.0,
+    "renews_on": "2027-01-10",
+    "visits_required": 2,
+    "visits_done": 0,
+    "visit_due_by": "2026-12-01",
+    "outcome": "cancelled"
+   },
+   {
+    "id": "plan4",
+    "customer": {
+     "id": "c4"
+    },
+    "status": "lapsed",
+    "monthly": 29.0,
+    "renews_on": "2026-11-01",
+    "visits_required": 2,
+    "visits_done": 0,
+    "visit_due_by": "2026-12-01",
+    "outcome": "lapsed"
+   }
+  ],
+  "jobs": {
+   "j1": {
+    "type": "tune_up",
+    "status": "completed"
+   },
+   "j2": {
+    "type": "repair",
+    "status": "completed"
+   },
+   "j3": {
+    "type": "install",
+    "status": "completed"
+   }
+  },
+  "paid_jobs": [
+   "j1",
+   "j3"
+  ],
+  "utilization": 0.5,
+  "monthly_volume": {
+   "Jan": 30,
+   "Feb": 28,
+   "Mar": 40,
+   "Apr": 55,
+   "May": 70,
+   "Jun": 90,
+   "Jul": 95,
+   "Aug": 92,
+   "Sep": 60,
+   "Oct": 50,
+   "Nov": 35,
+   "Dec": 25
+  },
+  "known_reviewers": [
+   "Sam Ortiz"
+  ]
+ },
+ "events": [
+  {
+   "do": "start",
+   "trigger": "rp1",
+   "payload": {
+    "kind": "report"
+   }
+  }
+ ],
+ "expect": {
+  "kpi_events_has": [
+   {
+    "name": "plan_report",
+    "plan_count": 2,
+    "mrr": 58.0,
+    "retention": 0.3333
+   }
+  ]
+ }
+}

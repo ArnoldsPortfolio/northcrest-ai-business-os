@@ -1,0 +1,2587 @@
+{
+ "name": "After the segment approval the campaign approval is still needed",
+ "library": "recurring_revenue_and_reputation",
+ "start_time": "2026-12-30T12:00:00Z",
+ "ports": {
+  "customers": [
+   {
+    "id": "b0",
+    "name": "Big 0",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b1",
+    "name": "Big 1",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b2",
+    "name": "Big 2",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b3",
+    "name": "Big 3",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b4",
+    "name": "Big 4",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b5",
+    "name": "Big 5",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b6",
+    "name": "Big 6",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b7",
+    "name": "Big 7",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b8",
+    "name": "Big 8",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b9",
+    "name": "Big 9",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b10",
+    "name": "Big 10",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b11",
+    "name": "Big 11",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b12",
+    "name": "Big 12",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b13",
+    "name": "Big 13",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b14",
+    "name": "Big 14",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b15",
+    "name": "Big 15",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b16",
+    "name": "Big 16",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b17",
+    "name": "Big 17",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b18",
+    "name": "Big 18",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b19",
+    "name": "Big 19",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b20",
+    "name": "Big 20",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b21",
+    "name": "Big 21",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b22",
+    "name": "Big 22",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b23",
+    "name": "Big 23",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b24",
+    "name": "Big 24",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b25",
+    "name": "Big 25",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b26",
+    "name": "Big 26",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b27",
+    "name": "Big 27",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b28",
+    "name": "Big 28",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b29",
+    "name": "Big 29",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b30",
+    "name": "Big 30",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b31",
+    "name": "Big 31",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b32",
+    "name": "Big 32",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b33",
+    "name": "Big 33",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b34",
+    "name": "Big 34",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b35",
+    "name": "Big 35",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b36",
+    "name": "Big 36",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b37",
+    "name": "Big 37",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b38",
+    "name": "Big 38",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b39",
+    "name": "Big 39",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b40",
+    "name": "Big 40",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b41",
+    "name": "Big 41",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b42",
+    "name": "Big 42",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b43",
+    "name": "Big 43",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b44",
+    "name": "Big 44",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b45",
+    "name": "Big 45",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b46",
+    "name": "Big 46",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b47",
+    "name": "Big 47",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b48",
+    "name": "Big 48",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b49",
+    "name": "Big 49",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b50",
+    "name": "Big 50",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b51",
+    "name": "Big 51",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b52",
+    "name": "Big 52",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b53",
+    "name": "Big 53",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b54",
+    "name": "Big 54",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b55",
+    "name": "Big 55",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b56",
+    "name": "Big 56",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b57",
+    "name": "Big 57",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b58",
+    "name": "Big 58",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b59",
+    "name": "Big 59",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b60",
+    "name": "Big 60",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b61",
+    "name": "Big 61",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b62",
+    "name": "Big 62",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b63",
+    "name": "Big 63",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b64",
+    "name": "Big 64",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b65",
+    "name": "Big 65",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b66",
+    "name": "Big 66",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b67",
+    "name": "Big 67",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b68",
+    "name": "Big 68",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b69",
+    "name": "Big 69",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b70",
+    "name": "Big 70",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b71",
+    "name": "Big 71",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b72",
+    "name": "Big 72",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b73",
+    "name": "Big 73",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b74",
+    "name": "Big 74",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b75",
+    "name": "Big 75",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b76",
+    "name": "Big 76",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b77",
+    "name": "Big 77",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b78",
+    "name": "Big 78",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b79",
+    "name": "Big 79",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b80",
+    "name": "Big 80",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b81",
+    "name": "Big 81",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b82",
+    "name": "Big 82",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b83",
+    "name": "Big 83",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b84",
+    "name": "Big 84",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b85",
+    "name": "Big 85",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b86",
+    "name": "Big 86",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b87",
+    "name": "Big 87",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b88",
+    "name": "Big 88",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b89",
+    "name": "Big 89",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b90",
+    "name": "Big 90",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b91",
+    "name": "Big 91",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b92",
+    "name": "Big 92",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b93",
+    "name": "Big 93",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b94",
+    "name": "Big 94",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b95",
+    "name": "Big 95",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b96",
+    "name": "Big 96",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b97",
+    "name": "Big 97",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b98",
+    "name": "Big 98",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b99",
+    "name": "Big 99",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b100",
+    "name": "Big 100",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b101",
+    "name": "Big 101",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b102",
+    "name": "Big 102",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b103",
+    "name": "Big 103",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b104",
+    "name": "Big 104",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b105",
+    "name": "Big 105",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b106",
+    "name": "Big 106",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b107",
+    "name": "Big 107",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b108",
+    "name": "Big 108",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b109",
+    "name": "Big 109",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b110",
+    "name": "Big 110",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b111",
+    "name": "Big 111",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b112",
+    "name": "Big 112",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b113",
+    "name": "Big 113",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b114",
+    "name": "Big 114",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b115",
+    "name": "Big 115",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b116",
+    "name": "Big 116",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b117",
+    "name": "Big 117",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b118",
+    "name": "Big 118",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b119",
+    "name": "Big 119",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b120",
+    "name": "Big 120",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b121",
+    "name": "Big 121",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b122",
+    "name": "Big 122",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b123",
+    "name": "Big 123",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b124",
+    "name": "Big 124",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b125",
+    "name": "Big 125",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b126",
+    "name": "Big 126",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b127",
+    "name": "Big 127",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b128",
+    "name": "Big 128",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b129",
+    "name": "Big 129",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b130",
+    "name": "Big 130",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b131",
+    "name": "Big 131",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b132",
+    "name": "Big 132",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b133",
+    "name": "Big 133",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b134",
+    "name": "Big 134",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b135",
+    "name": "Big 135",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b136",
+    "name": "Big 136",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b137",
+    "name": "Big 137",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b138",
+    "name": "Big 138",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b139",
+    "name": "Big 139",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b140",
+    "name": "Big 140",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b141",
+    "name": "Big 141",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b142",
+    "name": "Big 142",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b143",
+    "name": "Big 143",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b144",
+    "name": "Big 144",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b145",
+    "name": "Big 145",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b146",
+    "name": "Big 146",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b147",
+    "name": "Big 147",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b148",
+    "name": "Big 148",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b149",
+    "name": "Big 149",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b150",
+    "name": "Big 150",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b151",
+    "name": "Big 151",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b152",
+    "name": "Big 152",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b153",
+    "name": "Big 153",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b154",
+    "name": "Big 154",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b155",
+    "name": "Big 155",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b156",
+    "name": "Big 156",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b157",
+    "name": "Big 157",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b158",
+    "name": "Big 158",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b159",
+    "name": "Big 159",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b160",
+    "name": "Big 160",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b161",
+    "name": "Big 161",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b162",
+    "name": "Big 162",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b163",
+    "name": "Big 163",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b164",
+    "name": "Big 164",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b165",
+    "name": "Big 165",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b166",
+    "name": "Big 166",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b167",
+    "name": "Big 167",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b168",
+    "name": "Big 168",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b169",
+    "name": "Big 169",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b170",
+    "name": "Big 170",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b171",
+    "name": "Big 171",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b172",
+    "name": "Big 172",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b173",
+    "name": "Big 173",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b174",
+    "name": "Big 174",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b175",
+    "name": "Big 175",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b176",
+    "name": "Big 176",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b177",
+    "name": "Big 177",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b178",
+    "name": "Big 178",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b179",
+    "name": "Big 179",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b180",
+    "name": "Big 180",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b181",
+    "name": "Big 181",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b182",
+    "name": "Big 182",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b183",
+    "name": "Big 183",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b184",
+    "name": "Big 184",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b185",
+    "name": "Big 185",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b186",
+    "name": "Big 186",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b187",
+    "name": "Big 187",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b188",
+    "name": "Big 188",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b189",
+    "name": "Big 189",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b190",
+    "name": "Big 190",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b191",
+    "name": "Big 191",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b192",
+    "name": "Big 192",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b193",
+    "name": "Big 193",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b194",
+    "name": "Big 194",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b195",
+    "name": "Big 195",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b196",
+    "name": "Big 196",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b197",
+    "name": "Big 197",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b198",
+    "name": "Big 198",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b199",
+    "name": "Big 199",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b200",
+    "name": "Big 200",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b201",
+    "name": "Big 201",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b202",
+    "name": "Big 202",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b203",
+    "name": "Big 203",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "id": "b204",
+    "name": "Big 204",
+    "phone": "5550100777",
+    "equipment": [
+     {
+      "type": "ac",
+      "installed_year": 2010,
+      "last_service": "2024-01-01"
+     }
+    ]
+   }
+  ],
+  "plans": [
+   {
+    "id": "plan1",
+    "customer": {
+     "id": "c1"
+    },
+    "status": "active",
+    "monthly": 29.0,
+    "renews_on": "2027-02-28",
+    "visits_required": 2,
+    "visits_done": 0,
+    "visit_due_by": "2026-12-01"
+   },
+   {
+    "id": "plan2",
+    "customer": {
+     "id": "c2"
+    },
+    "status": "active",
+    "monthly": 29.0,
+    "renews_on": "2027-03-15",
+    "visits_required": 2,
+    "visits_done": 2,
+    "visit_due_by": "2026-12-01",
+    "outcome": "renewed"
+   },
+   {
+    "id": "plan3",
+    "customer": {
+     "id": "c3"
+    },
+    "status": "cancelled",
+    "monthly": 29.0,
+    "renews_on": "2027-01-10",
+    "visits_required": 2,
+    "visits_done": 0,
+    "visit_due_by": "2026-12-01",
+    "outcome": "cancelled"
+   },
+   {
+    "id": "plan4",
+    "customer": {
+     "id": "c4"
+    },
+    "status": "lapsed",
+    "monthly": 29.0,
+    "renews_on": "2026-11-01",
+    "visits_required": 2,
+    "visits_done": 0,
+    "visit_due_by": "2026-12-01",
+    "outcome": "lapsed"
+   }
+  ],
+  "jobs": {
+   "j1": {
+    "type": "tune_up",
+    "status": "completed"
+   },
+   "j2": {
+    "type": "repair",
+    "status": "completed"
+   },
+   "j3": {
+    "type": "install",
+    "status": "completed"
+   }
+  },
+  "paid_jobs": [
+   "j1",
+   "j3"
+  ],
+  "utilization": 0.5,
+  "monthly_volume": {
+   "Jan": 30,
+   "Feb": 28,
+   "Mar": 40,
+   "Apr": 55,
+   "May": 70,
+   "Jun": 90,
+   "Jul": 95,
+   "Aug": 92,
+   "Sep": 60,
+   "Oct": 50,
+   "Nov": 35,
+   "Dec": 25
+  },
+  "known_reviewers": [
+   "Sam Ortiz"
+  ]
+ },
+ "events": [
+  {
+   "do": "start",
+   "trigger": "k1",
+   "payload": {
+    "kind": "campaign",
+    "purpose": "seasonal",
+    "season": "ac_tuneup",
+    "equipment": "air conditioner"
+   }
+  },
+  {
+   "do": "approve",
+   "step": "segment_gate",
+   "role": "owner"
+  }
+ ],
+ "expect": {
+  "approvals": [
+   {
+    "step": "segment_gate",
+    "status": "approved"
+   },
+   {
+    "step": "campaign_gate",
+    "status": "pending"
+   }
+  ]
+ }
+}
