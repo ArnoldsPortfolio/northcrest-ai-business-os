@@ -15,6 +15,9 @@ from northcrest_workflows.engine.runner import Engine
 from northcrest_workflows.estimate_and_pricing import pg_adapters as estimate_pg
 from northcrest_workflows.estimate_and_pricing.workflow import WORKFLOW as ESTIMATES
 from northcrest_workflows.estimate_and_pricing.workflow import EstimateAndPricing
+from northcrest_workflows.invoice_to_cash import pg_adapters as cash_pg
+from northcrest_workflows.invoice_to_cash.workflow import WORKFLOW as INVOICES
+from northcrest_workflows.invoice_to_cash.workflow import InvoiceToCash
 from northcrest_workflows.job_execution import pg_adapters as job_pg
 from northcrest_workflows.job_execution.workflow import WORKFLOW as JOBS
 from northcrest_workflows.job_execution.workflow import JobExecution
@@ -23,7 +26,7 @@ from northcrest_workflows.lead_response.adapters import ProviderTexts, RepoConse
 from northcrest_workflows.lead_response.workflow import WORKFLOW as LEAD_RESPONSE
 from northcrest_workflows.lead_response.workflow import LeadResponse
 
-LIVE = (LEAD_RESPONSE.key, BOOKING.key, DISPATCH.key, JOBS.key, ESTIMATES.key)
+LIVE = (LEAD_RESPONSE.key, BOOKING.key, DISPATCH.key, JOBS.key, ESTIMATES.key, INVOICES.key)
 
 
 class Live:
@@ -60,10 +63,25 @@ class Live:
         self.desk = job_pg.PgDesk(conn, clock)
         self.jobs = JobExecution(self.desk, consent, texts, pager, clock, events)
         self.estimates = EstimateAndPricing(estimate_pg.PgEstimates(conn), consent, texts, clock, events)
-        flows = {ESTIMATES.key: self.estimates, JOBS.key: self.jobs, LEAD_RESPONSE.key: self.lead, BOOKING.key: self.booking, DISPATCH.key: self.dispatch}
+        self.invoices = InvoiceToCash(cash_pg.PgLedger(conn), consent, texts, clock, events)
+        flows = {
+            INVOICES.key: self.invoices,
+            ESTIMATES.key: self.estimates,
+            JOBS.key: self.jobs,
+            LEAD_RESPONSE.key: self.lead,
+            BOOKING.key: self.booking,
+            DISPATCH.key: self.dispatch,
+        }
         self.engine = Engine(
             PostgresEngineStore(conn),
-            {**self.lead.handlers(), **self.booking.handlers(), **self.dispatch.handlers(), **self.jobs.handlers(), **self.estimates.handlers()},
+            {
+                **self.lead.handlers(),
+                **self.booking.handlers(),
+                **self.dispatch.handlers(),
+                **self.jobs.handlers(),
+                **self.estimates.handlers(),
+                **self.invoices.handlers(),
+            },
             PostgresEngineTasks(conn),
             PostgresActionLog(conn).record,
             None,
@@ -75,6 +93,7 @@ class Live:
         self.engine.register(DISPATCH)
         self.engine.register(JOBS)
         self.engine.register(ESTIMATES)
+        self.engine.register(INVOICES)
 
     def sweep(self) -> dict:
         """What the worker will run on a timer: resume waiting runs, send due reminders, start late-job runs, and expire estimates past their date."""

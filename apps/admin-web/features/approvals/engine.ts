@@ -50,7 +50,7 @@ const GATES: Record<string, string> = {
   draft_gate: "Send a reply that a person drafted",
   block_gate: "Block this number",
   cancel_fee_gate: "Charge a late-cancel or no-show fee",
-  batch_gate: "Reschedule a batch of visits",
+  batch_gate: "Approve a batch (visits or charges)",
   surcharge_gate: "Book an after-hours slot with a surcharge",
   bump_gate: "Bump a booked visit for a same-day job",
   fee_gate: "Change the trip or diagnostic fee",
@@ -79,8 +79,17 @@ const GATES: Record<string, string> = {
   discount_request_gate: "Give the customer a discount",
   revise_gate: "Send a revised estimate",
   requote_gate: "Requote after a cost change",
-  refund_gate: "Refund a deposit",
+  refund_gate: "Refund a payment or deposit",
   pricebook_gate: "Change the price book",
+  diff_gate: "Send an invoice that differs from the estimate",
+  latefee_gate: "Add a late fee",
+  escalate_gate: "Escalate a late invoice",
+  edit_gate: "Edit an invoice after it was sent",
+  credit_gate: "Give a credit",
+  writeoff_gate: "Write off a balance",
+  plan_gate: "Set up a payment plan",
+  vendor_gate: "Pay a vendor",
+  chargeback_gate: "Respond to a chargeback",
 };
 
 const RUN_STATES: Record<string, { label: string; tone: "good" | "bad" | "wait" | "quiet" }> = {

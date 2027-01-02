@@ -115,7 +115,7 @@ def test_daily_token_cap_returns_429_and_leaves_the_other_company_open(monkeypat
 def test_monthly_token_cap_returns_429(monkeypatch) -> None:
     monkeypatch.setenv("PILOT_DAILY_TOKEN_LIMIT", "0")
     monkeypatch.setenv("PILOT_MONTHLY_TOKEN_LIMIT", "50")
-    _tokens(SUMMIT, 40, 20, "2 days")
+    _tokens(SUMMIT, 40, 20, "1 minute")  # not "days": two days ago is last month on the 1st and 2nd
     blocked = _chat(_login(SUMMIT))
     assert blocked.status_code == 429
     assert blocked.json()["detail"] == "This company's pilot monthly AI usage limit was reached. Try again next month."
