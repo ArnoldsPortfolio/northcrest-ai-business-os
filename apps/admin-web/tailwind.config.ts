@@ -20,7 +20,7 @@ const config: Config = {
         "accent-strong": "rgb(var(--accent-strong) / <alpha-value>)",
         line: "var(--line)",
       },
-      borderRadius: { "2xl": "1rem", "3xl": "1.5rem" },
+      borderRadius: { "2xl": "1.25rem", "3xl": "1.75rem" },
       transitionDuration: { DEFAULT: "200ms" },
     },
   },

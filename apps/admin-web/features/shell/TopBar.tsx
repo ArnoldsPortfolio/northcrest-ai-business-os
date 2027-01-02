@@ -12,7 +12,7 @@ export function TopBar({ onOpenPalette }: { onOpenPalette: () => void }) {
   const { session, signOut } = useSession();
 
   return (
-    <header className="glass sticky top-0 z-30 flex min-w-0 flex-wrap items-center gap-2 border-x-0 border-t-0 px-3 py-2 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.45)] sm:px-4 md:flex-nowrap md:px-6 md:py-2.5">
+    <header className="glass topbar-flat sticky top-0 z-30 flex min-w-0 flex-wrap items-center gap-2 px-3 py-2 sm:px-4 md:flex-nowrap md:px-6 md:py-2.5">
       <TenantSwitcher />
       <button
         type="button"

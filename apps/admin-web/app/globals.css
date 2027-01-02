@@ -6,15 +6,15 @@
    Light: grouped gray page with white cards. Dark: true black page with raised dark gray cards. One accent: system blue. */
 :root {
   --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", system-ui, "Segoe UI", Roboto, sans-serif;
-  --bg: 242 242 247;
-  --fg: 0 0 0;
-  --muted: 28 28 30;
+  --bg: 244 246 255;
+  --fg: 11 20 55;
+  --muted: 91 103 135;
   --card-rgb: 255 255 255;
-  --accent: 0 122 255;
-  --accent-strong: 0 102 214;
+  --accent: 37 99 235;
+  --accent-strong: 29 78 216;
   --paper: rgb(var(--bg));
   --ink: rgb(var(--fg));
-  --line: rgb(60 60 67 / 0.18);
+  --line: rgb(15 23 60 / 0.1);
   --card: rgb(var(--card-rgb));
   --glass: rgb(var(--bg) / 0.72);
   --copper: rgb(var(--fg));
@@ -27,11 +27,11 @@
 }
 
 .dark {
-  --bg: 0 0 0;
-  --fg: 255 255 255;
-  --muted: 174 174 178;
-  --card-rgb: 28 28 30;
-  --accent: 10 132 255;
+  --bg: 6 13 38;
+  --fg: 245 247 255;
+  --muted: 160 172 206;
+  --card-rgb: 15 27 70;
+  --accent: 59 130 246;
   --accent-strong: 0 102 214;
   --line: rgb(84 84 88 / 0.5);
   --hi: 255 255 255;
@@ -334,4 +334,76 @@ body {
   button:not([class*="h-"]):not([class*="size-"]):not([class*="aspect-"]) {
     min-height: 2.5rem;
   }
+}
+
+/* The DialBack look: a pale blue page, a navy sidebar with a blue active pill, flat white cards with a hairline and a soft shadow, bold navy headings.
+   Everything above is the old glass; these rules come last so they win, and only the tokens and these few selectors carry the look. */
+body::before {
+  background: linear-gradient(135deg, #f6f8ff 0%, #eef1ff 55%, #f4f1ff 100%);
+}
+
+.dark body::before {
+  background: linear-gradient(135deg, #060d26 0%, #0a1640 60%, #0d1b4f 100%);
+}
+
+.glass,
+.glass-tile,
+.glass-card,
+.raised {
+  background: #fff;
+  border: 1px solid rgb(15 23 60 / 0.06);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: 0 1px 2px rgb(15 23 60 / 0.04), 0 10px 28px -14px rgb(15 23 60 / 0.16);
+}
+
+.dark .glass,
+.dark .glass-tile,
+.dark .glass-card,
+.dark .raised {
+  background: rgb(15 27 70);
+  border: 1px solid rgb(255 255 255 / 0.08);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px -14px rgb(0 0 0 / 0.6);
+}
+
+/* The sidebar is navy in both themes. Inside it the text colors flip to light, so every link, hint and icon reads without its own class. */
+.glass.sidebar-navy,
+.dark .glass.sidebar-navy {
+  --fg: 255 255 255;
+  --muted: 176 189 228;
+  background: #0b1b4f;
+  border: 0;
+  box-shadow: none;
+  color: #fff;
+}
+
+.sidebar-navy a[aria-current="page"] {
+  background: rgb(var(--accent));
+  color: #fff;
+  box-shadow: 0 6px 16px -6px rgb(37 99 235 / 0.7);
+}
+
+.sidebar-navy a[aria-current="page"] svg,
+.sidebar-navy a[aria-current="page"] span {
+  color: #fff;
+}
+
+/* The top bar is a quiet strip, not a second card. */
+.glass.topbar-flat,
+.dark .glass.topbar-flat {
+  background: rgb(var(--bg) / 0.7);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 0;
+  box-shadow: none;
+}
+
+.sunken {
+  background: rgb(var(--fg) / 0.05);
+  box-shadow: none;
+}
+
+h1.display {
+  font-weight: 800;
+  letter-spacing: -0.03em;
 }
