@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 const KEY = "nc-theme";
 
 export function ThemeToggle() {
-  const [dark, setDark] = useState(true);
+  const [dark, setDark] = useState(false);
   useEffect(() => setDark(document.documentElement.classList.contains("dark")), []);
 
   function toggle() {

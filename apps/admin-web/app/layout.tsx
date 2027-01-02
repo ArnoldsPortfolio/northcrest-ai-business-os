@@ -8,16 +8,16 @@ export const metadata: Metadata = {
 };
 
 // The iPhone app keeps the page clear of the notch and home bar itself (contentInset in apps/mobile/capacitor.config.ts).
-export const viewport: Viewport = { themeColor: "#111111" };
+export const viewport: Viewport = { themeColor: "#0b1b4f" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className="dark" suppressHydrationWarning>
+    <html lang="en" suppressHydrationWarning>
       <head>
         <script
           // biome-ignore lint/security/noDangerouslySetInnerHtml: static theme bootstrap, no user input
           dangerouslySetInnerHTML={{
-            __html: "try{if(localStorage.getItem('nc-theme')==='light')document.documentElement.classList.remove('dark')}catch(e){}",
+            __html: "try{if(localStorage.getItem('nc-theme')==='dark')document.documentElement.classList.add('dark')}catch(e){}",
           }}
         />
       </head>

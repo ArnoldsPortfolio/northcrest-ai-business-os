@@ -56,9 +56,7 @@ function NavLink({
           "group flex min-h-11 items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition-colors duration-200 xl:min-h-0",
           !phoneOpen && "max-md:justify-center max-md:px-2",
           collapsed && "md:justify-center md:px-2",
-          active
-            ? "bg-ink/10 text-ink shadow-[inset_0_1px_3px_rgb(0_0_0/0.35),inset_0_0_0_1px_rgb(var(--fg)/0.18)]"
-            : "text-muted hover:bg-ink/5 hover:text-ink",
+          active ? "bg-accent text-white" : "text-muted hover:bg-ink/5 hover:text-ink",
         )}
       >
         <Icon size={16} className={cn("shrink-0", active ? "text-ink" : "group-hover:text-ink")} aria-hidden />
@@ -219,7 +217,7 @@ export function Sidebar() {
   const workNav = nav.work.filter((item) => !MORE_HREFS.includes(item.href));
   const moreNav = nav.work.filter((item) => MORE_HREFS.includes(item.href));
   const moreOpen = moreNav.some((item) => isActive(pathname, item.href));
-  const [collapsed, setCollapsed] = useState(true);
+  const [collapsed, setCollapsed] = useState(false);
   const [ready, setReady] = useState(false);
   const [phoneOpen, setPhoneOpen] = useState(false);
   const collapsePhone = () => setPhoneOpen(false);
@@ -264,12 +262,12 @@ export function Sidebar() {
       <aside
         id="desk-sidebar"
         className={cn(
-          "glass flex shrink-0 flex-col border-y-0 border-l-0 py-3",
+          "glass sidebar-navy flex shrink-0 flex-col py-3",
           !phoneOpen && "max-md:hidden",
           phoneOpen
             ? "fixed inset-y-0 left-0 z-50 w-60 px-3 shadow-2xl max-md:!glass-card max-md:backdrop-blur-none"
             : "sticky top-0 z-40 h-dvh w-[4.25rem] px-1.5",
-          "md:sticky md:top-0 md:z-auto md:h-dvh md:overflow-y-auto md:py-4 md:shadow-[8px_0_32px_-12px_rgb(0_0_0/0.45)]",
+          "md:sticky md:top-0 md:z-auto md:h-dvh md:overflow-y-auto md:py-4",
           collapsed ? "md:w-[4.5rem] md:px-2" : "md:w-60 md:px-3",
         )}
       >
