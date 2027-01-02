@@ -151,6 +151,15 @@ def start_estimate(body: LeadBody, request: Request) -> dict:
     return _do(request, act, body.model_dump())
 
 
+@router.post("/invoices/runs", summary="Start invoice_to_cash (draft, payment, refund, dispute, and so on; one key, one run)", status_code=201)
+def start_invoice(body: LeadBody, request: Request) -> dict:
+    def act(conn, user, live):
+        run = live.engine.start("invoice_to_cash", body.idempotency_key, body.payload, body.dry_run)
+        return {"run_id": run["id"], "status": run["status"]}
+
+    return _do(request, act, body.model_dump())
+
+
 @router.post("/sweep", summary="Resume waiting runs and send the reminders that are due (the worker will do this on a timer)")
 def sweep(request: Request) -> dict:
     return _do(request, lambda conn, user, live: live.sweep())

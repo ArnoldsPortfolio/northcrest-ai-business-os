@@ -13,7 +13,8 @@ describe("workflow approvals", () => {
     expect(gateLabel("surcharge_gate")).toBe("Book an after-hours slot with a surcharge");
     expect(gateLabel("callout_gate")).toBe("Move a technician's jobs to others");
     expect(gateLabel("change_gate")).toBe("Approve a change order");
-    expect(gateLabel("refund_gate")).toBe("Refund a deposit");
+    expect(gateLabel("refund_gate")).toBe("Refund a payment or deposit");
+    expect(gateLabel("writeoff_gate")).toBe("Write off a balance");
     expect(gateLabel("po_gate")).toBe("Po");
   });
 

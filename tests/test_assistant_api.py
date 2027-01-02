@@ -1,6 +1,7 @@
 """Personal Assistant Agent HTTP tests. The body cannot choose the tenant."""
 
 import os
+from datetime import date
 
 import psycopg
 import pytest
@@ -298,7 +299,8 @@ def _check_chat_saves(client: TestClient, body: str) -> None:
     assert len(mine) == 1 and mine[0]["contact_name"] == "Riley Chat" and mine[0]["city"] == "Reno"
     board = client.get("/v1/dispatch/calendar", params={"anchor": "2026-12-18", "view": "week"}).json()
     task = next(item for item in board["tasks"] if item["title"] == "Chat desk follow-up")
-    assert "Chat desk goal" in [goal["title"] for goal in board["goals"]]
+    today = client.get("/v1/dispatch/calendar", params={"anchor": date.today().isoformat(), "view": "week"}).json()  # goals belong to the current quarter
+    assert "Chat desk goal" in [goal["title"] for goal in today["goals"]]
     assert client.post(f"/v1/dispatch/tasks/{task['id']}/done").status_code == 200
     board = client.get("/v1/dispatch/calendar", params={"anchor": "2026-12-18", "view": "week"}).json()
     assert "Chat desk follow-up" not in [item["title"] for item in board["tasks"]]
