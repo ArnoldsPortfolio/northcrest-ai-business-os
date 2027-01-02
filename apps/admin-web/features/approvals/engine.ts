@@ -70,6 +70,17 @@ const GATES: Record<string, string> = {
   change_gate: "Approve a change order",
   substitution_gate: "Use a substitute part",
   warranty_gate: "Submit a warranty claim",
+  send_gate: "Send a large estimate",
+  discount_gate: "Send an estimate with a discount",
+  margin_gate: "Send an estimate below the margin floor",
+  financing_gate: "Offer financing on an estimate",
+  custom_gate: "Send an estimate with custom line items",
+  validity_gate: "Keep an estimate open longer than usual",
+  discount_request_gate: "Give the customer a discount",
+  revise_gate: "Send a revised estimate",
+  requote_gate: "Requote after a cost change",
+  refund_gate: "Refund a deposit",
+  pricebook_gate: "Change the price book",
 };
 
 const RUN_STATES: Record<string, { label: string; tone: "good" | "bad" | "wait" | "quiet" }> = {
